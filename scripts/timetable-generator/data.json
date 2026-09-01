@@ -1,0 +1,255 @@
+[
+    {
+        "code": "TIN01A1M",
+        "cible": [
+            "G1A",
+            "G1B",
+            "G2A",
+            "G2B",
+            "G3A",
+            "G3B"
+        ],
+        "prof": "Dupont",
+        "jour": "Lundi",
+        "debut": "09:00",
+        "fin": "10:30",
+        "salle": "AmphiB",
+        "type": "CM"
+    },
+    {
+        "code": "TIN01A2M",
+        "cible": [
+            "G1A",
+            "G1B"
+        ],
+        "prof": "Durand",
+        "jour": "Mardi",
+        "debut": "10:00",
+        "fin": "12:00",
+        "salle": "R46/R47",
+        "type": "TD"
+    },
+    {
+        "code": "TIN01A3M",
+        "cible": [
+            "G1A"
+        ],
+        "prof": "Durand",
+        "jour": "Mardi",
+        "debut": "14:00",
+        "fin": "15:00",
+        "salle": "R50",
+        "type": "TP"
+    },
+    {
+        "code": "TIN01A4M",
+        "cible": [
+            "G2B"
+        ],
+        "prof": "Durand",
+        "jour": "Lundi",
+        "debut": "08:00",
+        "fin": "09:00",
+        "salle": "103",
+        "type": "TP"
+    },
+    {
+        "code": "TIN01A5M",
+        "cible": [
+            "G3A",
+            "G3B"
+        ],
+        "prof": "Martin",
+        "jour": "Lundi",
+        "debut": "15:30",
+        "fin": "17:30",
+        "salle": "R52",
+        "type": "TD"
+    },
+    {
+        "code": "TIN01A6M",
+        "cible": [
+            "G3A"
+        ],
+        "prof": "Martin",
+        "jour": "Lundi",
+        "debut": "14:00",
+        "fin": "15:30",
+        "salle": "R52",
+        "type": "TP"
+    },
+    {
+        "code": "TIN01A7M",
+        "cible": [
+            "G1A",
+            "G1B",
+            "G2A",
+            "G2B",
+            "G3A",
+            "G3B"
+        ],
+        "prof": "Bernard",
+        "jour": "Lundi",
+        "debut": "11:00",
+        "fin": "12:00",
+        "salle": "AmphiA",
+        "type": "CM"
+    },
+    {
+        "code": "TIN13A1M",
+        "cible": [
+            "G4A",
+            "G4B",
+            "G5A",
+            "G5B"
+        ],
+        "prof": "Petit",
+        "jour": "Lundi",
+        "debut": "10:30",
+        "fin": "12:00",
+        "salle": "R46/R47",
+        "type": "CM"
+    },
+    {
+        "code": "TIN13A2M",
+        "cible": [
+            "G4A",
+            "G4B"
+        ],
+        "prof": "Petit",
+        "jour": "Lundi",
+        "debut": "14:00",
+        "fin": "16:00",
+        "salle": "103",
+        "type": "TD"
+    },
+    {
+        "code": "TIN13A3M",
+        "cible": [
+            "G4A"
+        ],
+        "prof": "Petit",
+        "jour": "Lundi",
+        "debut": "08:00",
+        "fin": "09:30",
+        "salle": "R51",
+        "type": "TP"
+    },
+    {
+        "code": "TIN13A4M",
+        "cible": [
+            "G5A",
+            "G5B"
+        ],
+        "prof": "Bernard",
+        "jour": "Mardi",
+        "debut": "08:00",
+        "fin": "10:00",
+        "salle": "R50",
+        "type": "TD"
+    },
+    {
+        "code": "TIN13A5M",
+        "cible": [
+            "G5B"
+        ],
+        "prof": "Bernard",
+        "jour": "Lundi",
+        "debut": "08:00",
+        "fin": "09:00",
+        "salle": "R50",
+        "type": "TP"
+    },
+    {
+        "code": "TIN13A6M",
+        "cible": [
+            "G4A",
+            "G4B",
+            "G5A",
+            "G5B"
+        ],
+        "prof": "Martin",
+        "jour": "Lundi",
+        "debut": "09:30",
+        "fin": "10:30",
+        "salle": "AmphiA",
+        "type": "CM"
+    },
+    {
+        "code": "TIN15A1M",
+        "cible": [
+            "G7A",
+            "G7B",
+            "G8A"
+        ],
+        "prof": "Durand",
+        "jour": "Mardi",
+        "debut": "08:00",
+        "fin": "10:00",
+        "salle": "R46/R47",
+        "type": "CM"
+    },
+    {
+        "code": "TIN15A2M",
+        "cible": [
+            "G7A",
+            "G7B"
+        ],
+        "prof": "Durand",
+        "jour": "Lundi",
+        "debut": "14:00",
+        "fin": "16:00",
+        "salle": "R50",
+        "type": "TD"
+    },
+    {
+        "code": "TIN15A3M",
+        "cible": [
+            "G7A"
+        ],
+        "prof": "Durand",
+        "jour": "Lundi",
+        "debut": "09:30",
+        "fin": "11:00",
+        "salle": "R50",
+        "type": "TP"
+    },
+    {
+        "code": "TIN15A4M",
+        "cible": [
+            "G8A"
+        ],
+        "prof": "Bernard",
+        "jour": "Lundi",
+        "debut": "14:00",
+        "fin": "16:00",
+        "salle": "R46/R47",
+        "type": "TD"
+    },
+    {
+        "code": "TIN15A5M",
+        "cible": [
+            "G8A"
+        ],
+        "prof": "Bernard",
+        "jour": "Lundi",
+        "debut": "09:30",
+        "fin": "10:30",
+        "salle": "R46/R47",
+        "type": "TP"
+    },
+    {
+        "code": "TIN15A6M",
+        "cible": [
+            "G7A",
+            "G7B",
+            "G8A"
+        ],
+        "prof": "Martin",
+        "jour": "Lundi",
+        "debut": "08:00",
+        "fin": "09:30",
+        "salle": "R46/R47",
+        "type": "CM"
+    }
+]

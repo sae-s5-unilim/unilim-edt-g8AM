@@ -1,0 +1,1064 @@
+[
+    {
+        "week": 1,
+        "groups": [
+            {
+                "contents": [
+                    {
+                        "hours": 2,
+                        "type": "CM",
+                        "isNeutralized": true,
+                        "teacherCodes": [
+                            "LD"
+                        ],
+                        "teachers": [
+                            {
+                                "id": 0,
+                                "code": "LD"
+                            }
+                        ],
+                        "teacherIds": []
+                    },
+                    {
+                        "hours": 2,
+                        "type": "CM",
+                        "isNeutralized": false,
+                        "teacherCodes": [
+                            "LD"
+                        ],
+                        "teachers": [
+                            {
+                                "id": 0,
+                                "code": "LD"
+                            }
+                        ],
+                        "teacherIds": []
+                    }
+                ],
+                "groups": [
+                    {
+                        "contents": [
+                            {
+                                "hours": 1.5,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "LD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "LD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "LD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "LD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "teacherCodes": [
+                                            "LD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "LD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "contents": [
+                    {
+                        "hours": 5,
+                        "type": "CM",
+                        "isNeutralized": true,
+                        "teacherCodes": [
+                            "LD"
+                        ],
+                        "teachers": [
+                            {
+                                "id": 0,
+                                "code": "LD"
+                            }
+                        ],
+                        "teacherIds": []
+                    }
+                ],
+                "groups": [
+                    {
+                        "contents": [
+                            {
+                                "hours": 1.5,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "LD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "LD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "LD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "LD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "week": 2,
+        "groups": [
+            {
+                "contents": [
+                    {
+                        "hours": 1,
+                        "type": "CM",
+                        "isNeutralized": false,
+                        "teacherCodes": [
+                            "JD"
+                        ],
+                        "teachers": [
+                            {
+                                "id": 0,
+                                "code": "JD"
+                            }
+                        ],
+                        "teacherIds": []
+                    }
+                ],
+                "groups": [
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 4,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "week": 3,
+        "groups": [
+            {
+                "contents": [
+                    {
+                        "hours": 1,
+                        "type": "CM",
+                        "isNeutralized": true,
+                        "teacherCodes": [
+                            "JD"
+                        ],
+                        "teachers": [
+                            {
+                                "id": 0,
+                                "code": "JD"
+                            }
+                        ],
+                        "teacherIds": []
+                    }
+                ],
+                "groups": [
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "week": 4,
+        "groups": [
+            {
+                "contents": [
+                    {
+                        "hours": 1,
+                        "type": "CM",
+                        "isNeutralized": false,
+                        "teacherCodes": [
+                            "JD"
+                        ],
+                        "teachers": [
+                            {
+                                "id": 0,
+                                "code": "JD"
+                            }
+                        ],
+                        "teacherIds": []
+                    }
+                ],
+                "groups": [
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "week": 5,
+        "groups": [
+            {
+                "contents": [
+                    {
+                        "hours": 1,
+                        "type": "CM",
+                        "isNeutralized": true,
+                        "teacherCodes": [
+                            "JD"
+                        ],
+                        "teachers": [
+                            {
+                                "id": 0,
+                                "code": "JD"
+                            }
+                        ],
+                        "teacherIds": []
+                    }
+                ],
+                "groups": [
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            },
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "contents": [
+                            {
+                                "hours": 1,
+                                "type": "TD",
+                                "isNeutralized": true,
+                                "teacherCodes": [
+                                    "JD"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JD"
+                                    }
+                                ],
+                                "teacherIds": []
+                            },
+                            {
+                                "hours": 2,
+                                "type": "TD",
+                                "isNeutralized": false,
+                                "teacherCodes": [
+                                    "JDO"
+                                ],
+                                "teachers": [
+                                    {
+                                        "id": 0,
+                                        "code": "JDO"
+                                    }
+                                ],
+                                "teacherIds": []
+                            }
+                        ],
+                        "groups": [
+                            {
+                                "contents": [
+                                    {
+                                        "hours": 1,
+                                        "type": "TP",
+                                        "isNeutralized": false,
+                                        "teacherCodes": [
+                                            "JD"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JD"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    },
+                                    {
+                                        "hours": 2,
+                                        "type": "TP",
+                                        "isNeutralized": true,
+                                        "teacherCodes": [
+                                            "JDO"
+                                        ],
+                                        "teachers": [
+                                            {
+                                                "id": 0,
+                                                "code": "JDO"
+                                            }
+                                        ],
+                                        "teacherIds": []
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+]
