@@ -11,6 +11,36 @@ use Illuminate\Support\Facades\DB;
 
 class GroupController extends Controller
 {
+    public function getAllGroups(): JsonResponse
+    {
+        try {
+            $groups = Group::with('promotion.semesters')
+                ->get()
+                ->map(function ($group) {
+                    $semesters = $group->promotion?->semesters
+                        ? $group->promotion->semesters->map(function ($semester) {
+                            return [
+                                'id' => $semester->id,
+                                'semester_number' => $semester->semester_number,
+                            ];
+                        })
+                        : [];
+
+                    return [
+                        'id' => $group->id,
+                        'name' => $group->name,
+                        'semesters' => $semesters,
+                    ];
+                });
+
+            return response()->json($groups);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Une erreur est survenue lors du chargement de tous les groupes',
+            ], 500);
+        }
+    }
 
     public function getGroupsByPromotion($promotion_id): JsonResponse
     {

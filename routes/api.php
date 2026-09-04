@@ -38,7 +38,9 @@ Route::middleware(['api.logger'])->group(function () {
         //Récupération des données
 
         Route::get('/promotions/{year_id}', [PromotionController::class, 'getPromotionsByYear']);
+        Route::get('/groups', [GroupController::class, 'getAllGroups']);
         Route::get('/groups/{promotion_id}', [GroupController::class, 'getGroupsByPromotion']);
+        Route::get('/subgroups', [SubgroupController::class, 'getAllSubgroups']);
         Route::get('/subgroups/{group_id}', [SubgroupController::class, 'getSubgroupsByGroup']);
 
         Route::get('/promotion/{promotion_id}', [PromotionController::class, 'getPromotionById']);

@@ -10,6 +10,27 @@ use Illuminate\Http\Request;
 
 class SubgroupController extends Controller
 {
+    public function getAllSubgroups(): JsonResponse
+    {
+        try {
+            $subgroups = Subgroup::all()
+                ->map(function ($subgroup) {
+                    return [
+                        'id' => $subgroup->id,
+                        'name' => $subgroup->name,
+                        'students_count' => $subgroup->students_count,
+                    ];
+                });
+
+            return response()->json($subgroups);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Une erreur est survenue lors du chargement des sous-groupes',
+            ], 500);
+        }
+    }
+
     public function getSubgroupsByGroup($group_id): JsonResponse
     {
         try {

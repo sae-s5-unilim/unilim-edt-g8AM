@@ -34,16 +34,6 @@ const isAddGroupPopupVisible = ref<boolean>(false);
 
 const errorMessage = ref<string>();
 
-watch(
-    () => props.promotionId,
-    () => fetchGroups()
-);
-
-watch(
-    () => props.subgroupEditedTrigger,
-    () => fetchGroups()
-);
-
 const title = computed(() => {
     return labelsStore.getLabel("Groupe");
 });
@@ -61,11 +51,6 @@ const formatGroupLabel = (group: Group) => {
 };
 
 const fetchGroups = () => {
-    if (!props.promotionId) {
-        groups.value = [];
-        return;
-    }
-
     groupService
         .getGroups(props.promotionId)
         .then(
@@ -77,6 +62,17 @@ const fetchGroups = () => {
         )
         .catch((error) => (errorMessage.value = error));
 };
+
+watch(
+    () => props.promotionId,
+    () => fetchGroups(),
+    { immediate: true }
+);
+
+watch(
+    () => props.subgroupEditedTrigger,
+    () => fetchGroups()
+);
 
 const handleSelect = (item: number) => {
     emit("select", item);

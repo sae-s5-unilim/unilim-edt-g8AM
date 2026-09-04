@@ -27,13 +27,6 @@ const subgroupToEditId = ref<number | undefined>();
 
 const isAddSubgroupPopupVisible = ref<boolean>(false);
 
-const errorMessage = ref<string>();
-
-watch(
-    () => props.groupId,
-    () => fetchSubgroups()
-);
-
 const title = computed(() => {
     return labelsStore.getLabel("Demi-groupe");
 });
@@ -55,13 +48,8 @@ const formatSubgroupLabel = (subgroup: Subgroup) => {
 };
 
 const fetchSubgroups = () => {
-    if (!props.groupId) {
-        subgroups.value = [];
-        return;
-    }
-
     subgroupService
-        .getSubgroups(props.groupId!)
+        .getSubgroups(props.groupId)
         .then((returnedSubgroups: Subgroup[]) => {
             subgroups.value = returnedSubgroups.map((subgroup) => ({
                 ...subgroup,
@@ -71,6 +59,12 @@ const fetchSubgroups = () => {
         })
         .catch(showErrorPopup);
 };
+
+watch(
+    () => props.groupId,
+    () => fetchSubgroups(),
+    { immediate: true }
+);
 
 const handleSelect = (item: number) => {
     emit("select", item);
