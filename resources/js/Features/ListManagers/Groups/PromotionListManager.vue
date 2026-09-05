@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ListManager from "@/Components/ListManager/ListManager.vue";
-import { defineProps, defineEmits, onMounted, computed, ref } from "vue";
+import { onMounted, computed, ref } from "vue";
 import { useLabelsStore } from "@/stores/labelsStore";
 import { Item } from "@/types/models/utils";
 import AddPromotionPopup from "@/Features/Popups/Groups/Promotions/AddPromotionPopup.vue";

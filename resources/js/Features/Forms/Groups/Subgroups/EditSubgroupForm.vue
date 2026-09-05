@@ -24,7 +24,7 @@ import { useSubgroupService } from "@/services/groups/subgroupService";
 import { useErrorMessage } from "@/composables/useErrorMessage";
 import { FormInputType } from "@/types/models/utils";
 
-const props = defineProps<{ subgroup: Subgroup; yearId: number }>();
+const props = defineProps<{ subgroup: Subgroup }>();
 
 const emit = defineEmits([
     "successfullyEdited",

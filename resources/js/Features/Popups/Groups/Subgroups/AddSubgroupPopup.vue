@@ -20,7 +20,7 @@ import AddSubgroupForm from "@/Features/Forms/Groups/Subgroups/AddSubgroupForm.v
 import CloseWithoutSaveConfirmationPopup from "@/Features/Popups/CloseWithoutSaveConfirmationPopup.vue";
 import Popup from "@/Components/Popup/PopupComponent.vue";
 
-defineProps<{ groupId: number; yearId: number }>();
+defineProps<{ groupId: number }>();
 
 const emit = defineEmits(["cancel", "successfullyAdded"]);
 
@@ -52,7 +52,6 @@ const handleHasBeenEdited = () => {
     <Popup title="Ajouter un sous-groupe" @close="handleCancel" :show=true>
         <AddSubgroupForm
             :groupId
-            :yearId
             @successfullyAdded="$emit('successfullyAdded')"
             @edited="handleHasBeenEdited"
         />
