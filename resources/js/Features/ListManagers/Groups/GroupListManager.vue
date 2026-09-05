@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ListManager from "@/Components/ListManager/ListManager.vue";
-import { defineProps, defineEmits, onMounted, computed, ref, watch } from "vue";
+import { onMounted, computed, ref, watch } from "vue";
 import { useLabelsStore } from "@/stores/labelsStore";
 import { Item } from "@/types/models/utils";
 import { useGroupService } from "@/services/groups/groupService";

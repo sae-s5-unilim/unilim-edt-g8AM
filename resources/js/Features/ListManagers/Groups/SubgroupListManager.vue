@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ListManager from "@/Components/ListManager/ListManager.vue";
-import { defineProps, defineEmits, onMounted, computed, ref, watch } from "vue";
+import { onMounted, computed, ref, watch } from "vue";
 import { useLabelsStore } from "@/stores/labelsStore";
 import { Item } from "@/types/models/utils";
 import { Subgroup } from "@/types/models/groups";
@@ -11,7 +11,7 @@ import { useSubgroupService } from "@/services/groups/subgroupService";
 
 const labelsStore = useLabelsStore();
 
-const props = defineProps<{ groupId?: number; yearId: number }>();
+const props = defineProps<{ groupId?: number }>();
 
 const emit = defineEmits([
     "select",
@@ -26,6 +26,8 @@ const subgroups = ref<Item[] | undefined>();
 const subgroupToEditId = ref<number | undefined>();
 
 const isAddSubgroupPopupVisible = ref<boolean>(false);
+
+const errorMessage = ref<string | undefined>();
 
 const title = computed(() => {
     return labelsStore.getLabel("Demi-groupe");
@@ -107,14 +109,12 @@ const handleSuccessfullyDeleted = (id: number) => {
         <AddSubgroupPopup
             v-if="isAddSubgroupPopupVisible"
             :groupId="groupId!"
-            :yearId
             @successfullyAdded="handleSuccessfullyAdded"
             @cancel="hideAddSubgroupPopup"
         />
         <EditSubgroupPopup
             v-if="subgroupToEditId"
             :subgroupId="subgroupToEditId"
-            :yearId
             @successfullyEdited="handleSuccessfullyEdited"
             @successfullyDeleted="handleSuccessfullyDeleted"
             @cancel="hideEditSubgroupPopup"
