@@ -268,8 +268,18 @@ const isBlockedSlot = (day: string, time: string): boolean => {
 };
 
 const extractResourceCode = (teachingTitle: string): string => {
-    const match = teachingTitle?.match(/^([RS]\d+\.\d+)/);
-    return match ? match[1] : teachingTitle?.substring(0, 10) || "N/A";
+    if (!teachingTitle) return "N/A";
+
+    if (teachingTitle.includes('|')) {
+        return teachingTitle.split('|')[0].trim();
+    }
+
+    const match = teachingTitle.match(/^(SAÉ?\s*\d+\.\d+[A-Z]?|[RS]\d+\.\d+[A-Z]?)/i);
+    if (match) {
+        return match[1].trim();
+    }
+
+    return teachingTitle.substring(0, 10).replace(/[\s|\-:]+$/, "").trim() || "N/A";
 };
 
 const dayColumns = computed(() => {
