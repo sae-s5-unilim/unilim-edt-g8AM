@@ -16,6 +16,8 @@ const handleCancelClick = () => {
     console.log("Cancel button clicked in confirmation popup");
     emit("cancel");
 };
+
+console.log("helo wold");
 </script>
 
 <template>

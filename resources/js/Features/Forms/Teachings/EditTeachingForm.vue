@@ -455,8 +455,7 @@ onMounted(async () => {
             </button>
         </FormActions>
         <DeleteConfirmationPopup
-            v-if="isDeleteConfirmationPopupVisible"
-            :show="true"
+            :show="isDeleteConfirmationPopupVisible"
             @delete="handleDelete"
             @cancel="hideDeleteConfirmationPopup"
         />
