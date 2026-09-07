@@ -16,6 +16,7 @@ export const useTeachingService = () => {
                     for (const teaching of response.data) {
                         teachings.push({
                             id: teaching.id,
+                            title: teaching.title,
                             name: teaching.name,
                             period: periods.find(
                                 (p) =>

@@ -23,7 +23,7 @@ import { Subgroup } from "@/types/models/groups";
 import { useSubgroupService } from "@/services/groups/subgroupService";
 import ErrorPopup from "../../ErrorPopup.vue";
 
-const props = defineProps<{ subgroupId: number; yearId: number }>();
+const props = defineProps<{ subgroupId: number }>();
 
 const emit = defineEmits([
     "cancel",
@@ -87,7 +87,6 @@ const handleSuccessfullyDeleted = (id: number) => {
         <EditSubgroupForm
             v-if="subgroup"
             :subgroup
-            :yearId
             @successfullyEdited="handleSuccessfullyEdited"
             @successfullyDeleted="handleSuccessfullyDeleted"
             @edited="handleHasBeenEdited"
