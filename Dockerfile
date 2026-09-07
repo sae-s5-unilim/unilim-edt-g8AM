@@ -82,9 +82,10 @@ if ! gosu sail php artisan tinker --execute="echo \\\\App\\\\Models\\\\Role::cou
   gosu sail php artisan db:seed --force\n\
 fi\n\
 \n\
-# Start PHP-FPM (multiple workers) and Nginx\n\
+# Start PHP-FPM (multiple workers), Nginx and the queue worker\n\
 php-fpm8.3 -F &\n\
 nginx -g "daemon off;" &\n\
+gosu sail php artisan queue:work --sleep=3 --tries=3 &\n\
 \n\
 gosu sail npm install\n\
 gosu sail npm run dev &\n\
