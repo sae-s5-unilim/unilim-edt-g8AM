@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Cache;
 
 class TeacherNotificationService
 {
-    const NOTIFICATION_DELAY = 30; // 5 minutes in seconds
+    const NOTIFICATION_DELAY = 300; // 5 minutes in seconds
 
     public function handleModification(Teacher $teacher)
     {
