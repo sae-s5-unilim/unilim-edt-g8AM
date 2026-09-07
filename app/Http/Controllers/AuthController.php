@@ -32,32 +32,32 @@ class AuthController extends Controller
         
         if (!$user) {
             return redirect()->route('login')->withErrors([
-                'username' => 'Identifiants incorrects.',
+                'username' => 'Identifiant incorrect.',
             ]);
         }
 
         // Liste des noms d'utilisateur exclus de la vérification du mot de passe personnel
-        $excludedUsernames = ['admin', 'reader', 'extended_reader'];
+        $excludedUsernames = ['admin', 'reader', 'extended'];
 
         // Si l'utilisateur a un mot de passe personnel et n'est pas dans la liste des exclus
         if ($user->personal_password && !in_array($user->username, $excludedUsernames)) {
             // Vérifie le mot de passe personnel
             if (!Hash::check($credentials['password'], $user->personal_password)) {
                 return redirect()->route('login')->withErrors([
-                    'username' => 'Identifiants incorrects.',
+                    'password' => 'Mot de passe incorrect.',
                 ]);
             }
         } else if (!is_null($user->password)) {
             // Vérifie le mot de passe normal
             if (!Hash::check($credentials['password'], $user->password)) {
                 return redirect()->route('login')->withErrors([
-                    'username' => 'Identifiants incorrects.',
+                    'password' => 'Mot de passe incorrect.',
                 ]);
             }
         } else if (!in_array($user->username, $excludedUsernames)) {
             // Si le mot de passe est NULL et que l'utilisateur n'est pas dans la liste des exclus
             return redirect()->route('login')->withErrors([
-                'username' => 'Identifiants incorrects.',
+                'password' => 'Mot de passe incorrect.',
             ]);
         }
 
