@@ -38,4 +38,4 @@ export const MESSAGES = {
         "Sélectionnez au moins un semestre",
 };
 
-export const TIMETABLE_GENERATION_TIMEOUT = 300000; // 300 seconds
+export const TIMETABLE_GENERATION_TIMEOUT = 120000; // 120 seconds

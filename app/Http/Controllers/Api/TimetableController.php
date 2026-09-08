@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Http;
 
 class TimetableController extends Controller
 {
-    const GENERATION_TIMEOUT = 300; // seconds
+    const GENERATION_TIMEOUT = 120; // seconds
 
     /**
      * Get list of available constraints from the generator API
@@ -763,6 +763,14 @@ class TimetableController extends Controller
 
             $responseData = $response->json();
 
+            // Guard against empty/invalid response body (e.g. timeout)
+            if (!is_array($responseData)) {
+                return response()->json([
+                    'success' => false,
+                    'errors' => ['Le générateur n\'a pas retourné de réponse valide. Il a peut-être dépassé le délai imparti.'],
+                ], 504);
+            }
+
             if ($responseData['success'] === false) {
                 $errors = $responseData['errors'] ?? ['Une erreur inconnue s\'est produite lors de la régénération.'];
                 return response()->json([
@@ -866,6 +874,14 @@ class TimetableController extends Controller
             );
 
             $responseData = $response->json();
+
+            // Guard against empty/invalid response body (e.g. timeout)
+            if (!is_array($responseData)) {
+                return response()->json([
+                    'success' => false,
+                    'errors' => ['Le générateur n\'a pas retourné de réponse valide. Il a peut-être dépassé le délai imparti.'],
+                ], 504);
+            }
 
             // Handle error response from generator
             if ($responseData['success'] === false) {
