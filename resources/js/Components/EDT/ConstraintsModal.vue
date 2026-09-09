@@ -147,7 +147,6 @@ const deselectAll = () => {
             </button>
             <button
                 @click="handleGenerate"
-                :disabled="selectedConstraints.size === 0"
                 class="px-4 py-2 text-sm font-semibold text-black bg-ffd8e4 border border-black rounded hover:enabled:bg-ffc4d6 disabled:opacity-50 disabled:cursor-not-allowed transition"
                 style="background-color: #ffd8e4;"
             >

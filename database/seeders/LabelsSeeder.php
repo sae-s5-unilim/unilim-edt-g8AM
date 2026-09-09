@@ -22,7 +22,7 @@ class LabelsSeeder extends Seeder
             'Calendrier Prévisionnels',
             'Enseignants/Enseignements',
             'Mode Édition',
-            'S',
+            'SAE',
             'CM',
             'TD',
             'TP',
@@ -36,7 +36,7 @@ class LabelsSeeder extends Seeder
             'Service',
             'Configurations',
             'Déconnexion',
-            
+
         ];
 
         foreach ($labels as $label) {

@@ -1,3 +1,4 @@
+import os
 from typing import List
 import requests
 
@@ -8,12 +9,12 @@ from models.matiere import Matiere
 from models.salle import Salle
 
 YEAR_ID = 1
-API_URL = "http://172.17.0.1"
+API_URL = os.environ.get('API_URL', 'http://172.17.0.1')
 
 
 def fetch_data(endpoint: str):
-    url = f"{API_URL}/api/{endpoint}"
-    response = requests.get(url)
+    url = f"{API_URL}/api/internal/{endpoint}"
+    response = requests.get(url, headers={"Accept": "application/json"})
     response.raise_for_status()
     return response.json()
 

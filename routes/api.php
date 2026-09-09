@@ -113,3 +113,17 @@ Route::middleware(['auth', 'api.logger'])->group(function () {
         Route::get('/timetables/events', [TimetableController::class, 'events']);
     });
 });
+
+// Routes internes sans authentification (réservées au générateur Python via le réseau Docker)
+Route::prefix('internal')->group(function () {
+    Route::get('/rooms', [RoomController::class, 'index']);
+    Route::get('/promotions/{year_id}', [PromotionController::class, 'getPromotionsByYear']);
+    Route::get('/groups/{promotion_id}', [GroupController::class, 'getGroupsByPromotion']);
+    Route::get('/subgroups/{group_id}', [SubgroupController::class, 'getSubgroupsByGroup']);
+    Route::get('/teachers/{year}', [TeacherController::class, 'getTeachers']);
+    Route::get('/teachings/{year}', [TeachingController::class, 'getTeachings']);
+    Route::get('/weeks/{weekId}', [WeekController::class, 'show']);
+    Route::get('/calendar/weeks/{week_id}/slots', [CalendarController::class, 'getSlots']);
+    Route::get('/timetables/events', [TimetableController::class, 'events']);
+    Route::get('/calendar/weeks/{week_id}/teachers/available', [TeacherController::class, 'getTeacherAvailabilities']);
+});

@@ -37,6 +37,8 @@ class UserControllerApi extends Controller
                 'password' => null
             ]);
 
+            $this->generateAndSendPassword($user);
+
             return response()->json([
                 'success' => true,
                 'message' => 'Utilisateur créé avec succès',
@@ -156,22 +158,24 @@ class UserControllerApi extends Controller
      */
     public function createOrResetPassword(User $user)
     {
-        // Générer un mot de passe aléatoire
+        $this->generateAndSendPassword($user);
+
+        return response()->json(['message' => 'Nouveau mot de passe envoyé par email']);
+    }
+
+    private function generateAndSendPassword(User $user): void
+    {
         $newPassword = Str::random(12);
-        
-        // Mettre à jour le mot de passe de l'utilisateur
+
         $user->password = Hash::make($newPassword);
         $user->save();
 
-        // Envoyer le mot de passe par email
         Mail::send('emails.password-reset', [
             'password' => $newPassword,
             'username' => $user->username
-        ], function($message) use ($user) {
+        ], function ($message) use ($user) {
             $message->to($user->email)
                    ->subject('Vos identifiants de connexion');
         });
-
-        return response()->json(['message' => 'Nouveau mot de passe envoyé par email']);
     }
 }

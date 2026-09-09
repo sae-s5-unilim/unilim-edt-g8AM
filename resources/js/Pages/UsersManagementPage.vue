@@ -144,12 +144,14 @@
 
                     <div>
                         <label class="block text-sm font-medium text-gray-700"
-                            >Acronyme</label
+                            >Acronyme (2 à 3 caractères)</label
                         >
                         <input
                             type="text"
                             v-model="form.acronym"
                             required
+                            minlength="2"
+                            maxlength="3"
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                         />
                     </div>
@@ -343,6 +345,14 @@ const closeModal = () => {
     };
 };
 
+const formatSubmitError = (error) => {
+    const errors = error.response?.data?.errors;
+    if (errors) {
+        return Object.values(errors).flat().join("\n");
+    }
+    return error.response?.data?.message || "Une erreur est survenue";
+};
+
 // Gérer la soumission du formulaire
 const handleSubmit = async () => {
     try {
@@ -354,7 +364,7 @@ const handleSubmit = async () => {
         await loadUsers();
         closeModal();
     } catch (error) {
-        alert(error.response?.data?.message || "Une erreur est survenue");
+        alert(formatSubmitError(error));
     }
 };
 
@@ -376,7 +386,9 @@ const deleteUser = async () => {
         await axios.delete(`/api/users/${userToDelete.value.id}`);
         await loadUsers();
         closeDeleteModal();
-    } catch (error) {}
+    } catch (error) {
+        alert(formatSubmitError(error));
+    }
 };
 
 // Réinitialiser le mot de passe
