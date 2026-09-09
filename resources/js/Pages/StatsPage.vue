@@ -13,6 +13,7 @@ import {
   ArcElement
 } from 'chart.js';
 import { Bar, Doughnut, Pie } from 'vue-chartjs';
+import axios from 'axios';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
 
@@ -47,6 +48,8 @@ const props = defineProps<{
 const selectedWeekIds = ref<number[]>(props.selectedWeeks || []);
 const promotionId = ref(props.selectedPromotion || '');
 const showWeekDropdown = ref(false);
+const exporting = ref(false);
+
 
 const toggleWeek = (weekId: number) => {
     const index = selectedWeekIds.value.indexOf(weekId);
@@ -79,12 +82,12 @@ const selectedWeeksLabel = computed(() => {
 });
 
 const handleFilterChange = () => {
-    router.get('/stats', { 
+    router.get('/stats', {
         weeks: selectedWeekIds.value.length > 0 ? selectedWeekIds.value : undefined,
-        promotion: promotionId.value 
-    }, { 
-        preserveState: true, 
-        preserveScroll: true 
+        promotion: promotionId.value
+    }, {
+        preserveState: true,
+        preserveScroll: true
     });
 };
 
@@ -154,6 +157,132 @@ const evalData = computed(() => ({
   }]
 }));
 
+
+async function exportCsv() {
+    exporting.value = true;
+
+    try {
+        // Si aucune semaine n'est cochée, on prend toutes les semaines disponibles
+        const targetWeekIds = selectedWeekIds.value.length > 0
+            ? selectedWeekIds.value
+            : props.weeks.map(w => w.id);
+
+        // Map id -> numéro de semaine pour un affichage lisible
+        const weekNumberMap = new Map(props.weeks.map(w => [w.id, w.week_number]));
+
+        // Appel à l'API pour récupérer les cours de ces semaines
+        const params: Record<string, any> = {
+            weekIdList: targetWeekIds,
+        };
+        const response = await axios.get("/api/timetables/csvTeacher", { params });
+        const events: any[] = Array.isArray(response.data) ? response.data : [];
+
+        if (events.length === 0) {
+            alert("Aucun cours trouvé pour la sélection actuelle.");
+            return;
+        }
+
+        // Clé de regroupement : "Professeur__Semaine"
+        const summary: Record<string, {
+            teacher: string;
+            week: string | number;
+            cm: number;
+            td: number;
+            tp: number;
+            total: number;
+        }> = {};
+
+        for (const ev of events) {
+            console.log(ev)
+            if (ev.is_neutralized) continue;
+
+            // Durée en heures (conversion minutes -> heures)
+            const hours = (ev.duration || 0) / 60;
+            if (hours <= 0) continue;
+
+            const weekNum = ev.week_id ?? 'Inconnue';
+            const type = (ev.type || '').toUpperCase();
+
+            // Extraction des noms des professeurs
+            const teacherNames: string[] = [];
+            if (ev.teachers && ev.teachers.length > 0) {
+                ev.teachers.forEach((t: any) => {
+                    const name = t.user.acronym;
+                    teacherNames.push(name);
+                });
+            } else {
+                teacherNames.push('Non assigné');
+            }
+
+            // Cumul par prof et par semaine
+            for (const teacher of teacherNames) {
+                const key = `${teacher}__W${weekNum}`;
+
+                if (!summary[key]) {
+                    summary[key] = {
+                        teacher,
+                        week: `S${weekNum}`,
+                        cm: 0,
+                        td: 0,
+                        tp: 0,
+                        total: 0
+                    };
+                }
+
+                if (type.includes('CM')) {
+                    summary[key].cm += hours;
+                } else if (type.includes('TD')) {
+                    summary[key].td += hours;
+                } else if (type.includes('TP')) {
+                    summary[key].tp += hours;
+                }
+
+                summary[key].total += hours;
+            }
+        }
+
+        // Génération des lignes CSV (point-virgule et virgule décimale pour Excel FR)
+        const headers = ['Enseignant', 'Semaine', 'Heures CM', 'Heures TD', 'Heures TP', 'Total Heures Dues'];
+        const rows = Object.values(summary).map(item => [
+            `"${item.teacher.replace(/"/g, '""')}"`,
+            `"${item.week}"`,
+            item.cm.toFixed(2).replace('.', ','),
+            item.td.toFixed(2).replace('.', ','),
+            item.tp.toFixed(2).replace('.', ','),
+            item.total.toFixed(2).replace('.', ',')
+        ]);
+
+        const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+
+        // Téléchargement du fichier
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        // Crée un élément HTML <a> invisible en mémoire : <a></a>
+        const link = document.createElement('a');
+
+        let weeksStr = ""
+        for (const id of targetWeekIds) {
+            const weekNum = weekNumberMap.get(id);
+            if (weekNum !== undefined) {
+                weeksStr += `_S${weekNum}`;
+            }
+        }
+
+        link.href = url;
+        link.download = `heures_enseignants_${weeksStr}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+
+    } catch (error) {
+        console.error("Erreur lors de l'exportation CSV:", error);
+        alert("Une erreur est survenue lors de l'export des données.");
+    } finally {
+        exporting.value = false;
+    }
+}
+
 </script>
 
 <template>
@@ -169,7 +298,7 @@ const evalData = computed(() => ({
                     <div class="flex items-center gap-2 relative">
                         <label class="text-sm font-medium text-gray-700 whitespace-nowrap">Semaines :</label>
                         <div class="relative">
-                            <button 
+                            <button
                                 type="button"
                                 @click="showWeekDropdown = !showWeekDropdown"
                                 class="block w-full md:w-56 rounded-md border-gray-300 border shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm bg-white px-3 py-2 text-left flex items-center justify-between"
@@ -179,34 +308,34 @@ const evalData = computed(() => ({
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                                 </svg>
                             </button>
-                            <div 
-                                v-if="showWeekDropdown" 
+                            <div
+                                v-if="showWeekDropdown"
                                 class="absolute z-50 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto"
                             >
                                 <div class="sticky top-0 bg-gray-50 border-b border-gray-200 px-3 py-2 flex gap-2">
-                                    <button 
-                                        type="button" 
-                                        @click="selectAllWeeks" 
+                                    <button
+                                        type="button"
+                                        @click="selectAllWeeks"
                                         class="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
                                     >
                                         Tout sélectionner
                                     </button>
                                     <span class="text-gray-300">|</span>
-                                    <button 
-                                        type="button" 
-                                        @click="clearAllWeeks" 
+                                    <button
+                                        type="button"
+                                        @click="clearAllWeeks"
                                         class="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
                                     >
                                         Tout désélectionner
                                     </button>
                                 </div>
-                                <label 
-                                    v-for="week in weeks" 
-                                    :key="week.id" 
+                                <label
+                                    v-for="week in weeks"
+                                    :key="week.id"
                                     class="flex items-center px-3 py-2 hover:bg-gray-100 cursor-pointer"
                                 >
-                                    <input 
-                                        type="checkbox" 
+                                    <input
+                                        type="checkbox"
                                         :checked="selectedWeekIds.includes(week.id)"
                                         @change="toggleWeek(week.id)"
                                         class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 mr-2"
@@ -216,17 +345,17 @@ const evalData = computed(() => ({
                             </div>
                         </div>
                         <!-- Overlay pour fermer le dropdown en cliquant ailleurs -->
-                        <div 
-                            v-if="showWeekDropdown" 
-                            class="fixed inset-0 z-40" 
+                        <div
+                            v-if="showWeekDropdown"
+                            class="fixed inset-0 z-40"
                             @click="showWeekDropdown = false"
                         ></div>
                     </div>
                     <div class="flex items-center gap-2">
                         <label for="promotion-select" class="text-sm font-medium text-gray-700 whitespace-nowrap">Promotion :</label>
-                        <select 
-                            id="promotion-select" 
-                            v-model="promotionId" 
+                        <select
+                            id="promotion-select"
+                            v-model="promotionId"
                             @change="handleFilterChange"
                             class="block w-full md:w-48 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
                         >
@@ -236,9 +365,18 @@ const evalData = computed(() => ({
                             </option>
                         </select>
                     </div>
+                    <button
+                        type="button"
+                        class="export-button"
+                        :disabled="exporting"
+                        @click="exportCsv"
+                    >
+                        <span v-if="!exporting">Exporter en CSV</span>
+                        <span v-else>Export en cours…</span>
+                    </button>
                 </div>
             </div>
-            
+
              <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- Types Cours -->
                 <div class="bg-white p-6 rounded-lg shadow h-96 flex flex-col">
@@ -293,3 +431,32 @@ const evalData = computed(() => ({
         </div>
     </MainLayout>
 </template>
+<style>
+.export-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid #e5e7eb;
+    background: white;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: #374151;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.export-button:hover:enabled {
+    border-color: black;
+    background: rgb(197, 195, 195);
+    color: black;
+    transform: translateY(-1px);
+}
+
+.export-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+</style>

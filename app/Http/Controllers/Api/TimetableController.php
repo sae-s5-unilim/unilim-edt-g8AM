@@ -659,6 +659,28 @@ class TimetableController extends Controller
         ], 422);
     }
 
+    public function csvTeacher(Request $request): JsonResponse
+    {
+        // On valide que le front envoie bien un tableau d'identifiants
+        $validated = $request->validate([
+            'weekIdList'   => 'required|array',
+            'weekIdList.*' => 'integer',
+        ]);
+
+        // Requête de base avec les relations nécessaires
+        $query = Timetable::with([
+            'teachers',
+            'teaching',
+            'teachers.user',
+            'week',
+        ]);
+
+        // On applique le filtre sur la liste des semaines
+        $timetables = $query->whereIn('week_id', $validated['weekIdList'])->get();
+
+        return response()->json($timetables);
+    }
+
     public function groups(Request $request, $yearId): JsonResponse
     {
         $promotions = Promotion::where('year_id', $yearId)
