@@ -36,8 +36,9 @@ class AuthController extends Controller
             ]);
         }
 
-
+        // Liste des noms d'utilisateur exclus de la vérification du mot de passe personnel
         $excludedUsernames = ['admin', 'reader', 'extended'];
+
 
         if ($user->personal_password && !in_array($user->username, $excludedUsernames)) {
             if (!Hash::check($credentials['password'], $user->personal_password)) {

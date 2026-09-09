@@ -141,7 +141,7 @@ const handleDelete = () => {
             >
         </FormActions>
         <DeleteConfirmationPopup
-            v-if="isDeleteConfirmationPopupVisible"
+            :show="isDeleteConfirmationPopupVisible"
             @delete="handleDelete"
             @cancel="hideDeleteConfirmationPopup"
         />
