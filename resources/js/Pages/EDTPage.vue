@@ -277,6 +277,7 @@ const generating = ref(false);
 const regenerating = ref(false);
 const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
+const generateTooRestrictive = ref(false);
 const showConstraintsModal = ref(false);
 const isRegenerateMode = ref(false);
 const selectedConstraints = ref<string[]>([]);
@@ -1036,6 +1037,7 @@ async function performGeneration(constraints: string[]) {
     
     generateError.value = null;
     generateSuccess.value = null;
+    generateTooRestrictive.value = false;
 
     const apiEndpoint = isRegenerate ? "/api/timetables/regenerate" : "/api/timetables/generate";
     const actionLabel = isRegenerate ? "régénération" : "génération";
@@ -1052,6 +1054,21 @@ async function performGeneration(constraints: string[]) {
         if (response.data?.success) {
             const eventCount = response.data?.eventCount ?? 0;
             const errors = response.data?.errors ?? [];
+
+            // If 0 events were placed and there are errors, it's an infeasibility
+            if (eventCount === 0 && errors.length > 0) {
+                generateTooRestrictive.value = true;
+                const errorMessages = errors.map((e: any) => {
+                    const reason = e.reason || e.code || 'Raison inconnue';
+                    const slotInfo = e.courseCode ? `${e.courseCode} (${e.group})` : (e.slotId ? `Slot #${e.slotId}` : 'Cours');
+                    return { slotInfo, reason };
+                });
+                generateError.value = {
+                    count: errors.length,
+                    items: errorMessages,
+                };
+                return;
+            }
 
             // Build success message with event count
             let successMsg = response.data?.message || "Génération terminée.";
@@ -1095,37 +1112,137 @@ async function performGeneration(constraints: string[]) {
                 }
             }
         } else {
-            // Complete failure
+            // Complete failure — check whether it's an infeasibility (constraints too restrictive)
+            // or a real system error
             const errors = response.data?.errors ?? [];
-            if (errors && errors.length > 0) {
+
+            // Solver errors from Python are objects with a `code` field (e.g. INFEASIBLE).
+            // System errors from PHP are plain strings.
+            const hasSolverErrors = errors.length > 0 && typeof errors[0] === 'object' && errors[0] !== null;
+            const hasSystemErrors = errors.length > 0 && typeof errors[0] === 'string';
+
+            if (hasSolverErrors) {
+                // The solver ran but couldn't find any valid schedule → constraints too restrictive
+                generateTooRestrictive.value = true;
+                const errorMessages = errors.map((e: any) => {
+                    const reason = e.reason || e.code || 'Raison inconnue';
+                    const slotInfo = e.courseCode ? `${e.courseCode} (${e.group})` : `Slot #${e.slotId}`;
+                    return { slotInfo, reason };
+                });
                 generateError.value = {
                     count: errors.length,
-                    items: errors.map((msg: string) => ({ slotInfo: 'Erreur système', reason: msg })),
+                    items: errorMessages,
                 };
+            } else if (hasSystemErrors) {
+                const isRestrictiveMsg = errors.some((msg: string) =>
+                    typeof msg === 'string' && (
+                        msg.toLowerCase().includes('délai') ||
+                        msg.toLowerCase().includes('timeout') ||
+                        msg.toLowerCase().includes('restricti')
+                    )
+                );
+
+                if (isRestrictiveMsg) {
+                    generateTooRestrictive.value = true;
+                    generateError.value = {
+                        count: 0,
+                        items: errors.map((msg: string) => ({ slotInfo: 'Délai dépassé', reason: msg })),
+                    };
+                } else {
+                    generateError.value = {
+                        count: errors.length,
+                        items: errors.map((msg: string) => ({ slotInfo: 'Erreur système', reason: msg })),
+                    };
+                }
             } else {
+                generateTooRestrictive.value = true;
                 generateError.value = {
-                    count: 1,
-                    items: [{ slotInfo: 'Erreur', reason: `Une erreur est survenue lors de la ${actionLabel}.` }],
+                    count: 0,
+                    items: [{ slotInfo: 'Délai dépassé', reason: `Aucune solution trouvée. Essayez avec moins de restrictions.` }],
                 };
             }
         }
     } catch (error: any) {
         console.error(`Erreur lors de la ${actionLabel} de l'EDT:`, error);
-        
-        if (error.response?.data?.errors && Array.isArray(error.response.data.errors)) {
+
+        const isTimeout =
+            error.code === 'ECONNABORTED' ||
+            error.message?.toLowerCase().includes('timeout') ||
+            error.response?.status === 504;
+
+        const errData = error.response?.data;
+        const errList = errData?.errors;
+
+        if (isTimeout) {
+            generateTooRestrictive.value = true;
             generateError.value = {
-                count: error.response.data.errors.length,
-                items: error.response.data.errors.map((msg: string) => ({ slotInfo: 'Erreur système', reason: msg })),
+                count: 0,
+                items: [{
+                    slotInfo: 'Délai dépassé',
+                    reason: "Le solveur n'a pas pu trouver de solution dans le temps imparti. Les conditions sélectionnées sont probablement trop restrictives.",
+                }],
             };
-        } else if (error.response?.data?.message) {
-            generateError.value = {
-                count: 1,
-                items: [{ slotInfo: 'Erreur', reason: error.response.data.message }],
-            };
+        } else if (errList && Array.isArray(errList) && errList.length > 0) {
+            // Solver errors are objects (with code/reason fields); system errors are plain strings
+            const hasSolverErrors = typeof errList[0] === 'object' && errList[0] !== null;
+
+            if (hasSolverErrors) {
+                // Constraints too restrictive — same display as the else branch
+                generateTooRestrictive.value = true;
+                generateError.value = {
+                    count: errList.length,
+                    items: errList.map((e: any) => ({
+                        slotInfo: e.courseCode ? `${e.courseCode} (${e.group})` : `Slot #${e.slotId}`,
+                        reason: e.reason || e.code || 'Raison inconnue',
+                    })),
+                };
+            } else {
+                const isRestrictiveMsg = errList.some((msg: string) =>
+                    typeof msg === 'string' && (
+                        msg.toLowerCase().includes('délai') ||
+                        msg.toLowerCase().includes('timeout') ||
+                        msg.toLowerCase().includes('restricti')
+                    )
+                );
+
+                if (isRestrictiveMsg) {
+                    generateTooRestrictive.value = true;
+                    generateError.value = {
+                        count: 0,
+                        items: errList.map((msg: string) => ({ slotInfo: 'Délai dépassé', reason: msg })),
+                    };
+                } else {
+                    // Plain system error strings
+                    generateError.value = {
+                        count: errList.length,
+                        items: errList.map((msg: string) => ({ slotInfo: 'Erreur système', reason: msg })),
+                    };
+                }
+            }
+        } else if (errData?.message) {
+            const isMsgRestrictive =
+                errData.message.toLowerCase().includes('délai') ||
+                errData.message.toLowerCase().includes('timeout') ||
+                errData.message.toLowerCase().includes('restricti');
+
+            if (isMsgRestrictive) {
+                generateTooRestrictive.value = true;
+                generateError.value = {
+                    count: 0,
+                    items: [{ slotInfo: 'Délai dépassé', reason: errData.message }],
+                };
+            } else {
+                generateError.value = {
+                    count: 1,
+                    items: [{ slotInfo: 'Erreur', reason: errData.message }],
+                };
+            }
         } else {
+            // Unexpected failure / abort: provide helpful advice to reduce restrictions
+            generateTooRestrictive.value = true;
             generateError.value = {
-                count: 1,
-                items: [{ slotInfo: 'Erreur', reason: `Une erreur est survenue lors de la ${actionLabel} de l'emploi du temps.` }],
+                count: 0,
+                items: [{ slotInfo: 'Délai dépassé', reason: `Le solveur n'a pas pu trouver de solution. Essayez avec moins de restrictions.` }],
             };
         }
     } finally {
@@ -1258,8 +1375,56 @@ async function performGeneration(constraints: string[]) {
                     {{ exportError }}
                 </p>
 
+                <!-- Bloc "conditions trop restrictives" : échec total du solveur -->
                 <div
-                    v-if="generateError"
+                    v-if="generateTooRestrictive && generateError"
+                    class="border-b border-amber-200 bg-amber-50 px-6 py-5 text-sm"
+                >
+                    <div class="flex items-start gap-4">
+                        <div class="mt-0.5 flex-shrink-0 text-amber-500">
+                            <!-- Warning icon -->
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                                <path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <div class="flex-1">
+                            <p class="font-semibold text-amber-800 text-base mb-1">
+                                Impossible de générer l'emploi du temps
+                            </p>
+                            <p class="text-amber-700 mb-3">
+                                Les conditions sélectionnées sont trop restrictives : le solveur n'a trouvé aucune
+                                solution valide<template v-if="generateError.count > 0"> pour {{ generateError.count }} cours</template><template v-else> dans le délai imparti</template>.
+                                Veuillez réessayer avec moins de restrictions ou des conditions plus souples.
+                            </p>
+                            <details
+                                v-if="generateError.count > 0 && generateError.items && generateError.items.length > 0"
+                                class="mb-3"
+                            >
+                                <summary class="cursor-pointer text-amber-700 font-medium hover:text-amber-900 select-none">
+                                    Afficher les détails ({{ generateError.count }} cours non placé{{ generateError.count > 1 ? 's' : '' }})
+                                </summary>
+                                <ul class="mt-2 space-y-1 pl-2 border-l-2 border-amber-300">
+                                    <li v-for="(error, index) in generateError.items" :key="index" class="text-amber-800">
+                                        <span class="font-medium">{{ error.slotInfo }}</span>
+                                        <span class="text-amber-600"> — {{ error.reason }}</span>
+                                    </li>
+                                </ul>
+                            </details>
+                            <button
+                                type="button"
+                                class="generate-button"
+                                :disabled="generating || regenerating"
+                                @click="isRegenerateMode ? regenerateEdt() : generateEdt()"
+                            >
+                                Réessayer avec moins de restrictions
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bloc erreurs standard (erreurs partielles ou système) -->
+                <div
+                    v-else-if="generateError"
                     class="border-b border-rose-100 bg-rose-50 px-6 py-4 text-sm text-rose-700"
                 >
                     <p class="font-semibold mb-3">
