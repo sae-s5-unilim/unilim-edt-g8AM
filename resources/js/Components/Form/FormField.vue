@@ -64,6 +64,7 @@ const emitFocus = (event: FocusEvent) => emit("focus", event);
             <BaseSelect
                 v-if="resolvedType === FormInputType.SELECT"
                 v-bind="controlAttrs"
+                :name="controlId"
                 :id="controlId"
                 :aria-describedby="describedBy"
                 :model-value="props.modelValue as string | number | Array<string | number> | null"
@@ -76,6 +77,7 @@ const emitFocus = (event: FocusEvent) => emit("focus", event);
             <BaseCheckbox
                 v-else-if="resolvedType === FormInputType.CHECKBOX"
                 v-bind="controlAttrs"
+                :name="controlId"
                 :id="controlId"
                 :aria-describedby="describedBy"
                 :model-value="(props.modelValue as boolean | string | number | null) ?? false"
@@ -90,6 +92,7 @@ const emitFocus = (event: FocusEvent) => emit("focus", event);
             <BaseTextarea
                 v-else-if="resolvedType === FormInputType.TEXTAREA"
                 v-bind="controlAttrs"
+                :name="controlId"
                 :id="controlId"
                 :aria-describedby="describedBy"
                 :model-value="props.modelValue as string | null"
@@ -102,6 +105,7 @@ const emitFocus = (event: FocusEvent) => emit("focus", event);
             <BaseInput
                 v-else
                 v-bind="controlAttrs"
+                :name="controlId"
                 :id="controlId"
                 :aria-describedby="describedBy"
                 :model-value="props.modelValue as string | number | null"
