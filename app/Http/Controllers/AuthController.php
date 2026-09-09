@@ -32,27 +32,28 @@ class AuthController extends Controller
 
         if (!$user) {
             return redirect()->route('login')->withErrors([
-                'username' => 'Identifiants incorrects.',
+                'username' => 'Identifiant incorrect.',
             ]);
         }
 
-        $excludedUsernames = ['admin', 'reader', 'extended_reader'];
+
+        $excludedUsernames = ['admin', 'reader', 'extended'];
 
         if ($user->personal_password && !in_array($user->username, $excludedUsernames)) {
             if (!Hash::check($credentials['password'], $user->personal_password)) {
                 return redirect()->route('login')->withErrors([
-                    'username' => 'Identifiants incorrects.',
+                    'password' => 'Mot de passe incorrect.',
                 ]);
             }
         } elseif (!is_null($user->password)) {
             if (!Hash::check($credentials['password'], $user->password)) {
                 return redirect()->route('login')->withErrors([
-                    'username' => 'Identifiants incorrects.',
+                    'password' => 'Mot de passe incorrect.',
                 ]);
             }
         } else {
             return redirect()->route('login')->withErrors([
-                'username' => 'Identifiants incorrects.',
+                'password' => 'Mot de passe incorrect.',
             ]);
         }
 

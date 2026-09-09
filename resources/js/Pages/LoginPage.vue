@@ -24,6 +24,9 @@
             v-model="form.password"
             placeholder="Mot de passe"
           />
+          <div v-if="form.errors.password" class="error-message">
+            {{ form.errors.password }}
+          </div>
         </div>
         <button type="submit" class="login-button" :disabled="form.processing">
           Se connecter
