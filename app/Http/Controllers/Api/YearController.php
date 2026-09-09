@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Year;
+use App\Services\YearCloneService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -96,4 +97,44 @@ class YearController extends Controller
             ], 500);
         }
     }
+
+    public function clone(Request $request, $id, YearCloneService $cloneService): JsonResponse
+    {
+        try {
+            $request->validate([
+                'name' => 'required|string|max:255|unique:years,name',
+            ]);
+
+            $sourceYear = Year::find($id);
+            if (!$sourceYear) {
+                return response()->json([
+                    'error' => 'Année source non trouvée'
+                ], 404);
+            }
+
+            $newYear = $cloneService->duplicateYear($sourceYear, $request->name);
+
+            return response()->json([
+                'message' => 'Année dupliquée avec succès',
+                'year' => [
+                    'id' => $newYear->id,
+                    'name' => $newYear->name,
+                    'periodicity' => $newYear->periodicity
+                ]
+            ], 201);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'error' => 'Données invalides',
+                'messages' => $e->errors()
+            ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'Une erreur est survenue lors de la duplication',
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
 }
+
+

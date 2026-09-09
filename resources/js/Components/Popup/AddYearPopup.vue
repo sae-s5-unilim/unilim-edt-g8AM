@@ -33,18 +33,24 @@ onMounted(async () => {
 });
 
 const handleSubmit = async () => {
+    if (!yearName.value.trim()) return;
+
     try {
         if (duplicateFromPrevious.value) {
+            if (!previousYear.value) return;
             await axios.post(`/api/years/${previousYear.value}/clone`, {
                 name: yearName.value,
             });
         } else {
+            if (!periodicity.value) return;
             await axios.post("/api/years", {
                 name: yearName.value,
                 periodicity: periodicity.value,
             });
         }
+        emit("add");
         emit("close");
+        window.location.reload();
     } catch (error) {
         console.error("Erreur lors de la création de l'année:", error);
     }
