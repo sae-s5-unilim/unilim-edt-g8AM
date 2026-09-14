@@ -42,12 +42,6 @@ const handlePromotionDeleted = (id: number) => {
     }
 };
 
-const handleGroupDeleted = (id: number) => {
-    if (selectedGroupId.value === id) {
-        unselectGroup();
-    }
-};
-
 const handleSubgroupSuccessfullyEdited = () => {
     // Trigger a refresh of the groups list
     subgroupEditedTrigger.value += 1;
@@ -70,7 +64,6 @@ const handleSubgroupSuccessfullyEdited = () => {
                 :selectedGroupId="selectedGroupId"
                 :subgroupEditedTrigger="subgroupEditedTrigger"
                 @select="handleGroupSelect"
-                @successfullyDeleted="handleGroupDeleted"
             />
             <SubgroupListManager
                 :groupId="selectedGroupId"

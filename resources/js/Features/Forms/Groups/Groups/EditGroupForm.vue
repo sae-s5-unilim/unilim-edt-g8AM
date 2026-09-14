@@ -5,9 +5,6 @@
  * It emits a "successfullyEdited" event with the edited group as argument when the
  * edition is successful.
  *
- * It emits a "successfullyDeleted" event with the deleted group as argument when the
- * deletion is successful.
- *
  * It emits an "edited" event when the user has changed the group's name.
  *
  * It uses the yearId and group props to determine the year and group to edit.
@@ -19,7 +16,6 @@ import { Group } from "@/types/models/groups";
 import { MESSAGES } from "@/constants";
 import { reactive, ref, watch } from "vue";
 import ErrorPopup from "@/Features/Popups/ErrorPopup.vue";
-import DeleteConfirmationPopup from "@/Features/Popups/DeleteConfirmationPopup.vue";
 import { useGroupService } from "@/services/groups/groupService";
 import { useErrorMessage } from "@/composables/useErrorMessage";
 
@@ -27,7 +23,6 @@ const props = defineProps<{ group: Group }>();
 
 const emit = defineEmits([
     "successfullyEdited",
-    "successfullyDeleted",
     "edited",
 ]);
 
@@ -35,7 +30,6 @@ const groupService = useGroupService();
 
 const editedGroup = reactive<Group>({ ...props.group });
 const nameError = ref<string | undefined>();
-const isDeleteConfirmationPopupVisible = ref<boolean>(false);
 const isSyncingFromProps = ref(false);
 
 const { errorMessage, setError, resetError } = useErrorMessage();
@@ -51,13 +45,6 @@ watch(
     },
     { deep: true }
 );
-
-const showDeleteConfirmationPopup = () => {
-    isDeleteConfirmationPopupVisible.value = true;
-    console.log("hello");
-}
-const hideDeleteConfirmationPopup = () =>
-    (isDeleteConfirmationPopupVisible.value = false);
 
 watch(
     () => editedGroup.name,
@@ -80,17 +67,6 @@ const handleEdit = async () => {
         .then((returnedGroup) => emit("successfullyEdited", returnedGroup))
         .catch((error) => setError(error));
 };
-
-const handleDelete = async () => {
-    resetError();
-    groupService
-        .deleteGroup(editedGroup.id!)
-        .then(() => {
-            hideDeleteConfirmationPopup();
-            emit("successfullyDeleted", editedGroup.id);
-        })
-        .catch((error) => setError(error));
-};
 </script>
 
 <template>
@@ -107,17 +83,7 @@ const handleDelete = async () => {
                 @click="handleEdit"
                 >Sauvegarder</FormButton
             >
-            <FormButton
-                class="bg-red-500 text-white w-full sm:w-auto"
-                @click="showDeleteConfirmationPopup"
-                >Supprimer</FormButton
-            >
         </FormActions>
-        <DeleteConfirmationPopup
-            :show="isDeleteConfirmationPopupVisible"
-            @delete="handleDelete"
-            @cancel="hideDeleteConfirmationPopup"
-        />
         <ErrorPopup
             v-if="errorMessage"
             :message="errorMessage!"

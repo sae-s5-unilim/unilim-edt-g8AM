@@ -195,27 +195,4 @@ class GroupController extends Controller
         }
     }
 
-    public function deleteGroup($group): JsonResponse
-    {
-        try {
-            $groupToDelete = Group::with(['subgroups', 'promotion', 'slots'])
-                ->find($group);
-
-            if (!$groupToDelete) {
-                return response()->json([
-                    'error' => 'Groupe non trouvé'
-                ], 404);
-            }
-
-            $groupToDelete->delete();
-
-            return response()->json([]);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'error' => 'Une erreur est survenue lors de la suppression',
-                'message' => $e->getMessage()
-            ], 500);
-        }
-    }
 }
