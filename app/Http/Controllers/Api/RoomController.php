@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class RoomController extends Controller
 {
@@ -66,7 +67,7 @@ class RoomController extends Controller
         ]);
     }
 
-        public function getRoom($room_id): JsonResponse
+    public function getRoom($room_id): JsonResponse
     {
         try {
             $room = Room::with(['availabilities.week'])->find($room_id);
@@ -215,6 +216,15 @@ class RoomController extends Controller
                     foreach ($incoming as $availabilityData) {
                         Log::info('Processing availability item', ['data' => $availabilityData]);
 
+                        $startHour = Carbon::createFromFormat('H:i', $availabilityData['available_from']);
+                        $endHour = Carbon::createFromFormat('H:i', $availabilityData['available_to']);
+
+                        if ($startHour > $endHour || $startHour=="" || $endHour=="") {
+                            return response()->json([
+                                'error' => 'L\'heure de début de l\'indisponibilité est supérieur à l\'heure de début',
+                            ], 422);
+                        }
+
                         $weekIdRaw = $availabilityData['week_id'] ?? null;
                         // normaliser "null" string -> null
                         if (is_string($weekIdRaw) && strtolower($weekIdRaw) === 'null') {
@@ -256,7 +266,7 @@ class RoomController extends Controller
             Log::info('Room updated successfully', ['room_id' => $room->id, 'availabilities_count' => $room->availabilities->count()]);
 
             return response()->json([
-                'message' => 'Salle mise à jour avec succès',
+                'error' => 'Salle mise à jour avec succès',
                 'room' => $room,
             ], 200);
 
