@@ -927,7 +927,6 @@ const getAvailableZones = (day: string) => {
     line-height: 1.15;
     pointer-events: auto;
     box-sizing: border-box;
-    cursor: move;
     transition: all 0.2s ease;
 }
 
