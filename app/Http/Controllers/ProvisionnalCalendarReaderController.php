@@ -9,6 +9,6 @@ class ProvisionnalCalendarReaderController extends Controller
 {
     public function show()
     {
-        return Inertia::render('ReaderCalendarPage');
+        return Inertia::render('AdminCalendarPage');
     }
 }
