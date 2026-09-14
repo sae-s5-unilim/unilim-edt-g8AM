@@ -28,7 +28,6 @@ const props = defineProps<{ groupId: number }>();
 const emit = defineEmits([
     "cancel",
     "successfullyEdited",
-    "successfullyDeleted",
 ]);
 
 const groupService = useGroupService();
@@ -73,11 +72,6 @@ const handleSuccessfullyEdited = (group: Group) => {
     hideCloseWithoutSaveConfirmationPopup();
     emit("successfullyEdited", group);
 };
-
-const handleSuccessfullyDeleted = (id: number) => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("successfullyDeleted", id);
-};
 </script>
 
 <template>
@@ -86,7 +80,6 @@ const handleSuccessfullyDeleted = (id: number) => {
             v-if="group"
             :group="group"
             @successfullyEdited="handleSuccessfullyEdited"
-            @successfullyDeleted="handleSuccessfullyDeleted"
             @edited="handleHasBeenEdited"
         />
         <div v-else class="w-full flex justify-center">

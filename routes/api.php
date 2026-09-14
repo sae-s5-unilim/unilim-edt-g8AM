@@ -66,7 +66,6 @@ Route::middleware(['auth', 'api.logger'])->group(function () {
         Route::put('/group/{group}', [GroupController::class, 'updateGroup']);
         Route::put('/subgroup/{subgroup}', [SubgroupController::class, 'updateSubgroup']);
         Route::delete('/promotion/{promotion}', [PromotionController::class, 'deletePromotion']);
-        Route::delete('/group/{group}', [GroupController::class, 'deleteGroup']);
         Route::delete('/subgroup/{subgroup}', [SubgroupController::class, 'deleteSubgroup']);
 
         Route::post('/teacher/{year}', [TeacherController::class, 'storeTeacher']);

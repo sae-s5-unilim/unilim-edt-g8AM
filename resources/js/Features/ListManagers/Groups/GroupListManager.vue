@@ -21,7 +21,6 @@ const emit = defineEmits([
     "select",
     "successfullyAdded",
     "successfullyEdited",
-    "successfullyDeleted",
 ]);
 
 const groupService = useGroupService();
@@ -94,12 +93,6 @@ const handleSuccessfullyEdited = (group: Group) => {
     emit("successfullyEdited", group);
 };
 
-const handleSuccessfullyDeleted = (id: number) => {
-    hideEditGroupPopup();
-    fetchGroups();
-    emit("successfullyDeleted", id);
-};
-
 const resetErrorMessage = () => (errorMessage.value = undefined);
 </script>
 
@@ -125,7 +118,6 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
             v-if="groupToEditId"
             :groupId="groupToEditId"
             @successfullyEdited="handleSuccessfullyEdited"
-            @successfullyDeleted="handleSuccessfullyDeleted"
             @cancel="hideEditGroupPopup"
         />
         <ErrorPopup

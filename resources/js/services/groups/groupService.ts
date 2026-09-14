@@ -66,26 +66,10 @@ export const useGroupService = () => {
         );
     };
 
-    const deleteGroup = (groupId: number): Promise<Group> => {
-        return new Promise((resolve, reject) =>
-            axios
-                .delete(`${API_ENDPOINTS.GROUP}/${groupId}`)
-                .then((response) => resolve(response.data))
-                .catch((error) => {
-                    if (error.response?.data?.error) {
-                        reject(error.response.data.error);
-                    } else {
-                        reject(MESSAGES.DEFAULT_ERROR_MESSAGE);
-                    }
-                })
-        );
-    };
-
     return {
         getGroups,
         getGroup,
         addGroup,
         updateGroup,
-        deleteGroup,
     };
 };
