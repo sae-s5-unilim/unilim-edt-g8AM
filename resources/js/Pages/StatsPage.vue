@@ -193,7 +193,6 @@ async function exportCsv() {
         }> = {};
 
         for (const ev of events) {
-            console.log(ev)
             if (ev.is_neutralized) continue;
 
             // Durée en heures (conversion minutes -> heures)
