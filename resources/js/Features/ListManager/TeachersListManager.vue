@@ -16,10 +16,6 @@ const showAddPopup = ref(false);
 const showEditPopup = ref(false);
 const selectedTeacher = ref<Teacher | null>(null);
 
-const openAddPopup = () => {
-  showAddPopup.value = true;
-};
-
 const handleEdit = (teacher: Teacher) => {
   selectedTeacher.value = teacher;
   showEditPopup.value = true;
@@ -47,16 +43,8 @@ const handleAdd = (newTeacher: Partial<Teacher>) => {
   <div class="teachers-list-manager h-full w-full">
     <ListManager
       title="Enseignants"
-      hasAdd
       :items="teachers"
-      @add="openAddPopup"
       @edit="handleEdit"
-    />
-
-    <AddTeacherPopup
-      v-if="showAddPopup"
-      @close="showAddPopup = false"
-      @add="handleAdd"
     />
 
     <EditTeacherPopup

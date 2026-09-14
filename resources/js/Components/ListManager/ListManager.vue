@@ -65,6 +65,10 @@ const handleDelete = hasListener("delete") ? (itemId: number) => {
     emit("delete", itemId);
 } : undefined;
 
+const handleAdd = () => {
+    emit("add");
+};
+
 const handleNextPeriod = () => {
     if (!props.periods?.length) return;
     selectedPeriodId.value =
@@ -112,9 +116,12 @@ const selectedPeriodName = computed(
         <h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
         <SearchBar
             placeholder="Rechercher..."
+            :hasAdd
+            :canAdd
             :hasImport
             class="mb-4"
             @input="handleSearch"
+            @addClick="handleAdd"
         />
 
         <Filter
