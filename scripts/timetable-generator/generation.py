@@ -9,8 +9,6 @@ from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
 from models.jours import Jour
 from models.salle import Salle
 
-tic = datetime.datetime.now()
-
 FILE_NAME = "edt.json"
 
 # Gérer jours fériés contrainte et préferences
@@ -102,6 +100,7 @@ def duree_en_creneaux(duree_heures: float) -> int:
 # Utilise la méthode récursive pour obtenir tous les sous-groupes (incluant les sous-groupes des sous-groupes)
 # ------------------------
 def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_enseignants: List[IndisponibiliteEnseignant], indisponibilites_salles: List[IndisponibiliteSalle], constraints: Dict[str, bool] = None) -> Dict[str, Any]:
+    tic = datetime.datetime.now()
     # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
     model = cp_model.CpModel()
     
@@ -431,6 +430,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
     # ------------------------
     print("Résolution...")
     solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = 30.0  # Laisse le temps au solveur de trouver une solution complète
     status = solver.Solve(model)
 
     # ------------------------

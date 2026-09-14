@@ -29,7 +29,7 @@ from models.salle import Salle
 #     Salle(17, "AmpB", 156, 0, 156),
 #     Salle(18, "AC", 120, 0, 120),
 # ]
-salles = fetch_rooms()
+salles: List[Salle] = []
 
 def get_salle(id: int) -> Salle:
     """
@@ -150,7 +150,7 @@ def get_salle(id: int) -> Salle:
 #     Matiere(92, "TIN16A6M", "Évolution d’une application existante"),
 # ]
 
-matieres = fetch_teachings()
+matieres: List[Matiere] = []
 
 def get_matiere(id: int) -> Matiere:
     """
@@ -203,7 +203,7 @@ def get_matiere(id: int) -> Matiere:
 #     g1a, g1b, g2a, g2b, g3a, g3b, g4a, g4b, g5a, g5b, g7a, g7b, g8a,
 #     but1, but2, but3, g1, g2, g3, g4, g5, g7, g8
 # ]
-groupes = fetch_groups()
+groupes: List[Groupe] = []
 
 def get_groupe(id: int, type_groupe: Optional[str] = None) -> Groupe:
     """
@@ -261,7 +261,19 @@ def get_groupe(id: int, type_groupe: Optional[str] = None) -> Groupe:
 #     Enseignant(29, "JF", "Anais", "Poursat"),
 #     Enseignant(30, "JPN", "Anais", "Poursat"),
 # ]
-enseignants = fetch_teachers()
+enseignants: List[Enseignant] = []
+
+
+def load_data(force: bool = False):
+    """Charge toutes les données de base depuis l'API (salles, matières, groupes, enseignants)."""
+    global salles, matieres, groupes, enseignants
+    if not force and salles and matieres and groupes and enseignants:
+        return
+    salles = fetch_rooms()
+    matieres = fetch_teachings()
+    groupes = fetch_groups()
+    enseignants = fetch_teachers()
+    print(f"Données chargées : {len(salles)} salles, {len(matieres)} matières, {len(groupes)} groupes, {len(enseignants)} enseignants")
 
 def get_enseignant(id: int) -> Enseignant:
     """
@@ -477,5 +489,3 @@ def incrementer(valeur: List[int]) -> int:
 #     Cours(incrementer(i), get_matiere(80), [get_groupe(13)], TypeCours.TD, [get_enseignant(10)], 4, [get_salle(5)], False),
     
 # ]
-
-cours = fetch_time_slots(1)

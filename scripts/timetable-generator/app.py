@@ -92,13 +92,16 @@ def run_generation(week_id: int, constraints: Dict[str, bool] = None, from_scrat
         # Load base data (teachers, groups, subjects)
         import data.data as data_module
         
+        # Charger les données de base depuis l'API (salles, matières, groupes, enseignants)
+        data_module.load_data()
+        
         # Fetch courses for the week
         if from_scratch:
             cours = fetch_time_slots(week_id)
         else:
             cours = fetch_courses(week_id)
         
-        salles = fetch_rooms()
+        salles = data_module.salles
         
         # Check if there are courses to generate
         if not cours:
@@ -128,11 +131,14 @@ def run_generation(week_id: int, constraints: Dict[str, bool] = None, from_scrat
             constraints=constraints
         )
         
-        # Return success response with events and errors
+        events = result.get('events', [])
+        errors = result.get('errors', [])
+        
+        # Return response with events and errors
         return {
-            'success': True,
-            'events': result.get('events', []),
-            'errors': result.get('errors', [])
+            'success': len(events) > 0,
+            'events': events,
+            'errors': errors
         }
         
     except Exception as e:
@@ -168,11 +174,11 @@ def generate_year(yearId: int, weekId: int):
             'errors': result.get('errors', [])
         }), 200
     else:
-        # Return errors with status 500
+        # Return errors with status 422 (contraintes trop restrictives / données invalides)
         return jsonify({
             'success': False,
             'errors': result.get('errors', [])
-        }), 500
+        }), 422
         
 @app.route('/years/<int:yearId>/weeks/<int:weekId>/regenerate', methods=['POST'])
 def regenerate_year(yearId: int, weekId: int):
@@ -191,11 +197,11 @@ def regenerate_year(yearId: int, weekId: int):
             'errors': result.get('errors', [])
         }), 200
     else:
-        # Return errors with status 500
+        # Return errors with status 422 (contraintes trop restrictives / données invalides)
         return jsonify({
             'success': False,
             'errors': result.get('errors', [])
-        }), 500
+        }), 422
 
 if __name__ == '__main__':
     socket.setdefaulttimeout(RESPONSE_TIMEOUT)
