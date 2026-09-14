@@ -8,10 +8,13 @@ type SubgroupPayload = {
 };
 
 export const useSubgroupService = () => {
-    const getSubgroups = (groupId: number): Promise<Subgroup[]> => {
+    const getSubgroups = (groupId?: number): Promise<Subgroup[]> => {
+        const url = groupId
+            ? `${API_ENDPOINTS.SUBGROUPS}/${groupId}`
+            : API_ENDPOINTS.SUBGROUPS;
         return new Promise((resolve, reject) =>
             axios
-                .get(`${API_ENDPOINTS.SUBGROUPS}/${groupId}`)
+                .get(url)
                 .then((response) => resolve(response.data))
                 .catch((error) => {
                     if (error.response?.data?.error) {

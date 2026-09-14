@@ -52,8 +52,10 @@ watch(
     { deep: true }
 );
 
-const showDeleteConfirmationPopup = () =>
-    (isDeleteConfirmationPopupVisible.value = true);
+const showDeleteConfirmationPopup = () => {
+    isDeleteConfirmationPopupVisible.value = true;
+    console.log("hello");
+}
 const hideDeleteConfirmationPopup = () =>
     (isDeleteConfirmationPopupVisible.value = false);
 
@@ -112,7 +114,7 @@ const handleDelete = async () => {
             >
         </FormActions>
         <DeleteConfirmationPopup
-            v-if="isDeleteConfirmationPopupVisible"
+            :show="isDeleteConfirmationPopupVisible"
             @delete="handleDelete"
             @cancel="hideDeleteConfirmationPopup"
         />

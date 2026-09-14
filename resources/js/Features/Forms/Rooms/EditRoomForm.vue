@@ -223,7 +223,7 @@ const handleDelete = async () => {
             @close="resetError"
         />
         <DeleteConfirmationPopup
-            v-if="isDeleteConfirmationPopupVisible"
+            :show="isDeleteConfirmationPopupVisible"
             @delete="handleDelete"
             @cancel="hideDeleteConfirmationPopup"
         />

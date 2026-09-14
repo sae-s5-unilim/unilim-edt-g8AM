@@ -74,7 +74,6 @@ const handleSubgroupSuccessfullyEdited = () => {
             />
             <SubgroupListManager
                 :groupId="selectedGroupId"
-                :yearId
                 class="w-full h-full"
                 @successfullyEdited="handleSubgroupSuccessfullyEdited"
             />
