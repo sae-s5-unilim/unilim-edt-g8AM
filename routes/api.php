@@ -111,6 +111,10 @@ Route::middleware(['auth', 'api.logger'])->group(function () {
         Route::get('/timetables/years/{yearId}/weeks', [TimetableController::class, 'weeks']);
         Route::get('/timetables/years/{yearId}/groups', [TimetableController::class, 'groups']);
         Route::get('/timetables/events', [TimetableController::class, 'events']);
+        Route::get('/timetables/csvTeacher', [TimetableController::class, 'csvTeacher']);
+
+    Route::get('/slot-types', [SlotTypeController::class, 'index']);
+
     });
 });
 
