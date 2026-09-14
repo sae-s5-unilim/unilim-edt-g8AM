@@ -422,6 +422,12 @@ const updateSlot = async () => {
         return;
     }
 
+    if (selectedTeacherIds.value.length > 2) {
+        console.error("Plus de deux enseignants sélectionnés pour le créneau.");
+        teachersError.value = "Sélectionnez au maximum deux enseignants.";
+        return;
+    }
+
     try {
         if (!isPrevisional.value && popupData.value.slot.timetableId) {
              // Use Timetable API for EDT page
