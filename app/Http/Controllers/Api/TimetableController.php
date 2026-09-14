@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Timetable;
 use App\Models\Week;
+use App\Models\RoomAvailability;
+use App\Models\TeacherAvailability;
 use App\Models\Groups\Promotion;
 use App\Models\Groups\Subgroup;
 use App\Models\Slot;
@@ -345,6 +347,17 @@ class TimetableController extends Controller
     {
         $weekId = $timetable->week_id;
 
+        // If the user drags the event back to the exact original slot,
+        // the event is already valid there and must not be reinterpreted as
+        // an enforced conflict against its own room/teacher relations.
+        $storedDay = (int) $timetable->day_id;
+        $storedStartTime = $this->normalizeTime($timetable->start_time);
+        $incomingStartTime = $this->normalizeTime($startTime);
+
+        if ($dayIndex === $storedDay && $incomingStartTime === $storedStartTime) {
+            return null;
+        }
+
         // Calculate end time
         $start = Carbon::parse($startTime);
         $end = $start->copy()->addMinutes($duration);
@@ -359,6 +372,51 @@ class TimetableController extends Controller
 
         if ($this->violatesOperatingHours($dayIndex, $start, $end)) {
             return 'Ce créneau est en dehors des horaires autorisés.';
+        }
+
+        // 0. Check teacher and room availability windows.
+        // Availability windows represent intervals where a resource is allowed.
+        // A proposed slot must be fully contained in an availability record for each assigned resource.
+        $dayKey = (string) $dayIndex;
+
+        foreach ($timetable->teachers as $teacher) {
+            $teacherAvailableWindows = TeacherAvailability::where('teacher_id', $teacher->id)
+                ->where(function ($query) use ($weekId) {
+                    $query->whereNull('week_id')
+                        ->orWhere('week_id', $weekId);
+                })
+                ->where('day_id_enum', $dayKey)
+                ->get();
+
+            if ($teacherAvailableWindows->isNotEmpty()) {
+                $fitsTeacherWindow = $teacherAvailableWindows->contains(function ($availability) use ($start, $end) {
+                    return $this->slotFitsInsideWindow($start, $end, $availability->available_from, $availability->available_to);
+                });
+
+                if (!$fitsTeacherWindow) {
+                    return "Le professeur {$teacher->user->acronym} n'est pas disponible sur ce créneau.";
+                }
+            }
+        }
+
+        foreach ($timetable->rooms as $room) {
+            $roomAvailableWindows = RoomAvailability::where('room_id', $room->id)
+                ->where(function ($query) use ($weekId) {
+                    $query->whereNull('week_id')
+                        ->orWhere('week_id', $weekId);
+                })
+                ->where('day_id_enum', $dayKey)
+                ->get();
+
+            if ($roomAvailableWindows->isNotEmpty()) {
+                $fitsRoomWindow = $roomAvailableWindows->contains(function ($availability) use ($start, $end) {
+                    return $this->slotFitsInsideWindow($start, $end, $availability->available_from, $availability->available_to);
+                });
+
+                if (!$fitsRoomWindow) {
+                    return "La salle {$room->name} n'est pas disponible sur ce créneau.";
+                }
+            }
         }
 
         // 1. Check teacher availability
@@ -451,6 +509,26 @@ class TimetableController extends Controller
         }
 
         return null;
+    }
+
+    private function normalizeTime(?string $value): string
+    {
+        if ($value === null || trim($value) === '') {
+            return '';
+        }
+
+        return Carbon::parse($value)->format('H:i');
+    }
+
+    private function slotFitsInsideWindow(Carbon $start, Carbon $end, string $availabilityFrom, string $availabilityTo): bool
+    {
+        $slotStartMinutes = ($start->hour * 60) + $start->minute;
+        $slotEndMinutes = ($end->hour * 60) + $end->minute;
+
+        $windowStartMinutes = Carbon::parse($availabilityFrom)->hour * 60 + Carbon::parse($availabilityFrom)->minute;
+        $windowEndMinutes = Carbon::parse($availabilityTo)->hour * 60 + Carbon::parse($availabilityTo)->minute;
+
+        return $slotStartMinutes >= $windowStartMinutes && $slotEndMinutes <= $windowEndMinutes;
     }
 
     public function checkAvailability(Request $request, $weekId): JsonResponse
