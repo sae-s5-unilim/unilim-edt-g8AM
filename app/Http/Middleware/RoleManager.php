@@ -14,7 +14,7 @@ class RoleManager
      *
      * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
      */
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         if (!Auth::check()) {
             return redirect()->route('login');
@@ -22,18 +22,30 @@ class RoleManager
 
         $userRole = Auth::user()->role;
 
-        switch ($role) {
-            case 'admin':
-                if ($userRole->level === 0) {
-                    return $next($request);
+        $allowedRoles = [];
+        foreach ($roles as $role) {
+            foreach (explode(',', $role) as $r) {
+                $trimmed = trim($r);
+                if ($trimmed !== '') {
+                    $allowedRoles[] = $trimmed;
                 }
-                break;
-            case 'extended_reader':
-            case 'reader':
-                if ($userRole->level === 1 || $userRole->level === 2) {
-                    return $next($request);
-                }
-                break;
+            }
+        }
+
+        foreach ($allowedRoles as $role) {
+            switch ($role) {
+                case 'admin':
+                    if ($userRole->level === 0) {
+                        return $next($request);
+                    }
+                    break;
+                case 'extended_reader':
+                case 'reader':
+                    if ($userRole->level === 1 || $userRole->level === 2) {
+                        return $next($request);
+                    }
+                    break;
+            }
         }
 
         switch ($userRole->level) {

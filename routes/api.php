@@ -55,6 +55,10 @@ Route::middleware(['auth', 'api.logger'])->group(function () {
 
     Route::get('/slot-types', [SlotTypeController::class, 'index']);
 
+    Route::get('/timetables/years/{yearId}/weeks', [TimetableController::class, 'weeks']);
+    Route::get('/timetables/years/{yearId}/groups', [TimetableController::class, 'groups']);
+    Route::get('/timetables/events', [TimetableController::class, 'events']);
+
     Route::middleware(['role:admin'])->group(function () {
         Route::post('/years', [YearController::class, 'store']);
         Route::post('/years/{id}/clone', [YearController::class, 'clone']);
@@ -107,13 +111,7 @@ Route::middleware(['auth', 'api.logger'])->group(function () {
         Route::post('/timetables/weeks/{weekId}', [TimetableController::class, 'store']);
         Route::post('/timetables/weeks/{weekId}/entry', [TimetableController::class, 'storeOne']);
         Route::patch('/timetables/{timetable}', [TimetableController::class, 'updatePlacement']);
-        Route::get('/timetables/years/{yearId}/weeks', [TimetableController::class, 'weeks']);
-        Route::get('/timetables/years/{yearId}/groups', [TimetableController::class, 'groups']);
-        Route::get('/timetables/events', [TimetableController::class, 'events']);
         Route::get('/timetables/csvTeacher', [TimetableController::class, 'csvTeacher']);
-
-    Route::get('/slot-types', [SlotTypeController::class, 'index']);
-
     });
 });
 

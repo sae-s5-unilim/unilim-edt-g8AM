@@ -13,6 +13,13 @@ import EditCalendarPopup from "@/Features/Popup/Calendar/EditCalendarPopup.vue";
 import AddSlotPopup from "@/Features/Popup/Calendar/AddSlotPopup.vue";
 import { useCalendarStore } from "@/stores/calendar";
 import { Pencil } from "lucide-vue-next";
+import { usePage } from "@inertiajs/vue3";
+
+const page = usePage();
+const isReaderOrExtended = computed(() => {
+    const role = (page.props.auth as any)?.user?.role;
+    return ['reader', 'extended_reader'].includes(role?.name) || (role?.level !== undefined && role?.level > 0);
+});
 
 const calendarStore = useCalendarStore();
 
@@ -81,11 +88,12 @@ const externalDraggedEvent = ref<EdtEvent | null>(null);
 const placementError = ref<string | null>(null);
 
 const toggleEditMode = () => {
+    if (isReaderOrExtended.value) return;
     isEditMode.value = !isEditMode.value;
 };
 
 const openAddSlotPopup = () => {
-    if (!isEditMode.value) return;
+    if (isReaderOrExtended.value || !isEditMode.value) return;
     
     const entity = findSelectedEntity(selectedGroup.value);
     if (!entity || !selectedWeekId.value || !selectedSchoolYearId.value) {
@@ -1307,6 +1315,7 @@ async function performGeneration(constraints: string[]) {
                     </div>
                     <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
                         <button
+                            v-if="!isReaderOrExtended"
                             @click="toggleEditMode"
                             class="edit-mode-button"
                             :class="{ 'edit-mode-button--active': isEditMode }"
@@ -1349,7 +1358,7 @@ async function performGeneration(constraints: string[]) {
                             <span v-else>Export en cours…</span>
                         </button>
                          <button
-                            v-if="isEditMode"
+                            v-if="!isReaderOrExtended && isEditMode"
                             @click="openAddSlotPopup"
                             type="button"
                             class="add-slot-button"
@@ -1357,6 +1366,7 @@ async function performGeneration(constraints: string[]) {
                             + Ajouter un cours
                         </button>
                         <button
+                            v-if="!isReaderOrExtended"
                             type="button"
                             class="generate-button"
                             :disabled="generating || !selectedSchoolYearId || !selectedWeekId"
@@ -1411,6 +1421,7 @@ async function performGeneration(constraints: string[]) {
                                 </ul>
                             </details>
                             <button
+                                v-if="!isReaderOrExtended"
                                 type="button"
                                 class="generate-button"
                                 :disabled="generating || regenerating"
@@ -1573,11 +1584,11 @@ async function performGeneration(constraints: string[]) {
             </section>
         </div>
         <EditCalendarPopup 
-             v-if="calendarStore.showingEditCalendarPopup"
+             v-if="!isReaderOrExtended && calendarStore.showingEditCalendarPopup"
              @slot-updated="loadEventsForSelection"
         />
         <AddSlotPopup 
-             v-if="calendarStore.showingAddSlotPopup"
+             v-if="!isReaderOrExtended && calendarStore.showingAddSlotPopup"
              @slot-created="loadEventsForSelection"
         />
     </MainLayout>

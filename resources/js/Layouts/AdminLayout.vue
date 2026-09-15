@@ -7,11 +7,18 @@ import AddYearPopup from "@/Components/Popup/AddYearPopup.vue";
 import IconButton from "@/Components/IconButton.vue";
 import Filter from "@/Components/Filter.vue";
 import axios from "axios";
+import { usePage } from "@inertiajs/vue3";
 
 interface Year {
     id: number;
     name: string;
 }
+
+const page = usePage();
+const isReaderOrExtended = computed(() => {
+    const role = (page.props.auth as any)?.user?.role;
+    return ['reader', 'extended_reader'].includes(role?.name) || (role?.level !== undefined && role?.level > 0);
+});
 
 const currentPath = ref(window.location.pathname.split("/")[1]);
 const showAddYearPopup = ref(false);
@@ -59,7 +66,8 @@ onMounted(async () => {
     <MainLayout>
         <div class="flex flex-col gap-10 h-full">
             <div class="flex justify-between items-center px-6 pt-0">
-                <HeaderMenu :items="getCurrentSubmenu()!" />
+                <HeaderMenu v-if="!isReaderOrExtended && getCurrentSubmenu()" :items="getCurrentSubmenu()!" />
+                <div v-else />
                 <div class="flex items-center gap-4">
                     <Filter
                         :selectedItemName="selectedYear"
@@ -68,6 +76,7 @@ onMounted(async () => {
                         @next="handleNextYear"
                     />
                     <IconButton
+                        v-if="!isReaderOrExtended"
                         @click="handleAddYear"
                         icon-class="Plus"
                         bg-color="#FFD8E4"

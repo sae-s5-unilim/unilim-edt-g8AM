@@ -34,18 +34,20 @@ Route::get('/logout', [AuthController::class, 'logout'])->middleware(['auth'])->
 Route::get('/', [IndexController::class, 'show'])->middleware(['auth'])->name('index');
 
 Route::get('/calendrier-previsionnel', [ProvisionnalCalendarReaderController::class, 'show'])
-    ->middleware(['auth', 'role:reader', 'role:extended_reader'])
+    ->middleware(['auth', 'role:reader,extended_reader'])
     ->name('provisionnal_calendar');
 
+Route::get('/timetable', [TimetablePageController::class, 'show'])
+    ->middleware(['auth', 'role:admin,reader,extended_reader'])
+    ->name('timetable');
+
 Route::get('/service', [WorkInProgressController::class, 'show'])
-    ->middleware(['auth', 'role:reader', 'role:extended_reader', 'role:admin'])
+    ->middleware(['auth', 'role:reader,extended_reader,admin'])
     ->name('service');
 
 Route::get('/send-test-email', [TestEmailController::class, 'sendTestEmail']);
 
 Route::middleware(['auth', 'role:admin'])->group(function () {
-    Route::get('/timetable', [TimetablePageController::class, 'show'])
-        ->name('timetable');
 
     Route::get('/stats', [StatsController::class, 'show'])
         ->name('stats');
