@@ -1,0 +1,22 @@
+# Dépendances et builds
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Client Prisma généré
+apps/api/src/generated/
+
+# Environnement : seuls les .env.example sont versionnés
+.env
+.env.*
+!.env.example
+
+# Claude Code : réglages personnels
+.claude/settings.local.json
+
+# Éditeurs et système
+.idea/
+.vscode/
+.DS_Store
+*.log

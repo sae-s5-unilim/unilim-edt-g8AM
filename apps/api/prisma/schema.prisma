@@ -1,0 +1,13 @@
+// Schéma de la base PostgreSQL.
+// Les modèles métier (salles, enseignants, groupes, créneaux…) sont écrits dans l'axe
+// « Modèle de données » : ce fichier ne contient pour l'instant que la configuration.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}

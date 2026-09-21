@@ -1,0 +1,57 @@
+# unilim-edt — consignes pour Claude Code
+
+Application de calendrier prévisionnel et de génération d'emplois du temps (IUT du Limousin,
+département Informatique). Projet de SAE du groupe G8 : le code est relu et noté, chaque
+changement doit pouvoir être expliqué par le groupe.
+
+## Contexte : pivot de stack en cours
+
+L'ancienne application (Laravel + Inertia + Vue + MariaDB + solveur Flask) est dans `legacy/`.
+Elle est réécrite sur : **NestJS + Prisma + PostgreSQL** (API), **Vue 3** (front conservé),
+**solveur Python OR-Tools** transformé en worker qui lit ses tâches en base.
+
+`legacy/` sert de référence fonctionnelle : on le lit pour comprendre une règle métier, on ne
+le modifie pas. Il sera supprimé une fois la parité atteinte.
+
+Axes de travail du pivot : fondations, modèle de données, auth et utilisateurs, référentiels,
+calendrier et EDT, solveur, front.
+
+## Structure
+
+- `apps/api` : API NestJS. Modules par domaine dans `src/`, client Prisma généré dans
+  `src/generated/` (non versionné).
+- `packages/shared` : schémas Zod et types partagés entre le front et l'API.
+- `legacy/` : ancienne application, lecture seule.
+
+## Commandes
+
+- `pnpm install` puis `pnpm --filter @unilim-edt/shared build` et
+  `pnpm --filter @unilim-edt/api prisma:generate` après un changement de schéma
+- `pnpm db:up` : PostgreSQL en local (Docker)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format`
+
+Avant de proposer un changement comme terminé : `pnpm format:check && pnpm lint && pnpm
+typecheck && pnpm test` doivent passer.
+
+## Règles
+
+- TypeScript strict, **`any` interdit** : `unknown` puis validation Zod.
+- Toute entrée de l'API passe par `ZodValidationPipe` avec un schéma, placé dans
+  `packages/shared` s'il sert aussi au front.
+- Routes **fermées par défaut** (`AuthGuard` global). `@Public()` seulement avec une raison.
+- Erreurs : lever les exceptions NestJS (`NotFoundException`…) avec un message en français ;
+  le filtre global produit le format `ApiError`. Pas de `try/catch` qui renvoie une réponse à
+  la main.
+- Chaque module livré avec ses tests (unitaires dans `src/**/*.spec.ts`, bout en bout dans
+  `test/*.e2e-spec.ts`).
+- Dépendances : versions stables uniquement (pas de rc, beta, next), figées à la version exacte.
+  Une montée de version se fait dans une PR dédiée.
+- Ne jamais lire, afficher ni committer un fichier `.env`.
+
+## Git
+
+- Branche d'intégration du pivot : `pivot`. Une branche par tâche, fusionnée par PR relue.
+- Messages de commit en français : `type(portée): description` (`feat`, `fix`, `chore`,
+  `refactor`, `test`, `docs` ; portées `api`, `web`, `shared`, `solver`, `ci`, `infra`).
+- Ne pas committer ni pousser sans validation explicite de la personne qui travaille avec toi.
+- Réponses et commentaires en français.

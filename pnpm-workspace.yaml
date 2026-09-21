@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Paquets autorisés à exécuter un script à l'installation (moteurs Prisma, binaire SWC).
+# Tout autre paquet qui en demande un est bloqué par défaut.
+allowBuilds:
+  '@prisma/engines': true
+  '@swc/core': true
+  prisma: true
+
+# Uniquement des versions stables, figées à la version exacte : aucune version de test
+# (rc, beta, next) et aucune mise à jour sans décision explicite dans une PR.
+saveExact: true
