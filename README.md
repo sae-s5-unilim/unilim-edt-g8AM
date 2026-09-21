@@ -38,12 +38,31 @@ Dans `.env`, choisir un mot de passe pour `POSTGRES_PASSWORD` et le reporter dan
 pnpm db:up
 pnpm --filter @unilim-edt/shared build
 pnpm --filter @unilim-edt/api prisma:generate
+pnpm --filter @unilim-edt/api prisma:deploy
+pnpm --filter @unilim-edt/api prisma:seed
 pnpm dev:api
 ```
 
-L'API répond sur <http://localhost:3000/api/health>.
+L'API répond sur <http://localhost:3000/api/health>. La base contient le jeu de démo : l'année
+2024-2025, les promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
+[`apps/api/prisma/seed`](apps/api/prisma/seed/README.md)).
 
-Pour tout lancer en conteneurs (base et API) : `docker compose up --build`.
+Pour tout lancer en conteneurs (base, migrations et API) : `docker compose up --build`.
+
+## Base de données
+
+Le schéma est décrit dans [`apps/api/prisma/schema.prisma`](apps/api/prisma/schema.prisma).
+
+| Commande (préfixe `pnpm --filter @unilim-edt/api`) | Effet                                                          |
+| -------------------------------------------------- | -------------------------------------------------------------- |
+| `prisma:migrate -- --name <nom>`                   | Crée une migration après une modification du schéma            |
+| `prisma:deploy`                                    | Applique les migrations en attente                             |
+| `prisma:seed`                                      | Charge le jeu de démo (base vide uniquement)                   |
+| `prisma:reset`                                     | **Efface la base locale**, réapplique tout et recharge la démo |
+| `prisma:generate`                                  | Régénère le client TypeScript après un changement              |
+
+Une contrainte que Prisma ne sait pas exprimer (CHECK) s'ajoute à la main dans le fichier SQL
+de la migration : créer la migration avec `--create-only`, compléter le SQL, puis l'appliquer.
 
 ## Commandes utiles
 

@@ -23,6 +23,27 @@ calendrier et EDT, solveur, front.
 - `packages/shared` : schémas Zod et types partagés entre le front et l'API.
 - `legacy/` : ancienne application, lecture seule.
 
+## Base de données
+
+- Schéma : `apps/api/prisma/schema.prisma`. Modèles et champs en anglais, tables et colonnes en
+  snake_case (`@map`).
+- Heures de début et de fin : type `time` (`startTime`, lu `08:30`). Prisma les manipule comme
+  une date du 1er janvier 1970 en UTC : `new Date('1970-01-01T08:30:00.000Z')`.
+- Durées en **minutes** (entiers) : `durationMinutes: 90` = 1 h 30. Les volumes horaires des
+  enseignements restent en heures (`cmHoursInitial: 15`).
+- Disponibilités : les tables `*_availabilities` gardent la saisie telle quelle (`kind` =
+  `UNAVAILABLE` ou `AVAILABLE`) ; les heures d'indisponibilité effectives se calculent à partir
+  de ces règles et ne sont jamais écrites en base.
+- Aucune contrainte de double réservation : un enseignant ou une salle peut porter deux cours au
+  même moment (le même cours pour deux groupes, par exemple).
+- Suppression : `NoAction` = refusée si l'élément est utilisé ; `Cascade` = éléments rattachés.
+- Les contraintes CHECK s'écrivent à la main dans le SQL de la migration
+  (`prisma migrate dev --create-only`) et sont rappelées en commentaire sur le modèle.
+- Le calendrier prévisionnel (`Slot`) est la base de la génération : un créneau vise exactement
+  une promotion, un groupe ou un sous-groupe.
+- Jeu de démo : `apps/api/prisma/seed` (voir son README). Ne jamais lancer `prisma:reset` sans
+  l'accord de la personne : il efface la base locale.
+
 ## Commandes
 
 - `pnpm install` puis `pnpm --filter @unilim-edt/shared build` et

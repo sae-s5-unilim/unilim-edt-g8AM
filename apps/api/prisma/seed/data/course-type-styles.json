@@ -1,0 +1,20 @@
+[
+  {
+    "courseType": "CM",
+    "name": "Promotion entière",
+    "color": "#ffff0c",
+    "position": 1
+  },
+  {
+    "courseType": "TD",
+    "name": "Groupe de TD",
+    "color": "#ffbbb4",
+    "position": 2
+  },
+  {
+    "courseType": "TP",
+    "name": "Groupe de TP",
+    "color": "#b4ffff",
+    "position": 3
+  }
+]

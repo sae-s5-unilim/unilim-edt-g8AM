@@ -59,6 +59,9 @@ jobs:
       - name: Types
         run: pnpm typecheck
 
+      - name: Appliquer les migrations sur la base de test
+        run: pnpm --filter @unilim-edt/api prisma:deploy
+
       - name: Tests
         run: pnpm test
 
