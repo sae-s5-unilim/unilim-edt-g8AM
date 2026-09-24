@@ -1,5 +1,5 @@
-# Nouvelle stack : PostgreSQL + API NestJS.
-# Le solveur Python sera ajouté par l'axe « Solveur ». L'ancienne application reste dans legacy/.
+# Nouvelle stack : PostgreSQL + API NestJS + worker de génération.
+# L'ancienne application reste dans legacy/.
 #
 #   Développement : pnpm db:up          → seulement la base, l'API tourne avec pnpm dev:api
 #   Tout lancer   : docker compose up --build
@@ -46,6 +46,19 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Génère les emplois du temps : dépile la table « generations ». Aucun port exposé, il
+  # n'est joignable par personne (voir solver/README.md).
+  solver:
+    build:
+      context: ./solver
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+      SOLVER_POLL_SECONDS: ${SOLVER_POLL_SECONDS:-2}
+    restart: unless-stopped
     depends_on:
       migrate:
         condition: service_completed_successfully

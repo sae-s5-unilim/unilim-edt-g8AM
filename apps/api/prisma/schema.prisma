@@ -90,7 +90,8 @@ model User {
   createdAt             DateTime @default(now()) @map("created_at")
   updatedAt             DateTime @updatedAt @map("updated_at")
 
-  teachers Teacher[]
+  teachers    Teacher[]
+  generations Generation[]
 
   @@map("users")
 }
@@ -150,6 +151,7 @@ model Week {
   timetableEntries      TimetableEntry[]
   roomAvailabilities    RoomAvailability[]
   teacherAvailabilities TeacherAvailability[]
+  generations           Generation[]
 
   @@unique([yearId, number])
   @@map("weeks")
@@ -184,6 +186,7 @@ model Promotion {
   periods          PromotionPeriod[]
   slots            Slot[]
   timetableEntries TimetableEntry[]
+  generations      Generation[]
 
   @@unique([yearId, name])
   @@map("promotions")
@@ -536,4 +539,51 @@ model Label {
   customName   String? @map("custom_name")
 
   @@map("labels")
+}
+
+// ---------------------------------------------------------------------------
+// Génération des emplois du temps
+// ---------------------------------------------------------------------------
+
+/// État d'une demande de génération.
+enum GenerationStatus {
+  PENDING @map("pending")
+  RUNNING @map("running")
+  DONE    @map("done")
+  FAILED  @map("failed")
+
+  @@map("generation_status")
+}
+
+/// Demande de génération d'emploi du temps : l'API dépose un ticket et répond tout de suite,
+/// le worker `solver/` le dépile, résout, puis écrit les cours placés. L'écran suit
+/// l'avancement en relisant ce ticket.
+model Generation {
+  id            Int              @id @default(autoincrement())
+  weekId        Int              @map("week_id")
+  /// Promotion concernée : le worker ne touche qu'aux cours de cette promotion.
+  promotionId   Int              @map("promotion_id")
+  /// true : repart des créneaux prévisionnels. false : conserve les cours déjà placés.
+  fromScratch   Boolean          @default(true) @map("from_scratch")
+  /// Contraintes et préférences retenues, ex. `{ "USE_PREF_17_19H": true }`.
+  constraints   Json
+  status        GenerationStatus @default(PENDING)
+  /// Cours que le solveur n'a pas su placer, avec leur motif.
+  errors        Json?
+  /// Nombre de cours écrits dans l'emploi du temps.
+  placedCount   Int?             @map("placed_count")
+  /// Motif d'un échec du worker (données manquantes, erreur inattendue).
+  failureReason String?          @map("failure_reason")
+  requestedById Int?             @map("requested_by_id")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  startedAt     DateTime?        @map("started_at")
+  finishedAt    DateTime?        @map("finished_at")
+
+  week        Week      @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  requestedBy User?     @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  /// File d'attente : le worker prend la plus ancienne demande en attente.
+  @@index([status, createdAt])
+  @@map("generations")
 }

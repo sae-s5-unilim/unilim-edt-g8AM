@@ -73,11 +73,20 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 
 ## Axe « Solveur »
 
-| Méthode | Adresse                   | État | Rôle de la route                                       |
-| ------- | ------------------------- | ---- | ------------------------------------------------------ |
-| GET     | `/generation/constraints` | 501  | Contraintes et préférences proposées                   |
-| POST    | `/generations`            | 501  | Crée un ticket de génération (réponse immédiate)       |
-| GET     | `/generations/:id`        | 501  | État du ticket : en attente, en cours, terminé, échoué |
+Ces routes sont **faites**. L'API ne résout rien elle-même : elle dépose une demande que le
+worker `solver/` traite (voir [`solver/README.md`](../solver/README.md)). Sans worker en
+marche, une demande reste « en attente ».
+
+| Méthode | Adresse                   | Rôle     | État | Rôle de la route                                       |
+| ------- | ------------------------- | -------- | ---- | ------------------------------------------------------ |
+| GET     | `/generation/constraints` | connecté | fait | Contraintes et préférences proposées                   |
+| POST    | `/generations`            | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) |
+| GET     | `/generations/:id`        | connecté | fait | État : en attente, en cours, terminée, échouée         |
+| GET     | `/generations?weekId=`    | connecté | fait | Historique d'une semaine, le plus récent en premier    |
+
+Une demande porte sur **une semaine et une promotion** : la génération ne touche qu'aux cours
+de cette promotion. Une deuxième demande sur le même couple, alors qu'une première est en
+attente ou en cours, est refusée (409).
 
 ## Implémenter une route « 501 »
 
