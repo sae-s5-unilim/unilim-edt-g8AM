@@ -4,5 +4,9 @@ apps/api/src/generated/
 dist/
 coverage/
 apps/api/prisma/seed/data/
+# Documentation que la CLI Prisma dépose dans le projet (non versionnée).
+**/.agents/
+.claude/skills/
+.windsurf/skills/
 # Code repris de l'ancienne application : mis en forme par l'axe « Front ».
 apps/web/src/
