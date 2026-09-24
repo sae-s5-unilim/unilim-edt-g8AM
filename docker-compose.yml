@@ -22,6 +22,20 @@ services:
       timeout: 5s
       retries: 10
 
+  # Applique les migrations de la base, puis s'arrête. L'API ne démarre qu'après leur succès.
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: build
+    working_dir: /repo/apps/api
+    command: ['./node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -33,8 +47,8 @@ services:
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:

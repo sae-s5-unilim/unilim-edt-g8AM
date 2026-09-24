@@ -1,0 +1,92 @@
+# Carte de l'API
+
+Toutes les routes sont sous `/api` et fermées par défaut : il faut être connecté, et les
+modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contraire. Les données
+échangées sont décrites dans [`packages/shared`](../packages/shared/src).
+
+**Fait** : route implémentée et testée. **501** : route déclarée (adresse, rôle) mais pas encore
+écrite ; elle répond `501 À implémenter (axe « … »)`. Chercher `toImplement(` dans
+`apps/api/src` liste tout ce qui reste.
+
+## Axe « Auth et utilisateurs »
+
+| Méthode | Adresse                     | Rôle     | État | Rôle de la route                                   |
+| ------- | --------------------------- | -------- | ---- | -------------------------------------------------- |
+| GET     | `/auth/me`                  | connecté | fait | Utilisateur connecté (bouchonné par `DEV_USER`)    |
+| POST    | `/auth/login`               | public   | 501  | Connexion, crée la session                         |
+| POST    | `/auth/logout`              | connecté | 501  | Déconnexion                                        |
+| POST    | `/auth/personal-password`   | connecté | 501  | Remplace le mot de passe provisoire                |
+| GET     | `/roles`                    | connecté | fait | Rôles et leur libellé                              |
+| GET     | `/users`, `/users/:id`      | ADMIN    | fait | Comptes (jamais de mot de passe dans les réponses) |
+| POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)  |
+| PATCH   | `/users/:id`                | ADMIN    | fait |                                                    |
+| DELETE  | `/users/:id`                | ADMIN    | fait |                                                    |
+| POST    | `/users/:id/reset-password` | ADMIN    | 501  | Mot de passe provisoire envoyé par mail            |
+
+## Axe « Référentiels »
+
+| Méthode            | Adresse                                  | État | Remarque                                  |
+| ------------------ | ---------------------------------------- | ---- | ----------------------------------------- |
+| GET, POST          | `/years`                                 | fait | Création : périodes et semaines comprises |
+| GET                | `/years/:yearId`                         | fait | Avec ses périodes                         |
+| POST               | `/years/:yearId/clone`                   | 501  | Duplication d'année (`YearCloneService`)  |
+| GET                | `/years/:yearId/weeks`, `/weeks/:weekId` | fait |                                           |
+| GET                | `/years/:yearId/alerts`                  | fait |                                           |
+| GET, POST          | `/years/:yearId/promotions`              | fait | Arbre promotions → groupes → sous-groupes |
+| GET, PATCH, DELETE | `/promotions/:id`                        | fait | Suppression refusée si utilisée (409)     |
+| POST               | `/promotions/:id/groups`                 | fait |                                           |
+| GET, PATCH, DELETE | `/groups/:id`                            | fait |                                           |
+| POST               | `/groups/:id/subgroups`                  | fait |                                           |
+| GET, PATCH, DELETE | `/subgroups/:id`                         | fait |                                           |
+| GET, POST          | `/rooms`                                 | fait |                                           |
+| GET, PATCH, DELETE | `/rooms/:id`                             | fait |                                           |
+| GET, POST          | `/rooms/:id/availabilities` (`?yearId=`) | fait | Plages disponibles / indisponibles        |
+| DELETE             | `/room-availabilities/:id`               | fait |                                           |
+| GET, POST          | `/years/:yearId/teachers`                | fait | Un enseignant = un compte + une année     |
+| GET, DELETE        | `/teachers/:id`                          | fait |                                           |
+| GET, POST          | `/teachers/:id/availabilities`           | fait |                                           |
+| DELETE             | `/teacher-availabilities/:id`            | fait |                                           |
+| GET, POST          | `/years/:yearId/teachings`               | fait | Volumes horaires `{ initial, continued }` |
+| GET, PATCH, DELETE | `/teachings/:id`                         | fait |                                           |
+| GET, PUT           | `/teachings/:id/rooms`                   | fait | Salles possibles par type de cours        |
+| GET, PUT           | `/teachings/:id/teachers`                | fait | Enseignants rattachés                     |
+| GET, PATCH         | `/labels`, `/labels/:id`                 | fait | Libellés personnalisables                 |
+| GET                | `/course-type-styles`                    | fait | Couleurs des types de cours               |
+
+## Axe « Calendrier et EDT »
+
+| Méthode       | Adresse                                         | État | Rôle de la route                                            |
+| ------------- | ----------------------------------------------- | ---- | ----------------------------------------------------------- |
+| GET           | `/weeks/:weekId/slots`                          | 501  | Créneaux prévisionnels d'une semaine                        |
+| GET           | `/teachings/:id/planning`                       | 501  | Prévisionnel d'un enseignement, semaine par semaine         |
+| POST          | `/slots`                                        | 501  | Ajoute un créneau prévisionnel                              |
+| PATCH, DELETE | `/slots/:id`                                    | 501  |                                                             |
+| POST          | `/slots/check-availability`                     | 501  | Vérifie qu'un créneau peut être ajouté                      |
+| GET           | `/weeks/:weekId/available-teachers`             | 501  | Enseignants disponibles une semaine                         |
+| GET           | `/teachers/:id/service`                         | 501  | Service d'un enseignant (heures par type)                   |
+| GET           | `/timetable-entries` (`?weekId=&promotionId=…`) | 501  | Cours placés                                                |
+| POST          | `/weeks/:weekId/timetable-entries`              | 501  | Ajoute un cours à la main                                   |
+| PATCH, DELETE | `/timetable-entries/:id`                        | 501  | Déplace ou retire un cours                                  |
+| GET           | `/weeks/:weekId/placement-options`              | 501  | Où un cours peut être déplacé (#58)                         |
+| GET           | `/years/:yearId/stats`                          | 501  | Statistiques                                                |
+| GET           | `/years/:yearId/teacher-hours`                  | 501  | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR) |
+
+## Axe « Solveur »
+
+| Méthode | Adresse                   | État | Rôle de la route                                       |
+| ------- | ------------------------- | ---- | ------------------------------------------------------ |
+| GET     | `/generation/constraints` | 501  | Contraintes et préférences proposées                   |
+| POST    | `/generations`            | 501  | Crée un ticket de génération (réponse immédiate)       |
+| GET     | `/generations/:id`        | 501  | État du ticket : en attente, en cours, terminé, échoué |
+
+## Implémenter une route « 501 »
+
+1. Décrire les données échangées dans `packages/shared` (schéma Zod + type), puis
+   `pnpm --filter @unilim-edt/shared build`.
+2. Écrire la logique dans un service du module (`apps/api/src/modules/…`), le contrôleur ne
+   faisant que valider et déléguer. Référence fonctionnelle : le fichier `legacy/` cité dans le
+   commentaire de la route.
+3. Remplacer `toImplement(…)` par l'appel au service ; garder le `@Roles` existant.
+4. Ajouter les tests (`apps/api/test/*.e2e-spec.ts`) et mettre à jour ce tableau.
+5. Côté front, le service ou le composant qui appelle déjà cette adresse n'a plus qu'à lire la
+   réponse au bon format.

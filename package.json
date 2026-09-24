@@ -7,14 +7,17 @@
     "node": ">=24"
   },
   "scripts": {
+    "dev": "pnpm --parallel --filter @unilim-edt/api --filter @unilim-edt/web dev",
     "build": "pnpm -r build",
     "dev:api": "pnpm --filter @unilim-edt/api dev",
+    "dev:web": "pnpm --filter @unilim-edt/web dev",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm --filter \"!@unilim-edt/web\" -r typecheck",
+    "typecheck:web": "pnpm --filter @unilim-edt/web typecheck",
     "test": "pnpm -r test"
   },
   "devDependencies": {

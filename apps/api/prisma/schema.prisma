@@ -1,6 +1,14 @@
-// Schéma de la base PostgreSQL.
-// Les modèles métier (salles, enseignants, groupes, créneaux…) sont écrits dans l'axe
-// « Modèle de données » : ce fichier ne contient pour l'instant que la configuration.
+// Schéma de la base PostgreSQL de unilim-edt.
+//
+// Conventions :
+// - modèles et champs en anglais (PascalCase / camelCase), tables et colonnes en snake_case ;
+// - heures de début et de fin au format heure (time) : 08:30 ;
+// - durées en minutes (entiers) : 90 = 1 h 30 ;
+// - « refuser si utilisé » = onDelete: NoAction (la base refuse la suppression) ;
+//   « supprimer avec » = onDelete: Cascade (éléments rattachés, sans existence propre).
+//
+// Les contraintes que Prisma ne sait pas exprimer (CHECK) sont ajoutées à la main dans
+// la migration SQL et rappelées en commentaire sur le modèle concerné.
 
 generator client {
   provider     = "prisma-client"
@@ -10,4 +18,522 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Énumérations
+// ---------------------------------------------------------------------------
+
+/// Rôle d'un utilisateur. Libellés affichés : Administrateur, Responsable, Consultation.
+enum Role {
+  ADMIN      @map("admin")
+  SUPERVISOR @map("supervisor")
+  VIEWER     @map("viewer")
+
+  @@map("role")
+}
+
+/// Découpage d'une année : en semestres ou en trimestres.
+enum Periodicity {
+  SEMESTER  @map("semester")
+  TRIMESTER @map("trimester")
+
+  @@map("periodicity")
+}
+
+/// Type d'enseignement d'un créneau.
+enum CourseType {
+  CM
+  TD
+  TP
+  SAE
+
+  @@map("course_type")
+}
+
+/// Nature d'une plage saisie pour une salle ou un enseignant.
+enum AvailabilityKind {
+  AVAILABLE   @map("available")
+  UNAVAILABLE @map("unavailable")
+
+  @@map("availability_kind")
+}
+
+enum Weekday {
+  MONDAY    @map("monday")
+  TUESDAY   @map("tuesday")
+  WEDNESDAY @map("wednesday")
+  THURSDAY  @map("thursday")
+  FRIDAY    @map("friday")
+  SATURDAY  @map("saturday")
+
+  @@map("weekday")
+}
+
+// ---------------------------------------------------------------------------
+// Utilisateurs
+// ---------------------------------------------------------------------------
+
+model User {
+  id                    Int      @id @default(autoincrement())
+  username              String   @unique
+  email                 String   @unique
+  firstName             String   @map("first_name")
+  lastName              String   @map("last_name")
+  /// Trigramme affiché dans les emplois du temps (ex. « JL »).
+  acronym               String   @unique @db.VarChar(3)
+  role                  Role
+  /// Mot de passe provisoire envoyé à la création du compte.
+  temporaryPasswordHash String?  @map("temporary_password_hash")
+  /// Mot de passe choisi par l'utilisateur à sa première connexion.
+  passwordHash          String?  @map("password_hash")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  teachers Teacher[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// Année scolaire et calendrier
+// ---------------------------------------------------------------------------
+
+model Year {
+  id          Int         @id @default(autoincrement())
+  /// Ex. « 2025-2026 ».
+  name        String
+  periodicity Periodicity
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  periods            Period[]
+  weeks              Week[]
+  promotions         Promotion[]
+  teachers           Teacher[]
+  teachings          Teaching[]
+  alerts             Alert[]
+  roomAvailabilities RoomAvailability[]
+
+  @@unique([name, periodicity])
+  @@map("years")
+}
+
+/// Semestre ou trimestre, selon la périodicité de l'année.
+/// CHECK : number >= 1
+model Period {
+  id     Int @id @default(autoincrement())
+  yearId Int @map("year_id")
+  number Int
+
+  year       Year              @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  teachings  Teaching[]
+  promotions PromotionPeriod[]
+
+  @@unique([yearId, number])
+  @@map("periods")
+}
+
+/// Semaine du calendrier d'une année (numérotée à partir de 1, sans date réelle).
+/// CHECK : number >= 1
+model Week {
+  id        Int      @id @default(autoincrement())
+  yearId    Int      @map("year_id")
+  /// Ex. « S12 ».
+  name      String
+  number    Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  year                  Year                  @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  slots                 Slot[]
+  timetableEntries      TimetableEntry[]
+  roomAvailabilities    RoomAvailability[]
+  teacherAvailabilities TeacherAvailability[]
+
+  @@unique([yearId, number])
+  @@map("weeks")
+}
+
+/// Message affiché aux utilisateurs pour une année.
+model Alert {
+  id        Int      @id @default(autoincrement())
+  yearId    Int      @map("year_id")
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  year Year @relation(fields: [yearId], references: [id], onDelete: Cascade)
+
+  @@map("alerts")
+}
+
+// ---------------------------------------------------------------------------
+// Promotions, groupes, sous-groupes
+// ---------------------------------------------------------------------------
+
+model Promotion {
+  id        Int      @id @default(autoincrement())
+  yearId    Int      @map("year_id")
+  /// Ex. « BUT1 ».
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  year             Year              @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  groups           Group[]
+  periods          PromotionPeriod[]
+  slots            Slot[]
+  timetableEntries TimetableEntry[]
+
+  @@unique([yearId, name])
+  @@map("promotions")
+}
+
+/// Périodes suivies par une promotion (ex. BUT1 → semestres 1 et 2).
+model PromotionPeriod {
+  promotionId Int @map("promotion_id")
+  periodId    Int @map("period_id")
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  period    Period    @relation(fields: [periodId], references: [id], onDelete: Cascade)
+
+  @@id([promotionId, periodId])
+  @@map("promotion_periods")
+}
+
+/// Groupe de TD.
+model Group {
+  id          Int      @id @default(autoincrement())
+  promotionId Int      @map("promotion_id")
+  /// Ex. « G1 ».
+  name        String
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  promotion        Promotion        @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  subgroups        Subgroup[]
+  slots            Slot[]
+  timetableEntries TimetableEntry[]
+
+  @@unique([promotionId, name])
+  @@map("groups")
+}
+
+/// Groupe de TP.
+/// CHECK : students_count >= 0
+model Subgroup {
+  id            Int      @id @default(autoincrement())
+  groupId       Int      @map("group_id")
+  /// Ex. « G1A ».
+  name          String
+  studentsCount Int      @default(0) @map("students_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  group            Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  slots            Slot[]
+  timetableEntries TimetableEntry[]
+
+  @@unique([groupId, name])
+  @@map("subgroups")
+}
+
+// ---------------------------------------------------------------------------
+// Enseignants et enseignements
+// ---------------------------------------------------------------------------
+
+/// Un utilisateur qui enseigne une année donnée.
+model Teacher {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  yearId    Int      @map("year_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year             Year                    @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  teachings        TeacherTeaching[]
+  slots            SlotTeacher[]
+  substitutedSlots Slot[]                  @relation("SlotSubstitute")
+  timetableEntries TimetableEntryTeacher[]
+  availabilities   TeacherAvailability[]
+
+  @@unique([userId, yearId])
+  @@map("teachers")
+}
+
+/// Ressource ou SAÉ du programme, avec son volume horaire prévu.
+/// Heures « initiales » : formation initiale ; « continues » : formation continue (facultatif).
+/// CHECK : volumes horaires >= 0
+model Teaching {
+  id               Int      @id @default(autoincrement())
+  yearId           Int      @map("year_id")
+  periodId         Int?     @map("period_id")
+  title            String
+  /// Code Apogée (ex. « TIN01A1S »).
+  apogeeCode       String   @map("apogee_code") @db.VarChar(10)
+  cmHoursInitial   Decimal  @map("cm_hours_initial") @db.Decimal(5, 2)
+  cmHoursContinued Decimal? @map("cm_hours_continued") @db.Decimal(5, 2)
+  tdHoursInitial   Decimal  @map("td_hours_initial") @db.Decimal(5, 2)
+  tdHoursContinued Decimal? @map("td_hours_continued") @db.Decimal(5, 2)
+  tpHoursInitial   Decimal  @map("tp_hours_initial") @db.Decimal(5, 2)
+  tpHoursContinued Decimal? @map("tp_hours_continued") @db.Decimal(5, 2)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  year             Year              @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  period           Period?           @relation(fields: [periodId], references: [id], onDelete: SetNull)
+  teachers         TeacherTeaching[]
+  rooms            TeachingRoom[]
+  slots            Slot[]
+  timetableEntries TimetableEntry[]
+
+  @@unique([yearId, apogeeCode])
+  @@map("teachings")
+}
+
+/// Enseignants rattachés à un enseignement.
+model TeacherTeaching {
+  teacherId  Int @map("teacher_id")
+  teachingId Int @map("teaching_id")
+
+  teacher  Teacher  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  teaching Teaching @relation(fields: [teachingId], references: [id], onDelete: Cascade)
+
+  @@id([teacherId, teachingId])
+  @@map("teacher_teachings")
+}
+
+// ---------------------------------------------------------------------------
+// Salles
+// ---------------------------------------------------------------------------
+
+/// CHECK : capacités >= 0
+model Room {
+  id               Int      @id @default(autoincrement())
+  name             String   @unique
+  seatCapacity     Int      @map("seat_capacity")
+  computerCapacity Int      @map("computer_capacity")
+  examCapacity     Int      @map("exam_capacity")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  teachings        TeachingRoom[]
+  availabilities   RoomAvailability[]
+  timetableEntries TimetableEntryRoom[]
+
+  @@map("rooms")
+}
+
+/// Salles possibles pour un enseignement, selon le type de cours.
+model TeachingRoom {
+  teachingId Int        @map("teaching_id")
+  roomId     Int        @map("room_id")
+  courseType CourseType @map("course_type")
+
+  teaching Teaching @relation(fields: [teachingId], references: [id], onDelete: Cascade)
+  room     Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@id([teachingId, roomId, courseType])
+  @@map("teaching_rooms")
+}
+
+// ---------------------------------------------------------------------------
+// Disponibilités et indisponibilités
+//
+// La table garde ce que l'utilisateur a saisi, sans le transformer :
+// - UNAVAILABLE : « pas disponible de … à … » (seul cas utilisé aujourd'hui) ;
+// - AVAILABLE   : « disponible uniquement de … à … » (évolution #40, ex. un intervenant
+//                 disponible le mardi de 17 h 30 à 19 h 30).
+// Les heures d'indisponibilité effectives sont calculées à partir de ces règles, par l'API ou
+// le solveur, au moment où on en a besoin : un jour qui porte au moins une plage AVAILABLE est
+// indisponible en dehors de ces plages. Garder la saisie d'origine permet de la modifier plus
+// tard sans avoir à retrouver des indisponibilités fabriquées.
+//
+// Une règle sans semaine vaut pour toutes les semaines de l'année ; avec une semaine, pour
+// cette semaine seulement.
+//
+// CHECK : start_time < end_time
+// ---------------------------------------------------------------------------
+
+model RoomAvailability {
+  id        Int              @id @default(autoincrement())
+  roomId    Int              @map("room_id")
+  yearId    Int              @map("year_id")
+  weekId    Int?             @map("week_id")
+  kind      AvailabilityKind @default(UNAVAILABLE)
+  weekday   Weekday
+  /// Ex. 08:00.
+  startTime DateTime         @map("start_time") @db.Time(0)
+  /// Ex. 12:30.
+  endTime   DateTime         @map("end_time") @db.Time(0)
+
+  room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  year Year  @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  week Week? @relation(fields: [weekId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, yearId])
+  @@map("room_availabilities")
+}
+
+/// Même principe que pour les salles ; l'année est celle de l'enseignant.
+model TeacherAvailability {
+  id        Int              @id @default(autoincrement())
+  teacherId Int              @map("teacher_id")
+  weekId    Int?             @map("week_id")
+  kind      AvailabilityKind @default(UNAVAILABLE)
+  weekday   Weekday
+  /// Ex. 17:30.
+  startTime DateTime         @map("start_time") @db.Time(0)
+  /// Ex. 19:30.
+  endTime   DateTime         @map("end_time") @db.Time(0)
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  week    Week?   @relation(fields: [weekId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId])
+  @@map("teacher_availabilities")
+}
+
+// ---------------------------------------------------------------------------
+// Calendrier prévisionnel
+// ---------------------------------------------------------------------------
+
+/// Créneau du calendrier prévisionnel : « telle semaine, tel enseignement, tel public,
+/// tel type, telle durée, tels enseignants ». C'est la base de toute la génération.
+/// Le public est exactement l'un des trois : une promotion, un groupe ou un sous-groupe.
+/// CHECK : num_nonnulls(promotion_id, group_id, subgroup_id) = 1
+/// CHECK : duration_minutes > 0
+model Slot {
+  id                  Int        @id @default(autoincrement())
+  weekId              Int        @map("week_id")
+  teachingId          Int        @map("teaching_id")
+  courseType          CourseType @map("course_type")
+  /// Durée en minutes : 90 = 1 h 30.
+  durationMinutes     Int        @map("duration_minutes")
+  promotionId         Int?       @map("promotion_id")
+  groupId             Int?       @map("group_id")
+  subgroupId          Int?       @map("subgroup_id")
+  substituteTeacherId Int?       @map("substitute_teacher_id")
+  isNeutralized       Boolean    @default(false) @map("is_neutralized")
+  isEvaluation        Boolean    @default(false) @map("is_evaluation")
+  isReplaced          Boolean    @default(false) @map("is_replaced")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  week              Week            @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  teaching          Teaching        @relation(fields: [teachingId], references: [id], onDelete: NoAction)
+  promotion         Promotion?      @relation(fields: [promotionId], references: [id], onDelete: NoAction)
+  group             Group?          @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  subgroup          Subgroup?       @relation(fields: [subgroupId], references: [id], onDelete: NoAction)
+  substituteTeacher Teacher?        @relation("SlotSubstitute", fields: [substituteTeacherId], references: [id], onDelete: SetNull)
+  teachers          SlotTeacher[]
+  timetableEntry    TimetableEntry?
+
+  @@index([weekId])
+  @@map("slots")
+}
+
+model SlotTeacher {
+  slotId    Int @map("slot_id")
+  teacherId Int @map("teacher_id")
+
+  slot    Slot    @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: NoAction)
+
+  @@id([slotId, teacherId])
+  @@map("slot_teachers")
+}
+
+// ---------------------------------------------------------------------------
+// Emploi du temps
+// ---------------------------------------------------------------------------
+
+/// Cours placé dans l'emploi du temps d'une semaine, en général issu d'un créneau
+/// prévisionnel (slot). Tant que le jour et l'heure sont vides, le cours n'est pas placé.
+/// CHECK : (weekday IS NULL) = (start_time IS NULL)
+/// CHECK : duration_minutes > 0
+/// Public : la promotion, et au plus un groupe OU un sous-groupe de cette promotion.
+/// CHECK : num_nonnulls(group_id, subgroup_id) <= 1
+model TimetableEntry {
+  id              Int        @id @default(autoincrement())
+  weekId          Int        @map("week_id")
+  /// Créneau prévisionnel d'origine (facultatif pour un cours ajouté à la main).
+  slotId          Int?       @unique @map("slot_id")
+  teachingId      Int        @map("teaching_id")
+  courseType      CourseType @map("course_type")
+  promotionId     Int        @map("promotion_id")
+  groupId         Int?       @map("group_id")
+  subgroupId      Int?       @map("subgroup_id")
+  weekday         Weekday?
+  /// Heure de début, ex. 08:00.
+  startTime       DateTime?  @map("start_time") @db.Time(0)
+  /// Durée en minutes : 120 = 2 h.
+  durationMinutes Int        @map("duration_minutes")
+  isNeutralized   Boolean    @default(false) @map("is_neutralized")
+  isEvaluation    Boolean    @default(false) @map("is_evaluation")
+  isReplaced      Boolean    @default(false) @map("is_replaced")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  week      Week                    @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  slot      Slot?                   @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  teaching  Teaching                @relation(fields: [teachingId], references: [id], onDelete: NoAction)
+  promotion Promotion               @relation(fields: [promotionId], references: [id], onDelete: NoAction)
+  group     Group?                  @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  subgroup  Subgroup?               @relation(fields: [subgroupId], references: [id], onDelete: NoAction)
+  rooms     TimetableEntryRoom[]
+  teachers  TimetableEntryTeacher[]
+
+  @@index([weekId, promotionId])
+  @@map("timetable_entries")
+}
+
+model TimetableEntryRoom {
+  timetableEntryId Int @map("timetable_entry_id")
+  roomId           Int @map("room_id")
+
+  timetableEntry TimetableEntry @relation(fields: [timetableEntryId], references: [id], onDelete: Cascade)
+  room           Room           @relation(fields: [roomId], references: [id], onDelete: NoAction)
+
+  @@id([timetableEntryId, roomId])
+  @@map("timetable_entry_rooms")
+}
+
+model TimetableEntryTeacher {
+  timetableEntryId Int @map("timetable_entry_id")
+  teacherId        Int @map("teacher_id")
+
+  timetableEntry TimetableEntry @relation(fields: [timetableEntryId], references: [id], onDelete: Cascade)
+  teacher        Teacher        @relation(fields: [teacherId], references: [id], onDelete: NoAction)
+
+  @@id([timetableEntryId, teacherId])
+  @@map("timetable_entry_teachers")
+}
+
+// ---------------------------------------------------------------------------
+// Configuration de l'affichage
+// ---------------------------------------------------------------------------
+
+/// Couleur et libellé d'un type de cours dans les écrans.
+model CourseTypeStyle {
+  courseType CourseType @id @map("course_type")
+  /// Ex. « Groupe de TD ».
+  name       String
+  /// Couleur hexadécimale, ex. « #ffbbb4 ».
+  color      String     @db.VarChar(7)
+  position   Int        @unique
+
+  @@map("course_type_styles")
+}
+
+/// Libellé d'interface personnalisable par l'administrateur (ex. « S » affiché « SAE »).
+model Label {
+  id           Int     @id @default(autoincrement())
+  /// Libellé d'origine, sert de clé.
+  originalName String  @unique @map("original_name")
+  /// Libellé personnalisé ; vide = libellé d'origine.
+  customName   String? @map("custom_name")
+
+  @@map("labels")
 }

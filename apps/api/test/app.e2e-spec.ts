@@ -1,9 +1,8 @@
 import { Controller, Get, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from '../src/app.module';
+import { createTestApp } from './helpers';
 
 /** Route volontairement non marquée `@Public()`, pour vérifier la fermeture par défaut. */
 @Controller('protected-probe')
@@ -18,13 +17,7 @@ describe('API (bout en bout, base réelle)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-      controllers: [ProtectedProbeController],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api');
-    await app.init();
+    app = await createTestApp(undefined, [ProtectedProbeController]);
   });
 
   afterAll(async () => {

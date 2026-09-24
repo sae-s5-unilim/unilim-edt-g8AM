@@ -1,0 +1,119 @@
+[
+  {
+    "year": "2024-2025-S",
+    "name": "BUT1",
+    "periods": [
+      1,
+      2
+    ],
+    "groups": [
+      {
+        "name": "G1",
+        "subgroups": [
+          {
+            "name": "G1A",
+            "studentsCount": 12
+          },
+          {
+            "name": "G1B",
+            "studentsCount": 13
+          }
+        ]
+      },
+      {
+        "name": "G2",
+        "subgroups": [
+          {
+            "name": "G2A",
+            "studentsCount": 12
+          },
+          {
+            "name": "G2B",
+            "studentsCount": 12
+          }
+        ]
+      },
+      {
+        "name": "G3",
+        "subgroups": [
+          {
+            "name": "G3A",
+            "studentsCount": 12
+          },
+          {
+            "name": "G3B",
+            "studentsCount": 12
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "name": "BUT2",
+    "periods": [
+      3,
+      4
+    ],
+    "groups": [
+      {
+        "name": "G4",
+        "subgroups": [
+          {
+            "name": "G4A",
+            "studentsCount": 12
+          },
+          {
+            "name": "G4B",
+            "studentsCount": 15
+          }
+        ]
+      },
+      {
+        "name": "G5",
+        "subgroups": [
+          {
+            "name": "G5A",
+            "studentsCount": 14
+          },
+          {
+            "name": "G5B",
+            "studentsCount": 14
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "name": "BUT3",
+    "periods": [
+      5,
+      6
+    ],
+    "groups": [
+      {
+        "name": "G7",
+        "subgroups": [
+          {
+            "name": "G7A",
+            "studentsCount": 14
+          },
+          {
+            "name": "G7B",
+            "studentsCount": 12
+          }
+        ]
+      },
+      {
+        "name": "G8",
+        "subgroups": [
+          {
+            "name": "G8A",
+            "studentsCount": 16
+          }
+        ]
+      }
+    ]
+  }
+]

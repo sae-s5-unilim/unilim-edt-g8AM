@@ -2,11 +2,15 @@ packages:
   - apps/*
   - packages/*
 
-# Paquets autorisés à exécuter un script à l'installation (moteurs Prisma, binaire SWC).
+# Paquets autorisés à exécuter un script à l'installation (moteurs Prisma, binaires SWC
+# et esbuild).
 # Tout autre paquet qui en demande un est bloqué par défaut.
 allowBuilds:
   '@prisma/engines': true
   '@swc/core': true
+  esbuild: true
+  # Script qui n'affiche qu'un message de financement : refusé.
+  core-js: false
   prisma: true
 
 # Uniquement des versions stables, figées à la version exacte : aucune version de test

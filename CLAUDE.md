@@ -18,20 +18,55 @@ calendrier et EDT, solveur, front.
 
 ## Structure
 
-- `apps/api` : API NestJS. Modules par domaine dans `src/`, client Prisma généré dans
+- `apps/api` : API NestJS. Un module par domaine dans `src/modules/`, client Prisma généré dans
   `src/generated/` (non versionné).
+- `apps/web` : front Vue 3 repris de `legacy/`. Appels à l'API uniquement via `src/services`
+  (client `src/api/client.ts`) ; `services/adapters.ts` traduit la nouvelle API vers les types
+  historiques du front, en attendant que les composants utilisent les types partagés.
+- `docs/api.md` : carte de l'API, à tenir à jour quand une route change d'état.
 - `packages/shared` : schémas Zod et types partagés entre le front et l'API.
 - `legacy/` : ancienne application, lecture seule.
+
+## Base de données
+
+- Schéma : `apps/api/prisma/schema.prisma`. Modèles et champs en anglais, tables et colonnes en
+  snake_case (`@map`).
+- Heures de début et de fin : type `time` (`startTime`, lu `08:30`). Prisma les manipule comme
+  une date du 1er janvier 1970 en UTC : `new Date('1970-01-01T08:30:00.000Z')`.
+- Durées en **minutes** (entiers) : `durationMinutes: 90` = 1 h 30. Les volumes horaires des
+  enseignements restent en heures (`cmHoursInitial: 15`).
+- Disponibilités : les tables `*_availabilities` gardent la saisie telle quelle (`kind` =
+  `UNAVAILABLE` ou `AVAILABLE`) ; les heures d'indisponibilité effectives se calculent à partir
+  de ces règles et ne sont jamais écrites en base.
+- Aucune contrainte de double réservation : un enseignant ou une salle peut porter deux cours au
+  même moment (le même cours pour deux groupes, par exemple).
+- Suppression : `NoAction` = refusée si l'élément est utilisé ; `Cascade` = éléments rattachés.
+- Les contraintes CHECK s'écrivent à la main dans le SQL de la migration
+  (`prisma migrate dev --create-only`) et sont rappelées en commentaire sur le modèle.
+- Le calendrier prévisionnel (`Slot`) est la base de la génération : un créneau vise exactement
+  une promotion, un groupe ou un sous-groupe.
+- Jeu de démo : `apps/api/prisma/seed` (voir son README). Ne jamais lancer `prisma:reset` sans
+  l'accord de la personne : il efface la base locale.
 
 ## Commandes
 
 - `pnpm install` puis `pnpm --filter @unilim-edt/shared build` et
   `pnpm --filter @unilim-edt/api prisma:generate` après un changement de schéma
 - `pnpm db:up` : PostgreSQL en local (Docker)
+- `pnpm dev` : API et front ensemble (<http://localhost:5173>)
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format`
+- `pnpm typecheck:web` : types du front, qui a encore des erreurs héritées connues
 
 Avant de proposer un changement comme terminé : `pnpm format:check && pnpm lint && pnpm
 typecheck && pnpm test` doivent passer.
+
+## Routes « 501 » et authentification bouchonnée
+
+- Une route déclarée mais pas encore écrite appelle `toImplement('<axe>')` et répond 501.
+  L'implémenter : schéma dans `packages/shared`, logique dans le service du module, tests, puis
+  mise à jour de `docs/api.md`. Ne pas changer son adresse ni son rôle sans en parler.
+- L'utilisateur connecté vient de `DEV_USER` (`AuthGuard.resolveUser`). L'axe Auth remplacera
+  seulement cette méthode ; `@Public()`, `@Roles()` et `@Me()` restent les mêmes.
 
 ## Règles
 

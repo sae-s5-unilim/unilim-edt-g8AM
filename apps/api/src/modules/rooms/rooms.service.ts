@@ -1,0 +1,76 @@
+import { Injectable } from '@nestjs/common';
+import type {
+  Availability,
+  CreateRoom,
+  createRoomAvailabilitySchema,
+  Room,
+  UpdateRoom,
+} from '@unilim-edt/shared';
+import type { z } from 'zod';
+import { fromTimeOfDay, toAvailability } from '../../common/mappers';
+import { PrismaService } from '../../prisma/prisma.service';
+
+const ROOM_FIELDS = {
+  id: true,
+  name: true,
+  seatCapacity: true,
+  computerCapacity: true,
+  examCapacity: true,
+} as const;
+
+@Injectable()
+export class RoomsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  list(): Promise<Room[]> {
+    return this.prisma.room.findMany({ select: ROOM_FIELDS, orderBy: { name: 'asc' } });
+  }
+
+  get(id: number): Promise<Room> {
+    return this.prisma.room.findUniqueOrThrow({ where: { id }, select: ROOM_FIELDS });
+  }
+
+  create(data: CreateRoom): Promise<Room> {
+    return this.prisma.room.create({ data, select: ROOM_FIELDS });
+  }
+
+  update(id: number, data: UpdateRoom): Promise<Room> {
+    return this.prisma.room.update({ where: { id }, data, select: ROOM_FIELDS });
+  }
+
+  async remove(id: number): Promise<void> {
+    await this.prisma.room.delete({ where: { id } });
+  }
+
+  /** Règles saisies pour une salle et une année (sans semaine = toutes les semaines). */
+  async availabilities(roomId: number, yearId: number): Promise<Availability[]> {
+    await this.prisma.room.findUniqueOrThrow({ where: { id: roomId }, select: { id: true } });
+    const rows = await this.prisma.roomAvailability.findMany({
+      where: { roomId, yearId },
+      orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }],
+    });
+    return rows.map(toAvailability);
+  }
+
+  async addAvailability(
+    roomId: number,
+    input: z.output<typeof createRoomAvailabilitySchema>,
+  ): Promise<Availability> {
+    const row = await this.prisma.roomAvailability.create({
+      data: {
+        roomId,
+        yearId: input.yearId,
+        weekId: input.weekId,
+        kind: input.kind,
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+      },
+    });
+    return toAvailability(row);
+  }
+
+  async removeAvailability(id: number): Promise<void> {
+    await this.prisma.roomAvailability.delete({ where: { id } });
+  }
+}
