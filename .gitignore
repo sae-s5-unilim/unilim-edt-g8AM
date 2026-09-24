@@ -7,6 +7,11 @@ coverage/
 # Client Prisma généré
 apps/api/src/generated/
 
+# Documentation que la CLI Prisma dépose dans le projet à la génération
+**/.agents/
+.claude/skills/
+skills-lock.json
+
 # Environnement : seuls les .env.example sont versionnés
 .env
 .env.*

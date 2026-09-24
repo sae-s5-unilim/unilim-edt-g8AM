@@ -12,6 +12,7 @@ export default tseslint.config(
       '**/coverage/**',
       'apps/api/src/generated/**',
       'apps/web/**',
+      '**/.agents/**',
     ],
   },
   js.configs.recommended,
