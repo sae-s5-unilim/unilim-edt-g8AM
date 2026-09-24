@@ -4,3 +4,5 @@ apps/api/src/generated/
 dist/
 coverage/
 apps/api/prisma/seed/data/
+# Code repris de l'ancienne application : mis en forme par l'axe « Front ».
+apps/web/src/

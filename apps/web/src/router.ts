@@ -1,0 +1,109 @@
+import type { Role } from '@unilim-edt/shared';
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { useAuthStore } from '@/stores/authStore';
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Titre de l'onglet. */
+    title?: string;
+    /** Rôles autorisés ; absent = toute personne connectée. */
+    roles?: Role[];
+    /** Page accessible sans être connecté. */
+    public?: boolean;
+  }
+}
+
+const EVERYONE: Role[] = ['ADMIN', 'SUPERVISOR', 'VIEWER'];
+const READERS: Role[] = ['SUPERVISOR', 'VIEWER'];
+const ADMIN: Role[] = ['ADMIN'];
+
+/** Mêmes adresses que l'ancienne application (legacy/routes/web.php). */
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    redirect: () => {
+      const auth = useAuthStore();
+      return auth.isAdmin ? '/calendrier-previsionnel/editeur' : '/calendrier-previsionnel';
+    },
+  },
+  {
+    path: '/login',
+    component: () => import('@/Pages/LoginPage.vue'),
+    meta: { title: 'Connexion', public: true },
+  },
+  {
+    path: '/create-personal-password',
+    component: () => import('@/Pages/PersonnalPasswordPage.vue'),
+    meta: { title: 'Mot de passe personnel' },
+  },
+  {
+    path: '/calendrier-previsionnel',
+    component: () => import('@/Pages/AdminCalendarPage.vue'),
+    meta: { title: 'Calendrier prévisionnel', roles: READERS },
+  },
+  {
+    path: '/calendrier-previsionnel/editeur',
+    component: () => import('@/Pages/AdminCalendarPage.vue'),
+    meta: { title: 'Calendrier prévisionnel', roles: ADMIN },
+  },
+  {
+    path: '/calendrier-previsionnel/groupes',
+    component: () => import('@/Pages/GroupsPage.vue'),
+    meta: { title: 'Groupes', roles: ADMIN },
+  },
+  {
+    path: '/calendrier-previsionnel/enseignants-enseignements',
+    component: () => import('@/Pages/TeachersTeachingsPage.vue'),
+    meta: { title: 'Enseignants et enseignements', roles: ADMIN },
+  },
+  {
+    path: '/timetable',
+    component: () => import('@/Pages/EDTPage.vue'),
+    meta: { title: 'Emploi du temps', roles: EVERYONE },
+  },
+  {
+    path: '/service',
+    component: () => import('@/Pages/WorkInProgressPage.vue'),
+    meta: { title: 'Service', roles: EVERYONE },
+  },
+  {
+    path: '/stats',
+    component: () => import('@/Pages/StatsPage.vue'),
+    meta: { title: 'Statistiques', roles: ADMIN },
+  },
+  { path: '/configurations', redirect: '/configurations/labels' },
+  {
+    path: '/configurations/labels',
+    component: () => import('@/Pages/ConfigPage.vue'),
+    meta: { title: 'Libellés', roles: ADMIN },
+  },
+  {
+    path: '/configurations/utilisateurs',
+    component: () => import('@/Pages/UsersManagementPage.vue'),
+    meta: { title: 'Utilisateurs', roles: ADMIN },
+  },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
+];
+
+export const router = createRouter({ history: createWebHistory(), routes });
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+  if (!auth.user) {
+    await auth.load();
+  }
+  if (to.meta.public) {
+    return true;
+  }
+  if (!auth.user) {
+    return '/login';
+  }
+  if (to.meta.roles && !to.meta.roles.includes(auth.user.role)) {
+    return '/';
+  }
+  return true;
+});
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} - Calendrier prévisionnel` : 'Calendrier prévisionnel';
+});

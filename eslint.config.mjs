@@ -5,7 +5,14 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['legacy/**', '**/dist/**', '**/coverage/**', 'apps/api/src/generated/**'],
+    // apps/web : code repris de l'ancienne application, mis aux règles par l'axe « Front ».
+    ignores: [
+      'legacy/**',
+      '**/dist/**',
+      '**/coverage/**',
+      'apps/api/src/generated/**',
+      'apps/web/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,

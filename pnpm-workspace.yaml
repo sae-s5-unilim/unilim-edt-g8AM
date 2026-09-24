@@ -9,6 +9,8 @@ allowBuilds:
   '@prisma/engines': true
   '@swc/core': true
   esbuild: true
+  # Script qui n'affiche qu'un message de financement : refusé.
+  core-js: false
   prisma: true
 
 # Uniquement des versions stables, figées à la version exacte : aucune version de test

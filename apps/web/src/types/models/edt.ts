@@ -1,0 +1,51 @@
+import { Room } from "./rooms";
+import { Teacher } from "./teachers";
+import { Teaching } from "./teachings";
+import type { Group, Subgroup, Promotion } from "./groups";
+
+export type EdtEventType = "CM" | "TD" | "TP" | "SAE" | string;
+
+export interface EdtEvent {
+    id: number;
+    week_id: number;
+    promotion_id: number;
+    day_id: number;
+    start_time?: string;
+    duration: number;
+    group_id?: number;
+    subgroup_id?: number;
+    teaching_id?: number;
+    is_neutralized?: boolean;
+    is_evaluation?: boolean;
+    is_replaced?: boolean;
+    type?: EdtEventType;
+    rooms: Room[];
+    teachers: Teacher[];
+    teaching?: Teaching;
+    group?: Group;
+    subgroup?: Subgroup;
+    promotion?: Promotion;
+    created_at: string;
+    updated_at: string;
+    // Propriétés transformées pour compatibilité
+    code?: string;
+    cible?: string[];
+    prof?: string[];
+    jour?: string;
+    debut?: string;
+    fin?: string;
+    salle?: string;
+}
+
+export interface EdtGroupItem {
+    name: string;
+    id: number;
+    type: 'group' | 'subgroup';
+}
+
+export interface EdtYearGroups {
+    id: number;
+    label: string;
+    groups: EdtGroupItem[];
+}
+

@@ -9,13 +9,13 @@ l'IUT du Limousin. Projet repris et réécrit par le groupe G8 (SAE S5A.01).
 
 ## Stack
 
-| Partie          | Technologie                              | Dossier           |
-| --------------- | ---------------------------------------- | ----------------- |
-| API             | NestJS (TypeScript), Prisma              | `apps/api`        |
-| Base de données | PostgreSQL                               | —                 |
-| Front           | Vue 3 (TypeScript) — _migration à venir_ | `apps/web`        |
-| Types partagés  | Schémas Zod communs au front et à l'API  | `packages/shared` |
-| Solveur         | Python + OR-Tools — _migration à venir_  | `solver`          |
+| Partie          | Technologie                             | Dossier           |
+| --------------- | --------------------------------------- | ----------------- |
+| API             | NestJS (TypeScript), Prisma             | `apps/api`        |
+| Base de données | PostgreSQL                              | —                 |
+| Front           | Vue 3 (TypeScript), Vite, vue-router    | `apps/web`        |
+| Types partagés  | Schémas Zod communs au front et à l'API | `packages/shared` |
+| Solveur         | Python + OR-Tools — _migration à venir_ | `solver`          |
 
 ## Prérequis
 
@@ -40,14 +40,33 @@ pnpm --filter @unilim-edt/shared build
 pnpm --filter @unilim-edt/api prisma:generate
 pnpm --filter @unilim-edt/api prisma:deploy
 pnpm --filter @unilim-edt/api prisma:seed
-pnpm dev:api
+pnpm dev
 ```
 
-L'API répond sur <http://localhost:3000/api/health>. La base contient le jeu de démo : l'année
+`pnpm dev` lance l'API et le front ensemble. L'application est sur <http://localhost:5173>,
+l'API sur <http://localhost:3000/api/health>. La base contient le jeu de démo : l'année
 2024-2025, les promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
 [`apps/api/prisma/seed`](apps/api/prisma/seed/README.md)).
 
 Pour tout lancer en conteneurs (base, migrations et API) : `docker compose up --build`.
+
+## Travailler sur sa partie
+
+- **Carte de l'API** : [`docs/api.md`](docs/api.md) liste toutes les routes, par axe, avec ce
+  qui est fait et ce qui reste à écrire. Une route pas encore écrite répond
+  `501 À implémenter (axe « … »)`, et le front affiche ce message.
+- **Connexion bouchonnée** : pas encore de mot de passe. L'utilisateur « connecté » est celui
+  de `DEV_USER` dans `.env` (`admin` par défaut). Pour tester un autre rôle, mettre
+  `reader` (Consultation) ou `extended` (Responsable), puis redémarrer l'API. Ce réglage est
+  refusé en production.
+- **Front** : les appels à l'API passent par `apps/web/src/services`. Ces services traduisent
+  les réponses de la nouvelle API vers les types historiques du front
+  (`services/adapters.ts`) : les composants repris de l'ancienne application n'ont pas eu à
+  changer.
+- **Dette connue du front** (axe « Front ») : 15 erreurs de types héritées de l'ancienne
+  application (`pnpm typecheck:web`), code pas encore soumis au lint ni à Prettier, dossiers en
+  double (`Features/Popup` et `Features/Popups`, `Features/ListManager` et
+  `Features/ListManagers`), année n° 1 écrite en dur dans quelques composants.
 
 ## Base de données
 
@@ -66,15 +85,18 @@ de la migration : créer la migration avec `--create-only`, compléter le SQL, p
 
 ## Commandes utiles
 
-| Commande         | Effet                                                    |
-| ---------------- | -------------------------------------------------------- |
-| `pnpm dev:api`   | API en mode développement, rechargée à chaque sauvegarde |
-| `pnpm db:up`     | Démarre PostgreSQL seul                                  |
-| `pnpm lint`      | Vérifie le code (ESLint)                                 |
-| `pnpm typecheck` | Vérifie les types dans tous les paquets                  |
-| `pnpm test`      | Lance tous les tests (la base doit être démarrée)        |
-| `pnpm format`    | Met en forme tout le code (Prettier)                     |
-| `pnpm build`     | Compile tous les paquets                                 |
+| Commande             | Effet                                                 |
+| -------------------- | ----------------------------------------------------- |
+| `pnpm dev`           | API et front en mode développement                    |
+| `pnpm dev:api`       | API seule, rechargée à chaque sauvegarde              |
+| `pnpm dev:web`       | Front seul (Vite)                                     |
+| `pnpm db:up`         | Démarre PostgreSQL seul                               |
+| `pnpm lint`          | Vérifie le code (ESLint)                              |
+| `pnpm typecheck`     | Vérifie les types de l'API et du paquet partagé       |
+| `pnpm typecheck:web` | Vérifie les types du front (erreurs héritées connues) |
+| `pnpm test`          | Lance tous les tests (la base doit être démarrée)     |
+| `pnpm format`        | Met en forme tout le code (Prettier)                  |
+| `pnpm build`         | Compile tous les paquets                              |
 
 La CI (`.github/workflows/ci.yml`) lance la mise en forme, le lint, les types, les tests et le
 build à chaque pull request.

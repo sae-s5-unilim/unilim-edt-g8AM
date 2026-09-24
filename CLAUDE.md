@@ -18,8 +18,12 @@ calendrier et EDT, solveur, front.
 
 ## Structure
 
-- `apps/api` : API NestJS. Modules par domaine dans `src/`, client Prisma généré dans
+- `apps/api` : API NestJS. Un module par domaine dans `src/modules/`, client Prisma généré dans
   `src/generated/` (non versionné).
+- `apps/web` : front Vue 3 repris de `legacy/`. Appels à l'API uniquement via `src/services`
+  (client `src/api/client.ts`) ; `services/adapters.ts` traduit la nouvelle API vers les types
+  historiques du front, en attendant que les composants utilisent les types partagés.
+- `docs/api.md` : carte de l'API, à tenir à jour quand une route change d'état.
 - `packages/shared` : schémas Zod et types partagés entre le front et l'API.
 - `legacy/` : ancienne application, lecture seule.
 
@@ -49,10 +53,20 @@ calendrier et EDT, solveur, front.
 - `pnpm install` puis `pnpm --filter @unilim-edt/shared build` et
   `pnpm --filter @unilim-edt/api prisma:generate` après un changement de schéma
 - `pnpm db:up` : PostgreSQL en local (Docker)
+- `pnpm dev` : API et front ensemble (<http://localhost:5173>)
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format`
+- `pnpm typecheck:web` : types du front, qui a encore des erreurs héritées connues
 
 Avant de proposer un changement comme terminé : `pnpm format:check && pnpm lint && pnpm
 typecheck && pnpm test` doivent passer.
+
+## Routes « 501 » et authentification bouchonnée
+
+- Une route déclarée mais pas encore écrite appelle `toImplement('<axe>')` et répond 501.
+  L'implémenter : schéma dans `packages/shared`, logique dans le service du module, tests, puis
+  mise à jour de `docs/api.md`. Ne pas changer son adresse ni son rôle sans en parler.
+- L'utilisateur connecté vient de `DEV_USER` (`AuthGuard.resolveUser`). L'axe Auth remplacera
+  seulement cette méthode ; `@Public()`, `@Roles()` et `@Me()` restent les mêmes.
 
 ## Règles
 
