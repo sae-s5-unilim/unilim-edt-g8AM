@@ -50,6 +50,24 @@ l'API sur <http://localhost:3000/api/health>. La base contient le jeu de démo :
 
 Pour tout lancer en conteneurs (base, migrations et API) : `docker compose up --build`.
 
+### Erreur 503 ou P1000
+
+Vérifier que le mot de passe de `DATABASE_URL` correspond à `POSTGRES_PASSWORD` dans `.env`, puis relancer :
+
+```bash
+pnpm db:up
+pnpm --filter @unilim-edt/api prisma:deploy
+pnpm dev
+```
+
+Si le mot de passe du volume PostgreSQL est perdu, recréer la base (**efface les données locales**) :
+
+```bash
+docker compose down -v && pnpm db:up
+pnpm --filter @unilim-edt/api prisma:deploy
+pnpm --filter @unilim-edt/api prisma:seed
+```
+
 ## Travailler sur sa partie
 
 - **Carte de l'API** : [`docs/api.md`](docs/api.md) liste toutes les routes, par axe, avec ce
