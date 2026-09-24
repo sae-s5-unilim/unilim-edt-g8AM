@@ -72,16 +72,37 @@ Pour tout lancer en conteneurs (base, migrations et API) : `docker compose up --
 
 Le schéma est décrit dans [`apps/api/prisma/schema.prisma`](apps/api/prisma/schema.prisma).
 
-| Commande (préfixe `pnpm --filter @unilim-edt/api`) | Effet                                                          |
-| -------------------------------------------------- | -------------------------------------------------------------- |
-| `prisma:migrate -- --name <nom>`                   | Crée une migration après une modification du schéma            |
-| `prisma:deploy`                                    | Applique les migrations en attente                             |
-| `prisma:seed`                                      | Charge le jeu de démo (base vide uniquement)                   |
-| `prisma:reset`                                     | **Efface la base locale**, réapplique tout et recharge la démo |
-| `prisma:generate`                                  | Régénère le client TypeScript après un changement              |
+| Commande (préfixe `pnpm --filter @unilim-edt/api`) | Effet                                                  |
+| -------------------------------------------------- | ------------------------------------------------------ |
+| `prisma:migrate -- --name <nom>`                   | Crée une migration après une modification du schéma    |
+| `prisma:deploy`                                    | Applique les migrations en attente                     |
+| `prisma:seed`                                      | Charge le jeu de démo (base vide uniquement)           |
+| `prisma:reset`                                     | **Efface la base locale** et réapplique les migrations |
+| `prisma:generate`                                  | Régénère le client TypeScript après un changement      |
+
+`prisma:reset` ne recharge pas le jeu de démo : enchaîner avec `prisma:seed`, sinon
+l'application démarre sur une base vide.
 
 Une contrainte que Prisma ne sait pas exprimer (CHECK) s'ajoute à la main dans le fichier SQL
 de la migration : créer la migration avec `--create-only`, compléter le SQL, puis l'appliquer.
+
+### La base ne correspond plus au schéma
+
+Une erreur du type `column ... does not exist` ou `table ... does not exist`, aux tests ou au
+démarrage, signifie que la base locale a été créée avec une version antérieure du schéma.
+Pour le vérifier :
+
+```bash
+pnpm --filter @unilim-edt/api exec prisma migrate status
+```
+
+Si la réponse indique que les historiques ont divergé (« the last common migration is: null »),
+aucune migration ne peut rattraper l'écart : il faut repartir d'une base neuve.
+
+```bash
+pnpm --filter @unilim-edt/api prisma:reset
+pnpm --filter @unilim-edt/api prisma:seed
+```
 
 ## Commandes utiles
 
