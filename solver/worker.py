@@ -1,0 +1,252 @@
+"""
+Worker de génération des emplois du temps.
+
+Il ne reçoit aucune requête : il dépile les demandes déposées par l'API dans la table
+`generations`, résout, écrit le résultat, et recommence. C'est ce qui permet à l'écran de
+répondre tout de suite là où l'ancien service Flask faisait attendre l'utilisateur pendant
+toute la résolution, derrière un délai d'attente de deux minutes.
+
+Lancement : `python worker.py` (voir README.md).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import signal
+import sys
+import time
+from types import FrameType
+from typing import Any, Dict, List, Optional
+
+import psycopg
+from psycopg.rows import dict_row
+
+import repository
+from generation import do_generation
+from writer import write_timetable
+
+LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
+logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+logger = logging.getLogger("solver")
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+POLL_SECONDS = float(os.environ.get("SOLVER_POLL_SECONDS", "2"))
+"""Une demande abandonnée par un worker interrompu repasse en attente après ce délai."""
+STALE_MINUTES = int(os.environ.get("SOLVER_STALE_MINUTES", "60"))
+
+_stopping = False
+
+
+def _request_stop(signum: int, _frame: Optional[FrameType]) -> None:
+    """Arrêt propre : la demande en cours va jusqu'au bout, puis le worker sort."""
+    global _stopping
+    _stopping = True
+    logger.info("Signal %s reçu, arrêt après la demande en cours.", signum)
+
+
+def connect() -> psycopg.Connection:
+    if not DATABASE_URL:
+        raise SystemExit("DATABASE_URL est obligatoire (voir .env.example).")
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+
+
+def release_stale(conn: psycopg.Connection) -> int:
+    """Remet en attente les demandes qu'un worker interrompu a laissées « en cours »."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE generations SET status = 'pending', started_at = NULL"
+            " WHERE status = 'running' AND started_at < now() - make_interval(mins => %s)",
+            (STALE_MINUTES,),
+        )
+        released = cur.rowcount
+    conn.commit()
+    return released
+
+
+def claim_next(conn: psycopg.Connection) -> Optional[Dict[str, Any]]:
+    """
+    Prend la plus ancienne demande en attente et la marque « en cours ».
+
+    `FOR UPDATE SKIP LOCKED` : deux workers lancés en même temps ne peuvent pas prendre la
+    même demande, chacun passe à la suivante.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE generations
+               SET status = 'running', started_at = now()
+             WHERE id = (
+                   SELECT id FROM generations
+                    WHERE status = 'pending'
+                    ORDER BY created_at
+                    LIMIT 1
+                      FOR UPDATE SKIP LOCKED
+             )
+            RETURNING id, week_id, promotion_id, from_scratch, constraints
+            """
+        )
+        ticket = cur.fetchone()
+    conn.commit()
+    return ticket
+
+
+def normalize_errors(
+    raw_errors: List[Dict[str, Any]], course_types: Dict[int, str]
+) -> List[Dict[str, Any]]:
+    """Met les refus du solveur au format que l'API sait relire (`GenerationError`)."""
+    normalized: List[Dict[str, Any]] = []
+    for error in raw_errors:
+        slot_id = error.get("slotId")
+        normalized.append(
+            {
+                "slotId": slot_id if isinstance(slot_id, int) else None,
+                "courseCode": error.get("courseCode"),
+                "group": error.get("group"),
+                "teacherIds": [t for t in error.get("teacherIds", []) if isinstance(t, int)],
+                "courseType": course_types.get(slot_id),
+                "code": error.get("code", "UNKNOWN_ERROR"),
+                "reason": error.get("reason", ""),
+            }
+        )
+    return normalized
+
+
+def finish(
+    conn: psycopg.Connection,
+    generation_id: int,
+    status: str,
+    placed_count: Optional[int] = None,
+    errors: Optional[List[Dict[str, Any]]] = None,
+    failure_reason: Optional[str] = None,
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE generations"
+            "   SET status = %s::generation_status, placed_count = %s, errors = %s,"
+            "       failure_reason = %s, finished_at = now()"
+            " WHERE id = %s",
+            (
+                status,
+                placed_count,
+                json.dumps(errors) if errors is not None else None,
+                failure_reason,
+                generation_id,
+            ),
+        )
+    conn.commit()
+
+
+def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
+    generation_id = ticket["id"]
+    week_id = ticket["week_id"]
+    promotion_id = ticket["promotion_id"]
+    from_scratch = ticket["from_scratch"]
+    constraints = ticket["constraints"] or {}
+
+    logger.info(
+        "Demande %s : semaine %s, promotion %s, %s.",
+        generation_id,
+        week_id,
+        promotion_id,
+        "à partir des créneaux prévisionnels" if from_scratch else "en complétant l'existant",
+    )
+
+    year_id = repository.week_year_id(conn, week_id)
+    courses = repository.load_courses(conn, week_id, promotion_id, keep_placed=not from_scratch)
+    rooms = repository.load_rooms(conn)
+
+    if not courses:
+        finish(
+            conn,
+            generation_id,
+            "failed",
+            failure_reason="Aucun créneau prévisionnel à placer pour cette promotion cette semaine.",
+        )
+        return
+    if not rooms:
+        finish(conn, generation_id, "failed", failure_reason="Aucune salle enregistrée.")
+        return
+
+    teacher_unavailabilities = repository.load_teacher_unavailabilities(conn, year_id, week_id)
+    room_unavailabilities = repository.load_room_unavailabilities(conn, year_id, week_id)
+
+    result = do_generation(
+        courses,
+        rooms,
+        teacher_unavailabilities,
+        room_unavailabilities,
+        constraints=constraints,
+    )
+    events = result.get("events", [])
+    raw_errors = result.get("errors", [])
+
+    course_types = {course.id: course.type for course in courses}
+    placed = writer_write(conn, week_id, promotion_id, events, replace=from_scratch)
+    finish(
+        conn,
+        generation_id,
+        "done",
+        placed_count=placed,
+        errors=normalize_errors(raw_errors, course_types),
+    )
+    logger.info(
+        "Demande %s terminée : %s cours placés, %s non placés.",
+        generation_id,
+        placed,
+        len(raw_errors),
+    )
+
+
+def writer_write(
+    conn: psycopg.Connection,
+    week_id: int,
+    promotion_id: int,
+    events: List[Dict[str, Any]],
+    replace: bool,
+) -> int:
+    """Écrit l'emploi du temps dans une transaction : tout ou rien."""
+    try:
+        placed = write_timetable(conn, week_id, promotion_id, events, replace)
+        conn.commit()
+        return placed
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def run_once(conn: psycopg.Connection) -> bool:
+    """Traite une demande si elle existe. Renvoie False quand la file est vide."""
+    ticket = claim_next(conn)
+    if ticket is None:
+        return False
+    try:
+        process(conn, ticket)
+    except Exception as error:  # le worker ne doit jamais mourir sur une demande
+        conn.rollback()
+        logger.exception("Demande %s en échec.", ticket["id"])
+        finish(conn, ticket["id"], "failed", failure_reason=str(error)[:500])
+    return True
+
+
+def main() -> int:
+    signal.signal(signal.SIGTERM, _request_stop)
+    signal.signal(signal.SIGINT, _request_stop)
+
+    with connect() as conn:
+        released = release_stale(conn)
+        if released:
+            logger.info("%s demande(s) interrompue(s) remise(s) en attente.", released)
+        logger.info("Worker prêt, file interrogée toutes les %s s.", POLL_SECONDS)
+
+        while not _stopping:
+            if not run_once(conn):
+                time.sleep(POLL_SECONDS)
+
+    logger.info("Worker arrêté.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

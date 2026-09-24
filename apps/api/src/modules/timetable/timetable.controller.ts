@@ -7,7 +7,7 @@ import { toImplement } from '../../common/http/not-implemented';
  * Emploi du temps : cours placés (`TimetableEntry`) et génération par le solveur.
  *
  * Références : legacy/app/Http/Controllers/Api/TimetableController.php (placement, affichage)
- * et scripts/timetable-generator (solveur, remplacé par un worker dans l'axe « Solveur »).
+ * La génération est portée par le module « generations » et le worker solver/.
  */
 @Controller()
 export class TimetableController {
@@ -42,24 +42,5 @@ export class TimetableController {
   @Get('weeks/:weekId/placement-options')
   placementOptions(@Param('weekId', IdPipe) _weekId: number): never {
     return toImplement('Calendrier et EDT');
-  }
-
-  /** Contraintes et préférences proposées à la génération. */
-  @Get('generation/constraints')
-  constraints(): never {
-    return toImplement('Solveur');
-  }
-
-  /** Demande une génération : crée un ticket traité par le worker, répond tout de suite. */
-  @Post('generations')
-  @Roles('ADMIN')
-  generate(): never {
-    return toImplement('Solveur');
-  }
-
-  /** État d'une génération : en attente, en cours, terminée ou échouée. */
-  @Get('generations/:id')
-  generation(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Solveur');
   }
 }

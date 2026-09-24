@@ -1,0 +1,259 @@
+"""
+Écriture du résultat dans l'emploi du temps.
+
+Le test central est celui de l'isolation : générer l'emploi du temps d'une promotion ne doit
+pas effacer celui des autres. L'ancienne génération supprimait toutes les lignes de la semaine,
+toutes promotions confondues (défaut n° 2 du diagnostic).
+
+Chaque test travaille dans une transaction annulée à la fin : la base reste intacte.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict
+
+import pytest
+
+from writer import write_timetable
+
+
+def _fixture_year(conn: Any, tag: str) -> Dict[str, int]:
+    """Une année avec une semaine, deux promotions, un enseignement et une salle."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO years (name, periodicity, created_at, updated_at)"
+            " VALUES (%s, 'semester', now(), now()) RETURNING id",
+            (f"Test worker {tag}",),
+        )
+        year_id = cur.fetchone()["id"]
+
+        cur.execute(
+            "INSERT INTO weeks (year_id, name, number, created_at, updated_at)"
+            " VALUES (%s, 'S01', 1, now(), now()) RETURNING id",
+            (year_id,),
+        )
+        week_id = cur.fetchone()["id"]
+
+        promotion_ids = []
+        for name in ("BUT1 test", "BUT2 test"):
+            cur.execute(
+                "INSERT INTO promotions (year_id, name, created_at, updated_at)"
+                " VALUES (%s, %s, now(), now()) RETURNING id",
+                (year_id, f"{name} {tag}"),
+            )
+            promotion_ids.append(cur.fetchone()["id"])
+
+        cur.execute(
+            """
+            INSERT INTO teachings (year_id, title, apogee_code, cm_hours_initial,
+                                   td_hours_initial, tp_hours_initial, created_at, updated_at)
+            VALUES (%s, 'Test', %s, 10, 10, 10, now(), now()) RETURNING id
+            """,
+            (year_id, f"T{tag[:9]}"),
+        )
+        teaching_id = cur.fetchone()["id"]
+
+        cur.execute(
+            "INSERT INTO rooms (name, seat_capacity, computer_capacity, exam_capacity,"
+            " created_at, updated_at) VALUES (%s, 40, 0, 20, now(), now()) RETURNING id",
+            (f"Salle worker {tag}",),
+        )
+        room_id = cur.fetchone()["id"]
+
+    return {
+        "yearId": year_id,
+        "weekId": week_id,
+        "promotionA": promotion_ids[0],
+        "promotionB": promotion_ids[1],
+        "teachingId": teaching_id,
+        "roomId": room_id,
+    }
+
+
+def _slot(conn: Any, week_id: int, teaching_id: int, promotion_id: int) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO slots (week_id, teaching_id, course_type, duration_minutes,
+                               promotion_id, created_at, updated_at)
+            VALUES (%s, %s, 'CM', 120, %s, now(), now()) RETURNING id
+            """,
+            (week_id, teaching_id, promotion_id),
+        )
+        return cur.fetchone()["id"]
+
+
+def _entries(conn: Any, week_id: int, promotion_id: int) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT count(*) AS n FROM timetable_entries WHERE week_id = %s AND promotion_id = %s",
+            (week_id, promotion_id),
+        )
+        return cur.fetchone()["n"]
+
+
+def test_ecrit_les_cours_places(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+
+    placed = write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [
+            {
+                "slotId": slot_id,
+                "dayIndex": 0,
+                "startTime": "08:00",
+                "roomIds": [data["roomId"]],
+                "teacherIds": [],
+            }
+        ],
+        replace=True,
+    )
+
+    assert placed == 1
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT weekday, start_time, duration_minutes FROM timetable_entries"
+            " WHERE slot_id = %s",
+            (slot_id,),
+        )
+        entry = cur.fetchone()
+    assert entry["weekday"] == "monday"
+    assert str(entry["start_time"]).startswith("08:00")
+    # La durée vient du créneau prévisionnel, pas du solveur.
+    assert entry["duration_minutes"] == 120
+
+
+def test_ne_touche_pas_a_l_emploi_du_temps_des_autres_promotions(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_a = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    slot_b = _slot(conn, data["weekId"], data["teachingId"], data["promotionB"])
+
+    # La promotion B a déjà son emploi du temps.
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionB"],
+        [{"slotId": slot_b, "dayIndex": 1, "startTime": "10:00", "roomIds": [], "teacherIds": []}],
+        replace=True,
+    )
+    assert _entries(conn, data["weekId"], data["promotionB"]) == 1
+
+    # On génère celui de la promotion A, en repartant de zéro.
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [{"slotId": slot_a, "dayIndex": 0, "startTime": "08:00", "roomIds": [], "teacherIds": []}],
+        replace=True,
+    )
+
+    assert _entries(conn, data["weekId"], data["promotionA"]) == 1
+    assert _entries(conn, data["weekId"], data["promotionB"]) == 1
+
+
+def test_refuse_d_ecrire_un_creneau_d_une_autre_promotion(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_b = _slot(conn, data["weekId"], data["teachingId"], data["promotionB"])
+
+    # Le solveur renvoie un cours qui n'appartient pas à la promotion demandée : il est ignoré.
+    placed = write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [{"slotId": slot_b, "dayIndex": 0, "startTime": "08:00", "roomIds": [], "teacherIds": []}],
+        replace=True,
+    )
+
+    assert placed == 0
+    assert _entries(conn, data["weekId"], data["promotionB"]) == 0
+
+
+def test_replace_remet_a_plat_la_promotion_concernee(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    event = {"slotId": slot_id, "dayIndex": 0, "startTime": "08:00", "roomIds": [], "teacherIds": []}
+
+    write_timetable(conn, data["weekId"], data["promotionA"], [event], replace=True)
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [{**event, "dayIndex": 2, "startTime": "14:00"}],
+        replace=True,
+    )
+
+    # Un créneau prévisionnel donne un seul cours placé, à sa nouvelle position.
+    assert _entries(conn, data["weekId"], data["promotionA"]) == 1
+    with conn.cursor() as cur:
+        cur.execute("SELECT weekday FROM timetable_entries WHERE slot_id = %s", (slot_id,))
+        assert cur.fetchone()["weekday"] == "wednesday"
+
+
+def test_sans_replace_les_cours_existants_restent(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    first = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    second = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [{"slotId": first, "dayIndex": 0, "startTime": "08:00", "roomIds": [], "teacherIds": []}],
+        replace=True,
+    )
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [{"slotId": second, "dayIndex": 1, "startTime": "08:00", "roomIds": [], "teacherIds": []}],
+        replace=False,
+    )
+
+    assert _entries(conn, data["weekId"], data["promotionA"]) == 2
+
+
+def test_un_cours_non_place_n_est_pas_ecrit(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+
+    placed = write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [{"slotId": slot_id, "dayIndex": None, "startTime": None, "roomIds": [], "teacherIds": []}],
+        replace=True,
+    )
+
+    assert placed == 0
+    assert _entries(conn, data["weekId"], data["promotionA"]) == 0
+
+
+@pytest.mark.parametrize("day_index,expected", [(0, "monday"), (3, "thursday"), (5, "saturday")])
+def test_les_jours_du_solveur_correspondent_a_ceux_de_la_base(
+    conn: Any, tag: str, day_index: int, expected: str
+) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [
+            {
+                "slotId": slot_id,
+                "dayIndex": day_index,
+                "startTime": "08:00",
+                "roomIds": [],
+                "teacherIds": [],
+            }
+        ],
+        replace=True,
+    )
+
+    with conn.cursor() as cur:
+        cur.execute("SELECT weekday FROM timetable_entries WHERE slot_id = %s", (slot_id,))
+        assert cur.fetchone()["weekday"] == expected

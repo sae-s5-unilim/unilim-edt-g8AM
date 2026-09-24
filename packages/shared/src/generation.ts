@@ -1,0 +1,206 @@
+/**
+ * Contrat de l'API pour la génération des emplois du temps.
+ *
+ * L'API ne résout rien elle-même : elle dépose une demande (un « ticket ») que le worker
+ * `solver/` dépile. L'écran suit l'avancement en relisant le ticket, ce qui évite d'attendre
+ * la fin d'une résolution qui peut durer plusieurs minutes.
+ */
+import { z } from 'zod';
+import { courseTypeSchema, idSchema, type CourseType } from './common.js';
+
+// ---------------------------------------------------------------------------
+// Contraintes et préférences
+// ---------------------------------------------------------------------------
+
+/**
+ * Identifiants repris tels quels du solveur : ils sont relus par `solver/generation.py`,
+ * les renommer demanderait de le modifier.
+ */
+export const generationConstraintIds = [
+  'USE_CONSTRAINT_SATURDAY',
+  'USE_CONSTRAINT_INDISPO_TEACHERS',
+  'USE_CONSTRAINT_INDISPO_ROOMS',
+  'USE_CONSTRAINT_ROOM_TOO_SMALL',
+  'USE_CONSTRAINT_ROOM_TOO_SMALL_PC',
+  'USE_CONSTRAINT_REQUIRED_ROOM',
+  'USE_PREF_CM_MORNING',
+  'USE_PREF_17_19H',
+  'USE_PREF_GROUP_COURSES',
+  'USE_PREF_THURSDAY_AFTERNOON',
+  'USE_PREF_COURSES_MORNING',
+] as const;
+
+export const generationConstraintIdSchema = z.enum(generationConstraintIds);
+export type GenerationConstraintId = z.infer<typeof generationConstraintIdSchema>;
+
+export interface GenerationConstraint {
+  id: GenerationConstraintId;
+  name: string;
+  description: string;
+  /** Valeur proposée par défaut dans l'écran de génération. */
+  enabled: boolean;
+  /** Une préférence est souhaitable ; une contrainte est obligatoire. */
+  preference: boolean;
+}
+
+/**
+ * Contraintes proposées à l'utilisateur. Celles qui ne figurent pas ici (un cours à la fois
+ * par salle, par enseignant et par groupe) sont toujours appliquées et ne se désactivent pas.
+ */
+export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
+  {
+    id: 'USE_CONSTRAINT_SATURDAY',
+    name: 'Pas de samedi',
+    description: 'Évite de placer des cours le samedi.',
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_INDISPO_TEACHERS',
+    name: 'Indisponibilités des enseignants',
+    description: "Respecte les créneaux d'indisponibilité saisis pour les enseignants.",
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_INDISPO_ROOMS',
+    name: 'Indisponibilités des salles',
+    description: "Respecte les créneaux d'indisponibilité saisis pour les salles.",
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_ROOM_TOO_SMALL',
+    name: 'Capacité des salles',
+    description: "Vérifie que la salle peut accueillir l'effectif du groupe.",
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_ROOM_TOO_SMALL_PC',
+    name: 'Ordinateurs en salle',
+    description: "Vérifie le nombre d'ordinateurs quand le cours en demande.",
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_REQUIRED_ROOM',
+    name: 'Salles imposées',
+    description: 'Respecte les salles possibles déclarées pour un enseignement.',
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_PREF_CM_MORNING',
+    name: 'Cours magistraux le matin',
+    description: 'Préfère placer les CM le matin.',
+    enabled: false,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_17_19H',
+    name: 'Éviter 17 h 30 - 19 h 30',
+    description: 'Préfère éviter les créneaux de fin de journée.',
+    enabled: true,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_GROUP_COURSES',
+    name: 'Grouper les cours',
+    description: "Préfère réunir les cours d'un même groupe sur la même journée.",
+    enabled: false,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_THURSDAY_AFTERNOON',
+    name: 'Éviter le jeudi après-midi',
+    description: 'Préfère laisser le jeudi après-midi libre.',
+    enabled: true,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_COURSES_MORNING',
+    name: 'Tous les cours le matin',
+    description: "Préfère placer l'ensemble des cours le matin.",
+    enabled: false,
+    preference: true,
+  },
+];
+
+/** Contraintes retenues pour une génération : identifiant -> activée ou non. */
+export const generationConstraintsSchema = z.record(generationConstraintIdSchema, z.boolean());
+export type GenerationConstraints = z.infer<typeof generationConstraintsSchema>;
+
+/** Valeurs proposées par défaut, quand la demande n'en précise aucune. */
+export const defaultGenerationConstraints = (): GenerationConstraints =>
+  Object.fromEntries(
+    GENERATION_CONSTRAINTS.map((constraint) => [constraint.id, constraint.enabled]),
+  ) as GenerationConstraints;
+
+// ---------------------------------------------------------------------------
+// Demandes de génération
+// ---------------------------------------------------------------------------
+
+export const createGenerationSchema = z.object({
+  weekId: idSchema,
+  /** Le worker ne touche qu'aux cours de cette promotion. */
+  promotionId: idSchema,
+  /**
+   * true : repart des créneaux prévisionnels et remplace l'emploi du temps de la promotion.
+   * false : conserve les cours déjà placés et complète autour.
+   */
+  fromScratch: z.boolean().default(true),
+  constraints: generationConstraintsSchema.optional(),
+});
+export type CreateGeneration = z.infer<typeof createGenerationSchema>;
+
+export const generationStatusSchema = z.enum(['PENDING', 'RUNNING', 'DONE', 'FAILED']);
+export type GenerationStatus = z.infer<typeof generationStatusSchema>;
+
+export const GENERATION_STATUS_LABELS: Record<GenerationStatus, string> = {
+  PENDING: 'En attente',
+  RUNNING: 'En cours',
+  DONE: 'Terminée',
+  FAILED: 'Échouée',
+};
+
+/** Un cours que le solveur n'a pas su placer, et pourquoi. */
+export interface GenerationError {
+  slotId: number | null;
+  courseCode: string | null;
+  group: string | null;
+  teacherIds: number[];
+  courseType: CourseType | null;
+  /** Code technique, ex. « INDISPO_TEACHER », « ROOM_TOO_SMALL », « NOT_SCHEDULED ». */
+  code: string;
+  /** Explication affichable telle quelle. */
+  reason: string;
+}
+
+export const generationErrorSchema = z.object({
+  slotId: idSchema.nullable(),
+  courseCode: z.string().nullable(),
+  group: z.string().nullable(),
+  teacherIds: z.array(idSchema),
+  courseType: courseTypeSchema.nullable(),
+  code: z.string(),
+  reason: z.string(),
+});
+
+export interface Generation {
+  id: number;
+  weekId: number;
+  promotionId: number;
+  fromScratch: boolean;
+  constraints: GenerationConstraints;
+  status: GenerationStatus;
+  /** Renseignées quand la génération est terminée : les cours restés sur le carreau. */
+  errors: GenerationError[] | null;
+  /** Nombre de cours écrits dans l'emploi du temps. */
+  placedCount: number | null;
+  /** Motif d'un échec du worker (données manquantes, erreur inattendue). */
+  failureReason: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}

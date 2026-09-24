@@ -15,7 +15,7 @@ l'IUT du Limousin. Projet repris et réécrit par le groupe G8 (SAE S5A.01).
 | Base de données | PostgreSQL                              | —                 |
 | Front           | Vue 3 (TypeScript), Vite, vue-router    | `apps/web`        |
 | Types partagés  | Schémas Zod communs au front et à l'API | `packages/shared` |
-| Solveur         | Python + OR-Tools — _migration à venir_ | `solver`          |
+| Solveur         | Python + OR-Tools (worker)              | `solver`          |
 
 ## Prérequis
 
@@ -48,7 +48,12 @@ l'API sur <http://localhost:3000/api/health>. La base contient le jeu de démo :
 2024-2025, les promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
 [`apps/api/prisma/seed`](apps/api/prisma/seed/README.md)).
 
-Pour tout lancer en conteneurs (base, migrations et API) : `docker compose up --build`.
+`pnpm dev` ne lance pas le solveur : la génération des emplois du temps est assurée par un
+worker Python séparé (voir [`solver/README.md`](solver/README.md)). Sans lui, les demandes de
+génération restent « en attente ».
+
+Pour tout lancer en conteneurs (base, migrations, API et solveur) :
+`docker compose up --build`.
 
 ## Travailler sur sa partie
 
@@ -63,6 +68,9 @@ Pour tout lancer en conteneurs (base, migrations et API) : `docker compose up --
   les réponses de la nouvelle API vers les types historiques du front
   (`services/adapters.ts`) : les composants repris de l'ancienne application n'ont pas eu à
   changer.
+- **Génération des emplois du temps** : l'API ne résout rien, elle dépose une demande dans
+  la table `generations`. Le worker `solver/` la traite et écrit les cours placés. L'écran suit
+  l'avancement en relisant la demande.
 - **Dette connue du front** (axe « Front ») : 15 erreurs de types héritées de l'ancienne
   application (`pnpm typecheck:web`), code pas encore soumis au lint ni à Prettier, dossiers en
   double (`Features/Popup` et `Features/Popups`, `Features/ListManager` et

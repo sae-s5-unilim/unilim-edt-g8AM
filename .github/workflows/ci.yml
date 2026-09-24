@@ -67,3 +67,55 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  solveur:
+    name: Tests du solveur
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: edt
+          POSTGRES_PASSWORD: edt-ci
+          POSTGRES_DB: unilim_edt_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edt -d unilim_edt_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://edt:edt-ci@localhost:5432/unilim_edt_test
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: solver/requirements-dev.txt
+
+      # Les tests du solveur tournent sur une vraie base : elle doit avoir le schéma à jour.
+      - name: Appliquer les migrations sur la base de test
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @unilim-edt/api exec prisma generate
+          pnpm --filter @unilim-edt/api prisma:deploy
+
+      - name: Installer les dépendances du solveur
+        run: pip install -r solver/requirements-dev.txt
+
+      - name: Tests
+        working-directory: solver
+        run: python -m pytest

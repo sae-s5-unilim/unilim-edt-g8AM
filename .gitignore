@@ -15,6 +15,12 @@ apps/api/src/generated/
 # Claude Code : réglages personnels
 .claude/settings.local.json
 
+# Python (solveur)
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
 # Éditeurs et système
 .idea/
 .vscode/

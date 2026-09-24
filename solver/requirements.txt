@@ -1,0 +1,3 @@
+# Versions stables et exactes, comme pour les dépendances Node (voir README à la racine).
+ortools==9.15.6755
+psycopg[binary]==3.3.6
