@@ -27,15 +27,20 @@ const teacherUser = `cal-prof-${tag}`;
 let asAdmin: INestApplication<App>;
 let asViewer: INestApplication<App>;
 
-let yearId: number;
-let weekId: number;
-let otherWeekId: number;
-let promotionId: number;
-let groupId: number;
-let subgroupId: number;
-let teachingId: number;
-let teacherId: number;
-let roomId: number;
+/**
+ * Les identifiants valent 0 tant que les données du test n'existent pas : si la préparation
+ * échoue, le nettoyage ne correspond à aucune ligne. Laissés indéfinis, Prisma les ignorerait
+ * dans un `where` et la suppression porterait sur toute la table.
+ */
+let yearId = 0;
+let weekId = 0;
+let otherWeekId = 0;
+let promotionId = 0;
+let groupId = 0;
+let subgroupId = 0;
+let teachingId = 0;
+let teacherId = 0;
+let roomId = 0;
 
 beforeAll(async () => {
   for (const [username, role, acronym] of [

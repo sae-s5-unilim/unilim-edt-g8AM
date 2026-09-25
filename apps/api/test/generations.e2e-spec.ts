@@ -24,9 +24,14 @@ const viewer = `gen-viewer-${tag}`;
 let asAdmin: INestApplication<App>;
 let asViewer: INestApplication<App>;
 /** Une année complète, sa semaine et sa promotion, plus une seconde année pour l'incohérence. */
-let weekId: number;
-let promotionId: number;
-let otherPromotionId: number;
+/**
+ * Les identifiants valent 0 tant que les données du test n'existent pas : si la préparation
+ * échoue, le nettoyage ne correspond à aucune ligne. Laissés indéfinis, Prisma les ignorerait
+ * dans un `where` et la suppression porterait sur toute la table.
+ */
+let weekId = 0;
+let promotionId = 0;
+let otherPromotionId = 0;
 const yearIds: number[] = [];
 
 beforeAll(async () => {
