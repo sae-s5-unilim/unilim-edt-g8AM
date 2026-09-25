@@ -21,7 +21,7 @@
                     <label for="password_confirmation">Confirmez le mot de passe</label>
                     <input
                         id="password_confirmation"
-                        v-model="form.password_confirmation"
+                        v-model="form.confirmation"
                         name="password_confirmation"
                         type="password"
                         required
@@ -46,16 +46,25 @@
 </template>
 
 <script setup lang="ts">
+import { useRouter } from 'vue-router';
 import { useApiForm } from '@/composables/useApiForm';
+import { useAuthStore } from '@/stores/authStore';
+
+const router = useRouter();
+const auth = useAuthStore();
 
 const form = useApiForm({
     password: '',
-    password_confirmation: '',
+    confirmation: '',
 });
 
 const submit = () => {
-    // Axe « Auth et utilisateurs » (l'API répond 501 pour l'instant).
-    void form.post('/auth/personal-password');
+    void form.post('/auth/personal-password', {
+        onSuccess: async () => {
+            await auth.load();
+            await router.push('/');
+        },
+    });
 };
 </script>
 

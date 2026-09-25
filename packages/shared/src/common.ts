@@ -7,6 +7,12 @@ z.config(fr());
 /** Identifiant numérique (clé primaire). */
 export const idSchema = z.number().int().positive();
 
+/**
+ * Identifiant reçu dans une adresse (`?weekId=3`) : tout y est du texte, la valeur est donc
+ * convertie avant d'être vérifiée.
+ */
+export const queryIdSchema = z.coerce.number().int().positive();
+
 /** Heure de la journée au format « HH:MM », ex. « 08:30 ». */
 export const timeOfDaySchema = z
   .string()

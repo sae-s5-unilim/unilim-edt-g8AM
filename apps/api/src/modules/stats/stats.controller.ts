@@ -1,7 +1,16 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import {
+  teacherHoursQuerySchema,
+  yearStatsQuerySchema,
+  type TeacherHoursQuery,
+  type TeacherHoursRow,
+  type YearStats,
+  type YearStatsQuery,
+} from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
-import { toImplement } from '../../common/http/not-implemented';
+import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { StatsService } from './stats.service';
 
 /**
  * Statistiques et exports. Références : legacy/app/Http/Controllers/StatsController.php et
@@ -9,10 +18,15 @@ import { toImplement } from '../../common/http/not-implemented';
  */
 @Controller()
 export class StatsController {
+  constructor(private readonly stats: StatsService) {}
+
   /** Occupation des salles, heures par enseignant et par type de cours. */
   @Get('years/:yearId/stats')
-  stats(@Param('yearId', IdPipe) _yearId: number): never {
-    return toImplement('Calendrier et EDT');
+  year(
+    @Param('yearId', IdPipe) yearId: number,
+    @Query(new ZodValidationPipe(yearStatsQuerySchema)) query: YearStatsQuery,
+  ): Promise<YearStats> {
+    return this.stats.year(yearId, query);
   }
 
   /**
@@ -21,7 +35,10 @@ export class StatsController {
    */
   @Get('years/:yearId/teacher-hours')
   @Roles('ADMIN', 'SUPERVISOR')
-  teacherHoursCsv(@Param('yearId', IdPipe) _yearId: number): never {
-    return toImplement('Calendrier et EDT');
+  teacherHours(
+    @Param('yearId', IdPipe) yearId: number,
+    @Query(new ZodValidationPipe(teacherHoursQuerySchema)) query: TeacherHoursQuery,
+  ): Promise<TeacherHoursRow[]> {
+    return this.stats.teacherHours(yearId, query.weekIds);
   }
 }

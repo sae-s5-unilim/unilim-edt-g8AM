@@ -2,8 +2,13 @@ import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import type { User } from '../../generated/prisma/client';
 
-/** Utilisateur connecté, tel que l'API le connaît (sans ses mots de passe). */
-export type CurrentUser = Omit<User, 'passwordHash' | 'temporaryPasswordHash'>;
+/**
+ * Utilisateur connecté, tel que l'API le connaît : jamais ses empreintes de mots de passe,
+ * mais l'information de savoir s'il doit encore choisir son mot de passe personnel.
+ */
+export type CurrentUser = Omit<User, 'passwordHash' | 'temporaryPasswordHash'> & {
+  mustChoosePassword: boolean;
+};
 
 /** Requête après passage de la garde d'authentification. */
 export type AuthenticatedRequest = Request & { user?: CurrentUser };

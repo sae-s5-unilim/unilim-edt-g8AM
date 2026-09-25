@@ -42,8 +42,10 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
 import { useApiForm } from '@/composables/useApiForm';
+import { useAuthStore } from '@/stores/authStore';
 
 const router = useRouter();
+const auth = useAuthStore();
 
 const form = useApiForm({
   username: '',
@@ -51,8 +53,14 @@ const form = useApiForm({
 });
 
 const submit = () => {
-  // Connexion réelle : axe « Auth et utilisateurs » (l'API répond 501 pour l'instant).
-  void form.post('/auth/login', { onSuccess: () => void router.push('/') });
+  void form.post('/auth/login', {
+    onSuccess: async () => {
+      // La session est posée : on relit qui est connecté avant de quitter la page.
+      await auth.load();
+      // Première connexion d'un compte ordinaire : il choisit son mot de passe d'abord.
+      await router.push(auth.mustChoosePassword ? '/create-personal-password' : '/');
+    },
+  });
 };
 </script>
 

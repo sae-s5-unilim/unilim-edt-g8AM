@@ -1,51 +1,72 @@
-import { Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  availableTeachersQuerySchema,
+  createSlotSchema,
+  updateSlotSchema,
+  type AvailableTeacher,
+  type AvailableTeachersQuery,
+  type CreateSlot,
+  type Slot,
+  type TeachingPlanning,
+  type UpdateSlot,
+} from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { toImplement } from '../../common/http/not-implemented';
+import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { CalendarService } from './calendar.service';
 
 /**
  * Calendrier prévisionnel : les créneaux (slots) « telle semaine, tel enseignement, tel public,
  * tel type, telle durée, tels enseignants ». Modèle : `Slot` et `SlotTeacher` dans
  * apps/api/prisma/schema.prisma.
  *
- * Toutes les routes sont déclarées ; leur logique reste à écrire. Référence :
- * legacy/app/Http/Controllers/Api/CalendarController.php.
+ * Référence : legacy/app/Http/Controllers/Api/CalendarController.php.
  */
 @Controller()
 export class CalendarController {
+  constructor(private readonly calendar: CalendarService) {}
+
   /** Créneaux d'une semaine, avec leurs enseignants. */
   @Get('weeks/:weekId/slots')
-  list(@Param('weekId', IdPipe) _weekId: number): never {
-    return toImplement('Calendrier et EDT');
+  list(@Param('weekId', IdPipe) weekId: number): Promise<Slot[]> {
+    return this.calendar.list(weekId);
+  }
+
+  @Get('slots/:id')
+  get(@Param('id', IdPipe) id: number): Promise<Slot> {
+    return this.calendar.get(id);
   }
 
   /**
    * Prévisionnel d'un enseignement, semaine par semaine : créneaux, heures prévues et heures
-   * restantes par type de cours, enseignants. Utilisé par l'écran du calendrier prévisionnel.
-   * Références : legacy CalendarController::getCalendarData et TeacherTeachingController.
+   * restantes par type de cours. Utilisé par l'écran du calendrier prévisionnel.
    */
   @Get('teachings/:id/planning')
-  planning(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Calendrier et EDT');
+  planning(@Param('id', IdPipe) id: number): Promise<TeachingPlanning> {
+    return this.calendar.planning(id);
   }
 
   @Post('slots')
   @Roles('ADMIN')
-  create(): never {
-    return toImplement('Calendrier et EDT');
+  create(@Body(new ZodValidationPipe(createSlotSchema)) body: CreateSlot): Promise<Slot> {
+    return this.calendar.create(body);
   }
 
   @Patch('slots/:id')
   @Roles('ADMIN')
-  update(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Calendrier et EDT');
+  update(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(updateSlotSchema)) body: UpdateSlot,
+  ): Promise<Slot> {
+    return this.calendar.update(id, body);
   }
 
   @Delete('slots/:id')
   @Roles('ADMIN')
   @HttpCode(204)
-  remove(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Calendrier et EDT');
+  remove(@Param('id', IdPipe) id: number): Promise<void> {
+    return this.calendar.remove(id);
   }
 
   /** Vérifie qu'un créneau peut être ajouté (volume horaire restant, enseignants…). */
@@ -55,9 +76,12 @@ export class CalendarController {
     return toImplement('Calendrier et EDT');
   }
 
-  /** Enseignants disponibles une semaine donnée, d'après leurs disponibilités. */
+  /** Enseignants d'une semaine : ce qu'ils ont déjà, et leur disponibilité déclarée. */
   @Get('weeks/:weekId/available-teachers')
-  availableTeachers(@Param('weekId', IdPipe) _weekId: number): never {
-    return toImplement('Calendrier et EDT');
+  availableTeachers(
+    @Param('weekId', IdPipe) weekId: number,
+    @Query(new ZodValidationPipe(availableTeachersQuerySchema)) query: AvailableTeachersQuery,
+  ): Promise<AvailableTeacher[]> {
+    return this.calendar.availableTeachers(weekId, query.teachingId);
   }
 }

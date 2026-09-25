@@ -135,10 +135,7 @@ const loadCalendar = async (teaching: Teaching) => {
         // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (l'API répond 501 pour l'instant).
         weeksData.value = await api
             .get(`/teachings/${teaching.id}/planning`)
-            .then((response) => {
-                const data = response.data;
-                return Array.isArray(data) ? data : [];
-            });
+            .then((response) => response.data?.weeks ?? []);
         await hydrateCalendarGroupLabels(weeksData.value);
         year.value = 2000;
     } catch (error) {

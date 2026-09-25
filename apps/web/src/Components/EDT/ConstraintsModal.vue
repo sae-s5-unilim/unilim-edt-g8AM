@@ -25,15 +25,12 @@ const loading = ref(false);
 onMounted(async () => {
     try {
         loading.value = true;
-        // Contraintes proposées par le solveur : axe « Solveur » (l'API répond 501 pour l'instant).
-        const response = await api.get('/generation/constraints');
-        constraints.value = response.data.constraints;
+        const response = await api.get<Constraint[]>('/generation/constraints');
+        constraints.value = response.data;
         
         // Initialize selectedConstraints with constraints that are enabled by default
         selectedConstraints.value = new Set(
-            response.data.constraints
-                .filter((c: Constraint) => c.enabled)
-                .map((c: Constraint) => c.id)
+            response.data.filter((c) => c.enabled).map((c) => c.id)
         );
     } catch (error) {
         console.error('Erreur lors du chargement des contraintes:', error);

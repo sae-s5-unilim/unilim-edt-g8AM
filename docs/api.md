@@ -13,15 +13,19 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 | Méthode | Adresse                     | Rôle     | État | Rôle de la route                                   |
 | ------- | --------------------------- | -------- | ---- | -------------------------------------------------- |
 | GET     | `/auth/me`                  | connecté | fait | Utilisateur connecté (bouchonné par `DEV_USER`)    |
-| POST    | `/auth/login`               | public   | 501  | Connexion, crée la session                         |
-| POST    | `/auth/logout`              | connecté | 501  | Déconnexion                                        |
-| POST    | `/auth/personal-password`   | connecté | 501  | Remplace le mot de passe provisoire                |
+| POST    | `/auth/login`               | public   | fait | Connexion, crée la session                         |
+| POST    | `/auth/logout`              | connecté | fait | Déconnexion                                        |
+| POST    | `/auth/personal-password`   | connecté | fait | Remplace le mot de passe provisoire                |
 | GET     | `/roles`                    | connecté | fait | Rôles et leur libellé                              |
 | GET     | `/users`, `/users/:id`      | ADMIN    | fait | Comptes (jamais de mot de passe dans les réponses) |
 | POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)  |
 | PATCH   | `/users/:id`                | ADMIN    | fait |                                                    |
 | DELETE  | `/users/:id`                | ADMIN    | fait |                                                    |
 | POST    | `/users/:id/reset-password` | ADMIN    | 501  | Mot de passe provisoire envoyé par mail            |
+
+Se connecter dépose un cookie de session signé (`edt_session`, `HttpOnly`, `SameSite=Lax`,
+12 h). Les comptes `admin`, `reader` et `extended` se connectent directement ; les autres
+doivent choisir un mot de passe personnel à leur première connexion (`mustChoosePassword`).
 
 ## Axe « Référentiels »
 
@@ -55,21 +59,27 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 
 ## Axe « Calendrier et EDT »
 
-| Méthode       | Adresse                                         | État | Rôle de la route                                            |
-| ------------- | ----------------------------------------------- | ---- | ----------------------------------------------------------- |
-| GET           | `/weeks/:weekId/slots`                          | 501  | Créneaux prévisionnels d'une semaine                        |
-| GET           | `/teachings/:id/planning`                       | 501  | Prévisionnel d'un enseignement, semaine par semaine         |
-| POST          | `/slots`                                        | 501  | Ajoute un créneau prévisionnel                              |
-| PATCH, DELETE | `/slots/:id`                                    | 501  |                                                             |
-| POST          | `/slots/check-availability`                     | 501  | Vérifie qu'un créneau peut être ajouté                      |
-| GET           | `/weeks/:weekId/available-teachers`             | 501  | Enseignants disponibles une semaine                         |
-| GET           | `/teachers/:id/service`                         | 501  | Service d'un enseignant (heures par type)                   |
-| GET           | `/timetable-entries` (`?weekId=&promotionId=…`) | 501  | Cours placés                                                |
-| POST          | `/weeks/:weekId/timetable-entries`              | 501  | Ajoute un cours à la main                                   |
-| PATCH, DELETE | `/timetable-entries/:id`                        | 501  | Déplace ou retire un cours                                  |
-| GET           | `/weeks/:weekId/placement-options`              | 501  | Où un cours peut être déplacé (#58)                         |
-| GET           | `/years/:yearId/stats`                          | 501  | Statistiques                                                |
-| GET           | `/years/:yearId/teacher-hours`                  | 501  | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR) |
+| Méthode       | Adresse                                       | État | Rôle de la route                                            |
+| ------------- | --------------------------------------------- | ---- | ----------------------------------------------------------- |
+| GET           | `/weeks/:weekId/slots`                        | fait | Créneaux prévisionnels d'une semaine                        |
+| GET           | `/teachings/:id/planning`                     | fait | Prévisionnel d'un enseignement, semaine par semaine         |
+| POST          | `/slots`                                      | fait | Ajoute un créneau prévisionnel                              |
+| PATCH, DELETE | `/slots/:id`                                  | fait |                                                             |
+| POST          | `/slots/check-availability`                   | 501  | Vérifie qu'un créneau peut être ajouté                      |
+| GET           | `/weeks/:weekId/available-teachers`           | fait | Enseignants disponibles une semaine                         |
+| GET           | `/teachers/:id/service`                       | fait | Service d'un enseignant (heures par type)                   |
+| GET           | `/timetable-entries` (`?weekId=` + un public) | fait | Cours placés d'une semaine                                  |
+| GET           | `/timetable-entries/:id`                      | fait |                                                             |
+| POST          | `/weeks/:weekId/timetable-entries`            | fait | Ajoute un cours à la main                                   |
+| PATCH, DELETE | `/timetable-entries/:id`                      | fait | Déplace ou retire un cours                                  |
+| GET           | `/weeks/:weekId/placement-options`            | 501  | Où un cours peut être déplacé (#58)                         |
+| GET           | `/years/:yearId/stats`                        | fait | Statistiques                                                |
+| GET           | `/years/:yearId/teacher-hours`                | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR) |
+
+Le public de `/timetable-entries` est obligatoire et unique : `promotionId`, `groupId` ou
+`subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion ; demander un
+sous-groupe renvoie en plus ceux de son groupe — un étudiant suit bien les CM de sa promotion
+et les TD de son groupe.
 
 ## Axe « Solveur »
 

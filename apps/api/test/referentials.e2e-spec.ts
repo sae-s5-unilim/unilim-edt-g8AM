@@ -217,11 +217,14 @@ describe('Année, promotions, groupes, enseignements', () => {
 
 describe('Routes encore à implémenter', () => {
   it('répondent 501 en indiquant l’axe responsable', async () => {
-    const res = await request(asAdmin.getHttpServer()).get('/api/weeks/1/slots').expect(501);
+    // L'envoi des mots de passe provisoires par mail relève de l'axe « Auth et utilisateurs ».
+    const res = await request(asAdmin.getHttpServer())
+      .post('/api/users/1/reset-password')
+      .expect(501);
     expect(res.body).toEqual({
       statusCode: 501,
       error: 'Not Implemented',
-      message: 'À implémenter (axe « Calendrier et EDT »)',
+      message: 'À implémenter (axe « Auth et utilisateurs »)',
     });
   });
 });

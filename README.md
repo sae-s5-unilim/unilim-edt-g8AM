@@ -78,10 +78,15 @@ pnpm --filter @unilim-edt/api prisma:seed
 - **Carte de l'API** : [`docs/api.md`](docs/api.md) liste toutes les routes, par axe, avec ce
   qui est fait et ce qui reste à écrire. Une route pas encore écrite répond
   `501 À implémenter (axe « … »)`, et le front affiche ce message.
-- **Connexion bouchonnée** : pas encore de mot de passe. L'utilisateur « connecté » est celui
-  de `DEV_USER` dans `.env` (`admin` par défaut). Pour tester un autre rôle, mettre
-  `reader` (Consultation) ou `extended` (Responsable), puis redémarrer l'API. Ce réglage est
-  refusé en production.
+- **Connexion** : `admin` / `admin123`, comme avant. Le jeu de démo pose le mot de passe de
+  chaque compte sur le modèle des seeders d'origine : `reader` / `reader123`,
+  `extended` / `extended123`, et pour un enseignant son trigramme en minuscules suivi de
+  `123` (par exemple `co` / `co123`). Un enseignant doit choisir son mot de passe personnel à
+  sa première connexion ; les trois comptes de service en sont dispensés.
+- **Raccourci de développement** : tant que personne ne s'est connecté, l'utilisateur désigné
+  par `DEV_USER` dans `.env` est considéré comme connecté — pratique pour travailler sur un
+  écran sans se reconnecter à chaque redémarrage. Une vraie session prend le dessus, et le
+  réglage est refusé en production. Laisser la valeur vide pour le désactiver.
 - **Front** : les appels à l'API passent par `apps/web/src/services`. Ces services traduisent
   les réponses de la nouvelle API vers les types historiques du front
   (`services/adapters.ts`) : les composants repris de l'ancienne application n'ont pas eu à

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, toRefs } from 'vue';
-import type { Year } from '@unilim-edt/shared';
+import type { StatLine, Week as ApiWeek, Year, YearStats } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import {
@@ -67,10 +67,29 @@ async function loadStats() {
             yearId.value = (await api.get<Year[]>('/years')).data[0]?.id ?? null;
         }
         if (yearId.value === null) return;
-        const { data } = await api.get<Partial<StatsData>>(`/years/${yearId.value}/stats`, {
-            params: { weekIds: selectedWeekIds.value, promotionId: promotionId.value || undefined },
+        /** Les graphiques lisent `total_hours`, l'API renvoie `totalHours`. */
+        const toItems = (lines: StatLine[]): StatItem[] =>
+            lines.map((line) => ({ label: line.label, total_hours: line.totalHours }));
+
+        const [stats, weekList, promotionList] = await Promise.all([
+            api.get<YearStats>(`/years/${yearId.value}/stats`, {
+                params: { weekIds: selectedWeekIds.value, promotionId: promotionId.value || undefined },
+            }),
+            api.get<ApiWeek[]>(`/years/${yearId.value}/weeks`),
+            api.get<Promotion[]>(`/years/${yearId.value}/promotions`),
+        ]);
+
+        // L'API nomme ses blocs simplement ; les graphiques attendent les noms d'origine.
+        Object.assign(props, {
+            roomsStats: toItems(stats.data.rooms),
+            teachersStats: toItems(stats.data.teachers),
+            typeStats: toItems(stats.data.courseTypes),
+            dayStats: toItems(stats.data.weekdays),
+            promotionStats: toItems(stats.data.promotions),
+            evalStats: toItems(stats.data.evaluations),
+            weeks: weekList.data.map((week) => ({ id: week.id, week_number: week.number })),
+            promotions: promotionList.data,
         });
-        Object.assign(props, data);
         loadError.value = '';
     } catch (error) {
         loadError.value = errorMessage(error);

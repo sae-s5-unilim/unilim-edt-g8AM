@@ -6,10 +6,19 @@ const envSchema = z
     API_PORT: z.coerce.number().int().positive().default(3000),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     /**
-     * Authentification bouchonnée : identifiant de l'utilisateur considéré comme connecté
-     * (ex. « admin »). Remplacée par la vraie connexion dans l'axe « Auth et utilisateurs ».
+     * Clé qui signe les cookies de session. La changer déconnecte tout le monde.
+     * En produire une : `openssl rand -base64 48`.
      */
-    DEV_USER: z.string().min(1).optional(),
+    SESSION_SECRET: z.string().min(32),
+    /**
+     * Raccourci de développement : l'utilisateur désigné est considéré comme connecté tant
+     * qu'aucune session n'existe. Refusé en production.
+     */
+    // Une valeur vide dans le .env vaut « pas de raccourci », comme si la ligne était absente.
+    DEV_USER: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DEV_USER === undefined, {
     path: ['DEV_USER'],

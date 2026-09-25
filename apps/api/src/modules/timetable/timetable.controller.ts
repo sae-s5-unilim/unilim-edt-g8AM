@@ -1,41 +1,68 @@
-import { Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  createTimetableEntrySchema,
+  listTimetableEntriesQuerySchema,
+  updateTimetableEntrySchema,
+  type CreateTimetableEntry,
+  type ListTimetableEntriesQuery,
+  type TimetableEntry,
+  type UpdateTimetableEntry,
+} from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { toImplement } from '../../common/http/not-implemented';
+import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { TimetableService } from './timetable.service';
 
 /**
- * Emploi du temps : cours placés (`TimetableEntry`) et génération par le solveur.
+ * Emploi du temps : les cours placés dans une semaine.
  *
- * Références : legacy/app/Http/Controllers/Api/TimetableController.php (placement, affichage)
- * La génération est portée par le module « generations » et le worker solver/.
+ * Référence : legacy/app/Http/Controllers/Api/TimetableController.php (events, storeOne,
+ * updatePlacement). La génération est portée par le module « generations » et le worker solver/.
  */
 @Controller()
 export class TimetableController {
-  /** `GET /api/timetable-entries?weekId=3&promotionId=1` */
+  constructor(private readonly timetable: TimetableService) {}
+
+  /** `GET /api/timetable-entries?weekId=3&groupId=12` */
   @Get('timetable-entries')
-  list(): never {
-    return toImplement('Calendrier et EDT');
+  list(
+    @Query(new ZodValidationPipe(listTimetableEntriesQuerySchema))
+    query: ListTimetableEntriesQuery,
+  ): Promise<TimetableEntry[]> {
+    return this.timetable.list(query);
+  }
+
+  @Get('timetable-entries/:id')
+  get(@Param('id', IdPipe) id: number): Promise<TimetableEntry> {
+    return this.timetable.get(id);
   }
 
   /** Ajoute un cours à la main dans l'emploi du temps d'une semaine. */
   @Post('weeks/:weekId/timetable-entries')
   @Roles('ADMIN')
-  create(@Param('weekId', IdPipe) _weekId: number): never {
-    return toImplement('Calendrier et EDT');
+  create(
+    @Param('weekId', IdPipe) weekId: number,
+    @Body(new ZodValidationPipe(createTimetableEntrySchema)) body: CreateTimetableEntry,
+  ): Promise<TimetableEntry> {
+    return this.timetable.create(weekId, body);
   }
 
   /** Déplace un cours (jour, heure, salles, enseignants). */
   @Patch('timetable-entries/:id')
   @Roles('ADMIN')
-  update(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Calendrier et EDT');
+  update(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(updateTimetableEntrySchema)) body: UpdateTimetableEntry,
+  ): Promise<TimetableEntry> {
+    return this.timetable.update(id, body);
   }
 
   @Delete('timetable-entries/:id')
   @Roles('ADMIN')
   @HttpCode(204)
-  remove(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Calendrier et EDT');
+  remove(@Param('id', IdPipe) id: number): Promise<void> {
+    return this.timetable.remove(id);
   }
 
   /** Plages où un cours peut être déplacé dans une semaine (#58). */

@@ -1,14 +1,25 @@
-import { Controller, Get, HttpCode, Post } from '@nestjs/common';
-import type { User } from '@unilim-edt/shared';
+import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
+import {
+  loginSchema,
+  personalPasswordSchema,
+  type AuthenticatedUser,
+  type Login,
+  type PersonalPassword,
+} from '@unilim-edt/shared';
+import type { Response } from 'express';
 import { type CurrentUser, Me } from '../../common/auth/current-user';
 import { Public } from '../../common/auth/public.decorator';
-import { toImplement } from '../../common/http/not-implemented';
+import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { AuthService } from './auth.service';
+import { clearSessionCookie, createSessionValue, setSessionCookie } from './session';
 
 @Controller('auth')
 export class AuthController {
-  /** Utilisateur connecté. Avec l'authentification bouchonnée, c'est celui de `DEV_USER`. */
+  constructor(private readonly auth: AuthService) {}
+
+  /** Utilisateur connecté. */
   @Get('me')
-  me(@Me() me: CurrentUser): User {
+  me(@Me() me: CurrentUser): AuthenticatedUser {
     return {
       id: me.id,
       username: me.username,
@@ -17,30 +28,46 @@ export class AuthController {
       lastName: me.lastName,
       acronym: me.acronym,
       role: me.role,
+      mustChoosePassword: me.mustChoosePassword,
     };
   }
 
   /**
-   * Connexion par identifiant et mot de passe ; crée la session. Publique par nature.
+   * Connexion par identifiant et mot de passe ; dépose le cookie de session.
    * Référence : legacy/app/Http/Controllers/AuthController.php.
    */
   @Public()
   @Post('login')
-  @HttpCode(204)
-  login(): never {
-    return toImplement('Auth et utilisateurs');
+  @HttpCode(200)
+  async login(
+    @Body(new ZodValidationPipe(loginSchema)) body: Login,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthenticatedUser> {
+    const user = await this.auth.login(body);
+    setSessionCookie(
+      response,
+      createSessionValue(user.id, this.auth.sessionSecret),
+      this.auth.secureCookies,
+    );
+    return user;
   }
 
   @Post('logout')
   @HttpCode(204)
-  logout(): never {
-    return toImplement('Auth et utilisateurs');
+  logout(@Res({ passthrough: true }) response: Response): void {
+    clearSessionCookie(response, this.auth.secureCookies);
   }
 
-  /** Remplace le mot de passe provisoire par un mot de passe personnel. */
+  /**
+   * Remplace le mot de passe provisoire par un mot de passe personnel. Demandé à la première
+   * connexion, sauf pour les comptes de service.
+   */
   @Post('personal-password')
   @HttpCode(204)
-  personalPassword(): never {
-    return toImplement('Auth et utilisateurs');
+  async personalPassword(
+    @Body(new ZodValidationPipe(personalPasswordSchema)) body: PersonalPassword,
+    @Me() me: CurrentUser,
+  ): Promise<void> {
+    await this.auth.setPersonalPassword(me.id, body);
   }
 }
