@@ -27,7 +27,9 @@ const teacherPassword = `${teacherAccount}123`;
 
 /** Aucune session, aucun DEV_USER : c'est la connexion qui décide. */
 let app: INestApplication<App>;
+/** Le compte de service existait déjà (base seedée) ou a été créé pour ce test. */
 let serviceAccountPasswordWasSet = false;
+let serviceAccountWasCreated = false;
 
 beforeAll(async () => {
   await prisma.user.create({
@@ -42,10 +44,23 @@ beforeAll(async () => {
     },
   });
 
-  // Le compte de service du jeu de démo n'a peut-être pas encore de mot de passe (base seedée
-  // avant cette évolution) : on le pose pour que le test reste vrai dans les deux cas.
+  // Le compte de service vient du jeu de démo, qui n'est pas chargé sur le serveur
+  // d'intégration : on le crée au besoin, et on remet la base dans son état à la fin.
   const admin = await prisma.user.findUnique({ where: { username: serviceAccount } });
-  if (admin !== null && admin.temporaryPasswordHash === null && admin.passwordHash === null) {
+  if (admin === null) {
+    await prisma.user.create({
+      data: {
+        username: serviceAccount,
+        email: `${serviceAccount}@example.com`,
+        firstName: 'Administrateur',
+        lastName: 'Test',
+        acronym: `Z${tag.slice(0, 2)}`,
+        role: 'ADMIN',
+        temporaryPasswordHash: await hashPassword('admin123'),
+      },
+    });
+    serviceAccountWasCreated = true;
+  } else if (admin.temporaryPasswordHash === null && admin.passwordHash === null) {
     await prisma.user.update({
       where: { username: serviceAccount },
       data: { temporaryPasswordHash: await hashPassword('admin123') },
@@ -57,7 +72,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (serviceAccountPasswordWasSet) {
+  if (serviceAccountWasCreated) {
+    await prisma.user.deleteMany({ where: { username: serviceAccount } });
+  } else if (serviceAccountPasswordWasSet) {
     await prisma.user.update({
       where: { username: serviceAccount },
       data: { temporaryPasswordHash: null },
