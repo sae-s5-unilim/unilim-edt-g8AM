@@ -2,14 +2,13 @@ import { Injectable } from '@nestjs/common';
 import type {
   AvailableTeacher,
   CreateSlot,
-  PlannedHours,
   PlanningAudience,
   PlanningContent,
   Slot,
   TeachingPlanning,
   UpdateSlot,
 } from '@unilim-edt/shared';
-import type { CourseType, Prisma } from '../../generated/prisma/client';
+import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const SLOT_INCLUDE = {
@@ -31,28 +30,6 @@ const SLOT_INCLUDE = {
 } satisfies Prisma.SlotInclude;
 
 type SlotRow = Prisma.SlotGetPayload<{ include: typeof SLOT_INCLUDE }>;
-
-/** Volume horaire annoncé par l'enseignement, par type de cours. */
-const expectedHours = (
-  teaching: {
-    cmHoursInitial: Prisma.Decimal;
-    tdHoursInitial: Prisma.Decimal;
-    tpHoursInitial: Prisma.Decimal;
-  },
-  courseType: CourseType,
-): number => {
-  switch (courseType) {
-    case 'CM':
-      return teaching.cmHoursInitial.toNumber();
-    case 'TD':
-      return teaching.tdHoursInitial.toNumber();
-    case 'TP':
-      return teaching.tpHoursInitial.toNumber();
-    default:
-      // Les SAÉ n'ont pas de volume propre : elles se comptent avec les TP.
-      return 0;
-  }
-};
 
 function toSlot(row: SlotRow, possibleRoomIds: number[]): Slot {
   return {
@@ -167,9 +144,6 @@ export class CalendarService {
         id: true,
         yearId: true,
         periodId: true,
-        cmHoursInitial: true,
-        tdHoursInitial: true,
-        tpHoursInitial: true,
       },
     });
 
@@ -205,24 +179,10 @@ export class CalendarService {
     ]);
 
     const slots = await this.decorate(rows);
-    const hours: PlannedHours[] = (['CM', 'TD', 'TP', 'SAE'] as const).map((courseType) => {
-      const planned =
-        slots
-          .filter((slot) => slot.courseType === courseType)
-          .reduce((total, slot) => total + slot.durationMinutes, 0) / 60;
-      const expected = expectedHours(teaching, courseType);
-      return {
-        courseType,
-        expectedHours: expected,
-        plannedHours: planned,
-        remainingHours: expected - planned,
-      };
-    });
 
     return {
       teachingId,
       year: { id: teaching.yearId },
-      hours,
       weeks: weeks.map((week) => ({
         id: week.id,
         week: week.number,

@@ -104,16 +104,6 @@ export type UpdateSlot = z.infer<typeof updateSlotSchema>;
 // Prévisionnel d'un enseignement
 // ---------------------------------------------------------------------------
 
-/** Heures prévues et heures restantes pour un type de cours. */
-export interface PlannedHours {
-  courseType: CourseType;
-  /** Volume horaire annoncé par l'enseignement. */
-  expectedHours: number;
-  /** Total des créneaux déjà saisis, toutes semaines confondues. */
-  plannedHours: number;
-  remainingHours: number;
-}
-
 /**
  * Un public du calendrier prévisionnel, et ce qui y est saisi pour la semaine.
  *
@@ -163,9 +153,14 @@ export interface TeachingPlanning {
   teachingId: number;
   /** Année de l'enseignement, dont les écrans ont besoin pour charger les enseignants. */
   year: { id: number };
-  hours: PlannedHours[];
   weeks: TeachingPlanningWeek[];
 }
+
+/**
+ * Les heures ne sont pas récapitulées ici : le calendrier les additionne lui-même par public,
+ * à partir des créneaux affichés, comme le faisait l'ancienne application. Un total calculé
+ * côté API mélangerait les publics (six sous-groupes de TP comptés six fois).
+ */
 
 /** `GET /api/weeks/:weekId/available-teachers?courseType=TD` */
 export const availableTeachersQuerySchema = z.object({
