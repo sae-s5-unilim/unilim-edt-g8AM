@@ -27,14 +27,19 @@ const viewer = `edt-viewer-${tag}`;
 let asAdmin: INestApplication<App>;
 let asViewer: INestApplication<App>;
 
-let yearId: number;
-let weekId: number;
-let promotionId: number;
-let groupAId: number;
-let groupBId: number;
-let subgroupId: number;
-let teachingId: number;
-let roomId: number;
+/**
+ * Les identifiants valent 0 tant que les données du test n'existent pas : si la préparation
+ * échoue, le nettoyage ne correspond à aucune ligne. Laissés indéfinis, Prisma les ignorerait
+ * dans un `where` et la suppression porterait sur toute la table.
+ */
+let yearId = 0;
+let weekId = 0;
+let promotionId = 0;
+let groupAId = 0;
+let groupBId = 0;
+let subgroupId = 0;
+let teachingId = 0;
+let roomId = 0;
 const entries: Record<'cm' | 'tdA' | 'tp' | 'tdB', number> = { cm: 0, tdA: 0, tp: 0, tdB: 0 };
 
 beforeAll(async () => {

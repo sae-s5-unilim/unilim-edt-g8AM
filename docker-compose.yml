@@ -44,6 +44,7 @@ services:
       NODE_ENV: production
       API_PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+      SESSION_SECRET: ${SESSION_SECRET:?Définir SESSION_SECRET dans le fichier .env}
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
     depends_on:
