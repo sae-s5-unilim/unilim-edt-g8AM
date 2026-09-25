@@ -31,6 +31,8 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://edt:edt-ci@localhost:5432/unilim_edt_test
+      # Signature des cookies de session : valeur de test, jamais celle d'une vraie installation.
+      SESSION_SECRET: cle-de-signature-reservee-a-l-integration-continue
 
     steps:
       - uses: actions/checkout@v5
