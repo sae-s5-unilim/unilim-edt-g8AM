@@ -12,6 +12,7 @@ import { resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { z } from 'zod';
 import { loadEnv } from '../../src/config/env';
+import { hashPassword } from '../../src/modules/auth/password';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import { CourseType, Periodicity, Role, Weekday } from '../../src/generated/prisma/enums';
 
@@ -181,6 +182,13 @@ async function main(): Promise<void> {
     // Pas de .env : variables fournies par l'environnement (CI, conteneur).
   }
   const env = loadEnv();
+  /**
+   * Mot de passe de démonstration, identique à celui des seeders de l'ancienne application :
+   * « admin123 », « reader123 », « extended123 », et pour un enseignant son trigramme en
+   * minuscules suivi de 123. Le seed ne tourne jamais en production.
+   */
+  const initialPassword = (username: string): string => `${username.toLowerCase()}123`;
+
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
   });
@@ -229,8 +237,17 @@ async function main(): Promise<void> {
           for (const w of year.weeks) weekIds.set(`${y.key}|${w.number}`, w.id);
         }
 
-        // Utilisateurs et enseignants
-        const users = await tx.user.createManyAndReturn({ data: data.users });
+        // Utilisateurs et enseignants. Chacun reçoit le mot de passe provisoire que posaient
+        // les seeders d'origine : il faudra le changer à la première connexion, sauf pour les
+        // trois comptes de service (voir common/auth/personal-password.ts).
+        const users = await tx.user.createManyAndReturn({
+          data: await Promise.all(
+            data.users.map(async (user) => ({
+              ...user,
+              temporaryPasswordHash: await hashPassword(initialPassword(user.username)),
+            })),
+          ),
+        });
         const userIds = new Map(users.map((u) => [u.acronym, u.id]));
         const teacherIds = new Map<string, number>();
         for (const [yearKey, acronyms] of Object.entries(data.teachers)) {

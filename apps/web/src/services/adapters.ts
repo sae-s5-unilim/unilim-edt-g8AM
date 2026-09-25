@@ -11,11 +11,14 @@ import type {
   CreateAvailability,
   Teacher as ApiTeacher,
   Teaching as ApiTeaching,
+  TimetableEntry,
   User as ApiUser,
   Weekday,
   Year,
 } from '@unilim-edt/shared';
+import type { EdtEvent } from '@/types/models/edt';
 import { type Period, PeriodType } from '@/types/models/periods';
+import type { Room } from '@/types/models/rooms';
 import type { Teacher, User } from '@/types/models/teachers';
 import type { Teaching } from '@/types/models/teachings';
 
@@ -118,4 +121,99 @@ export function fromLegacyTeaching(t: Partial<Teaching>) {
     td: { initial: Number(t.initial_td ?? 0), continued: t.continuing_td ?? null },
     tp: { initial: Number(t.initial_tp ?? 0), continued: t.continuing_tp ?? null },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Emploi du temps
+// ---------------------------------------------------------------------------
+
+/** Jour de la semaine -> indice attendu par les grilles (0 = lundi). */
+export const weekdayToIndex = (weekday: Weekday | null): number =>
+  weekday === null ? -1 : WEEKDAYS.indexOf(weekday);
+
+/** Indice d'une grille -> jour de la semaine attendu par l'API. */
+export const indexToWeekday = (index: number | null | undefined): Weekday | null =>
+  index === null || index === undefined ? null : (WEEKDAYS[index] ?? null);
+
+/**
+ * Cours placé, au format historique des grilles d'emploi du temps.
+ *
+ * Les salles et les enseignants n'arrivent qu'avec ce dont les grilles se servent (nom,
+ * trigramme) : les champs que l'API ne renvoie plus sont remplis de valeurs neutres.
+ */
+export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
+  const rooms = entry.rooms.map(
+    (room): Room => ({
+      id: room.id,
+      name: room.name,
+      seat_capacity: 0,
+      computer_capacity: 0,
+      exam_capacity: 0,
+    }),
+  );
+
+  const teachers = entry.teachers.map(
+    (teacher): Teacher =>
+      ({
+        id: teacher.id,
+        name: `${teacher.firstName} ${teacher.lastName}`,
+        acronym: teacher.acronym,
+        code: teacher.acronym,
+        firstname: teacher.firstName,
+        lastname: teacher.lastName,
+        // Les grilles affichent le trigramme par `teacher.user.acronym`.
+        user: {
+          id: teacher.id,
+          username: teacher.acronym.toLowerCase(),
+          acronym: teacher.acronym,
+          firstname: teacher.firstName,
+          lastname: teacher.lastName,
+        },
+      }) as unknown as Teacher,
+  );
+
+  return {
+    id: entry.id,
+    week_id: entry.weekId,
+    promotion_id: entry.promotionId,
+    day_id: weekdayToIndex(entry.weekday),
+    start_time: entry.startTime ?? undefined,
+    duration: entry.durationMinutes,
+    group_id: entry.groupId ?? undefined,
+    subgroup_id: entry.subgroupId ?? undefined,
+    teaching_id: entry.teachingId,
+    is_neutralized: entry.isNeutralized,
+    is_evaluation: entry.isEvaluation,
+    is_replaced: entry.isReplaced,
+    type: entry.courseType,
+    rooms,
+    teachers,
+    teaching: {
+      id: entry.teaching.id,
+      // Les grilles lisent `title`, le reste du front `name` : les deux sont fournis.
+      name: entry.teaching.title,
+      title: entry.teaching.title,
+      apogee_code: entry.teaching.apogeeCode,
+    } as unknown as Teaching,
+    group: entry.group === null ? undefined : ({ ...entry.group } as EdtEvent['group']),
+    subgroup: entry.subgroup === null ? undefined : ({ ...entry.subgroup } as EdtEvent['subgroup']),
+    created_at: '',
+    updated_at: '',
+  } as EdtEvent;
+}
+
+/** Déplacement d'un cours, tel que l'API l'attend. */
+export function toPlacementPayload(placement: {
+  dayIndex?: number | null;
+  startTime?: string | null;
+  duration?: number;
+}): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    weekday: indexToWeekday(placement.dayIndex),
+    startTime: placement.startTime ?? null,
+  };
+  if (placement.duration !== undefined) {
+    body.durationMinutes = placement.duration;
+  }
+  return body;
 }

@@ -10,8 +10,10 @@ import { Reflector } from '@nestjs/core';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import type { Role } from '../../generated/prisma/enums';
+import { readCookie, readSessionValue, SESSION_COOKIE } from '../../modules/auth/session';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthenticatedRequest, CurrentUser } from './current-user';
+import { mustChoosePassword } from './personal-password';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import { ROLES_KEY } from './roles.decorator';
 
@@ -20,9 +22,9 @@ import { ROLES_KEY } from './roles.decorator';
  * Un oubli laisse donc la route fermée, jamais ouverte. Les rôles exigés par `@Roles()` sont
  * vérifiés ensuite.
  *
- * AUTHENTIFICATION BOUCHONNÉE : l'utilisateur connecté est celui désigné par la variable
- * `DEV_USER` (son identifiant). L'axe « Auth et utilisateurs » remplacera `resolveUser` par
- * la lecture d'une vraie session ; le reste de la garde ne change pas.
+ * L'utilisateur vient du cookie de session. À défaut, et en développement seulement, `DEV_USER`
+ * désigne un compte considéré comme connecté : c'est ce qui permet de travailler sur un écran
+ * sans se reconnecter à chaque redémarrage. Une vraie session prend toujours le dessus.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -39,7 +41,7 @@ export class AuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const user = await this.resolveUser();
+    const user = await this.resolveUser(request);
     if (!user) {
       throw new UnauthorizedException('Connexion requise');
     }
@@ -52,13 +54,32 @@ export class AuthGuard implements CanActivate {
     return true;
   }
 
-  private async resolveUser(): Promise<CurrentUser | null> {
-    if (!this.env.DEV_USER) {
+  private async resolveUser(request: AuthenticatedRequest): Promise<CurrentUser | null> {
+    const sessionUserId = readSessionValue(
+      readCookie(request, SESSION_COOKIE),
+      this.env.SESSION_SECRET,
+    );
+    if (sessionUserId !== null) {
+      return this.load({ id: sessionUserId });
+    }
+    if (this.env.DEV_USER) {
+      return this.load({ username: this.env.DEV_USER });
+    }
+    return null;
+  }
+
+  /** Charge l'utilisateur sans jamais faire sortir ses empreintes de mots de passe. */
+  private async load(where: { id: number } | { username: string }): Promise<CurrentUser | null> {
+    const user = await this.prisma.user.findUnique({ where });
+    if (user === null) {
       return null;
     }
-    return this.prisma.user.findUnique({
-      where: { username: this.env.DEV_USER },
-      omit: { passwordHash: true, temporaryPasswordHash: true },
-    });
+    // Les empreintes restent ici : elles ne sortent jamais de la garde.
+    const { passwordHash, temporaryPasswordHash, ...rest } = user;
+    void temporaryPasswordHash;
+    return {
+      ...rest,
+      mustChoosePassword: mustChoosePassword({ username: user.username, passwordHash }),
+    };
   }
 }

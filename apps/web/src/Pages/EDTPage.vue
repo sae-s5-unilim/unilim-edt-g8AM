@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { api } from "@/api/client";
+import { GENERATION_CONSTRAINTS, type Generation, type TimetableEntry } from "@unilim-edt/shared";
+import { api, errorMessage } from "@/api/client";
+import { toLegacyEdtEvent, toPlacementPayload } from "@/services/adapters";
 import { getEdtGroups, getEdtWeeks } from "@/services/timetableService";
 import MainLayout from "@/Layouts/MainLayout.vue";
 import TimetableGrid from "@/Components/EDT/TimetableGrid.vue";
@@ -123,22 +125,13 @@ const persistEventPlacement = async (
 ) => {
     placementError.value = null;
 
-    const body: Record<string, unknown> = {
+    const body = toPlacementPayload({
         dayIndex: payload.dayLabel !== null ? dayLabelToIndex(payload.dayLabel) : null,
         startTime: payload.startTime,
-    };
-
-    if (payload.dayLabel === null && payload.startTime === null) {
-        body.dayIndex = null;
-        body.startTime = null;
-    }
-
-    if (payload.duration !== undefined) {
-        body.duration = payload.duration;
-    }
+        duration: payload.duration,
+    });
 
     try {
-        // Emploi du temps : axe « Calendrier et EDT » (l'API répond 501 pour l'instant).
         await api.patch(`/timetable-entries/${payload.eventId}`, body);
     } catch (error: any) {
         console.error("Erreur lors de la mise à jour du créneau:", error);
@@ -477,13 +470,12 @@ async function loadEventsForSelection() {
         } else if (entity.type === 'group') {
             params.groupId = entity.id;
         } else if (entity.type === 'subgroup') {
-            params.subGroupId = entity.id;
+            params.subgroupId = entity.id;
         }
 
-        // Emploi du temps : axe « Calendrier et EDT » (l'API répond 501 pour l'instant).
-        const eventsResponse = await api.get("/timetable-entries", { params });
+        const eventsResponse = await api.get<TimetableEntry[]>("/timetable-entries", { params });
         const allEvents = Array.isArray(eventsResponse.data) ? eventsResponse.data : [];
-        const transformedEvents = allEvents.map(transformEdtEvent);
+        const transformedEvents = allEvents.map(toLegacyEdtEvent).map(transformEdtEvent);
         events.value = transformedEvents.filter((event) => event.start_time);
         stagedEvents.value = transformedEvents.filter((event) => !event.start_time);
     } catch (error) {
@@ -1033,234 +1025,150 @@ async function regenerateEdt() {
     showConstraintsModal.value = true;
 }
 
+/** Promotion concernée : la génération porte toujours sur une promotion entière. */
+function selectedPromotionId(): number | null {
+    const entity = findSelectedEntity(selectedGroup.value);
+    if (!entity) return null;
+    if (entity.type === 'promotion') return entity.id;
+    const owner = yearGroups.value.find(y =>
+        y.groups.some(g => g.id === entity.id && g.type === entity.type)
+    );
+    return owner?.id ?? null;
+}
+
+/** Contraintes cochées dans la fenêtre -> objet attendu par l'API. */
+function toConstraintMap(selected: string[]): Record<string, boolean> {
+    return Object.fromEntries(
+        GENERATION_CONSTRAINTS.map(constraint => [constraint.id, selected.includes(constraint.id)])
+    );
+}
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Demande une génération et suit son avancement.
+ *
+ * L'API dépose une demande et répond aussitôt : c'est le worker qui résout, puis écrit les
+ * cours placés. On relit donc la demande jusqu'à ce qu'elle soit terminée, au lieu d'attendre
+ * une réponse qui ne viendrait pas avant plusieurs minutes.
+ */
 async function performGeneration(constraints: string[]) {
     selectedConstraints.value = constraints;
-    
+
     const isRegenerate = isRegenerateMode.value;
     if (isRegenerate) {
         regenerating.value = true;
     } else {
         generating.value = true;
     }
-    
+
     generateError.value = null;
     generateSuccess.value = null;
     generateTooRestrictive.value = false;
 
-    // Génération par le solveur : axe « Solveur » (501 pour l'instant). La régénération garde les
-    // cours déjà placés.
-    const apiEndpoint = "/generations";
-    const actionLabel = isRegenerate ? "régénération" : "génération";
+    const promotionId = selectedPromotionId();
+    const weekId = selectedWeekId.value;
+
+    if (!promotionId || !weekId) {
+        generateError.value = {
+            count: 1,
+            items: [{ slotInfo: 'Sélection', reason: 'Choisissez une semaine et une promotion.' }],
+        };
+        generating.value = false;
+        regenerating.value = false;
+        return;
+    }
 
     try {
-        const response = await api.post(apiEndpoint, {
-            yearId: selectedSchoolYearId.value,
-            weekId: selectedWeekId.value,
-            constraints: constraints,
-            keepPlacements: isRegenerate,
-        }, {
-            timeout: TIMETABLE_GENERATION_TIMEOUT
+        const created = await api.post<Generation>('/generations', {
+            weekId,
+            promotionId,
+            // Régénérer conserve les cours déjà placés et complète autour.
+            fromScratch: !isRegenerate,
+            constraints: toConstraintMap(constraints),
         });
 
-        if (response.data?.success) {
-            const eventCount = response.data?.eventCount ?? 0;
-            const errors = response.data?.errors ?? [];
+        const generation = await followGeneration(created.data.id);
 
-            // If 0 events were placed and there are errors, it's an infeasibility
-            if (eventCount === 0 && errors.length > 0) {
-                generateTooRestrictive.value = true;
-                const errorMessages = errors.map((e: any) => {
-                    const reason = e.reason || e.code || 'Raison inconnue';
-                    const slotInfo = e.courseCode ? `${e.courseCode} (${e.group})` : (e.slotId ? `Slot #${e.slotId}` : 'Cours');
-                    return { slotInfo, reason };
-                });
-                generateError.value = {
-                    count: errors.length,
-                    items: errorMessages,
-                };
-                return;
-            }
-
-            // Build success message with event count
-            let successMsg = response.data?.message || "Génération terminée.";
-            if (eventCount > 0) {
-                successMsg = `${eventCount} cours placé(s) avec succès.`;
-            }
-            generateSuccess.value = successMsg;
-
-            // Show errors if any, even though generation was successful
-            if (errors && errors.length > 0) {
-                const errorMessages = errors.map((e: any) => {
-                    const reason = e.reason || e.code || 'Raison inconnue';
-                    const slotInfo = e.courseCode ? `${e.courseCode} (${e.group})` : `Slot #${e.slotId}`;
-                    return { slotInfo, reason };
-                });
-                
-                generateError.value = {
-                    count: errors.length,
-                    items: errorMessages,
-                };
-            }
-
-            // Reload events after successful generation
-            const entity = findSelectedEntity(selectedGroup.value);
-            if (selectedWeekId.value && entity) {
-                try {
-                    const eventsResponse = await api.get("/timetable-entries", {
-                        params: {
-                            weekId: selectedWeekId.value,
-                            ...(entity.type === 'promotion' && { promotionId: entity.id }),
-                            ...(entity.type === 'group' && { groupId: entity.id }),
-                            ...(entity.type === 'subgroup' && { subGroupId: entity.id }),
-                        },
-                    });
-
-                    const transformedEvents: Array<EdtEvent> = eventsResponse.data.map(transformEdtEvent);
-                    events.value = transformedEvents.filter(event => event.start_time);
-                    stagedEvents.value = transformedEvents.filter(event => !event.start_time);
-                } catch (error) {
-                    console.error("Erreur lors du rechargement des événements:", error);
-                }
-            }
-        } else {
-            // Complete failure — check whether it's an infeasibility (constraints too restrictive)
-            // or a real system error
-            const errors = response.data?.errors ?? [];
-
-            // Solver errors from Python are objects with a `code` field (e.g. INFEASIBLE).
-            // System errors from PHP are plain strings.
-            const hasSolverErrors = errors.length > 0 && typeof errors[0] === 'object' && errors[0] !== null;
-            const hasSystemErrors = errors.length > 0 && typeof errors[0] === 'string';
-
-            if (hasSolverErrors) {
-                // The solver ran but couldn't find any valid schedule → constraints too restrictive
-                generateTooRestrictive.value = true;
-                const errorMessages = errors.map((e: any) => {
-                    const reason = e.reason || e.code || 'Raison inconnue';
-                    const slotInfo = e.courseCode ? `${e.courseCode} (${e.group})` : `Slot #${e.slotId}`;
-                    return { slotInfo, reason };
-                });
-                generateError.value = {
-                    count: errors.length,
-                    items: errorMessages,
-                };
-            } else if (hasSystemErrors) {
-                const isRestrictiveMsg = errors.some((msg: string) =>
-                    typeof msg === 'string' && (
-                        msg.toLowerCase().includes('délai') ||
-                        msg.toLowerCase().includes('timeout') ||
-                        msg.toLowerCase().includes('restricti')
-                    )
-                );
-
-                if (isRestrictiveMsg) {
-                    generateTooRestrictive.value = true;
-                    generateError.value = {
-                        count: 0,
-                        items: errors.map((msg: string) => ({ slotInfo: 'Délai dépassé', reason: msg })),
-                    };
-                } else {
-                    generateError.value = {
-                        count: errors.length,
-                        items: errors.map((msg: string) => ({ slotInfo: 'Erreur système', reason: msg })),
-                    };
-                }
-            } else {
-                generateTooRestrictive.value = true;
-                generateError.value = {
-                    count: 0,
-                    items: [{ slotInfo: 'Délai dépassé', reason: `Aucune solution trouvée. Essayez avec moins de restrictions.` }],
-                };
-            }
-        }
-    } catch (error: any) {
-        console.error(`Erreur lors de la ${actionLabel} de l'EDT:`, error);
-
-        const isTimeout =
-            error.code === 'ECONNABORTED' ||
-            error.message?.toLowerCase().includes('timeout') ||
-            error.response?.status === 504;
-
-        const errData = error.response?.data;
-        const errList = errData?.errors;
-
-        if (isTimeout) {
+        if (generation === null) {
             generateTooRestrictive.value = true;
             generateError.value = {
                 count: 0,
                 items: [{
                     slotInfo: 'Délai dépassé',
-                    reason: "Le solveur n'a pas pu trouver de solution dans le temps imparti. Les conditions sélectionnées sont probablement trop restrictives.",
+                    reason: "La génération est encore en cours. Rouvrez cet écran dans un moment pour voir le résultat.",
                 }],
             };
-        } else if (errList && Array.isArray(errList) && errList.length > 0) {
-            // Solver errors are objects (with code/reason fields); system errors are plain strings
-            const hasSolverErrors = typeof errList[0] === 'object' && errList[0] !== null;
+            return;
+        }
 
-            if (hasSolverErrors) {
-                // Constraints too restrictive — same display as the else branch
-                generateTooRestrictive.value = true;
-                generateError.value = {
-                    count: errList.length,
-                    items: errList.map((e: any) => ({
-                        slotInfo: e.courseCode ? `${e.courseCode} (${e.group})` : `Slot #${e.slotId}`,
-                        reason: e.reason || e.code || 'Raison inconnue',
-                    })),
-                };
-            } else {
-                const isRestrictiveMsg = errList.some((msg: string) =>
-                    typeof msg === 'string' && (
-                        msg.toLowerCase().includes('délai') ||
-                        msg.toLowerCase().includes('timeout') ||
-                        msg.toLowerCase().includes('restricti')
-                    )
-                );
+        if (generation.status === 'FAILED') {
+            generateError.value = {
+                count: 1,
+                items: [{
+                    slotInfo: 'Génération',
+                    reason: generation.failureReason ?? "La génération n'a pas abouti.",
+                }],
+            };
+            return;
+        }
 
-                if (isRestrictiveMsg) {
-                    generateTooRestrictive.value = true;
-                    generateError.value = {
-                        count: 0,
-                        items: errList.map((msg: string) => ({ slotInfo: 'Délai dépassé', reason: msg })),
-                    };
-                } else {
-                    // Plain system error strings
-                    generateError.value = {
-                        count: errList.length,
-                        items: errList.map((msg: string) => ({ slotInfo: 'Erreur système', reason: msg })),
-                    };
-                }
-            }
-        } else if (errData?.message) {
-            const isMsgRestrictive =
-                errData.message.toLowerCase().includes('délai') ||
-                errData.message.toLowerCase().includes('timeout') ||
-                errData.message.toLowerCase().includes('restricti');
+        const unplaced = generation.errors ?? [];
+        const placed = generation.placedCount ?? 0;
 
-            if (isMsgRestrictive) {
-                generateTooRestrictive.value = true;
-                generateError.value = {
-                    count: 0,
-                    items: [{ slotInfo: 'Délai dépassé', reason: errData.message }],
-                };
-            } else {
-                generateError.value = {
-                    count: 1,
-                    items: [{ slotInfo: 'Erreur', reason: errData.message }],
-                };
-            }
-        } else {
-            // Unexpected failure / abort: provide helpful advice to reduce restrictions
+        if (placed === 0) {
             generateTooRestrictive.value = true;
             generateError.value = {
-                count: 0,
-                items: [{ slotInfo: 'Délai dépassé', reason: `Le solveur n'a pas pu trouver de solution. Essayez avec moins de restrictions.` }],
+                count: unplaced.length,
+                items: unplaced.length > 0
+                    ? unplaced.map(error => ({
+                        slotInfo: error.courseCode ? `${error.courseCode} (${error.group ?? ''})` : `Créneau #${error.slotId ?? '?'}`,
+                        reason: error.reason || error.code,
+                    }))
+                    : [{ slotInfo: 'Aucun cours placé', reason: 'Essayez avec moins de restrictions.' }],
+            };
+            return;
+        }
+
+        generateSuccess.value = `${placed} cours placés.`;
+        if (unplaced.length > 0) {
+            generateError.value = {
+                count: unplaced.length,
+                items: unplaced.map(error => ({
+                    slotInfo: error.courseCode ? `${error.courseCode} (${error.group ?? ''})` : `Créneau #${error.slotId ?? '?'}`,
+                    reason: error.reason || error.code,
+                })),
             };
         }
+
+        await loadEventsForSelection();
+    } catch (error) {
+        generateError.value = {
+            count: 1,
+            items: [{ slotInfo: 'Erreur', reason: errorMessage(error) }],
+        };
     } finally {
         generating.value = false;
         regenerating.value = false;
     }
 }
+
+/**
+ * Relit la demande jusqu'à ce qu'elle aboutisse. Renvoie null si elle tourne encore au bout du
+ * délai d'attente : le travail continue côté serveur, seul l'écran cesse d'attendre.
+ */
+async function followGeneration(id: number): Promise<Generation | null> {
+    const deadline = Date.now() + TIMETABLE_GENERATION_TIMEOUT;
+    while (Date.now() < deadline) {
+        const { data } = await api.get<Generation>(`/generations/${id}`);
+        if (data.status === 'DONE' || data.status === 'FAILED') {
+            return data;
+        }
+        await wait(1500);
+    }
+    return null;
+}
+
 </script>
 
 <template>

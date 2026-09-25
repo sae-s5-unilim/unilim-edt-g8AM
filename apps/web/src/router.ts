@@ -98,6 +98,10 @@ router.beforeEach(async (to) => {
   if (!auth.user) {
     return '/login';
   }
+  // Première connexion : rien d'autre tant que le mot de passe personnel n'est pas choisi.
+  if (auth.mustChoosePassword && to.path !== '/create-personal-password') {
+    return '/create-personal-password';
+  }
   if (to.meta.roles && !to.meta.roles.includes(auth.user.role)) {
     return '/';
   }

@@ -5,17 +5,21 @@ import {
   type Availability,
   type CreateTeacher,
   type Teacher,
+  type TeacherService,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
-import { toImplement } from '../../common/http/not-implemented';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { StatsService } from '../stats/stats.service';
 import { TeachersService } from './teachers.service';
 
 @Controller()
 export class TeachersController {
-  constructor(private readonly teachers: TeachersService) {}
+  constructor(
+    private readonly teachers: TeachersService,
+    private readonly stats: StatsService,
+  ) {}
 
   @Get('years/:yearId/teachers')
   list(@Param('yearId', IdPipe) yearId: number): Promise<Teacher[]> {
@@ -72,7 +76,7 @@ export class TeachersController {
    * legacy/app/Http/Controllers/Api/TeacherTeachingController.php.
    */
   @Get('teachers/:id/service')
-  service(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Calendrier et EDT');
+  service(@Param('id', IdPipe) id: number): Promise<TeacherService> {
+    return this.stats.teacherService(id);
   }
 }

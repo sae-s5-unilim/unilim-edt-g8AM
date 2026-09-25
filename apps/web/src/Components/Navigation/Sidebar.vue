@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useRouter } from 'vue-router';
 import MenuItem from './MenuItem.vue';
 import IconButton from '../IconButton.vue';
 import { MenuItem as MenuItemType } from '@/types/models/utils';
+import { useAuthStore } from '@/stores/authStore';
 
 defineProps<{
     items: MenuItemType[],
 }>();
+
+const router = useRouter();
+const auth = useAuthStore();
+
+/** Ferme la session côté API, puis ramène à l'écran de connexion. */
+async function logout() {
+    await auth.logout();
+    await router.push('/login');
+}
 
 const closed = ref(false);
 
@@ -31,7 +42,7 @@ const currentPath = ref(window.location.pathname.split('/')[1]);
         <MenuItem
             :item="{ iconClass: 'Power', label: 'Déconnexion', route: '/logout' }"
             :active="false"
-            @click="$router.push('/login')"
+            @click="logout"
         />
         <IconButton
             class="toggle-button bg-gray-100 absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 shadow-sm"
