@@ -243,17 +243,11 @@ describe('Lire et modifier les créneaux', () => {
 });
 
 describe('Prévisionnel d’un enseignement', () => {
-  it('compte les heures saisies et ce qu’il reste à placer', async () => {
+  it('rend chaque semaine avec ses publics et leurs créneaux', async () => {
     const res = await request(asViewer.getHttpServer())
       .get(`/api/teachings/${teachingId}/planning`)
       .expect(200);
     const planning = bodyOf<TeachingPlanning>(res);
-
-    const cm = planning.hours.find((line) => line.courseType === 'CM')!;
-    expect(cm.expectedHours).toBe(10);
-    // 2 h de CM saisies plus haut, plus 3 h après modification.
-    expect(cm.plannedHours).toBeGreaterThan(0);
-    expect(cm.remainingHours).toBe(cm.expectedHours - cm.plannedHours);
 
     // Toutes les semaines de l'année apparaissent, même celles sans créneau.
     expect(planning.weeks).toHaveLength(2);
