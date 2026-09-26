@@ -139,12 +139,40 @@ describe('Demander une génération', () => {
     expect(generation.errors).toBeNull();
   });
 
-  it('refuse une deuxième demande sur la même semaine et la même promotion', async () => {
+  it('remplace une demande que personne n’a prise', async () => {
+    // Sans worker en marche, une demande reste en attente : elle ne doit pas interdire
+    // d'en relancer une, sinon plus rien n'est possible sur cette semaine.
+    const enAttente = await prisma.generation.findFirstOrThrow({
+      where: { weekId, promotionId, status: 'PENDING' },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const res = await request(asAdmin.getHttpServer())
+      .post('/api/generations')
+      .send({ weekId, promotionId })
+      .expect(202);
+    expect(bodyOf<Generation>(res).status).toBe('PENDING');
+
+    const remplacee = await prisma.generation.findUniqueOrThrow({ where: { id: enAttente.id } });
+    expect(remplacee.status).toBe('FAILED');
+    expect(remplacee.failureReason).toContain('remplacée');
+  });
+
+  it('refuse une demande quand une génération tourne vraiment', async () => {
+    const enCours = await prisma.generation.create({
+      data: { weekId, promotionId, constraints: {}, status: 'RUNNING', startedAt: new Date() },
+    });
+
     const res = await request(asAdmin.getHttpServer())
       .post('/api/generations')
       .send({ weekId, promotionId })
       .expect(409);
-    expect(bodyOf<ApiError>(res).message).toContain('déjà en cours');
+    expect(bodyOf<ApiError>(res).message).toContain('en cours');
+
+    await prisma.generation.update({
+      where: { id: enCours.id },
+      data: { status: 'DONE', finishedAt: new Date(), placedCount: 0 },
+    });
   });
 
   it('accepte une nouvelle demande une fois la précédente terminée', async () => {

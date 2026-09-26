@@ -1045,6 +1045,9 @@ function toConstraintMap(selected: string[]): Record<string, boolean> {
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** Dernier état relu de la demande, pour distinguer « pas commencée » de « toujours en cours ». */
+const derniereDemande = ref<Generation | null>(null);
+
 /**
  * Demande une génération et suit son avancement.
  *
@@ -1091,12 +1094,15 @@ async function performGeneration(constraints: string[]) {
         const generation = await followGeneration(created.data.id);
 
         if (generation === null) {
-            generateTooRestrictive.value = true;
+            // Jamais passée « en cours » : aucun solveur ne dépile les demandes.
+            const jamaisCommencee = derniereDemande.value?.status === 'PENDING';
             generateError.value = {
                 count: 0,
                 items: [{
-                    slotInfo: 'Délai dépassé',
-                    reason: "La génération est encore en cours. Rouvrez cet écran dans un moment pour voir le résultat.",
+                    slotInfo: jamaisCommencee ? 'Solveur absent' : 'Toujours en cours',
+                    reason: jamaisCommencee
+                        ? "Personne n'a pris la demande en charge : le solveur ne tourne pas. Lancez-le (voir solver/README.md), la demande sera traitée."
+                        : "Le calcul est plus long que prévu et se poursuit. Rouvrez cet écran dans un moment pour voir le résultat.",
                 }],
             };
             return;
@@ -1161,6 +1167,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
     const deadline = Date.now() + TIMETABLE_GENERATION_TIMEOUT;
     while (Date.now() < deadline) {
         const { data } = await api.get<Generation>(`/generations/${id}`);
+        derniereDemande.value = data;
         if (data.status === 'DONE' || data.status === 'FAILED') {
             return data;
         }

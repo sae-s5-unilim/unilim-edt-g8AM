@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, toRefs } from 'vue';
-import type { StatLine, Week as ApiWeek, Year, YearStats } from '@unilim-edt/shared';
+import type { StatLine, TeacherHoursRow, Week as ApiWeek, Year, YearStats } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import {
@@ -213,22 +213,18 @@ async function exportCsv() {
             ? selectedWeekIds.value
             : props.weeks.map(w => w.id);
 
-        // Map id -> numéro de semaine pour un affichage lisible
-        const weekNumberMap = new Map(props.weeks.map(w => [w.id, w.week_number]));
+        // Une ligne par cours et par enseignant, renvoyée par l'API.
+        const response = await api.get<TeacherHoursRow[]>(`/years/${yearId.value}/teacher-hours`, {
+            params: { weekIds: targetWeekIds },
+        });
+        const lignes = Array.isArray(response.data) ? response.data : [];
 
-        // Appel à l'API pour récupérer les cours de ces semaines
-        const params: Record<string, any> = {
-            weekIdList: targetWeekIds,
-        };
-        const response = await api.get(`/years/${yearId.value}/teacher-hours`, { params });
-        const events: any[] = Array.isArray(response.data) ? response.data : [];
-
-        if (events.length === 0) {
+        if (lignes.length === 0) {
             alert("Aucun cours trouvé pour la sélection actuelle.");
             return;
         }
 
-        // Clé de regroupement : "Professeur__Semaine"
+        // Cumul par enseignant et par semaine.
         const summary: Record<string, {
             teacher: string;
             week: string | number;
@@ -238,52 +234,25 @@ async function exportCsv() {
             total: number;
         }> = {};
 
-        for (const ev of events) {
-            if (ev.is_neutralized) continue;
-
-            // Durée en heures (conversion minutes -> heures)
-            const hours = (ev.duration || 0) / 60;
+        for (const ligne of lignes) {
+            const hours = ligne.durationMinutes / 60;
             if (hours <= 0) continue;
 
-            const weekNum = ev.week_id ?? 'Inconnue';
-            const type = (ev.type || '').toUpperCase();
+            const key = `${ligne.acronym}__W${ligne.weekNumber}`;
+            summary[key] ??= {
+                teacher: ligne.acronym,
+                week: `S${ligne.weekNumber}`,
+                cm: 0,
+                td: 0,
+                tp: 0,
+                total: 0,
+            };
 
-            // Extraction des noms des professeurs
-            const teacherNames: string[] = [];
-            if (ev.teachers && ev.teachers.length > 0) {
-                ev.teachers.forEach((t: any) => {
-                    const name = t.user.acronym;
-                    teacherNames.push(name);
-                });
-            } else {
-                teacherNames.push('Non assigné');
-            }
+            if (ligne.courseType === 'CM') summary[key].cm += hours;
+            else if (ligne.courseType === 'TD') summary[key].td += hours;
+            else summary[key].tp += hours;
 
-            // Cumul par prof et par semaine
-            for (const teacher of teacherNames) {
-                const key = `${teacher}__W${weekNum}`;
-
-                if (!summary[key]) {
-                    summary[key] = {
-                        teacher,
-                        week: `S${weekNum}`,
-                        cm: 0,
-                        td: 0,
-                        tp: 0,
-                        total: 0
-                    };
-                }
-
-                if (type.includes('CM')) {
-                    summary[key].cm += hours;
-                } else if (type.includes('TD')) {
-                    summary[key].td += hours;
-                } else if (type.includes('TP')) {
-                    summary[key].tp += hours;
-                }
-
-                summary[key].total += hours;
-            }
+            summary[key].total += hours;
         }
 
         // Génération des lignes CSV (point-virgule et virgule décimale pour Excel FR)
@@ -305,6 +274,7 @@ async function exportCsv() {
         // Crée un élément HTML <a> invisible en mémoire : <a></a>
         const link = document.createElement('a');
 
+        const weekNumberMap = new Map(props.weeks.map(w => [w.id, w.week_number]));
         let weeksStr = ""
         for (const id of targetWeekIds) {
             const weekNum = weekNumberMap.get(id);

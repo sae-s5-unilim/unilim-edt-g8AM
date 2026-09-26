@@ -12,10 +12,14 @@ import type { Generation as GenerationRow } from '../../generated/prisma/client'
 import { PrismaService } from '../../prisma/prisma.service';
 
 /**
- * Une génération déjà déposée ou en cours pour la même semaine et la même promotion : en
- * accepter une deuxième reviendrait à laisser deux résolutions écrire le même emploi du temps.
+ * Seule une génération réellement en cours empêche d'en relancer une : deux résolutions qui
+ * écrivent le même emploi du temps se marcheraient dessus.
+ *
+ * Une demande restée en attente, elle, ne bloque rien : si aucun worker ne tourne, elle
+ * attendrait indéfiniment et interdirait toute nouvelle tentative. Une nouvelle demande la
+ * remplace.
  */
-const ACTIVE_STATUSES = ['PENDING', 'RUNNING'] as const;
+const REPLACED = 'Demande remplacée par une nouvelle.';
 
 function toGeneration(row: GenerationRow): Generation {
   // Les erreurs sont écrites par le worker : si leur forme change sans que l'API suive, mieux
@@ -69,18 +73,20 @@ export class GenerationsService {
     }
 
     const running = await this.prisma.generation.findFirst({
-      where: {
-        weekId: input.weekId,
-        promotionId: input.promotionId,
-        status: { in: [...ACTIVE_STATUSES] },
-      },
+      where: { weekId: input.weekId, promotionId: input.promotionId, status: 'RUNNING' },
       select: { id: true },
     });
     if (running) {
       throw new ConflictException(
-        `Une génération est déjà en cours pour cette semaine et cette promotion (n° ${running.id}).`,
+        `Une génération est en cours pour cette semaine et cette promotion (n° ${running.id}).`,
       );
     }
+
+    // Les demandes que personne n'a prises laissent la place à celle-ci.
+    await this.prisma.generation.updateMany({
+      where: { weekId: input.weekId, promotionId: input.promotionId, status: 'PENDING' },
+      data: { status: 'FAILED', failureReason: REPLACED, finishedAt: new Date() },
+    });
 
     const row = await this.prisma.generation.create({
       data: {
