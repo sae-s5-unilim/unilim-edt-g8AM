@@ -92,7 +92,7 @@
                                         tooltip="Modifier"
                                     />
                                     <IconButton
-                                        @click="resetPassword(user.id)"
+                                        @click="confirmResetPwd(user)"
                                         iconClass="KeyRound"
                                         :bgColor="
                                             user.has_password
@@ -256,6 +256,34 @@
                     </button>
                 </div>
             </Popup>
+
+            <!-- Modal de confirmation de suppression -->
+            <Popup
+               v-if ="isResetPwdModalOpen"
+               :show="true"
+                title="Confirmer la réinitialisation"
+                @close="closeResetPwdModal"
+            >
+                <p class="text-sm text-gray-500 mb-4">
+                    Êtes-vous sûr de vouloir réinitialiser le mot de passe de l'utilisateur {{ userToResetPwd.firstname }} {{ userToResetPwd.lastname }} ? Cette
+                    action est irréversible.
+                </p>
+
+                <div class="flex justify-end space-x-3">
+                    <button
+                        @click="closeResetPwdModal"
+                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+                    >
+                        Annuler
+                    </button>
+                    <button
+                        @click="resetPassword(userToResetPwd.id)"
+                        class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
+                    >
+                        Réinitialiser
+                    </button>
+                </div>
+            </Popup>
         </div>
     </ConfigLayout>
 </template>
@@ -294,8 +322,10 @@ const users = ref([]);
 const roles = ref([]);
 const isModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
+const isResetPwdModalOpen = ref(false);
 const editingUser = ref(null);
 const userToDelete = ref(null);
+const userToResetPwd = ref(null);
 
 const form = ref({
     username: "",
@@ -406,6 +436,18 @@ const deleteUser = async () => {
     } catch (error) {
         alert(formatSubmitError(error));
     }
+};
+
+// Confirmer la suppression
+const confirmResetPwd = (user) => {
+    userToResetPwd.value = user;
+    isResetPwdModalOpen.value = true;
+};
+
+// Fermer le modal de suppression
+const closeResetPwdModal = () => {
+    isResetPwdModalOpen.value = false;
+    userToResetPwd.value = null;
 };
 
 // Réinitialiser le mot de passe
