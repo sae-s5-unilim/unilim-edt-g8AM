@@ -68,4 +68,9 @@ describe('Administration des utilisateurs', () => {
   it('refuse l’accès à une route protégée sans être connecté', async () => {
     await request(anonymous.getHttpServer()).get('/api/users').expect(401);
   });
+
+  // Vérifie que le rôle VIEWER ne peut pas administrer les utilisateurs.
+  it('refuse l’administration à un utilisateur sans le rôle ADMIN', async () => {
+    await request(asViewer.getHttpServer()).get('/api/users').expect(403);
+  });
 });
