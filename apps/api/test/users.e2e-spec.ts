@@ -1,0 +1,71 @@
+import type { INestApplication } from '@nestjs/common';
+import { PrismaPg } from '@prisma/adapter-pg';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadEnv } from '../src/config/env';
+import { PrismaClient } from '../src/generated/prisma/client';
+import { createTestApp, unique } from './helpers';
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: loadEnv().DATABASE_URL }),
+});
+const tag = unique();
+const admin = `users-admin-${tag}`;
+const targetAdmin = `users-target-${tag}`;
+const viewer = `users-viewer-${tag}`;
+
+let adminId: number;
+let targetAdminId: number;
+let asAdmin: INestApplication<App>;
+let asViewer: INestApplication<App>;
+let anonymous: INestApplication<App>;
+
+beforeAll(async () => {
+  const users = await Promise.all(
+    (
+      [
+        [admin, 'ADMIN', 'A1'],
+        [targetAdmin, 'ADMIN', 'A2'],
+        [viewer, 'VIEWER', 'V1'],
+      ] as const
+    ).map(([username, role, acronym]) =>
+      prisma.user.create({
+        data: {
+          username,
+          email: `${username}@example.com`,
+          firstName: 'Test',
+          lastName: tag,
+          acronym,
+          role,
+        },
+      }),
+    ),
+  );
+
+  const adminUser = users[0];
+  const targetUser = users[1];
+  if (adminUser === undefined || targetUser === undefined) {
+    throw new Error('Les comptes de test n’ont pas été créés');
+  }
+  adminId = adminUser.id;
+  targetAdminId = targetUser.id;
+  asAdmin = await createTestApp(admin);
+  asViewer = await createTestApp(viewer);
+  anonymous = await createTestApp(undefined);
+});
+
+afterAll(async () => {
+  await anonymous?.close();
+  await asViewer?.close();
+  await asAdmin?.close();
+  await prisma.user.deleteMany({ where: { username: { in: [admin, targetAdmin, viewer] } } });
+  await prisma.$disconnect();
+});
+
+describe('Administration des utilisateurs', () => {
+  // Vérifie qu’une route d’administration est inaccessible sans session.
+  it('refuse l’accès à une route protégée sans être connecté', async () => {
+    await request(anonymous.getHttpServer()).get('/api/users').expect(401);
+  });
+});
