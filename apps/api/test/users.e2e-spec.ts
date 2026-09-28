@@ -88,4 +88,10 @@ describe('Administration des utilisateurs', () => {
       role: 'ADMIN',
     });
   });
+
+    // Vérifie qu’un administrateur peut supprimer un autre administrateur.
+  it('permet à un administrateur de supprimer un autre administrateur', async () => {
+    await request(asAdmin.getHttpServer()).delete(`/api/users/${targetAdminId}`).expect(204);
+    await request(asAdmin.getHttpServer()).get(`/api/users/${targetAdminId}`).expect(404);
+  });
 });
