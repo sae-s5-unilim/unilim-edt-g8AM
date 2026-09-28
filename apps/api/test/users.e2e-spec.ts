@@ -73,4 +73,19 @@ describe('Administration des utilisateurs', () => {
   it('refuse l’administration à un utilisateur sans le rôle ADMIN', async () => {
     await request(asViewer.getHttpServer()).get('/api/users').expect(403);
   });
+
+  // Vérifie qu’un administrateur peut modifier les informations d’un autre administrateur.
+  it('permet à un administrateur de modifier un autre administrateur', async () => {
+    const response = await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${targetAdminId}`)
+      .send({ firstName: 'Administrateur modifié' })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      id: targetAdminId,
+      username: targetAdmin,
+      firstName: 'Administrateur modifié',
+      role: 'ADMIN',
+    });
+  });
 });
