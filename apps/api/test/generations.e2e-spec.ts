@@ -1,6 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { ApiError, Generation, GenerationConstraint } from '@unilim-edt/shared';
+import {
+  defaultGenerationConstraints,
+  type ApiError,
+  type Generation,
+  type GenerationConstraint,
+} from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -218,5 +223,30 @@ describe('Suivre une génération', () => {
     expect(history.length).toBeGreaterThanOrEqual(2);
     const dates = history.map((generation) => generation.createdAt);
     expect([...dates].sort().reverse()).toEqual(dates);
+  });
+
+  it('lit encore une demande dont les contraintes sont incomplètes', async () => {
+    // Une demande enregistrée avant l'ajout d'une contrainte n'a pas toutes les clés. Elle ne
+    // doit pas faire tomber l'historique entier : les valeurs manquantes sont complétées.
+    const partielle = await prisma.generation.create({
+      data: {
+        weekId,
+        promotionId,
+        constraints: { USE_CONSTRAINT_SATURDAY: true },
+        status: 'DONE',
+        finishedAt: new Date(),
+      },
+    });
+
+    const res = await request(asViewer.getHttpServer())
+      .get(`/api/generations?weekId=${weekId}`)
+      .expect(200);
+
+    const relue = bodyOf<Generation[]>(res).find((generation) => generation.id === partielle.id);
+    expect(relue?.constraints.USE_CONSTRAINT_SATURDAY).toBe(true);
+    // Les autres reprennent leur valeur par défaut plutôt que de manquer.
+    expect(Object.keys(relue?.constraints ?? {})).toEqual(
+      Object.keys(defaultGenerationConstraints()),
+    );
   });
 });

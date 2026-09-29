@@ -25,12 +25,20 @@ function toGeneration(row: GenerationRow): Generation {
   // Les erreurs sont écrites par le worker : si leur forme change sans que l'API suive, mieux
   // vaut une liste vide qu'une page en erreur.
   const errors = row.errors === null ? null : generationErrorSchema.array().safeParse(row.errors);
+  // Même raison pour les contraintes : une demande enregistrée avant l'ajout d'une contrainte
+  // n'a pas toutes les clés, et l'historique entier ne doit pas tomber pour autant. On complète
+  // avec les valeurs par défaut plutôt que de refuser la ligne.
+  const defaults = defaultGenerationConstraints();
+  const constraints = generationConstraintsSchema.safeParse({
+    ...defaults,
+    ...(row.constraints as Record<string, unknown> | null),
+  });
   return {
     id: row.id,
     weekId: row.weekId,
     promotionId: row.promotionId,
     fromScratch: row.fromScratch,
-    constraints: generationConstraintsSchema.parse(row.constraints),
+    constraints: constraints.success ? constraints.data : defaults,
     status: row.status,
     errors: errors === null ? null : errors.success ? errors.data : [],
     placedCount: row.placedCount,
