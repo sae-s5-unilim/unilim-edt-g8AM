@@ -142,15 +142,13 @@ export const indexToWeekday = (index: number | null | undefined): Weekday | null
  * trigramme) : les champs que l'API ne renvoie plus sont remplis de valeurs neutres.
  */
 export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
-  const rooms = entry.rooms.map(
-    (room): Room => ({
-      id: room.id,
-      name: room.name,
-      seat_capacity: 0,
-      computer_capacity: 0,
-      exam_capacity: 0,
-    }),
-  );
+  const rooms = entry.rooms.map((room): Room => ({
+    id: room.id,
+    name: room.name,
+    seat_capacity: 0,
+    computer_capacity: 0,
+    exam_capacity: 0,
+  }));
 
   const teachers = entry.teachers.map(
     (teacher): Teacher =>

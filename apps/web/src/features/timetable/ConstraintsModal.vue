@@ -3,19 +3,19 @@ import { onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 
 interface Constraint {
-    id: string;
-    name: string;
-    description: string;
-    enabled: boolean;
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
 }
 
 defineProps<{
-    show: boolean;
+  show: boolean;
 }>();
 
 const emit = defineEmits<{
-    close: [];
-    generate: [constraints: string[]];
+  close: [];
+  generate: [constraints: string[]];
 }>();
 
 const constraints = ref<Constraint[]>([]);
@@ -23,235 +23,228 @@ const selectedConstraints = ref<Set<string>>(new Set());
 const loading = ref(false);
 
 onMounted(async () => {
-    try {
-        loading.value = true;
-        const response = await api.get<Constraint[]>('/generation/constraints');
-        constraints.value = response.data;
-        
-        // Initialize selectedConstraints with constraints that are enabled by default
-        selectedConstraints.value = new Set(
-            response.data.filter((c) => c.enabled).map((c) => c.id)
-        );
-    } catch (error) {
-        console.error('Erreur lors du chargement des contraintes:', error);
-    } finally {
-        loading.value = false;
-    }
+  try {
+    loading.value = true;
+    const response = await api.get<Constraint[]>('/generation/constraints');
+    constraints.value = response.data;
+
+    // Initialize selectedConstraints with constraints that are enabled by default
+    selectedConstraints.value = new Set(response.data.filter((c) => c.enabled).map((c) => c.id));
+  } catch (error) {
+    console.error('Erreur lors du chargement des contraintes:', error);
+  } finally {
+    loading.value = false;
+  }
 });
 
 const toggleConstraint = (constraintId: string) => {
-    if (selectedConstraints.value.has(constraintId)) {
-        selectedConstraints.value.delete(constraintId);
-    } else {
-        selectedConstraints.value.add(constraintId);
-    }
+  if (selectedConstraints.value.has(constraintId)) {
+    selectedConstraints.value.delete(constraintId);
+  } else {
+    selectedConstraints.value.add(constraintId);
+  }
 };
 
 const handleGenerate = () => {
-    emit('generate', Array.from(selectedConstraints.value));
-    emit('close');
+  emit('generate', Array.from(selectedConstraints.value));
+  emit('close');
 };
 
 const handleClose = () => {
-    emit('close');
+  emit('close');
 };
 
 const selectAll = () => {
-    selectedConstraints.value = new Set(constraints.value.map(c => c.id));
+  selectedConstraints.value = new Set(constraints.value.map((c) => c.id));
 };
 
 const deselectAll = () => {
-    selectedConstraints.value.clear();
+  selectedConstraints.value.clear();
 };
 </script>
 
 <template>
-<div v-if="show" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-    <div class="rounded-lg p-6 bg-white flex flex-col gap-4 w-full max-w-[600px] max-h-[80vh] overflow-y-auto shadow-lg">
-        <!-- Header -->
-        <div class="flex justify-between gap-10 items-center border-b border-slate-200 pb-4">
-            <h1 class="text-2xl font-bold text-slate-900">Contraintes de génération</h1>
-            <button
-                @click="handleClose"
-                class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
-                aria-label="Fermer"
-            >
-                ✕
-            </button>
+  <div
+    v-if="show"
+    class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+  >
+    <div
+      class="rounded-lg p-6 bg-white flex flex-col gap-4 w-full max-w-[600px] max-h-[80vh] overflow-y-auto shadow-lg"
+    >
+      <!-- Header -->
+      <div class="flex justify-between gap-10 items-center border-b border-slate-200 pb-4">
+        <h1 class="text-2xl font-bold text-slate-900">Contraintes de génération</h1>
+        <button
+          @click="handleClose"
+          class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
+          aria-label="Fermer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Loading state -->
+      <div v-if="loading" class="flex justify-center py-8">
+        <div class="text-slate-600">⏳ Chargement des contraintes...</div>
+      </div>
+
+      <!-- Content -->
+      <div v-else class="flex-1 space-y-4">
+        <p class="text-sm text-slate-600">
+          Sélectionnez les contraintes que vous souhaitez appliquer lors de la génération de
+          l'emploi du temps. Par défaut, toutes les contraintes activées sont sélectionnées.
+        </p>
+
+        <!-- Quick actions -->
+        <div class="flex gap-2 mb-4">
+          <button @click="selectAll" class="quick-action-button">Tout sélectionner</button>
+          <button @click="deselectAll" class="quick-action-button">Tout désélectionner</button>
         </div>
 
-        <!-- Loading state -->
-        <div v-if="loading" class="flex justify-center py-8">
-            <div class="text-slate-600">⏳ Chargement des contraintes...</div>
-        </div>
-
-        <!-- Content -->
-        <div v-else class="flex-1 space-y-4">
-            <p class="text-sm text-slate-600">
-                Sélectionnez les contraintes que vous souhaitez appliquer lors de la génération de l'emploi du temps. 
-                Par défaut, toutes les contraintes activées sont sélectionnées.
-            </p>
-
-            <!-- Quick actions -->
-            <div class="flex gap-2 mb-4">
-                <button
-                    @click="selectAll"
-                    class="quick-action-button"
-                >
-                    Tout sélectionner
-                </button>
-                <button
-                    @click="deselectAll"
-                    class="quick-action-button"
-                >
-                    Tout désélectionner
-                </button>
+        <!-- Constraints list -->
+        <div class="constraints-list">
+          <div
+            v-for="constraint in constraints"
+            :key="constraint.id"
+            class="constraint-item"
+            @click="toggleConstraint(constraint.id)"
+          >
+            <input
+              type="checkbox"
+              :checked="selectedConstraints.has(constraint.id)"
+              class="constraint-checkbox"
+              @click.stop="toggleConstraint(constraint.id)"
+            />
+            <div class="constraint-content">
+              <div class="constraint-name">
+                {{ constraint.name }}
+              </div>
+              <div class="constraint-description">
+                {{ constraint.description }}
+              </div>
             </div>
-
-            <!-- Constraints list -->
-            <div class="constraints-list">
-                <div
-                    v-for="constraint in constraints"
-                    :key="constraint.id"
-                    class="constraint-item"
-                    @click="toggleConstraint(constraint.id)"
-                >
-                    <input
-                        type="checkbox"
-                        :checked="selectedConstraints.has(constraint.id)"
-                        class="constraint-checkbox"
-                        @click.stop="toggleConstraint(constraint.id)"
-                    />
-                    <div class="constraint-content">
-                        <div class="constraint-name">
-                            {{ constraint.name }}
-                        </div>
-                        <div class="constraint-description">
-                            {{ constraint.description }}
-                        </div>
-                    </div>
-                </div>
-            </div>
+          </div>
         </div>
+      </div>
 
-        <!-- Footer -->
-        <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">
-            <button
-                @click="handleClose"
-                class="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition"
-            >
-                Annuler
-            </button>
-            <button
-                @click="handleGenerate"
-                class="px-4 py-2 text-sm font-semibold text-black bg-ffd8e4 border border-black rounded hover:enabled:bg-ffc4d6 disabled:opacity-50 disabled:cursor-not-allowed transition"
-                style="background-color: #ffd8e4;"
-            >
-                Générer
-            </button>
-        </div>
+      <!-- Footer -->
+      <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">
+        <button
+          @click="handleClose"
+          class="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition"
+        >
+          Annuler
+        </button>
+        <button
+          @click="handleGenerate"
+          class="px-4 py-2 text-sm font-semibold text-black bg-ffd8e4 border border-black rounded hover:enabled:bg-ffc4d6 disabled:opacity-50 disabled:cursor-not-allowed transition"
+          style="background-color: #ffd8e4"
+        >
+          Générer
+        </button>
+      </div>
     </div>
-</div>
+  </div>
 </template>
 
 <style scoped>
 /* Constraints list */
 .constraints-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    border: 1px solid #e5e7eb;
-    border-radius: 0.5rem;
-    padding: 1rem;
-    background: white;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: white;
 }
 
 .constraint-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    border-radius: 0.375rem;
-    border: 1px solid transparent;
-    transition: all 0.2s ease;
-    cursor: pointer;
-    background: white;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  background: white;
 }
 
 .constraint-item:hover {
-    border-color: #e5e7eb;
-    background: #f9fafb;
+  border-color: #e5e7eb;
+  background: #f9fafb;
 }
 
 .constraint-checkbox {
-    margin-top: 0.25rem;
-    width: 1rem;
-    height: 1rem;
-    cursor: pointer;
-    accent-color: black;
-    flex-shrink: 0;
+  margin-top: 0.25rem;
+  width: 1rem;
+  height: 1rem;
+  cursor: pointer;
+  accent-color: black;
+  flex-shrink: 0;
 }
 
 .constraint-content {
-    flex: 1;
-    min-width: 0;
+  flex: 1;
+  min-width: 0;
 }
 
 .constraint-name {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: #1f2937;
-    line-height: 1.25rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #1f2937;
+  line-height: 1.25rem;
 }
 
 .constraint-description {
-    font-size: 0.75rem;
-    color: #6b7280;
-    margin-top: 0.25rem;
-    line-height: 1rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+  margin-top: 0.25rem;
+  line-height: 1rem;
 }
 
 /* Quick action buttons - matching export-button style */
 .quick-action-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    border-radius: 0.5rem;
-    border: 1px solid #e5e7eb;
-    background: white;
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: #374151;
-    transition: all 0.2s ease;
-    cursor: pointer;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  background: white;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #374151;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .quick-action-button:hover {
-    border-color: black;
-    background: rgb(197, 195, 195);
-    color: black;
-    transform: translateY(-1px);
+  border-color: black;
+  background: rgb(197, 195, 195);
+  color: black;
+  transform: translateY(-1px);
 }
 
 .quick-action-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Smooth transitions for modal */
 .animate-spin {
-    animation: spin 1s linear infinite;
+  animation: spin 1s linear infinite;
 }
 
 @keyframes spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

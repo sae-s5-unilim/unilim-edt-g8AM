@@ -1,21 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import type { Teacher as ApiTeacher } from "@unilim-edt/shared";
-import { api } from "@/api/client";
-import { useTeacherService } from "@/services/teacherService";
-import { useTeachingService } from "@/services/teachingService";
+import { onMounted, ref } from 'vue';
+import type { Teacher as ApiTeacher } from '@unilim-edt/shared';
+import { api } from '@/api/client';
+import { useTeacherService } from '@/services/teacherService';
+import { useTeachingService } from '@/services/teachingService';
 
 const teacherService = useTeacherService();
 const teachingService = useTeachingService();
-import AdminLayout from "@/layouts/AdminLayout.vue";
-import TeachersListManager from "@/features/teachers/TeachersListManager.vue";
-import TeachingsListManager from "@/features/teachings/TeachingsListManager.vue";
-import RoomsListManager from "@/features/rooms/RoomsListManager.vue";
-import { Teacher } from "@/types/models/teachers";
-import { Teaching } from "@/types/models/teachings";
-import { Room } from "@/types/models/rooms";
+import AdminLayout from '@/layouts/AdminLayout.vue';
+import TeachersListManager from '@/features/teachers/TeachersListManager.vue';
+import TeachingsListManager from '@/features/teachings/TeachingsListManager.vue';
+import RoomsListManager from '@/features/rooms/RoomsListManager.vue';
+import { Teacher } from '@/types/models/teachers';
+import { Teaching } from '@/types/models/teachings';
+import { Room } from '@/types/models/rooms';
 
-import { EditedItem, EditedItemStatus } from "@/types/models/utils";
+import { EditedItem, EditedItemStatus } from '@/types/models/utils';
 
 const teachers = ref<Teacher[]>([]);
 const teachings = ref<Teaching[]>([]);
@@ -24,7 +24,7 @@ const yearId = ref<number>(1);
 const selectedTeacherIds = ref<number[]>([]);
 const selectedTeachingIds = ref<number[]>([]);
 const selectedRoomIds = ref<number[]>([]);
-const errorMessage = ref("");
+const errorMessage = ref('');
 const isErrorPopupVisible = ref(false);
 const modifications = ref<EditedItem[] | undefined>();
 const isSaveConfirmationPopupVisible = ref(false);
@@ -50,13 +50,10 @@ const handleRoomDeleted = (roomId: number) => {
 const fetchModifications = () => {
   modifications.value = [
     ...(
-      teachers.value.find((teacher) =>
-        selectedTeacherIds.value.includes(teacher.id)
-      )?.teachings || []
+      teachers.value.find((teacher) => selectedTeacherIds.value.includes(teacher.id))?.teachings ||
+      []
     )
-      .filter(
-        (teaching) => !selectedTeachingIds.value.includes(teaching.id)
-      )
+      .filter((teaching) => !selectedTeachingIds.value.includes(teaching.id))
       .map((teaching) => ({
         ...teaching,
         editStatus: EditedItemStatus.DELETED,
@@ -67,9 +64,7 @@ const fetchModifications = () => {
         return (
           teaching &&
           !teachers.value
-            .find((teacher) =>
-              selectedTeacherIds.value.includes(teacher.id)
-            )
+            .find((teacher) => selectedTeacherIds.value.includes(teacher.id))
             ?.teachings?.some((t) => t.id === id)
         );
       })
@@ -86,9 +81,7 @@ const fetchModifications = () => {
 const handleTeacherSelect = (selectedItemId: number) => {
   if (!selectedTeacherIds.value.length) {
     if (selectedTeacherIds.value.includes(selectedItemId)) {
-      selectedTeacherIds.value = selectedTeacherIds.value.filter(
-        (id) => id !== selectedItemId
-      );
+      selectedTeacherIds.value = selectedTeacherIds.value.filter((id) => id !== selectedItemId);
       selectedTeachingIds.value = [];
     } else {
       selectedTeacherIds.value = [selectedItemId];
@@ -103,9 +96,7 @@ const handleTeacherSelect = (selectedItemId: number) => {
         showSaveConfirmationPopup();
       } else {
         if (selectedTeacherIds.value.includes(selectedItemId)) {
-          selectedTeacherIds.value = selectedTeacherIds.value.filter(
-            (id) => id !== selectedItemId
-          );
+          selectedTeacherIds.value = selectedTeacherIds.value.filter((id) => id !== selectedItemId);
           selectedTeachingIds.value = [];
         } else {
           selectedTeacherIds.value = [selectedItemId];
@@ -122,14 +113,9 @@ const handleTeacherSelect = (selectedItemId: number) => {
 const handleTeachingSelect = (selectedItemId: number) => {
   if (selectedTeacherIds.value.length) {
     if (selectedTeachingIds.value.includes(selectedItemId)) {
-      selectedTeachingIds.value = selectedTeachingIds.value.filter(
-        (id) => id !== selectedItemId
-      );
+      selectedTeachingIds.value = selectedTeachingIds.value.filter((id) => id !== selectedItemId);
     } else {
-      selectedTeachingIds.value = [
-        ...selectedTeachingIds.value,
-        selectedItemId,
-      ];
+      selectedTeachingIds.value = [...selectedTeachingIds.value, selectedItemId];
     }
   }
 };
@@ -137,7 +123,7 @@ const handleTeachingSelect = (selectedItemId: number) => {
 const handleTeachingAdded = async () => {
   // Rafraîchir la liste des teachings
   teachings.value = await teachingService.getTeachings(yearId.value);
-}
+};
 
 const showSaveConfirmationPopup = () => {
   fetchModifications();
@@ -154,7 +140,9 @@ const handleSave = async () => {
     for (const modification of modifications.value) {
       const teacher = teachers.value.find((t) => selectedTeacherIds.value.includes(t.id));
       if (!teacher) continue;
-      const current = (await api.get<ApiTeacher[]>(`/teachings/${modification.id}/teachers`)).data.map((t) => t.id);
+      const current = (
+        await api.get<ApiTeacher[]>(`/teachings/${modification.id}/teachers`)
+      ).data.map((t) => t.id);
       const teacherIds =
         modification.editStatus === EditedItemStatus.ADDED
           ? [...new Set([...current, teacher.id])]
@@ -164,8 +152,7 @@ const handleSave = async () => {
   }
 };
 
-const handleQuitWithoutSave = () => {
-};
+const handleQuitWithoutSave = () => {};
 
 const handleCancel = () => {
   selectedTeachingIds.value =
@@ -228,7 +215,7 @@ const handleTeacherAdd = async (teacher: Partial<Teacher>) => {
     // Rafraîchir la liste
     await loadTeachers();
   } catch (error) {
-    console.error('Erreur lors de l\'ajout:', error);
+    console.error("Erreur lors de l'ajout:", error);
   }
 };
 
@@ -280,7 +267,7 @@ onMounted(async () => {
     console.error(e);
     throw e;
   }
-})
+});
 </script>
 
 <template>

@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import ListManager from "@/ui/list/ListManager.vue";
-import { Teacher } from "@/types/models/teachers";
-import { computed, onMounted } from "vue";
-import { ref } from "vue";
-import { useLabelsStore } from "@/stores/labelsStore";
-import { useTeacherService } from "@/services/teacherService";
-import AddTeacherPopup from "@/features/teachers/AddTeacherPopup.vue";
-import EditTeacherPopup from "@/features/teachers/EditTeacherPopup.vue";
-import ErrorPopup from "@/ui/popup/ErrorPopup.vue";
-import DeleteConfirmationPopup from "@/ui/popup/DeleteConfirmationPopup.vue";
+import ListManager from '@/ui/list/ListManager.vue';
+import { Teacher } from '@/types/models/teachers';
+import { computed, onMounted } from 'vue';
+import { ref } from 'vue';
+import { useLabelsStore } from '@/stores/labelsStore';
+import { useTeacherService } from '@/services/teacherService';
+import AddTeacherPopup from '@/features/teachers/AddTeacherPopup.vue';
+import EditTeacherPopup from '@/features/teachers/EditTeacherPopup.vue';
+import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
+import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 
 const labelsStore = useLabelsStore();
 
 const props = defineProps<{
-    yearId: number;
-    selectedTeacherIds: number[];
+  yearId: number;
+  selectedTeacherIds: number[];
 }>();
 
 const teacherService = useTeacherService();
@@ -36,109 +36,109 @@ const showDeleteTeacherPopup = (id: number) => (teacherToDeleteId.value = id);
 const hideDeleteTeacherPopup = () => (teacherToDeleteId.value = undefined);
 
 const emit = defineEmits([
-    "select",
-    "successfullyAdded",
-    "successfullyEdited",
-    "successfullyDeleted",
+  'select',
+  'successfullyAdded',
+  'successfullyEdited',
+  'successfullyDeleted',
 ]);
 
 const fetchTeachers = () => {
-    teacherService
-        .getTeachers(props.yearId)
-        .then((response) => (teachers.value = response))
-        .catch((error) => (errorMessage.value = error));
+  teacherService
+    .getTeachers(props.yearId)
+    .then((response) => (teachers.value = response))
+    .catch((error) => (errorMessage.value = error));
 };
 
 onMounted(() => {
-    fetchTeachers();
+  fetchTeachers();
 });
 
 const title = computed(() => {
-    return labelsStore.getLabel("Enseignants");
+  return labelsStore.getLabel('Enseignants');
 });
 
 const handleSelect = (teacher: Teacher) => {
-    emit("select", teacher);
+  emit('select', teacher);
 };
 
 const handleEdit = (id: number) => {
-    showEditTeacherPopup(id);
+  showEditTeacherPopup(id);
 };
 
 const handleDeleteTeacher = (teacherId: number) => {
-    teacherService
-        .deleteTeacher(teacherId)
-        .then(() => {
-            hideDeleteTeacherPopup();
-            emit("successfullyDeleted", teacherId);
-            fetchTeachers();
-        })
-        .catch((error) => (errorMessage.value = error));
+  teacherService
+    .deleteTeacher(teacherId)
+    .then(() => {
+      hideDeleteTeacherPopup();
+      emit('successfullyDeleted', teacherId);
+      fetchTeachers();
+    })
+    .catch((error) => (errorMessage.value = error));
 };
 
 const handleSuccessfullyAdded = (teacher: Teacher) => {
-    hideAddTeacherPopup();
-    emit("successfullyAdded", teacher);
-    fetchTeachers();
+  hideAddTeacherPopup();
+  emit('successfullyAdded', teacher);
+  fetchTeachers();
 };
 
 const handleSuccessfullyEdited = (teacher: Teacher) => {
-    fetchTeachers();
-    hideEditTeacherPopup();
-    emit("successfullyEdited", teacher);
+  fetchTeachers();
+  hideEditTeacherPopup();
+  emit('successfullyEdited', teacher);
 };
 
 const handleSuccessfullyDeleted = (id: number) => {
-    fetchTeachers();
-    hideEditTeacherPopup();
-    emit("successfullyDeleted", id);
+  fetchTeachers();
+  hideEditTeacherPopup();
+  emit('successfullyDeleted', id);
 };
 
 const resetErrorMessage = () => (errorMessage.value = undefined);
 </script>
 
 <template>
-    <ListManager
-        :title="title"
-        hasAdd
-        canAdd
-        :items="teachers"
-        :selectedItemsId="selectedTeacherIds"
-        @select="handleSelect"
-        @add="showAddTeacherPopup"
-        @edit="showEditTeacherPopup"
-        @delete="showDeleteTeacherPopup"
-    />
-    <AddTeacherPopup
-        v-if="isAddTeacherPopupVisible"
-        :teacherId="undefined"
-        :yearId
-        @successfullyAdded="handleSuccessfullyAdded"
-        @cancel="hideAddTeacherPopup"
-    />
-    <EditTeacherPopup
-        v-if="teacherToEditId"
-        :teacherId="teacherToEditId"
-        :yearId
-        @successfullyEdited="handleSuccessfullyEdited"
-        @successfullyDeleted="handleSuccessfullyDeleted"
-        @cancel="hideEditTeacherPopup"
-    />
+  <ListManager
+    :title="title"
+    hasAdd
+    canAdd
+    :items="teachers"
+    :selectedItemsId="selectedTeacherIds"
+    @select="handleSelect"
+    @add="showAddTeacherPopup"
+    @edit="showEditTeacherPopup"
+    @delete="showDeleteTeacherPopup"
+  />
+  <AddTeacherPopup
+    v-if="isAddTeacherPopupVisible"
+    :teacherId="undefined"
+    :yearId
+    @successfullyAdded="handleSuccessfullyAdded"
+    @cancel="hideAddTeacherPopup"
+  />
+  <EditTeacherPopup
+    v-if="teacherToEditId"
+    :teacherId="teacherToEditId"
+    :yearId
+    @successfullyEdited="handleSuccessfullyEdited"
+    @successfullyDeleted="handleSuccessfullyDeleted"
+    @cancel="hideEditTeacherPopup"
+  />
 
-    <DeleteConfirmationPopup
-        v-if="teacherToDeleteId"
-        :itemType="'enseignant'"
-        :itemName="teachers?.find(t => t.id === teacherToDeleteId)?.firstname + ' ' + teachers?.find(t => t.id === teacherToDeleteId)?.lastname || ''"
-        :show="true"
-        @delete="handleDeleteTeacher(teacherToDeleteId!)"
-        @cancel="hideDeleteTeacherPopup"
-    />
+  <DeleteConfirmationPopup
+    v-if="teacherToDeleteId"
+    :itemType="'enseignant'"
+    :itemName="
+      teachers?.find((t) => t.id === teacherToDeleteId)?.firstname +
+        ' ' +
+        teachers?.find((t) => t.id === teacherToDeleteId)?.lastname || ''
+    "
+    :show="true"
+    @delete="handleDeleteTeacher(teacherToDeleteId!)"
+    @cancel="hideDeleteTeacherPopup"
+  />
 
-    <ErrorPopup
-        v-if="errorMessage"
-        :message="errorMessage!"
-        @close="resetErrorMessage"
-    />
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetErrorMessage" />
 </template>
 
 <!-- <script setup lang="ts">

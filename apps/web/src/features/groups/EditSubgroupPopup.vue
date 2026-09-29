@@ -15,21 +15,17 @@
  * confirms, the popup emits a "cancel" event. If the user cancels, the
  * confirmation popup is hidden.
  */
-import { ref, onMounted } from "vue";
-import EditSubgroupForm from "@/features/groups/EditSubgroupForm.vue";
-import CloseWithoutSaveConfirmationPopup from "@/ui/popup/CloseWithoutSaveConfirmationPopup.vue";
-import Popup from "@/ui/popup/PopupComponent.vue";
-import { Subgroup } from "@/types/models/groups";
-import { useSubgroupService } from "@/services/groups/subgroupService";
-import ErrorPopup from "@/ui/popup/ErrorPopup.vue";
+import { ref, onMounted } from 'vue';
+import EditSubgroupForm from '@/features/groups/EditSubgroupForm.vue';
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
+import { Subgroup } from '@/types/models/groups';
+import { useSubgroupService } from '@/services/groups/subgroupService';
+import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 
 const props = defineProps<{ subgroupId: number }>();
 
-const emit = defineEmits([
-    "cancel",
-    "successfullyEdited",
-    "successfullyDeleted",
-]);
+const emit = defineEmits(['cancel', 'successfullyEdited', 'successfullyDeleted']);
 
 const subgroupService = useSubgroupService();
 const subgroup = ref<Subgroup | undefined>();
@@ -38,71 +34,63 @@ const hasBeenEdited = ref<boolean>(false);
 const errorMessage = ref<string | undefined>();
 
 const fetchSubgroup = () =>
-    subgroupService
-        .getSubgroup(props.subgroupId)
-        .then(
-            (returnedSubgroup: Subgroup) => (subgroup.value = returnedSubgroup)
-        )
-        .catch(showErrorPopup);
+  subgroupService
+    .getSubgroup(props.subgroupId)
+    .then((returnedSubgroup: Subgroup) => (subgroup.value = returnedSubgroup))
+    .catch(showErrorPopup);
 
 onMounted(fetchSubgroup);
 
 const showErrorPopup = (error: string) => (errorMessage.value = error);
 
 const showCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = true);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = true);
 
 const hideCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = false);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = false);
 
 const resetErrorMessage = () => (errorMessage.value = undefined);
 
 const handleCancel = () =>
-    hasBeenEdited.value
-        ? showCloseWithoutSaveConfirmationPopup()
-        : emit("cancel");
+  hasBeenEdited.value ? showCloseWithoutSaveConfirmationPopup() : emit('cancel');
 
 const handleCloseWithoutSaving = () => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("cancel");
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('cancel');
 };
 
 const handleHasBeenEdited = () => {
-    hasBeenEdited.value = true;
+  hasBeenEdited.value = true;
 };
 
 const handleSuccessfullyEdited = (subgroup: Subgroup) => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("successfullyEdited", subgroup);
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('successfullyEdited', subgroup);
 };
 
 const handleSuccessfullyDeleted = (id: number) => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("successfullyDeleted", id);
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('successfullyDeleted', id);
 };
 </script>
 
 <template>
-    <Popup title="Modifier un sous-groupe" @close="handleCancel" :show="true">
-        <EditSubgroupForm
-            v-if="subgroup"
-            :subgroup
-            @successfullyEdited="handleSuccessfullyEdited"
-            @successfullyDeleted="handleSuccessfullyDeleted"
-            @edited="handleHasBeenEdited"
-        />
-        <div v-else class="w-full flex justify-center">
-            <div>Chargement...</div>
-        </div>
-    </Popup>
-    <CloseWithoutSaveConfirmationPopup
-        :show="isCloseWithoutSaveConfirmationPopupVisible"
-        @close="handleCloseWithoutSaving"
-        @cancel="hideCloseWithoutSaveConfirmationPopup"
+  <Popup title="Modifier un sous-groupe" @close="handleCancel" :show="true">
+    <EditSubgroupForm
+      v-if="subgroup"
+      :subgroup
+      @successfullyEdited="handleSuccessfullyEdited"
+      @successfullyDeleted="handleSuccessfullyDeleted"
+      @edited="handleHasBeenEdited"
     />
-    <ErrorPopup
-        v-if="errorMessage"
-        :message="errorMessage"
-        @close="resetErrorMessage"
-    />
+    <div v-else class="w-full flex justify-center">
+      <div>Chargement...</div>
+    </div>
+  </Popup>
+  <CloseWithoutSaveConfirmationPopup
+    :show="isCloseWithoutSaveConfirmationPopupVisible"
+    @close="handleCloseWithoutSaving"
+    @cancel="hideCloseWithoutSaveConfirmationPopup"
+  />
+  <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetErrorMessage" />
 </template>

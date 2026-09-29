@@ -1,25 +1,25 @@
 export type Period = {
-    id: number;
-    name: string;
-    type: PeriodType;
+  id: number;
+  name: string;
+  type: PeriodType;
 };
 
 export type ApiSemester = {
-    id: number;
-    number: string;
+  id: number;
+  number: string;
 };
 
 export type ApiTrimester = {
-    id: number;
-    number: string;
+  id: number;
+  number: string;
 };
 
 export type ApiPeriodResponse = {
-    semesters?: ApiSemester[];
-    trimesters?: ApiTrimester[];
+  semesters?: ApiSemester[];
+  trimesters?: ApiTrimester[];
 };
 
 export enum PeriodType {
-    SEMESTER = "SEMESTER",
-    TRIMESTER = "TRIMESTER",
+  SEMESTER = 'SEMESTER',
+  TRIMESTER = 'TRIMESTER',
 }

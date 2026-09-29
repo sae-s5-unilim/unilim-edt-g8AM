@@ -1,51 +1,50 @@
-import { Room } from "@/types/models/rooms";
-import { Teacher } from "@/types/models/teachers";
-import { Teaching } from "@/types/models/teachings";
-import type { Group, Subgroup, Promotion } from "@/types/models/groups";
+import { Room } from '@/types/models/rooms';
+import { Teacher } from '@/types/models/teachers';
+import { Teaching } from '@/types/models/teachings';
+import type { Group, Subgroup, Promotion } from '@/types/models/groups';
 
-export type EdtEventType = "CM" | "TD" | "TP" | "SAE" | string;
+export type EdtEventType = 'CM' | 'TD' | 'TP' | 'SAE' | string;
 
 export interface EdtEvent {
-    id: number;
-    week_id: number;
-    promotion_id: number;
-    day_id: number;
-    start_time?: string;
-    duration: number;
-    group_id?: number;
-    subgroup_id?: number;
-    teaching_id?: number;
-    is_neutralized?: boolean;
-    is_evaluation?: boolean;
-    is_replaced?: boolean;
-    type?: EdtEventType;
-    rooms: Room[];
-    teachers: Teacher[];
-    teaching?: Teaching;
-    group?: Group;
-    subgroup?: Subgroup;
-    promotion?: Promotion;
-    created_at: string;
-    updated_at: string;
-    // Propriétés transformées pour compatibilité
-    code?: string;
-    cible?: string[];
-    prof?: string[];
-    jour?: string;
-    debut?: string;
-    fin?: string;
-    salle?: string;
+  id: number;
+  week_id: number;
+  promotion_id: number;
+  day_id: number;
+  start_time?: string;
+  duration: number;
+  group_id?: number;
+  subgroup_id?: number;
+  teaching_id?: number;
+  is_neutralized?: boolean;
+  is_evaluation?: boolean;
+  is_replaced?: boolean;
+  type?: EdtEventType;
+  rooms: Room[];
+  teachers: Teacher[];
+  teaching?: Teaching;
+  group?: Group;
+  subgroup?: Subgroup;
+  promotion?: Promotion;
+  created_at: string;
+  updated_at: string;
+  // Propriétés transformées pour compatibilité
+  code?: string;
+  cible?: string[];
+  prof?: string[];
+  jour?: string;
+  debut?: string;
+  fin?: string;
+  salle?: string;
 }
 
 export interface EdtGroupItem {
-    name: string;
-    id: number;
-    type: 'group' | 'subgroup';
+  name: string;
+  id: number;
+  type: 'group' | 'subgroup';
 }
 
 export interface EdtYearGroups {
-    id: number;
-    label: string;
-    groups: EdtGroupItem[];
+  id: number;
+  label: string;
+  groups: EdtGroupItem[];
 }
-

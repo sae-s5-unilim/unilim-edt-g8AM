@@ -5,13 +5,16 @@ import AddTeacherPopup from '@/features/teachers/AddTeacherFormPopup.vue';
 import EditTeacherPopup from '@/features/teachers/EditTeacherFormPopup.vue';
 import { ref } from 'vue';
 
-const props = withDefaults(defineProps<{
-  title?: string;
-  teachers: Teacher[];
-  hasAdd?: boolean;
-}>(), {
-  hasAdd: true,
-});
+const props = withDefaults(
+  defineProps<{
+    title?: string;
+    teachers: Teacher[];
+    hasAdd?: boolean;
+  }>(),
+  {
+    hasAdd: true,
+  },
+);
 
 const emit = defineEmits(['add', 'update', 'delete']);
 
@@ -56,11 +59,7 @@ const handleAdd = (newTeacher: Partial<Teacher>) => {
       @edit="handleEdit"
     />
 
-    <AddTeacherPopup
-      v-if="showAddPopup"
-      @close="showAddPopup = false"
-      @add="handleAdd"
-    />
+    <AddTeacherPopup v-if="showAddPopup" @close="showAddPopup = false" @add="handleAdd" />
 
     <EditTeacherPopup
       v-if="showEditPopup && selectedTeacher"

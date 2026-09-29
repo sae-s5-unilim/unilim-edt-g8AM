@@ -2,8 +2,8 @@
 import Popup from '@/ui/popup/Popup.vue';
 import FormButton from '@/ui/FormButton.vue';
 import BaseTeacherForm from '@/features/teachers/BaseTeacherForm.vue';
-import DeleteConfirmationPopup from "@/ui/popup/DeleteConfirmationPopup.vue";
-import CloseWithoutSaveConfirmationPopup from "@/ui/popup/CloseWithoutSaveConfirmationPopup.vue";
+import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import type { Teacher } from '@/types/models/teachers';
 import { ref, watch } from 'vue';
 import { useTeacherService } from '@/services/teacherService';
@@ -20,11 +20,15 @@ const formData = ref<Teacher>({ ...props.initialValues });
 const showConfirmation = ref({ delete: false, close: false });
 const hasChanges = ref(false);
 
-watch(formData, (newValue) => {
-  hasChanges.value = 
-    newValue.firstname !== props.initialValues.firstname ||
-    newValue.lastname !== props.initialValues.lastname;
-}, { deep: true });
+watch(
+  formData,
+  (newValue) => {
+    hasChanges.value =
+      newValue.firstname !== props.initialValues.firstname ||
+      newValue.lastname !== props.initialValues.lastname;
+  },
+  { deep: true },
+);
 
 const closePopup = () => {
   if (hasChanges.value) {
@@ -35,18 +39,18 @@ const closePopup = () => {
 };
 
 const handlers = {
-  delete: () => showConfirmation.value.delete = true,
+  delete: () => (showConfirmation.value.delete = true),
   submit: () => emit('update', formData.value),
-  
-  confirmationClose: () => showConfirmation.value.close = false,
-  confirmationCancel: () => showConfirmation.value.close = false,
+
+  confirmationClose: () => (showConfirmation.value.close = false),
+  confirmationCancel: () => (showConfirmation.value.close = false),
   confirmationConfirm: () => {
     showConfirmation.value.close = false;
     emit('close');
   },
-  
-  deleteClose: () => showConfirmation.value.delete = false,
-  deleteCancel: () => showConfirmation.value.delete = false,
+
+  deleteClose: () => (showConfirmation.value.delete = false),
+  deleteCancel: () => (showConfirmation.value.delete = false),
   deleteConfirm: () => {
     showConfirmation.value.delete = false;
     teacherService
@@ -58,18 +62,13 @@ const handlers = {
       .catch((error) => {
         console.error('Erreur lors de la suppression de l’enseignant :', error);
       });
-  }
+  },
 };
 </script>
 
 <template>
   <div class="fixed inset-0" style="z-index: 1000">
-    <Popup 
-      title="Modifier un enseignant" 
-      :show="true"
-      custom-class="max-w-md"
-      @close="closePopup"
-    >
+    <Popup title="Modifier un enseignant" :show="true" custom-class="max-w-md" @close="closePopup">
       <BaseTeacherForm v-model="formData">
         <template #actions>
           <div class="flex gap-4 justify-end">
@@ -93,7 +92,7 @@ const handlers = {
       @cancel="handlers.deleteCancel"
       @delete="handlers.deleteConfirm"
     />
-    
+
     <CloseWithoutSaveConfirmationPopup
       v-if="showConfirmation.close"
       :show="showConfirmation.close"
@@ -104,4 +103,4 @@ const handlers = {
       @confirm="handlers.confirmationConfirm"
     />
   </div>
-</template> 
+</template>
