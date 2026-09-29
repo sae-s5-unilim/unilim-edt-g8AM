@@ -1,7 +1,7 @@
 import type { Group as ApiGroup, Subgroup as ApiSubgroup } from "@unilim-edt/shared";
 import { api, rejectWithMessage } from "@/api/client";
 import type { Subgroup } from "@/types/models/groups";
-import { toLegacySubgroup } from "./legacy";
+import { toLegacySubgroup } from "@/services/groups/legacy";
 
 type SubgroupPayload = {
     name: string;

@@ -1,4 +1,4 @@
-import { Period } from "./periods";
+import { Period } from "@/types/models/periods";
 import * as icons from "lucide-vue-next";
 
 /**
