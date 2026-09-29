@@ -20,5 +20,13 @@ export default defineConfig({
     // Les tests de bout en bout partagent la même base : les faire tourner en parallèle
     // provoque des échecs qui n'ont rien à voir avec le code (attentes, contention).
     fileParallelism: false,
+    // Mesurée seulement avec `test:coverage` (la CI la publie) : `pnpm test` reste rapide.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      // Le client Prisma est généré, et main.ts ne fait que démarrer le serveur.
+      exclude: ['src/generated/**', 'src/main.ts', 'src/**/*.spec.ts'],
+      reporter: ['text-summary', 'json-summary'],
+    },
   },
 });
