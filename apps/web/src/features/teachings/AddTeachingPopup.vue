@@ -4,7 +4,6 @@ import { onMounted, ref } from 'vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
 import AddTeachingForm from '@/features/teachings/AddTeachingForm.vue';
 import { usePeriodService } from '@/services/periodsService';
-import { useTeachingService } from '@/services/teachingService';
 import { Period, PeriodType } from '@/types/models/periods';
 
 const props = defineProps<{ yearId: number }>();
@@ -50,13 +49,13 @@ const fetchPeriods = async () => {
 </script>
 
 <template>
-  <Popup title="Ajouter un enseignement" @close="handleCancel" :show="true">
+  <Popup title="Ajouter un enseignement" :show="true" @close="handleCancel">
     <AddTeachingForm
       v-if="periods !== undefined && periodsType !== undefined"
       :periods
-      :periodsType
-      :yearId
-      @successfullyAdded="handleSuccessfullyAdded"
+      :periods-type
+      :year-id
+      @successfully-added="handleSuccessfullyAdded"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

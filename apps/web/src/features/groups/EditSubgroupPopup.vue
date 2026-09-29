@@ -75,12 +75,12 @@ const handleSuccessfullyDeleted = (id: number) => {
 </script>
 
 <template>
-  <Popup title="Modifier un sous-groupe" @close="handleCancel" :show="true">
+  <Popup title="Modifier un sous-groupe" :show="true" @close="handleCancel">
     <EditSubgroupForm
       v-if="subgroup"
       :subgroup
-      @successfullyEdited="handleSuccessfullyEdited"
-      @successfullyDeleted="handleSuccessfullyDeleted"
+      @successfully-edited="handleSuccessfullyEdited"
+      @successfully-deleted="handleSuccessfullyDeleted"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

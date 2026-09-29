@@ -53,7 +53,7 @@ watch(
   },
 );
 
-const handleEdit = async () => {
+const handleEdit = () => {
   if (editedGroup.name.trim() === '') {
     nameError.value = MESSAGES.EMPTY_GROUP_NAME_ERROR_MESSAGE;
     return;
@@ -68,7 +68,7 @@ const handleEdit = async () => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <FormField label="Nom du groupe" v-model="editedGroup.name" :error="nameError" required />
+    <FormField v-model="editedGroup.name" label="Nom du groupe" :error="nameError" required />
     <FormActions>
       <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleEdit"
         >Sauvegarder</FormButton

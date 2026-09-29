@@ -20,9 +20,9 @@ const emit = defineEmits(['close']);
       <div class="flex justify-between gap-10 items-center">
         <h1 class="text-2xl font-bold">{{ title }}</h1>
         <IconButton
-          iconClass="X"
-          bgColor="#FF3B30"
-          iconColor="white"
+          icon-class="X"
+          bg-color="#FF3B30"
+          icon-color="white"
           small
           @click="emit('close')"
         />

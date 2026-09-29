@@ -4,9 +4,7 @@ import Popup from '@/ui/popup/Popup.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api } from '@/api/client';
-import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
-import { useTeachingService } from '@/services/teachingService';
 import { Teaching } from '@/types/models/teachings';
 import { SlotType } from '@/types/models/calendars';
 
@@ -119,7 +117,7 @@ watch(
     loadedYearId.value = null;
     teacherOptions.value = [];
     if (showPopup.value) {
-      fetchTeacherOptions();
+      void fetchTeacherOptions();
     }
   },
 );
@@ -153,7 +151,7 @@ watch(
   showPopup,
   (visible) => {
     if (visible) {
-      fetchTeacherOptions();
+      void fetchTeacherOptions();
     } else {
       teacherIdToAdd.value = '';
     }
@@ -270,7 +268,7 @@ const modifyCalendar = async () => {
 
 <template>
   <Popup title="Ajout d'un horaire" :show="showPopup" @close="closePopup">
-    <template v-slot:content>
+    <template #content>
       <div class="space-y-4">
         <!-- Professeurs -->
         <div class="space-y-3">
@@ -345,8 +343,8 @@ const modifyCalendar = async () => {
         <div>
           <label class="block text-base font-medium text-gray-700 mb-1">Heures</label>
           <input
-            type="text"
             v-model="slotDuration"
+            type="text"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
@@ -356,8 +354,8 @@ const modifyCalendar = async () => {
         <div class="space-y-3">
           <label class="flex items-center space-x-3">
             <input
-              type="checkbox"
               v-model="evaluation"
+              type="checkbox"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span class="text-base text-gray-700">Évaluation</span>
@@ -365,8 +363,8 @@ const modifyCalendar = async () => {
 
           <label class="flex items-center space-x-3">
             <input
-              type="checkbox"
               v-model="replaced"
+              type="checkbox"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span class="text-base text-gray-700">Remplacé</span>
@@ -374,8 +372,8 @@ const modifyCalendar = async () => {
 
           <label class="flex items-center space-x-3">
             <input
-              type="checkbox"
               v-model="neutralized"
+              type="checkbox"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span class="text-base text-gray-700">Neutralisé</span>
@@ -384,9 +382,8 @@ const modifyCalendar = async () => {
       </div>
     </template>
 
-    <template v-slot:footer>
+    <template #footer>
       <button
-        @click="modifyCalendar"
         :disabled="!slotDuration"
         :class="[
           'w-full py-3 px-4 rounded-lg transition-colors',
@@ -394,6 +391,7 @@ const modifyCalendar = async () => {
             ? 'bg-emerald-500 text-white hover:bg-emerald-600'
             : 'bg-gray-300 text-gray-500 cursor-not-allowed',
         ]"
+        @click="modifyCalendar"
       >
         Valider
       </button>

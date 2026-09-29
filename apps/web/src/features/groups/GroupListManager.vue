@@ -41,10 +41,6 @@ const hideAddGroupPopup = () => (isAddGroupPopupVisible.value = false);
 const showEditGroupPopup = (groupId: number) => (groupToEditId.value = groupId);
 const hideEditGroupPopup = () => (groupToEditId.value = undefined);
 
-const formatGroupLabel = (group: Group) => {
-  return group.name;
-};
-
 const fetchGroups = () => {
   groupService
     .getGroups(props.promotionId)
@@ -96,24 +92,24 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
   <div>
     <ListManager
       :title="title"
-      hasAdd
-      :canAdd="!!promotionId"
+      has-add
+      :can-add="!!promotionId"
       :items="groups"
-      :selectedItemsId="selectedGroupId ? [selectedGroupId] : undefined"
+      :selected-items-id="selectedGroupId ? [selectedGroupId] : undefined"
       @select="handleSelect"
       @edit="showEditGroupPopup"
       @add="handleAdd"
     />
     <AddGroupPopup
       v-if="isAddGroupPopupVisible"
-      :promotionId="promotionId!"
-      @successfullyAdded="handleSuccessfullyAdded"
+      :promotion-id="promotionId!"
+      @successfully-added="handleSuccessfullyAdded"
       @cancel="hideAddGroupPopup"
     />
     <EditGroupPopup
       v-if="groupToEditId"
-      :groupId="groupToEditId"
-      @successfullyEdited="handleSuccessfullyEdited"
+      :group-id="groupToEditId"
+      @successfully-edited="handleSuccessfullyEdited"
       @cancel="hideEditGroupPopup"
     />
     <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetErrorMessage" />

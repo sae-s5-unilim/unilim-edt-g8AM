@@ -103,12 +103,12 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
   <div class="teachings-list-manager h-full w-full">
     <ListManager
       :title="title"
-      hasAdd
-      hasImport
-      canAdd
+      has-add
+      has-import
+      can-add
       :periods="periods"
       :items="teachings"
-      :selectedItemsId="selectedTeachingIds"
+      :selected-items-id="selectedTeachingIds"
       @add="showAddTeachingPopup"
       @edit="handleEdit"
       @select="handleSelect"
@@ -116,17 +116,17 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
 
     <AddTeachingPopup
       v-if="isAddTeachingPopupVisible"
-      :teachingId="undefined"
-      :yearId
-      @successfullyAdded="handleSuccessfullyAdded"
+      :teaching-id="undefined"
+      :year-id
+      @successfully-added="handleSuccessfullyAdded"
       @cancel="hideAddTeachingPopup"
     />
     <EditTeachingPopup
       v-if="teachingToEditId"
-      :teachingId="teachingToEditId"
-      :yearId
-      @successfullyEdited="handleSuccessfullyEdited"
-      @successfullyDeleted="handleSuccessfullyDeleted"
+      :teaching-id="teachingToEditId"
+      :year-id
+      @successfully-edited="handleSuccessfullyEdited"
+      @successfully-deleted="handleSuccessfullyDeleted"
       @cancel="hideEditTeachingPopup"
     />
 

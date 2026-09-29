@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
-import { useTeachingService } from '@/services/teachingService';
 import Popup from '@/ui/popup/Popup.vue';
 import { useRoute } from 'vue-router';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
@@ -68,11 +67,7 @@ const roomsSelectionChanged = computed(() => {
 });
 
 const hasChanges = computed(() => {
-  const initialIsEvaluation = !!(
-    popupData.value?.slot?.isEvaluation ??
-    popupData.value?.slot?.is_evaluation ??
-    false
-  );
+  const initialIsEvaluation = !!(popupData.value?.slot?.isEvaluation ?? false);
   return (
     slotDuration.value !== initialDuration.value ||
     teachersSelectionChanged.value ||
@@ -274,7 +269,7 @@ const handleAddTeacher = () => {
     // Trigger availability check immediately
     if (checkConflictsTimeout.value) clearTimeout(checkConflictsTimeout.value);
     checkConflictsTimeout.value = setTimeout(() => {
-      checkConflicts();
+      void checkConflicts();
     }, 100);
   }
   teacherIdToAdd.value = '';
@@ -303,7 +298,7 @@ watch(
   popupData,
   (data) => {
     if (data?.slot) {
-      isEvaluation.value = !!(data.slot.isEvaluation ?? data.slot.is_evaluation ?? false);
+      isEvaluation.value = !!(data.slot.isEvaluation ?? false);
       initialDuration.value = data.slot.hours.toString();
       slotDuration.value = initialDuration.value;
 
@@ -319,8 +314,8 @@ watch(
       resetTeacherOptionState();
 
       if (showPopup.value) {
-        fetchTeacherOptions();
-        fetchRoomOptions();
+        void fetchTeacherOptions();
+        void fetchRoomOptions();
       }
     } else {
       isEvaluation.value = false;
@@ -338,8 +333,8 @@ watch(
   showPopup,
   (visible) => {
     if (visible) {
-      fetchTeacherOptions();
-      fetchRoomOptions();
+      void fetchTeacherOptions();
+      void fetchRoomOptions();
     } else {
       teacherIdToAdd.value = '';
       roomIdToAdd.value = '';
@@ -412,7 +407,7 @@ watch(
     if (checkConflictsTimeout.value) clearTimeout(checkConflictsTimeout.value);
 
     checkConflictsTimeout.value = setTimeout(() => {
-      checkConflicts();
+      void checkConflicts();
     }, 500);
   },
   { deep: true },
@@ -454,32 +449,20 @@ const updateSlot = async () => {
 
   try {
     if (!isPrevisional.value && popupData.value.slot.timetableId) {
-      // Use Timetable API for EDT page
+      // Créneau de l'emploi du temps : l'API attend des minutes entières.
       await api.patch(`/timetable-entries/${popupData.value.slot.timetableId}`, {
-        duration: parsedDuration * 60, // Timetable API expects minutes for duration? No minutes, check controller.
-        // TimetableController::processAndSaveEvents expects minutes if coming from generate,
-        // but updatePlacement expects duration in minutes.
-        // updateSlot expected duration in hours? No wait.
-
-        // Let's check updateSlot validation: 'duration' => 'required|numeric|min:0'. It stores strict value.
-        // EditCalendarPopup uses slotDuration type text.
-        // "parsedDuration" is float (hours).
-
-        // CalendarController updateSlot uses hours probably, as slot table has decimal(3,1).
-
-        // TimetableController updatePlacement expects integer minutes.
-        duration: Math.round(parsedDuration * 60),
+        durationMinutes: Math.round(parsedDuration * 60),
         isEvaluation: isEvaluation.value,
         teacherIds: selectedTeacherIds.value,
         roomIds: selectedRoomIds.value,
       });
     } else {
-      // Use Slot API for Provisional Calendar
+      // Créneau du calendrier prévisionnel. Les salles ne se choisissent pas ici :
+      // elles découlent de l'enseignement et du type de cours (voir #126).
       await api.patch(`/slots/${popupData.value.slot.id}`, {
-        duration: parsedDuration,
-        is_evaluation: isEvaluation.value,
-        teacher_ids: selectedTeacherIds.value,
-        room_ids: selectedRoomIds.value,
+        durationMinutes: Math.round(parsedDuration * 60),
+        isEvaluation: isEvaluation.value,
+        teacherIds: selectedTeacherIds.value,
       });
     }
 
@@ -490,7 +473,7 @@ const updateSlot = async () => {
   }
 };
 
-const deleteSlot = async () => {
+const deleteSlot = () => {
   if (!popupData.value) return;
   showDeleteConfirmation.value = true;
 };
@@ -712,8 +695,8 @@ const slotTypeLabel = computed(() => {
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Heures</label>
           <input
-            type="text"
             v-model="slotDuration"
+            type="text"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
@@ -721,9 +704,9 @@ const slotTypeLabel = computed(() => {
 
         <div class="flex items-center gap-2">
           <input
-            type="checkbox"
             id="isEvaluation"
             v-model="isEvaluation"
+            type="checkbox"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50"
           />
           <label for="isEvaluation" class="text-sm font-medium text-gray-700 select-none"
@@ -735,7 +718,6 @@ const slotTypeLabel = computed(() => {
     <template #footer>
       <div class="flex flex-col gap-2">
         <button
-          @click="updateSlot"
           :disabled="!slotDuration"
           :class="[
             'w-full py-3 px-4 rounded-lg transition-colors',
@@ -743,19 +725,20 @@ const slotTypeLabel = computed(() => {
               ? 'bg-emerald-500 text-white hover:bg-emerald-600'
               : 'bg-gray-300 text-gray-500 cursor-not-allowed',
           ]"
+          @click="updateSlot"
         >
           Enregistrer
         </button>
         <button
           v-if="!isPrevisional"
-          @click="moveToWaitingZone"
           class="w-full py-3 px-4 rounded-lg transition-colors bg-amber-500 text-white hover:bg-amber-600"
+          @click="moveToWaitingZone"
         >
           Mettre en attente
         </button>
         <button
-          @click="deleteSlot"
           class="w-full py-3 px-4 rounded-lg transition-colors bg-red-500 text-white hover:bg-red-600"
+          @click="deleteSlot"
         >
           Supprimer le créneau
         </button>

@@ -75,9 +75,9 @@ const deselectAll = () => {
       <div class="flex justify-between gap-10 items-center border-b border-slate-200 pb-4">
         <h1 class="text-2xl font-bold text-slate-900">Contraintes de génération</h1>
         <button
-          @click="handleClose"
           class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
           aria-label="Fermer"
+          @click="handleClose"
         >
           ✕
         </button>
@@ -97,8 +97,8 @@ const deselectAll = () => {
 
         <!-- Quick actions -->
         <div class="flex gap-2 mb-4">
-          <button @click="selectAll" class="quick-action-button">Tout sélectionner</button>
-          <button @click="deselectAll" class="quick-action-button">Tout désélectionner</button>
+          <button class="quick-action-button" @click="selectAll">Tout sélectionner</button>
+          <button class="quick-action-button" @click="deselectAll">Tout désélectionner</button>
         </div>
 
         <!-- Constraints list -->
@@ -130,15 +130,15 @@ const deselectAll = () => {
       <!-- Footer -->
       <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">
         <button
-          @click="handleClose"
           class="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition"
+          @click="handleClose"
         >
           Annuler
         </button>
         <button
-          @click="handleGenerate"
           class="px-4 py-2 text-sm font-semibold text-black bg-ffd8e4 border border-black rounded hover:enabled:bg-ffc4d6 disabled:opacity-50 disabled:cursor-not-allowed transition"
           style="background-color: #ffd8e4"
+          @click="handleGenerate"
         >
           Générer
         </button>

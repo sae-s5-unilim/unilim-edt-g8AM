@@ -73,6 +73,12 @@ export interface CalendarContent {
    * Salles assignées.
    */
   assigned_rooms?: { id: number; name: string }[];
+  /**
+   * Identifiant de la ligne d'emploi du temps, quand le créneau en vient. Absent pour le
+   * calendrier prévisionnel : c'est ce qui distingue les deux, et donc la route appelée à
+   * l'enregistrement.
+   */
+  timetableId?: number;
 }
 
 /**

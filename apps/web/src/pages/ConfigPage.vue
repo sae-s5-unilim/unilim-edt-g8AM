@@ -11,7 +11,7 @@
               class="flex justify-between items-center"
             >
               <span>{{ label.original_name }}</span>
-              <input type="text" v-model="labelValues[label.id]" class="border p-2 rounded" />
+              <input v-model="labelValues[label.id]" type="text" class="border p-2 rounded" />
             </div>
           </div>
         </div>
@@ -25,7 +25,7 @@
               class="flex justify-between items-center"
             >
               <span>{{ label.original_name }}</span>
-              <input type="text" v-model="labelValues[label.id]" class="border p-2 rounded" />
+              <input v-model="labelValues[label.id]" type="text" class="border p-2 rounded" />
             </div>
           </div>
         </div>
@@ -39,7 +39,7 @@
               class="flex justify-between items-center"
             >
               <span>{{ label.original_name }}</span>
-              <input type="text" v-model="labelValues[label.id]" class="border p-2 rounded" />
+              <input v-model="labelValues[label.id]" type="text" class="border p-2 rounded" />
             </div>
           </div>
         </div>
@@ -53,7 +53,7 @@
               class="flex justify-between items-center"
             >
               <span>{{ label.original_name }}</span>
-              <input type="text" v-model="labelValues[label.id]" class="border p-2 rounded" />
+              <input v-model="labelValues[label.id]" type="text" class="border p-2 rounded" />
             </div>
           </div>
         </div>
@@ -67,7 +67,7 @@
               class="flex justify-between items-center"
             >
               <span>{{ label.original_name }}</span>
-              <input type="text" v-model="labelValues[label.id]" class="border p-2 rounded" />
+              <input v-model="labelValues[label.id]" type="text" class="border p-2 rounded" />
             </div>
           </div>
         </div>

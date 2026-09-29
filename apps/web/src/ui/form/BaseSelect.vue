@@ -49,7 +49,7 @@ const updateValue = (event: Event) => {
     return;
   }
 
-  let newValue: string | number | Array<string | number> | null = null;
+  let newValue: string | number | Array<string | number> | null;
 
   if (props.multiple) {
     const selectedOptions = Array.from(target.selectedOptions);

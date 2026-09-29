@@ -207,7 +207,7 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
     },
     weekData: {
       id: event.week_id,
-      week_number: 0,
+      week: 0,
       groups: [],
     },
   });
@@ -242,8 +242,6 @@ interface OrientationOption {
   label: string;
   description: string;
 }
-
-const PROMO_PREFIX = 'PROMO::';
 
 interface SchoolYear {
   id: number;
@@ -286,7 +284,6 @@ const schoolYears = ref<SchoolYear[]>([]);
 const selectedSchoolYearIndex = ref(0);
 const weeks = ref<Week[]>([]);
 const selectedWeekIndex = ref(0);
-const selectedPromoIndex = ref(0);
 
 const selectedSchoolYearId = computed(() => {
   return schoolYears.value[selectedSchoolYearIndex.value]?.id ?? null;
@@ -295,32 +292,6 @@ const selectedSchoolYearId = computed(() => {
 const selectedSchoolYearName = computed(() => {
   return schoolYears.value[selectedSchoolYearIndex.value]?.name ?? 'Aucune année';
 });
-
-const selectedPromoId = computed(() => {
-  const promo = yearGroups.value[selectedPromoIndex.value];
-  return promo?.id ?? null;
-});
-
-const selectedPromoDisplayLabel = computed(() => {
-  const promo = yearGroups.value[selectedPromoIndex.value];
-  return promo?.label ?? 'Aucune promotion';
-});
-
-const hasMultiplePromos = computed(() => {
-  return yearGroups.value.length > 1;
-});
-
-const handlePreviousPromo = () => {
-  if (selectedPromoIndex.value > 0) {
-    selectedPromoIndex.value--;
-  }
-};
-
-const handleNextPromo = () => {
-  if (selectedPromoIndex.value < yearGroups.value.length - 1) {
-    selectedPromoIndex.value++;
-  }
-};
 
 const selectedWeekId = computed(() => {
   return weeks.value[selectedWeekIndex.value]?.id ?? null;
@@ -490,7 +461,7 @@ async function loadEventsForSelection() {
 watch(
   [selectedWeekId, selectedGroup],
   () => {
-    loadEventsForSelection();
+    void loadEventsForSelection();
   },
   { immediate: true },
 );
@@ -564,21 +535,6 @@ const selectedPromoGroups = computed(() => {
   const promo = yearGroups.value.find((year) => year.label === selectedPromoLabel.value);
 
   return promo?.groups ?? [];
-});
-
-const selectedPromoTargets = computed(() => {
-  if (!isPromoSelection.value) {
-    return new Set<string>();
-  }
-
-  const targets = new Set<string>();
-
-  selectedPromoGroups.value.forEach((groupItem) => {
-    targets.add(groupItem.name);
-    targets.add(extractParentGroup(groupItem.name));
-  });
-
-  return targets;
 });
 
 const filteredEvents = computed(() => {
@@ -971,7 +927,7 @@ const groupRows = computed<GroupRow[]>(() => {
   return rows;
 });
 
-async function generateEdt() {
+function generateEdt() {
   if (!selectedSchoolYearId.value) {
     generateError.value = {
       count: 1,
@@ -992,7 +948,7 @@ async function generateEdt() {
   showConstraintsModal.value = true;
 }
 
-async function regenerateEdt() {
+function regenerateEdt() {
   if (!selectedSchoolYearId.value) {
     generateError.value = {
       count: 1,
@@ -1223,9 +1179,9 @@ async function followGeneration(id: number): Promise<Generation | null> {
           <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
             <button
               v-if="!isReaderOrExtended"
-              @click="toggleEditMode"
               class="edit-mode-button"
               :class="{ 'edit-mode-button--active': isEditMode }"
+              @click="toggleEditMode"
             >
               <div class="flex items-center gap-2">
                 <span v-if="isEditMode">Mode Édition Actif</span>
@@ -1257,9 +1213,9 @@ async function followGeneration(id: number): Promise<Generation | null> {
             </button>
             <button
               v-if="!isReaderOrExtended && isEditMode"
-              @click="openAddSlotPopup"
               type="button"
               class="add-slot-button"
+              @click="openAddSlotPopup"
             >
               + Ajouter un cours
             </button>
@@ -1489,16 +1445,16 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 v-for="(event, idx) in stagedEvents"
                 :key="idx"
                 draggable="true"
+                class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 cursor-move hover:shadow-md transition-shadow group relative"
                 @dragstart="onStagingDragStart($event, event)"
                 @dragend="onStagingDragEnd"
                 @dblclick.stop="openEditPopupForStagedEvent(event)"
-                class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 cursor-move hover:shadow-md transition-shadow group relative"
               >
                 <!-- Edit Button -->
                 <button
-                  @click.stop="openEditPopupForStagedEvent(event)"
                   class="absolute top-2 right-2 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
                   title="Modifier le créneau"
+                  @click.stop="openEditPopupForStagedEvent(event)"
                 >
                   <Pencil :size="12" class="text-gray-700" />
                 </button>

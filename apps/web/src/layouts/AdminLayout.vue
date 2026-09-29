@@ -68,14 +68,13 @@ onMounted(async () => {
         <div v-else />
         <div class="flex items-center gap-4">
           <Filter
-            :selectedItemName="selectedYear"
-            :hasBorder="true"
+            :selected-item-name="selectedYear"
+            :has-border="true"
             @previous="handlePreviousYear"
             @next="handleNextYear"
           />
           <IconButton
             v-if="!isReaderOrExtended"
-            @click="handleAddYear"
             icon-class="Plus"
             bg-color="#FFD8E4"
             icon-color="black"
@@ -86,6 +85,7 @@ onMounted(async () => {
               width: '42px',
               padding: '0',
             }"
+            @click="handleAddYear"
           />
         </div>
       </div>

@@ -27,7 +27,8 @@ const props = defineProps<{
 
 const emit = defineEmits(['successfullyAdded', 'edited']);
 
-const teaching = reactive<Teaching>({
+// Le formulaire ne porte pas de `title` : il est dérivé de `name` au moment de l'envoi.
+const teaching = reactive<Omit<Teaching, 'title'>>({
   id: 0,
   name: '',
   apogee_code: '',
@@ -194,7 +195,7 @@ const updateMcccFormInput = (value: MCCCFormInput) => {
 const fetchRooms = async () => {
   try {
     const response = { data: await useRoomService().getRooms() };
-    rooms.value = (response.data as Room[]).slice().sort((a, b) => a.name.localeCompare(b.name));
+    rooms.value = response.data.slice().sort((a, b) => a.name.localeCompare(b.name));
   } catch (error: unknown) {
     rooms.value = [];
     roomAssignmentsError.value = extractErrorMessage(error);
@@ -225,7 +226,7 @@ const syncRoomAssignments = async (teachingId: number) => {
   } catch (error: unknown) {
     const message = extractErrorMessage(error);
     roomAssignmentsError.value = message;
-    throw new Error(message);
+    throw new Error(message, { cause: error });
   }
 };
 
@@ -273,26 +274,26 @@ onMounted(async () => {
   <div class="flex flex-col gap-6">
     <FormSection title="Informations générales">
       <FormField
+        v-model="teaching.name"
         label="Intitulé de la ressource"
         placeholder="ex : R1.01 - Développement web"
         :error="nameError"
-        v-model="teaching.name"
         required
       />
       <FormField
+        v-model="teaching.apogee_code"
         label="Code Apogée"
         placeholder="ex : TIN13A1S"
         :error="apogeeCodeError"
-        v-model="teaching.apogee_code"
         autocomplete="off"
         required
       />
       <FormField
+        v-model="selectedPeriodId"
         label="Période"
         :type="FormInputType.SELECT"
         :options="periodsOptions"
         :error="periodError"
-        v-model="selectedPeriodId"
         :disabled="periodsOptions.length === 0"
       />
     </FormSection>
@@ -303,7 +304,7 @@ onMounted(async () => {
     >
       <FormMCCCTable
         class="w-full h-full"
-        :mcccFormInput="{
+        :mccc-form-input="{
           continuing_cm: teaching.continuing_cm,
           continuing_td: teaching.continuing_td,
           continuing_tp: teaching.continuing_tp,
@@ -311,7 +312,7 @@ onMounted(async () => {
           initial_td: teaching.initial_td,
           initial_tp: teaching.initial_tp,
         }"
-        @updateMCCCFormInput="updateMcccFormInput"
+        @update-m-c-c-c-form-input="updateMcccFormInput"
       />
     </FormSection>
     <FormSection

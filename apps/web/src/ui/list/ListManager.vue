@@ -103,19 +103,19 @@ const selectedPeriodName = computed(() => props.periods?.[selectedPeriodId.value
     <h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
     <SearchBar
       placeholder="Rechercher..."
-      :hasAdd
-      :canAdd
-      :hasImport
+      :has-add
+      :can-add
+      :has-import
       class="mb-4"
       @input="handleSearch"
-      @addClick="handleAdd"
+      @add-click="handleAdd"
     />
 
     <Filter
       v-if="shouldShowFilter"
       class="w-52 mb-4"
-      hasBorder
-      :selectedItemName="selectedPeriodName"
+      has-border
+      :selected-item-name="selectedPeriodName"
       @previous="handlePreviousPeriod"
       @next="handleNextPeriod"
     />
@@ -125,7 +125,7 @@ const selectedPeriodName = computed(() => props.periods?.[selectedPeriodId.value
         v-if="visibleItems.length > 0"
         class="w-full"
         :items="visibleItems"
-        :selectedItemsId
+        :selected-items-id
         @select="handleSelect"
         @edit="handleEdit"
         @delete="handleDelete"

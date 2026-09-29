@@ -70,11 +70,11 @@ const handleSuccessfullyEdited = (group: Group) => {
 </script>
 
 <template>
-  <Popup title="Modifier un groupe" @close="handleCancel" :show="true">
+  <Popup title="Modifier un groupe" :show="true" @close="handleCancel">
     <EditGroupForm
       v-if="group"
       :group="group"
-      @successfullyEdited="handleSuccessfullyEdited"
+      @successfully-edited="handleSuccessfullyEdited"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

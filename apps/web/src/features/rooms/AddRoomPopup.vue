@@ -33,7 +33,7 @@ const handleHasBeenEdited = () => {
 <template>
   <Popup title="Ajouter une salle" :show="true" @close="handleCancel">
     <AddRoomForm
-      @successfullyAdded="$emit('successfullyAdded', $event)"
+      @successfully-added="$emit('successfullyAdded', $event)"
       @edited="handleHasBeenEdited"
     />
   </Popup>

@@ -57,8 +57,8 @@ const handleFocus = (event: FocusEvent) => emit('focus', event);
   <label class="inline-flex items-center gap-2 text-sm text-gray-700">
     <input
       v-bind="forwardedAttrs"
-      type="checkbox"
       :id="forwardedId"
+      type="checkbox"
       :checked="checked"
       :class="[
         'h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed',

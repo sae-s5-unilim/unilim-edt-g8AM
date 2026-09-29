@@ -193,11 +193,11 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
       title: entry.teaching.title,
       apogee_code: entry.teaching.apogeeCode,
     } as unknown as Teaching,
-    group: entry.group === null ? undefined : ({ ...entry.group } as EdtEvent['group']),
-    subgroup: entry.subgroup === null ? undefined : ({ ...entry.subgroup } as EdtEvent['subgroup']),
+    group: entry.group === null ? undefined : { ...entry.group },
+    subgroup: entry.subgroup === null ? undefined : { ...entry.subgroup },
     created_at: '',
     updated_at: '',
-  } as EdtEvent;
+  };
 }
 
 /** Déplacement d'un cours, tel que l'API l'attend. */

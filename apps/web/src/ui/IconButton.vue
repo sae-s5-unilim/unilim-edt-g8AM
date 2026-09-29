@@ -61,7 +61,7 @@ defineProps<{
       :name="iconClass"
       :size="small ? 16 : 24"
       :color="iconColor ?? 'black'"
-      :strokeWidth="2"
+      :stroke-width="2"
     />
   </button>
 </template>

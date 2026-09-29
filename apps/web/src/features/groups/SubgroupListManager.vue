@@ -98,8 +98,8 @@ const handleSuccessfullyDeleted = (id: number) => {
   <div>
     <ListManager
       :title="title"
-      hasAdd
-      :canAdd="!!groupId"
+      has-add
+      :can-add="!!groupId"
       :items="subgroups"
       @select="handleSelect"
       @edit="showEditSubgroupPopup"
@@ -107,15 +107,15 @@ const handleSuccessfullyDeleted = (id: number) => {
     />
     <AddSubgroupPopup
       v-if="isAddSubgroupPopupVisible"
-      :groupId="groupId!"
-      @successfullyAdded="handleSuccessfullyAdded"
+      :group-id="groupId!"
+      @successfully-added="handleSuccessfullyAdded"
       @cancel="hideAddSubgroupPopup"
     />
     <EditSubgroupPopup
       v-if="subgroupToEditId"
-      :subgroupId="subgroupToEditId"
-      @successfullyEdited="handleSuccessfullyEdited"
-      @successfullyDeleted="handleSuccessfullyDeleted"
+      :subgroup-id="subgroupToEditId"
+      @successfully-edited="handleSuccessfullyEdited"
+      @successfully-deleted="handleSuccessfullyDeleted"
       @cancel="hideEditSubgroupPopup"
     />
     <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetErrorMessage" />

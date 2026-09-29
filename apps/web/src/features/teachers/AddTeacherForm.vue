@@ -65,7 +65,7 @@ watch(selectedUserId, (value) => {
   emit('edited');
 });
 
-const handleAdd = async () => {
+const handleAdd = () => {
   if (!teacher.user) {
     userError.value = MESSAGES.DEFAULT_ERROR_MESSAGE;
     return;
@@ -82,11 +82,11 @@ const handleAdd = async () => {
 <template>
   <div class="flex flex-col gap-6">
     <FormField
+      v-model="selectedUserId"
       label="Utilisateur"
       :type="FormInputType.SELECT"
       :options="userOptions"
       :error="userError"
-      v-model="selectedUserId"
     />
     <FormActions>
       <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"

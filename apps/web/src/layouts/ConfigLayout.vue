@@ -3,18 +3,12 @@ import { ref, onMounted, onUnmounted } from 'vue';
 import HeaderMenu from '@/ui/navigation/HeaderMenu.vue';
 import MainLayout from '@/layouts/MainLayout.vue';
 import { sidebarMenuItems } from '@/config/navigation';
-import Button from '@/ui/FormButton.vue';
-import AddYearPopup from '@/features/years/AddYearPopup.vue';
-import IconButton from '@/ui/IconButton.vue';
-import Filter from '@/ui/Filter.vue';
-import { useLabelsStore } from '@/stores/labelsStore';
 
 const contentHeight = ref<number>(0);
 const mainLayout = ref<HTMLElement | null>(null);
 const headerMenu = ref<HTMLElement | null>(null);
 const observer = ref<MutationObserver | null>(null);
 const currentPath = ref(window.location.pathname.split('/')[1]);
-const labelsStore = useLabelsStore();
 
 const getCurrentSubmenu = () => {
   const currentItem = sidebarMenuItems.find((item) => item.route === currentPath.value);

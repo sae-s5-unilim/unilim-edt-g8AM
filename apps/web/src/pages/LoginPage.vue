@@ -7,9 +7,9 @@
         <div class="form-group">
           <label for="username">Nom d'utilisateur</label>
           <input
-            type="text"
             id="username"
             v-model="form.username"
+            type="text"
             placeholder="Nom d'utilisateur"
           />
           <div v-if="form.errors.username" class="error-message">
@@ -18,7 +18,7 @@
         </div>
         <div class="form-group">
           <label for="password">Mot de passe</label>
-          <input type="password" id="password" v-model="form.password" placeholder="Mot de passe" />
+          <input id="password" v-model="form.password" type="password" placeholder="Mot de passe" />
           <div v-if="form.errors.password" class="error-message">
             {{ form.errors.password }}
           </div>

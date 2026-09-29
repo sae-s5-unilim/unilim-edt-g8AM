@@ -90,7 +90,7 @@ const fetchTeachings = async () => {
 };
 
 onMounted(() => {
-  fetchTeachings();
+  void fetchTeachings();
   // Fermer la liste quand on clique ailleurs
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
@@ -105,8 +105,8 @@ onMounted(() => {
   <div class="teachings-container relative">
     <!-- Bouton par défaut ou affichage compact -->
     <div
-      @click="toggleTeachingsList"
       class="flex items-center cursor-pointer border rounded-lg overflow-hidden bg-white shadow-sm"
+      @click="toggleTeachingsList"
     >
       <template v-if="selectedTeaching">
         <!-- Semestre -->
@@ -152,16 +152,16 @@ onMounted(() => {
         <!-- Barre de recherche -->
         <SearchBar
           placeholder="Rechercher un enseignement..."
-          @input="handleSearch"
           :value="searchQuery"
           class="mb-4"
+          @input="handleSearch"
         />
 
         <!-- Sélecteur de semestre -->
         <div class="flex items-center justify-between mb-4">
-          <button @click="handlePreviousPeriod" class="text-pink-500">&lt;</button>
+          <button class="text-pink-500" @click="handlePreviousPeriod">&lt;</button>
           <span>{{ periods[selectedPeriodId].name }}</span>
-          <button @click="handleNextPeriod" class="text-pink-500">&gt;</button>
+          <button class="text-pink-500" @click="handleNextPeriod">&gt;</button>
         </div>
 
         <!-- Liste des enseignements filtrés -->
@@ -169,8 +169,8 @@ onMounted(() => {
           <div
             v-for="teaching in filteredTeachings"
             :key="teaching.id"
-            @click="selectTeaching(teaching)"
             class="p-2 hover:bg-gray-100 cursor-pointer"
+            @click="selectTeaching(teaching)"
           >
             {{ teaching.apogee_code }} {{ teaching.name }}
           </div>

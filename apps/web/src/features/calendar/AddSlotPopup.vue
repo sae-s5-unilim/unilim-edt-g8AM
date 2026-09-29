@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
@@ -187,9 +187,9 @@ watch(
   (visible) => {
     if (visible) {
       resetForm();
-      fetchTeachings();
-      fetchRoomOptions();
-      fetchTeacherOptions();
+      void fetchTeachings();
+      void fetchRoomOptions();
+      void fetchTeacherOptions();
     }
   },
   { immediate: true },
@@ -248,12 +248,6 @@ const createSlot = async () => {
     alert(`Erreur: ${message}`);
   }
 };
-
-const selectedTeachingName = computed(() => {
-  if (selectedTeachingId.value === '') return null;
-  const teaching = teachings.value.find((t) => t.id === selectedTeachingId.value);
-  return teaching?.name ?? null;
-});
 </script>
 
 <template>
@@ -405,8 +399,8 @@ const selectedTeachingName = computed(() => {
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Durée (en minutes)</label>
           <input
-            type="number"
             v-model.number="duration"
+            type="number"
             min="15"
             step="15"
             placeholder="ex : 60"
@@ -417,9 +411,9 @@ const selectedTeachingName = computed(() => {
         <!-- Évaluation -->
         <div class="flex items-center gap-2">
           <input
-            type="checkbox"
             id="isEvaluationAdd"
             v-model="isEvaluation"
+            type="checkbox"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50"
           />
           <label for="isEvaluationAdd" class="text-sm font-medium text-gray-700 select-none"
@@ -439,7 +433,6 @@ const selectedTeachingName = computed(() => {
 
     <template #footer>
       <button
-        @click="createSlot"
         :disabled="!canSubmit"
         :class="[
           'w-full py-3 px-4 rounded-lg transition-colors',
@@ -447,6 +440,7 @@ const selectedTeachingName = computed(() => {
             ? 'bg-emerald-500 text-white hover:bg-emerald-600'
             : 'bg-gray-300 text-gray-500 cursor-not-allowed',
         ]"
+        @click="createSlot"
       >
         Ajouter en zone d'attente
       </button>

@@ -31,7 +31,7 @@ const errorMessage = ref<string>();
 
 onMounted(() => {
   fetchPromotions();
-  labelsStore.fetchLabels();
+  void labelsStore.fetchLabels();
 });
 
 const title = computed(() => {
@@ -102,26 +102,26 @@ const handleSuccessfullyDeleted = (id: number) => {
   <div>
     <ListManager
       :title="title"
-      hasAdd
-      canAdd
+      has-add
+      can-add
       :items="promotions"
-      :selectedItemsId="selectedPromotionId ? [selectedPromotionId] : undefined"
+      :selected-items-id="selectedPromotionId ? [selectedPromotionId] : undefined"
       @select="handleSelect"
       @edit="showEditPromotionPopup"
       @add="handleAdd"
     />
     <AddPromotionPopup
       v-if="isAddPromotionPopupVisible"
-      :yearId
-      @successfullyAdded="handleSuccessfullyAdded"
+      :year-id
+      @successfully-added="handleSuccessfullyAdded"
       @cancel="hideAddPromotionPopup"
     />
     <EditPromotionPopup
       v-if="promotionToEditId"
-      :promotionId="promotionToEditId"
-      :yearId="props.yearId"
-      @successfullyEdited="handleSuccessfullyEdited"
-      @successfullyDeleted="handleSuccessfullyDeleted"
+      :promotion-id="promotionToEditId"
+      :year-id="props.yearId"
+      @successfully-edited="handleSuccessfullyEdited"
+      @successfully-deleted="handleSuccessfullyDeleted"
       @cancel="hideEditPromotionPopup"
     />
     <ErrorPopup v-if="errorMessage" :message="errorMessage" />

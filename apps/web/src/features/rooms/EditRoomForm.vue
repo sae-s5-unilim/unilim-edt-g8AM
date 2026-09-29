@@ -42,7 +42,7 @@ onMounted(async () => {
       label: `Semaine ${w.number}`,
       value: w.id,
     }));
-  } catch (e) {
+  } catch {
     weekOptions.value = [];
   }
 });
@@ -116,7 +116,6 @@ const loadRoom = async () => {
 
 onMounted(loadRoom);
 
-const showDeleteConfirmationPopup = () => (isDeleteConfirmationPopupVisible.value = true);
 const hideDeleteConfirmationPopup = () => (isDeleteConfirmationPopupVisible.value = false);
 
 const handleAvailabilitiesUpdate = (newAvailabilities: RoomAvailabilityInput[]) => {
@@ -126,7 +125,7 @@ const handleAvailabilitiesUpdate = (newAvailabilities: RoomAvailabilityInput[]) 
   }
 };
 
-const handleEdit = async () => {
+const handleEdit = () => {
   if (!room.value) {
     return;
   }
@@ -158,7 +157,7 @@ const handleEdit = async () => {
     .catch((error) => setError(error));
 };
 
-const handleDelete = async () => {
+const handleDelete = () => {
   if (!room.value) {
     return;
   }
@@ -177,24 +176,24 @@ const handleDelete = async () => {
 
 <template>
   <div v-if="room" class="flex flex-col gap-6">
-    <FormField label="Nom de la salle" v-model="nameField" :error="nameError" required />
+    <FormField v-model="nameField" label="Nom de la salle" :error="nameError" required />
     <FormField
+      v-model="seatCapacityField"
       label="Capacité assise"
       :type="FormInputType.NUMBER"
       min="0"
-      v-model="seatCapacityField"
     />
     <FormField
+      v-model="computerCapacityField"
       label="Postes informatiques"
       :type="FormInputType.NUMBER"
       min="0"
-      v-model="computerCapacityField"
     />
     <FormField
+      v-model="examCapacityField"
       label="Capacité examen"
       :type="FormInputType.NUMBER"
       min="0"
-      v-model="examCapacityField"
     />
 
     <RoomAvailabilities

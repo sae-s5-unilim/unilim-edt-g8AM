@@ -35,7 +35,7 @@ watch(
   },
 );
 
-const handleAdd = async () => {
+const handleAdd = () => {
   if (group.name.trim() === '') {
     nameError.value = MESSAGES.EMPTY_GROUP_NAME_ERROR_MESSAGE;
     return;
@@ -50,7 +50,7 @@ const handleAdd = async () => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <FormField label="Nom du groupe" v-model="group.name" :error="nameError" required />
+    <FormField v-model="group.name" label="Nom du groupe" :error="nameError" required />
     <FormActions>
       <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"
         >Ajouter</FormButton

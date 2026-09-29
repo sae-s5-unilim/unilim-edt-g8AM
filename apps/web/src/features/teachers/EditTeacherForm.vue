@@ -50,7 +50,7 @@ const availabilities = ref<TeacherAvailabilityInput[]>(
 
 const weekOptions = ref<SelectOption[]>([]);
 
-onMounted(async () => {
+onMounted(() => {
   weekOptions.value = Array.from({ length: 52 }, (_, i) => ({
     label: `Semaine ${i + 1}`,
     value: i + 1,
@@ -125,8 +125,6 @@ const handleEdit = async () => {
       ...editedTeacher,
       availabilities: cleanedAvailabilities,
     };
-    console.log('Données envoyées:', dataToSend);
-    console.log('Availabilities nettoyées:', cleanedAvailabilities);
 
     await teacherService.updateTeacher(dataToSend);
     emit('successfullyEdited', { ...editedTeacher });
@@ -137,7 +135,6 @@ const handleEdit = async () => {
 };
 
 const handleAvailabilitiesUpdate = (newAvailabilities: TeacherAvailabilityInput[]) => {
-  console.log('Mise à jour des availabilities:', newAvailabilities);
   availabilities.value = newAvailabilities;
 };
 
@@ -160,11 +157,11 @@ const handleDelete = async () => {
 <template>
   <div class="flex flex-col gap-6">
     <FormField
+      v-model="selectedUserId"
       label="Utilisateur"
       :type="FormInputType.SELECT"
       :options="userOptions"
       :error="userError"
-      v-model="selectedUserId"
     />
 
     <TeacherAvailabilities

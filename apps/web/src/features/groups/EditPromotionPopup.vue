@@ -74,13 +74,13 @@ const handleSuccessfullyDeleted = (id: number) => {
 </script>
 
 <template>
-  <Popup title="Modifier une promotion" @close="handleCancel" :show="true">
+  <Popup title="Modifier une promotion" :show="true" @close="handleCancel">
     <EditPromotionForm
       v-if="promotion"
       :promotion="promotion"
-      :yearId="props.yearId"
-      @successfullyEdited="handleSuccessfullyEdited"
-      @successfullyDeleted="handleSuccessfullyDeleted"
+      :year-id="props.yearId"
+      @successfully-edited="handleSuccessfullyEdited"
+      @successfully-deleted="handleSuccessfullyDeleted"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

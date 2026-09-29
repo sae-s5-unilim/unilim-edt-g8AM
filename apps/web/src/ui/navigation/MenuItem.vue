@@ -24,7 +24,7 @@ const displayLabel = computed(() => {
         active ? 'bg-red-100' : 'bg-white',
       ]"
     >
-      <Icon :name="item.iconClass" :size="24" :strokeWidth="2" />
+      <Icon :name="item.iconClass" :size="24" :stroke-width="2" />
     </div>
     <span class="text-center">{{ displayLabel }}</span>
   </li>

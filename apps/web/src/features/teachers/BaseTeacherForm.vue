@@ -22,10 +22,10 @@ const updateField = (key: keyof User, value: string) => {
       <label class="text-lg font-medium">Prénom</label>
       <input
         :value="modelValue.firstname"
-        @input="updateField('firstname', ($event.target as HTMLInputElement).value)"
         type="text"
         class="border border-gray-300 rounded-lg p-2"
         placeholder="ex : Jean"
+        @input="updateField('firstname', ($event.target as HTMLInputElement).value)"
       />
     </div>
 
@@ -34,10 +34,10 @@ const updateField = (key: keyof User, value: string) => {
       <label class="text-lg font-medium">Nom</label>
       <input
         :value="modelValue.lastname"
-        @input="updateField('lastname', ($event.target as HTMLInputElement).value)"
         type="text"
         class="border border-gray-300 rounded-lg p-2"
         placeholder="ex : Dupont"
+        @input="updateField('lastname', ($event.target as HTMLInputElement).value)"
       />
     </div>
 

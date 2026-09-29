@@ -63,11 +63,11 @@ const handleSubmit = async () => {
       <div class="flex items-center gap-4">
         <label class="text-lg font-medium">Dupliquer une année précédente</label>
         <label class="flex items-center gap-2">
-          <input type="radio" v-model="duplicateFromPrevious" :value="true" class="w-4 h-4" />
+          <input v-model="duplicateFromPrevious" type="radio" :value="true" class="w-4 h-4" />
           Oui
         </label>
         <label class="flex items-center gap-2">
-          <input type="radio" v-model="duplicateFromPrevious" :value="false" class="w-4 h-4" />
+          <input v-model="duplicateFromPrevious" type="radio" :value="false" class="w-4 h-4" />
           Non
         </label>
       </div>
@@ -102,8 +102,8 @@ const handleSubmit = async () => {
       </div>
 
       <button
-        @click="handleSubmit"
         class="w-full bg-green-500 text-white py-2 rounded-lg hover:bg-green-600 transition-colors"
+        @click="handleSubmit"
       >
         Ajouter
       </button>

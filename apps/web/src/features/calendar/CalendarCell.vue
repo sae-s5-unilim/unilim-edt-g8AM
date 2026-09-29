@@ -25,7 +25,7 @@ const getGroupType = (): SlotType | null => {
   }
 
   if (props.groupData.contents && props.groupData.contents.length > 0) {
-    return props.groupData.contents[0].type as SlotType;
+    return props.groupData.contents[0].type;
   }
 
   return null;
@@ -118,11 +118,12 @@ const groupLabel = computed(() => {
         "
       >
         <CalendarSlot
-          v-for="content in groupData.contents"
+          v-for="(content, index) in groupData.contents"
+          :key="content.id ?? index"
           :content="content"
-          :contentType="getGroupType()"
-          :groupData="groupData"
-          :weekData="props.weekData"
+          :content-type="getGroupType()"
+          :group-data="groupData"
+          :week-data="props.weekData"
           :readonly="isReadOnly"
         />
       </div>
@@ -130,11 +131,11 @@ const groupLabel = computed(() => {
         <CalendarCell
           v-for="group in groupData.groups"
           :key="group.id"
-          :groupData="group"
-          :biggestCM="props.biggestCM"
-          :biggestTD="props.biggestTD"
-          :biggestTP="props.biggestTP"
-          :weekData="props.weekData"
+          :group-data="group"
+          :biggest-c-m="props.biggestCM"
+          :biggest-t-d="props.biggestTD"
+          :biggest-t-p="props.biggestTP"
+          :week-data="props.weekData"
           :readonly="isReadOnly"
         />
       </div>

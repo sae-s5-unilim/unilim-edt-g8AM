@@ -4,7 +4,7 @@ import Popup from '@/ui/popup/PopupComponent.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import EditRoomForm from '@/features/rooms/EditRoomForm.vue';
 
-const props = defineProps<{ roomId: number }>();
+defineProps<{ roomId: number }>();
 
 const emit = defineEmits(['cancel', 'successfullyEdited', 'successfullyDeleted']);
 
@@ -35,9 +35,9 @@ const handleHasBeenEdited = () => {
 <template>
   <Popup title="Modifier une salle" :show="true" @close="handleCancel">
     <EditRoomForm
-      :roomId
-      @successfullyEdited="$emit('successfullyEdited', $event)"
-      @successfullyDeleted="$emit('successfullyDeleted', $event)"
+      :room-id
+      @successfully-edited="$emit('successfullyEdited', $event)"
+      @successfully-deleted="$emit('successfullyDeleted', $event)"
       @edited="handleHasBeenEdited"
     />
   </Popup>

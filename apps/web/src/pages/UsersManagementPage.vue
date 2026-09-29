@@ -4,11 +4,11 @@
       <div class="flex justify-between items-center mb-6">
         <h1 class="text-2xl font-bold">Gestion des Utilisateurs</h1>
         <IconButton
-          @click="openCreateModal"
-          iconClass="UserPlus"
-          bgColor="#007AFF"
-          iconColor="white"
+          icon-class="UserPlus"
+          bg-color="#007AFF"
+          icon-color="white"
           tooltip="Ajouter un utilisateur"
+          @click="openCreateModal"
         />
       </div>
 
@@ -80,28 +80,28 @@
               <td class="px-6 py-4 whitespace-nowrap text-sm space-x-2">
                 <div class="flex gap-2">
                   <IconButton
-                    @click="openEditModal(user)"
-                    iconClass="Edit2"
-                    bgColor="#007AFF"
-                    iconColor="white"
+                    icon-class="Edit2"
+                    bg-color="#007AFF"
+                    icon-color="white"
                     small
                     tooltip="Modifier"
+                    @click="openEditModal(user)"
                   />
                   <IconButton
-                    @click="resetPassword(user.id)"
-                    iconClass="KeyRound"
-                    :bgColor="user.has_password ? '#007AFF' : '#FF9500'"
-                    iconColor="white"
+                    icon-class="KeyRound"
+                    :bg-color="user.has_password ? '#007AFF' : '#FF9500'"
+                    icon-color="white"
                     small
                     tooltip="Gérer le mot de passe"
+                    @click="resetPassword(user.id)"
                   />
                   <IconButton
-                    @click="confirmDelete(user)"
-                    iconClass="Trash2"
-                    bgColor="#FF3B30"
-                    iconColor="white"
+                    icon-class="Trash2"
+                    bg-color="#FF3B30"
+                    icon-color="white"
                     small
                     tooltip="Supprimer"
+                    @click="confirmDelete(user)"
                   />
                 </div>
               </td>
@@ -117,12 +117,12 @@
         :title="editingUser ? 'Modifier un utilisateur' : 'Ajouter un utilisateur'"
         @close="closeModal"
       >
-        <form @submit.prevent="handleSubmit" class="space-y-4">
+        <form class="space-y-4" @submit.prevent="handleSubmit">
           <div>
             <label class="block text-sm font-medium text-gray-700">Nom d'utilisateur</label>
             <input
-              type="text"
               v-model="form.username"
+              type="text"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
@@ -133,8 +133,8 @@
               >Acronyme (2 à 3 caractères)</label
             >
             <input
-              type="text"
               v-model="form.acronym"
+              type="text"
               required
               minlength="2"
               maxlength="3"
@@ -145,8 +145,8 @@
           <div>
             <label class="block text-sm font-medium text-gray-700">Prénom</label>
             <input
-              type="text"
               v-model="form.firstname"
+              type="text"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
@@ -155,8 +155,8 @@
           <div>
             <label class="block text-sm font-medium text-gray-700">Nom</label>
             <input
-              type="text"
               v-model="form.lastname"
+              type="text"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
@@ -165,8 +165,8 @@
           <div>
             <label class="block text-sm font-medium text-gray-700">Email</label>
             <input
-              type="email"
               v-model="form.email"
+              type="email"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
@@ -188,8 +188,8 @@
           <div class="mt-6 flex justify-end space-x-3">
             <button
               type="button"
-              @click="closeModal"
               class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+              @click="closeModal"
             >
               Annuler
             </button>
@@ -216,14 +216,14 @@
 
         <div class="flex justify-end space-x-3">
           <button
-            @click="closeDeleteModal"
             class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+            @click="closeDeleteModal"
           >
             Annuler
           </button>
           <button
-            @click="deleteUser"
             class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
+            @click="deleteUser"
           >
             Supprimer
           </button>
@@ -284,7 +284,7 @@ const loadUsers = async () => {
   try {
     const response = await api.get('/users');
     users.value = response.data.map(toRow);
-  } catch (error) {
+  } catch {
     alert('Erreur lors du chargement des utilisateurs');
   }
 };
@@ -294,7 +294,7 @@ const loadRoles = async () => {
   try {
     const response = await api.get('/roles');
     roles.value = response.data.map((r) => ({ id: r.value, name: r.label }));
-  } catch (error) {
+  } catch {
     alert('Erreur lors du chargement des rôles');
   }
 };
@@ -403,7 +403,7 @@ const getRoleClass = (roleName) => {
 };
 
 onMounted(() => {
-  loadUsers();
-  loadRoles();
+  void loadUsers();
+  void loadRoles();
 });
 </script>

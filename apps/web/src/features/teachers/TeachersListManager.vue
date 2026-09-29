@@ -61,10 +61,6 @@ const handleSelect = (teacher: Teacher) => {
   emit('select', teacher);
 };
 
-const handleEdit = (id: number) => {
-  showEditTeacherPopup(id);
-};
-
 const handleDeleteTeacher = (teacherId: number) => {
   teacherService
     .deleteTeacher(teacherId)
@@ -100,10 +96,10 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
 <template>
   <ListManager
     :title="title"
-    hasAdd
-    canAdd
+    has-add
+    can-add
     :items="teachers"
-    :selectedItemsId="selectedTeacherIds"
+    :selected-items-id="selectedTeacherIds"
     @select="handleSelect"
     @add="showAddTeacherPopup"
     @edit="showEditTeacherPopup"
@@ -111,24 +107,24 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
   />
   <AddTeacherPopup
     v-if="isAddTeacherPopupVisible"
-    :teacherId="undefined"
-    :yearId
-    @successfullyAdded="handleSuccessfullyAdded"
+    :teacher-id="undefined"
+    :year-id
+    @successfully-added="handleSuccessfullyAdded"
     @cancel="hideAddTeacherPopup"
   />
   <EditTeacherPopup
     v-if="teacherToEditId"
-    :teacherId="teacherToEditId"
-    :yearId
-    @successfullyEdited="handleSuccessfullyEdited"
-    @successfullyDeleted="handleSuccessfullyDeleted"
+    :teacher-id="teacherToEditId"
+    :year-id
+    @successfully-edited="handleSuccessfullyEdited"
+    @successfully-deleted="handleSuccessfullyDeleted"
     @cancel="hideEditTeacherPopup"
   />
 
   <DeleteConfirmationPopup
     v-if="teacherToDeleteId"
-    :itemType="'enseignant'"
-    :itemName="
+    :item-type="'enseignant'"
+    :item-name="
       teachers?.find((t) => t.id === teacherToDeleteId)?.firstname +
         ' ' +
         teachers?.find((t) => t.id === teacherToDeleteId)?.lastname || ''

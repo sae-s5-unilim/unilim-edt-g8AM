@@ -33,7 +33,11 @@ const nameField = computed({
   },
 });
 
-const numericField = (field: keyof Omit<RoomInput, 'name'>) =>
+// Seules les capacités sont numériques : `availabilities` est une liste, la laisser passer
+// ici casserait le type du champ.
+type NumericRoomField = keyof Omit<RoomInput, 'name' | 'availabilities'>;
+
+const numericField = (field: NumericRoomField) =>
   computed<number | null>({
     get: () => room[field],
     set: (value) => {
@@ -50,7 +54,7 @@ const seatCapacityField = numericField('seat_capacity');
 const computerCapacityField = numericField('computer_capacity');
 const examCapacityField = numericField('exam_capacity');
 
-const handleAdd = async () => {
+const handleAdd = () => {
   if (room.name.trim() === '') {
     nameError.value = MESSAGES.EMPTY_ROOM_NAME_ERROR_MESSAGE;
     return;
@@ -66,24 +70,24 @@ const handleAdd = async () => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <FormField label="Nom de la salle" v-model="nameField" :error="nameError" required />
+    <FormField v-model="nameField" label="Nom de la salle" :error="nameError" required />
     <FormField
+      v-model="seatCapacityField"
       label="Capacité assise"
       :type="FormInputType.NUMBER"
       min="0"
-      v-model="seatCapacityField"
     />
     <FormField
+      v-model="computerCapacityField"
       label="Postes informatiques"
       :type="FormInputType.NUMBER"
       min="0"
-      v-model="computerCapacityField"
     />
     <FormField
+      v-model="examCapacityField"
       label="Capacité examen"
       :type="FormInputType.NUMBER"
       min="0"
-      v-model="examCapacityField"
     />
     <FormActions>
       <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"

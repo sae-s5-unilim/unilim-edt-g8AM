@@ -5,7 +5,7 @@ import AddTeacherPopup from '@/features/teachers/AddTeacherFormPopup.vue';
 import EditTeacherPopup from '@/features/teachers/EditTeacherFormPopup.vue';
 import { ref } from 'vue';
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     title?: string;
     teachers: Teacher[];
@@ -53,7 +53,7 @@ const handleAdd = (newTeacher: Partial<Teacher>) => {
   <div class="teachers-list-manager h-full w-full">
     <ListManager
       title="Enseignants"
-      :hasAdd="hasAdd"
+      :has-add="hasAdd"
       :items="teachers"
       @add="openAddPopup"
       @edit="handleEdit"

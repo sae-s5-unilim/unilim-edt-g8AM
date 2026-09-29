@@ -231,16 +231,16 @@ const handleSlotCreated = async () => {
       v-if="!props.readonly && calendarStore.showingAddCalendarPopup && teaching"
       v-model:show="calendarStore.showingAddCalendarPopup"
       v-bind="calendarStore.addCalendarPopupData"
+      :teaching="teaching"
       @close="calendarStore.hideAddCalendarPopup"
       @slot-created="handleSlotCreated"
-      :teaching="teaching"
     />
     <EditCalendarPopup
       v-if="!props.readonly && calendarStore.showingEditCalendarPopup"
       @slot-updated="handleSlotCreated"
     />
     <!-- Top Bar -->
-    <CalendarTopBar @teaching-selected="handleTeachingSelected" class="mb-4 ml-12" />
+    <CalendarTopBar class="mb-4 ml-12" @teaching-selected="handleTeachingSelected" />
 
     <!-- Contenu défilant -->
     <div class="flex-1 relative overflow-y-auto">
@@ -252,9 +252,9 @@ const handleSlotCreated = async () => {
         <CalendarContent
           v-if="weeksData"
           :weeks-data="weeksData"
-          :biggestCM="biggestCM"
-          :biggestTD="biggestTD"
-          :biggestTP="biggestTP"
+          :biggest-c-m="biggestCM"
+          :biggest-t-d="biggestTD"
+          :biggest-t-p="biggestTP"
           class="absolute left-12 right-36"
         >
           <template v-for="week in weeksData" :key="week.id">
@@ -262,28 +262,28 @@ const handleSlotCreated = async () => {
               <CalendarCell
                 v-for="group in week.groups"
                 :key="group.id"
-                :groupData="group"
-                :biggestCM="biggestCM"
-                :biggestTD="biggestTD"
-                :biggestTP="biggestTP"
+                :group-data="group"
+                :biggest-c-m="biggestCM"
+                :biggest-t-d="biggestTD"
+                :biggest-t-p="biggestTP"
                 :week-data="week"
                 :readonly="props.readonly"
               >
                 <template v-for="subgroup in group.groups" :key="subgroup.id">
                   <CalendarCell
-                    :groupData="subgroup"
-                    :biggestCM="biggestCM"
-                    :biggestTD="biggestTD"
-                    :biggestTP="biggestTP"
+                    :group-data="subgroup"
+                    :biggest-c-m="biggestCM"
+                    :biggest-t-d="biggestTD"
+                    :biggest-t-p="biggestTP"
                     :week-data="week"
                     :readonly="props.readonly"
                   >
                     <template v-for="finalGroup in subgroup.groups" :key="finalGroup.id">
                       <CalendarCell
-                        :groupData="finalGroup"
-                        :biggestCM="biggestCM"
-                        :biggestTD="biggestTD"
-                        :biggestTP="biggestTP"
+                        :group-data="finalGroup"
+                        :biggest-c-m="biggestCM"
+                        :biggest-t-d="biggestTD"
+                        :biggest-t-p="biggestTP"
                         :week-data="week"
                         :readonly="props.readonly"
                       />

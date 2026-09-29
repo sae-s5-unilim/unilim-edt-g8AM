@@ -24,11 +24,11 @@ interface AddSlotPopupData {
 
 export const useCalendarStore = defineStore('calendar', {
   state: () => ({
-    showingAddCalendarPopup: false as boolean,
+    showingAddCalendarPopup: false,
     addCalendarPopupData: null as AddCalendarPopupData | null,
-    showingEditCalendarPopup: false as boolean,
+    showingEditCalendarPopup: false,
     editCalendarPopupData: null as EditCalendarPopupData | null,
-    showingAddSlotPopup: false as boolean,
+    showingAddSlotPopup: false,
     addSlotPopupData: null as AddSlotPopupData | null,
   }),
 

@@ -15,10 +15,6 @@ const unselectPromotion = () => {
   selectedGroupId.value = undefined;
 };
 
-const unselectGroup = () => {
-  selectedGroupId.value = undefined;
-};
-
 const handlePromotionSelect = (id: number) => {
   if (selectedPromotionId.value === id) {
     unselectPromotion();
@@ -53,22 +49,22 @@ const handleSubgroupSuccessfullyEdited = () => {
     <div class="flex gap-10 w-full h-full">
       <PromotionListManager
         class="w-full h-full"
-        :yearId
-        :selectedPromotionId="selectedPromotionId"
+        :year-id
+        :selected-promotion-id="selectedPromotionId"
         @select="handlePromotionSelect"
-        @successfullyDeleted="handlePromotionDeleted"
+        @successfully-deleted="handlePromotionDeleted"
       />
       <GroupListManager
         class="w-full h-full"
-        :promotionId="selectedPromotionId"
-        :selectedGroupId="selectedGroupId"
-        :subgroupEditedTrigger="subgroupEditedTrigger"
+        :promotion-id="selectedPromotionId"
+        :selected-group-id="selectedGroupId"
+        :subgroup-edited-trigger="subgroupEditedTrigger"
         @select="handleGroupSelect"
       />
       <SubgroupListManager
-        :groupId="selectedGroupId"
+        :group-id="selectedGroupId"
         class="w-full h-full"
-        @successfullyEdited="handleSubgroupSuccessfullyEdited"
+        @successfully-edited="handleSubgroupSuccessfullyEdited"
       />
     </div>
   </AdminLayout>

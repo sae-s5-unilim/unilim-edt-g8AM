@@ -46,7 +46,7 @@ const emit = defineEmits(['importClick', 'addClick', 'input']);
     v-if="!small"
     class="search-bar flex items-center gap-2 border border-black rounded-2xl p-1 pl-5 bg-gray-100 shadow-lg"
   >
-    <Icon name="Search" :strokeWidth="2" />
+    <Icon name="Search" :stroke-width="2" />
     <input
       class="border-none focus:ring-0 w-full bg-transparent"
       type="text"
@@ -55,15 +55,15 @@ const emit = defineEmits(['importClick', 'addClick', 'input']);
     />
     <IconButton
       v-if="hasImport"
-      iconClass="Import"
-      bgColor="#E8DEF8"
+      icon-class="Import"
+      bg-color="#E8DEF8"
       @click="emit('importClick')"
     />
     <IconButton
       v-if="hasAdd"
       :disabled="!canAdd"
-      iconClass="Plus"
-      bgColor="#FFD8E4"
+      icon-class="Plus"
+      bg-color="#FFD8E4"
       @click="emit('addClick')"
     />
   </div>
@@ -71,7 +71,7 @@ const emit = defineEmits(['importClick', 'addClick', 'input']);
     v-else
     class="search-bar small flex items-center gap-1 border border-black rounded-2xl p-1 pl-2 bg-gray-100 shadow-lg"
   >
-    <Icon name="Search" :strokeWidth="2" />
+    <Icon name="Search" :stroke-width="2" />
     <input
       class="border-none focus:ring-0 w-full bg-transparent py-0"
       type="text"

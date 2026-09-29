@@ -9,7 +9,7 @@ import EditRoomPopup from '@/features/rooms/EditRoomPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 
-const props = defineProps<{
+defineProps<{
   selectedRoomIds: number[];
 }>();
 
@@ -93,10 +93,10 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
   <div class="rooms-list-manager h-full">
     <ListManager
       :title="title"
-      hasAdd
-      canAdd
+      has-add
+      can-add
       :items="rooms"
-      :selectedItemsId="selectedRoomIds"
+      :selected-items-id="selectedRoomIds"
       @add="showAddRoomPopup"
       @edit="showEditRoomPopup"
       @delete="showDeleteRoomPopup"
@@ -105,15 +105,15 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
 
     <AddRoomPopup
       v-if="isAddRoomPopupVisible"
-      @successfullyAdded="handleSuccessfullyAdded"
+      @successfully-added="handleSuccessfullyAdded"
       @cancel="hideAddRoomPopup"
     />
 
     <EditRoomPopup
       v-if="roomToEditId"
-      :roomId="roomToEditId"
-      @successfullyEdited="handleSuccessfullyEdited"
-      @successfullyDeleted="handleSuccessfullyDeleted"
+      :room-id="roomToEditId"
+      @successfully-edited="handleSuccessfullyEdited"
+      @successfully-deleted="handleSuccessfullyDeleted"
       @cancel="hideEditRoomPopup"
     />
 

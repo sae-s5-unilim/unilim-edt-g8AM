@@ -349,8 +349,8 @@ async function exportCsv() {
             <div class="relative">
               <button
                 type="button"
-                @click="showWeekDropdown = !showWeekDropdown"
                 class="block w-full md:w-56 rounded-md border-gray-300 border shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm bg-white px-3 py-2 text-left flex items-center justify-between"
+                @click="showWeekDropdown = !showWeekDropdown"
               >
                 <span class="truncate">{{ selectedWeeksLabel }}</span>
                 <svg
@@ -374,16 +374,16 @@ async function exportCsv() {
                 <div class="sticky top-0 bg-gray-50 border-b border-gray-200 px-3 py-2 flex gap-2">
                   <button
                     type="button"
-                    @click="selectAllWeeks"
                     class="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                    @click="selectAllWeeks"
                   >
                     Tout sélectionner
                   </button>
                   <span class="text-gray-300">|</span>
                   <button
                     type="button"
-                    @click="clearAllWeeks"
                     class="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                    @click="clearAllWeeks"
                   >
                     Tout désélectionner
                   </button>
@@ -396,8 +396,8 @@ async function exportCsv() {
                   <input
                     type="checkbox"
                     :checked="selectedWeekIds.includes(week.id)"
-                    @change="toggleWeek(week.id)"
                     class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 mr-2"
+                    @change="toggleWeek(week.id)"
                   />
                   <span class="text-sm">Semaine {{ week.week_number }}</span>
                 </label>
@@ -419,8 +419,8 @@ async function exportCsv() {
             <select
               id="promotion-select"
               v-model="promotionId"
-              @change="handleFilterChange"
               class="block w-full md:w-48 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+              @change="handleFilterChange"
             >
               <option value="">Toutes</option>
               <option v-for="promotion in promotions" :key="promotion.id" :value="promotion.id">

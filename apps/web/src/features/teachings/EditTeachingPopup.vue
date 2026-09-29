@@ -50,14 +50,14 @@ const fetchPeriods = async () => {
 </script>
 
 <template>
-  <Popup title="Modifier un enseignement" @close="handleCancel" :show="true">
+  <Popup title="Modifier un enseignement" :show="true" @close="handleCancel">
     <EditTeachingForm
       v-if="teaching && periods && periodsType !== undefined"
       :periods
-      :periodsType
+      :periods-type
       :teaching
-      @successfullyEdited="$emit('successfullyEdited')"
-      @successfullyDeleted="$emit('successfullyDeleted')"
+      @successfully-edited="$emit('successfullyEdited')"
+      @successfully-deleted="$emit('successfullyDeleted')"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

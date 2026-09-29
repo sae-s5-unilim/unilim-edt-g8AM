@@ -4,7 +4,7 @@ import CalendarHeader from '@/features/calendar/CalendarHeader.vue';
 import { CalendarWeek } from '@/types/models/calendars';
 import { ref, onMounted } from 'vue';
 
-const props = defineProps<{
+defineProps<{
   weeksData: CalendarWeek[];
   biggestCM: number;
   biggestTD: number;
@@ -35,20 +35,20 @@ onMounted(() => {
   <div style="max-width: calc(100% - 3rem)" class="calendar-content">
     <!-- Header avec son propre scroll -->
     <div ref="headerRef" class="overflow-x-scroll hide-scrollbar">
-      <CalendarHeader :biggestCM="biggestCM" :biggestTD="biggestTD" :biggestTP="biggestTP" />
+      <CalendarHeader :biggest-c-m="biggestCM" :biggest-t-d="biggestTD" :biggest-t-p="biggestTP" />
     </div>
     <!-- Contenu scrollable -->
     <div ref="contentRef" class="overflow-x-scroll scrollbar-visible">
       <div v-for="week in weeksData" :key="week.id" class="flex flex-col h-52">
         <div class="flex flex-col h-full">
           <CalendarCell
-            class="h-52"
             v-for="group in week.groups"
             :key="group.id"
+            class="h-52"
             :group-data="group"
-            :biggestCM="biggestCM"
-            :biggestTD="biggestTD"
-            :biggestTP="biggestTP"
+            :biggest-c-m="biggestCM"
+            :biggest-t-d="biggestTD"
+            :biggest-t-p="biggestTP"
             :week-data="week"
           />
         </div>

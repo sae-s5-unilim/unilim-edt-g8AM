@@ -54,9 +54,9 @@ const teacherCodeDisplay = computed(() => {
 
     <button
       v-if="!readonly"
-      @click.stop="openEditPopup"
       class="absolute top-1 right-1 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
       title="Modifier le créneau"
+      @click.stop="openEditPopup"
     >
       <Pencil :size="12" class="text-gray-700" />
     </button>

@@ -60,14 +60,14 @@ const handleHasBeenEdited = () => {
 </script>
 
 <template>
-  <Popup title="Modifier un Enseignant" @close="handleCancel" :show="true">
+  <Popup title="Modifier un Enseignant" :show="true" @close="handleCancel">
     <EditTeacherForm
       v-if="teacher && users"
       :users
       :teacher
-      :yearId="yearId"
-      @successfullyEdited="$emit('successfullyEdited')"
-      @successfullyDeleted="$emit('successfullyDeleted')"
+      :year-id="yearId"
+      @successfully-edited="$emit('successfullyEdited')"
+      @successfully-deleted="$emit('successfullyDeleted')"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

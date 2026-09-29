@@ -38,6 +38,7 @@ const currentPath = ref(window.location.pathname.split('/')[1]);
     <ul class="flex flex-col justify-center gap-8 h-min">
       <MenuItem
         v-for="item in items"
+        :key="item.route"
         :item="item"
         :active="currentPath === item.route"
         @click="$router.push('/' + item.route)"
@@ -50,7 +51,7 @@ const currentPath = ref(window.location.pathname.split('/')[1]);
     />
     <IconButton
       class="toggle-button bg-gray-100 absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 shadow-sm"
-      :iconClass="closed ? 'ChevronRight' : 'ChevronLeft'"
+      :icon-class="closed ? 'ChevronRight' : 'ChevronLeft'"
       small
       @click="toggleSidebar"
     />

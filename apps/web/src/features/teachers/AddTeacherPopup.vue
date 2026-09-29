@@ -6,7 +6,7 @@ import AddTeacherForm from '@/features/teachers/AddTeacherForm.vue';
 import { User } from '@/types/models/teachers';
 import { useUserService } from '@/services/userService';
 
-const props = defineProps<{ yearId: number }>();
+defineProps<{ yearId: number }>();
 
 const userService = useUserService();
 
@@ -38,18 +38,18 @@ const handleHasBeenEdited = () => {
   hasBeenEdited.value = true;
 };
 
-const fetchUsers = async () => {
-  userService.getUsers().then((res) => (users.value = res));
+const fetchUsers = () => {
+  void userService.getUsers().then((res) => (users.value = res));
 };
 </script>
 
 <template>
-  <Popup title="Ajouter un enseignant" @close="handleCancel" :show="true">
+  <Popup title="Ajouter un enseignant" :show="true" @close="handleCancel">
     <AddTeacherForm
       v-if="users !== undefined"
       :users
-      :yearId
-      @successfullyAdded="$emit('successfullyAdded')"
+      :year-id
+      @successfully-added="$emit('successfullyAdded')"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

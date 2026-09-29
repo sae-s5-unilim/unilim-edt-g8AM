@@ -219,8 +219,8 @@ const toggleRecurring = (index: number) => {
               <button
                 v-if="isNewAvailability"
                 type="button"
-                @click="toggleRecurring(editingIndex)"
                 class="text-xs bg-white text-blue-600 hover:bg-blue-50 px-2 py-1 rounded border border-blue-300 transition-colors"
+                @click="toggleRecurring(editingIndex)"
               >
                 Changer
               </button>
@@ -238,33 +238,33 @@ const toggleRecurring = (index: number) => {
 
         <div class="flex flex-col gap-4">
           <FormField
+            v-model="localAvailabilities[editingIndex].day_id_enum"
             label="Jour de la semaine"
             :type="FormInputType.SELECT"
             :options="daysOfWeek"
-            v-model="localAvailabilities[editingIndex].day_id_enum"
           />
 
           <FormField
             v-if="!localAvailabilities[editingIndex].is_recurring"
+            v-model="localAvailabilities[editingIndex].week_id"
             label="Semaine"
             :type="FormInputType.SELECT"
             :options="weeks"
-            v-model="localAvailabilities[editingIndex].week_id"
           />
 
           <div class="flex flex-col gap-2">
             <label class="text-sm font-medium text-gray-700">Horaires</label>
             <div class="grid grid-cols-2 gap-3">
               <FormField
+                v-model="localAvailabilities[editingIndex].available_from"
                 label="De"
                 :type="FormInputType.TIME"
-                v-model="localAvailabilities[editingIndex].available_from"
               />
 
               <FormField
+                v-model="localAvailabilities[editingIndex].available_to"
                 label="À"
                 :type="FormInputType.TIME"
-                v-model="localAvailabilities[editingIndex].available_to"
               />
             </div>
           </div>

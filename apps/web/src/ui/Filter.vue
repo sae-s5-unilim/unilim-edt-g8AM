@@ -35,8 +35,8 @@ const props = defineProps<{
       { 'border border-black rounded-xl p-1 shadow-lg bg-gray-100': props.hasBorder },
     ]"
   >
-    <IconButton iconClass="ChevronLeft" bgColor="#FFD8E4" small @click="emit('previous')" />
+    <IconButton icon-class="ChevronLeft" bg-color="#FFD8E4" small @click="emit('previous')" />
     <p>{{ selectedItemName }}</p>
-    <IconButton iconClass="ChevronRight" bgColor="#FFD8E4" small @click="emit('next')" />
+    <IconButton icon-class="ChevronRight" bg-color="#FFD8E4" small @click="emit('next')" />
   </div>
 </template>

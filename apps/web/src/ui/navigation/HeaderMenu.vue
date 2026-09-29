@@ -36,7 +36,7 @@ const currentPath = ref(window.location.pathname.split('/')[2]);
     </ul>
     <IconButton
       class="toggle-button bg-gray-100 absolute left-1/2 bottom-0 -translate-x-1/2 translate-y-1/2 shadow-sm"
-      :iconClass="closed ? 'ChevronDown' : 'ChevronUp'"
+      :icon-class="closed ? 'ChevronDown' : 'ChevronUp'"
       small
       @click="toggleMenu"
     />

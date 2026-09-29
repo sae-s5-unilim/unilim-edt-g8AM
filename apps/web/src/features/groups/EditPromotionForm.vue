@@ -82,7 +82,7 @@ const handleEdit = async () => {
   resetError();
   try {
     const returnedPromotion = await promotionService.updatePromotion({
-      id: editedPromotion.id!,
+      id: editedPromotion.id,
       name: editedPromotion.name,
       semester_ids: selectedSemesterIds.value,
     });
@@ -95,7 +95,7 @@ const handleEdit = async () => {
 const handleDelete = async () => {
   resetError();
   try {
-    await promotionService.deletePromotion(editedPromotion.id!);
+    await promotionService.deletePromotion(editedPromotion.id);
     hideDeleteConfirmationPopup();
     emit('successfullyDeleted', editedPromotion.id);
   } catch (error) {
@@ -145,8 +145,8 @@ watch(
 <template>
   <div class="flex flex-col gap-6">
     <FormField
-      label="Nom de la promotion"
       v-model="editedPromotion.name"
+      label="Nom de la promotion"
       :error="nameError"
       required
     />

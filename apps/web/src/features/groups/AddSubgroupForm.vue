@@ -68,11 +68,11 @@ const handleAdd = () => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <FormField label="Nom du sous-groupe" v-model="subgroup.name" :error="nameError" required />
+    <FormField v-model="subgroup.name" label="Nom du sous-groupe" :error="nameError" required />
     <FormField
+      v-model="subgroup.students_count"
       label="Nombre d'étudiants"
       :type="FormInputType.NUMBER"
-      v-model="subgroup.students_count"
       :error="studentsCountError"
       min="1"
       required

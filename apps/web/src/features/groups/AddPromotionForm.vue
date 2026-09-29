@@ -101,7 +101,7 @@ watch(
 
 <template>
   <div class="flex flex-col gap-6">
-    <FormField label="Nom de la promotion" v-model="promotion.name" :error="nameError" required />
+    <FormField v-model="promotion.name" label="Nom de la promotion" :error="nameError" required />
     <div class="flex flex-col gap-2">
       <p class="text-base font-medium">Semestres concernés</p>
       <p v-if="semesterError" class="text-sm text-red-500">

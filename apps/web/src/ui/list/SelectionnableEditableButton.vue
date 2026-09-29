@@ -9,8 +9,6 @@ const props = defineProps<{
   selected?: boolean;
 }>();
 
-const currentInstance = getCurrentInstance();
-
 const emit = defineEmits(['select', 'edit', 'delete']);
 
 const hasListener = (eventName: string) => {
@@ -54,19 +52,19 @@ const handleDrag = (event: DragEvent) => {
     />
     <IconButton
       v-if="hasListener('delete')"
-      iconClass="Trash"
-      bgColor="#FDE8E8"
-      iconColor="#DC2626"
+      icon-class="Trash"
+      bg-color="#FDE8E8"
+      icon-color="#DC2626"
+      has-shadow
       @click="handleDelete"
-      hasShadow
     />
 
     <IconButton
       v-if="hasListener('edit')"
-      iconClass="Pencil"
-      bgColor="#E8DEF8"
+      icon-class="Pencil"
+      bg-color="#E8DEF8"
+      has-shadow
       @click="handleEdit"
-      hasShadow
     />
   </div>
 </template>

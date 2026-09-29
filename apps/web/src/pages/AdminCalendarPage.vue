@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { useTeacherService } from '@/services/teacherService';
 import type { Teacher } from '@/types/models/teachers';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import TeachersListManager from '@/features/teachers/TeacherSelectionList.vue';
 import CalendarTable from '@/features/calendar/CalendarTable.vue';
-import { useCalendarStore } from '@/stores/calendar';
-import AddCalendarPopup from '@/features/calendar/AddCalendarPopup.vue';
 import { useAuthStore } from '@/stores/authStore';
 
 const auth = useAuthStore();
@@ -29,9 +27,9 @@ onMounted(async () => {
   <AdminLayout>
     <div class="h-full w-full flex gap-4">
       <TeachersListManager
+        v-model:selected-teacher-ids="selectedTeacherIds"
         :teachers="teachers"
         :has-add="!isReaderOrExtended"
-        v-model:selectedTeacherIds="selectedTeacherIds"
         class="w-1/4 calendar-teachers"
         style="max-width: 300px"
       />

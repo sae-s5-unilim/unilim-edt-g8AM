@@ -71,7 +71,7 @@ const openEditPopup = (event: EdtEvent) => {
     },
     weekData: {
       id: event.week_id,
-      week_number: 0,
+      week: 0,
       groups: [],
     },
   });
@@ -239,15 +239,6 @@ const timeSlots = computed(() =>
     };
   }),
 );
-
-const getSlotTimeString = (slotIndex: number) => {
-  const minutes = startMinutes + slotIndex * SLOT_MINUTES;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-};
-
-const bottomLabel = `${END_HOUR.toString().padStart(2, '0')}:00`;
 
 const isBlockedSlot = (day: string, time: string): boolean => {
   const [hours, minutes] = time.split(':').map(Number);
@@ -536,12 +527,6 @@ function shadeColor(color: string, percent: number) {
 
 const hasEvents = computed(() => props.events.length > 0);
 
-function extractShortCode(title: string): string {
-  const match = title.match(/^([RS]\d+\.\w+)/);
-  const code = match ? match[1] : title.split(' ')[0];
-  return code.length > 10 ? code.substring(0, 10) : code;
-}
-
 const availabilityMap = ref<Record<number, Record<string, boolean>>>({});
 const isLoadingAvailability = ref(false);
 
@@ -599,19 +584,6 @@ const onDragOverColumn = (e: DragEvent, day: string) => {
 
   hoveredSlot.value = { day, time };
 };
-
-const ghostStyleWithAvailability = computed(() => {
-  const style = ghostStyle.value;
-  if (!style) return null;
-
-  return {
-    ...style,
-    borderColor:
-      hoveredSlot.value && isSlotAvailable(hoveredSlot.value.day, hoveredSlot.value.time)
-        ? 'rgba(34, 197, 94, 0.8)' // Vert pour disponible
-        : 'rgba(239, 68, 68, 0.8)', // Rouge pour non disponible
-  };
-});
 
 const getAvailableZones = (day: string) => {
   if (!activeDraggedEvent.value) return [];
@@ -704,16 +676,17 @@ const getAvailableZones = (day: string) => {
             }"
           />
 
-          <div
-            v-if="activeDraggedEvent"
-            v-for="(zone, i) in getAvailableZones(column.day)"
-            :key="`available-${column.day}-${i}`"
-            class="timetable-available-zone"
-            :style="{
-              top: `${zone.top}px`,
-              height: `${zone.height}px`,
-            }"
-          />
+          <template v-if="activeDraggedEvent">
+            <div
+              v-for="(zone, i) in getAvailableZones(column.day)"
+              :key="`available-${column.day}-${i}`"
+              class="timetable-available-zone"
+              :style="{
+                top: `${zone.top}px`,
+                height: `${zone.height}px`,
+              }"
+            />
+          </template>
 
           <div
             v-if="hoveredSlot?.day === column.day && activeDraggedEvent && ghostStyle"
@@ -746,9 +719,9 @@ const getAvailableZones = (day: string) => {
             <!-- Edit Button -->
             <button
               v-if="isEditMode"
-              @click.stop="openEditPopup(item.event)"
               class="absolute top-1 right-1 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
               title="Modifier le créneau"
+              @click.stop="openEditPopup(item.event)"
             >
               <Pencil :size="12" class="text-gray-700" />
             </button>

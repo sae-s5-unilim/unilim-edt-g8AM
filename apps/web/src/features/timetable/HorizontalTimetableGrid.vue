@@ -14,10 +14,6 @@ const END_HOUR = 20;
 const SLOT_MINUTES = 30;
 const SLOT_WIDTH = 60;
 
-const HOURS_PER_DAY = END_HOUR - START_HOUR;
-const SLOTS_PER_DAY = (HOURS_PER_DAY * 60) / SLOT_MINUTES;
-const DAY_WIDTH = SLOTS_PER_DAY * SLOT_WIDTH;
-
 interface SlotType {
   id: number;
   name: string;
@@ -87,7 +83,7 @@ const openEditPopup = (event: EdtEvent) => {
     },
     weekData: {
       id: event.week_id,
-      week_number: 0,
+      week: 0,
       groups: [],
     },
   });
@@ -338,20 +334,6 @@ const hourLabels = computed(() => {
   return hours;
 });
 
-const timeSlots = computed(() =>
-  Array.from({ length: totalSlots }, (_, index) => {
-    const minutes = startMinutes + index * SLOT_MINUTES;
-    const hour = Math.floor(minutes / 60);
-    const minute = minutes % 60;
-    const timeStr = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
-    return {
-      index,
-      label: timeStr,
-      isHour: minute === 0,
-    };
-  }),
-);
-
 const isBlockedSlot = (day: string, time: string): boolean => {
   const [hours, minutes] = time.split(':').map(Number);
   const timeInMinutes = hours * 60 + minutes;
@@ -456,7 +438,7 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
     timeGroups.get(startTime)!.push(event);
   });
 
-  timeGroups.forEach((overlappingEvents, startTime) => {
+  timeGroups.forEach((overlappingEvents, _startTime) => {
     const sortedByLane = overlappingEvents
       .map((event) => ({
         event,
@@ -689,7 +671,7 @@ function computeEventStyle(
   event: EdtEvent,
   verticalLane: number = 0,
   verticalSpan: number = 1,
-  isGroupView: boolean = false,
+  _isGroupView: boolean = false,
   totalVerticalLanes: number = 1,
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
@@ -891,16 +873,17 @@ const hasEvents = computed(() => props.events.length > 0);
                   width: `${((endMinutes - (19 * 60 + 30)) / SLOT_MINUTES) * SLOT_WIDTH}px`,
                 }"
               />
-              <div
-                v-if="activeDraggedEvent"
-                v-for="(zone, i) in getAvailableZonesHorizontal(row.day)"
-                :key="`available-${row.day}-${i}`"
-                class="timetable-available-zone-horizontal"
-                :style="{
-                  left: `${zone.left}px`,
-                  width: `${zone.width}px`,
-                }"
-              />
+              <template v-if="activeDraggedEvent">
+                <div
+                  v-for="(zone, i) in getAvailableZonesHorizontal(row.day)"
+                  :key="`available-${row.day}-${i}`"
+                  class="timetable-available-zone-horizontal"
+                  :style="{
+                    left: `${zone.left}px`,
+                    width: `${zone.width}px`,
+                  }"
+                />
+              </template>
 
               <div
                 v-if="hoveredSlot?.rowId === row.rowId && activeDraggedEvent && ghostStyle"
@@ -933,9 +916,9 @@ const hasEvents = computed(() => props.events.length > 0);
               >
                 <button
                   v-if="isEditMode"
-                  @click.stop="openEditPopup(item.event)"
                   class="absolute top-1 right-1 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
                   title="Modifier le créneau"
+                  @click.stop="openEditPopup(item.event)"
                 >
                   <Pencil :size="12" class="text-gray-700" />
                 </button>

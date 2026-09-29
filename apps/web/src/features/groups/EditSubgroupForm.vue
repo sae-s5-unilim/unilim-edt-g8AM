@@ -85,7 +85,7 @@ const handleEdit = () => {
   }
   resetError();
   subgroupService
-    .updateSubgroup(editedSubgroup.id!, {
+    .updateSubgroup(editedSubgroup.id, {
       name: editedSubgroup.name,
       students_count: studentsCountValue,
     })
@@ -96,7 +96,7 @@ const handleEdit = () => {
 const handleDelete = () => {
   resetError();
   subgroupService
-    .deleteSubgroup(editedSubgroup.id!)
+    .deleteSubgroup(editedSubgroup.id)
     .then(() => {
       hideDeleteConfirmationPopup();
       emit('successfullyDeleted', editedSubgroup.id);
@@ -108,15 +108,15 @@ const handleDelete = () => {
 <template>
   <div class="flex flex-col gap-6">
     <FormField
-      label="Nom du sous-groupe"
       v-model="editedSubgroup.name"
+      label="Nom du sous-groupe"
       :error="nameError"
       required
     />
     <FormField
+      v-model="editedSubgroup.students_count"
       label="Nombre d'étudiants"
       :type="FormInputType.NUMBER"
-      v-model="editedSubgroup.students_count"
       :error="studentsCountError"
       min="1"
       required
