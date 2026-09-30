@@ -19,6 +19,22 @@ const envSchema = z
       (value) => (value === '' ? undefined : value),
       z.string().min(1).optional(),
     ),
+    /**
+     * Serveur d'envoi des mails. Absent — ou vide — vaut « pas de serveur » : les mails sont
+     * alors écrits dans les logs au lieu d'être envoyés. C'est ce qui permet aux tests et à
+     * l'intégration continue de tourner sans SMTP, et ça évite qu'une installation sans
+     * serveur de mail empêche de créer des comptes.
+     *
+     * En développement, Mailpit les capte tous : `docker compose up -d mailpit`, puis
+     * http://127.0.0.1:8025.
+     */
+    SMTP_HOST: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    SMTP_PORT: z.coerce.number().int().positive().default(1025),
+    /** Adresse affichée comme expéditeur. */
+    MAIL_FROM: z.email().default('calendrier-previsionnel@unilim.fr'),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DEV_USER === undefined, {
     path: ['DEV_USER'],

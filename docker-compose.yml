@@ -45,11 +45,27 @@ services:
       API_PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
       SESSION_SECRET: ${SESSION_SECRET:?Définir SESSION_SECRET dans le fichier .env}
+      # Dans docker compose, l'hôte du SMTP est le nom du service.
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-calendrier-previsionnel@unilim.fr}
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
     depends_on:
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  # Boîte aux lettres de développement : capte tous les mails que l'API envoie et les affiche
+  # sur http://127.0.0.1:8025. Rien ne part vers l'extérieur, c'est tout l'intérêt.
+  # Pas de « restart: unless-stopped » : c'est un outil de développement, pas un service.
+  mailpit:
+    image: axllent/mailpit:v1.28
+    ports:
+      # Ouverts uniquement sur la machine locale, comme la base.
+      - '127.0.0.1:${SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
 
   # Génère les emplois du temps : dépile la table « generations ». Aucun port exposé, il
   # n'est joignable par personne (voir solver/README.md).

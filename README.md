@@ -146,20 +146,52 @@ pnpm --filter @unilim-edt/api prisma:reset
 pnpm --filter @unilim-edt/api prisma:seed
 ```
 
+## Mails
+
+L'API envoie un mail dans deux cas : à la création d'un compte et à la réinitialisation d'un
+mot de passe. Les deux contiennent un mot de passe provisoire, qui ne sert qu'une fois — à la
+première connexion, la personne choisit le sien.
+
+En développement, **rien ne part vers l'extérieur** : Mailpit capte tout.
+
+```bash
+docker compose up -d mailpit
+```
+
+Les mails s'affichent ensuite sur <http://127.0.0.1:8025>.
+
+Trois variables dans le `.env` (voir `.env.example`) :
+
+| Variable    | Effet                                                        |
+| ----------- | ------------------------------------------------------------ |
+| `SMTP_HOST` | `127.0.0.1` depuis la machine, `mailpit` dans docker compose |
+| `SMTP_PORT` | `1025`                                                       |
+| `MAIL_FROM` | adresse affichée comme expéditeur                            |
+
+**`SMTP_HOST` vide vaut « pas de serveur »** : les mails sont alors écrits dans les logs au lieu
+d'être envoyés, mot de passe provisoire compris. C'est ce qui permet aux tests et à la CI de
+tourner sans SMTP, et ça évite qu'une installation sans serveur de mail empêche de créer des
+comptes. En production, l'API le signale par une erreur dans les logs au démarrage.
+
+Un envoi qui échoue n'annule pas l'opération : le compte est créé, son mot de passe est posé, et
+l'échec est tracé dans les logs. L'administrateur relance une réinitialisation depuis l'écran
+Utilisateurs. **Il n'en est pas averti dans l'interface** — c'est suivi à part.
+
 ## Commandes utiles
 
-| Commande             | Effet                                                 |
-| -------------------- | ----------------------------------------------------- |
-| `pnpm dev`           | API et front en mode développement                    |
-| `pnpm dev:api`       | API seule, rechargée à chaque sauvegarde              |
-| `pnpm dev:web`       | Front seul (Vite)                                     |
-| `pnpm db:up`         | Démarre PostgreSQL seul                               |
-| `pnpm lint`          | Vérifie le code (ESLint)                              |
-| `pnpm typecheck`     | Vérifie les types de l'API et du paquet partagé       |
-| `pnpm typecheck:web` | Vérifie les types du front (erreurs héritées connues) |
-| `pnpm test`          | Lance tous les tests (la base doit être démarrée)     |
-| `pnpm format`        | Met en forme tout le code (Prettier)                  |
-| `pnpm build`         | Compile tous les paquets                              |
+| Commande                       | Effet                                                        |
+| ------------------------------ | ------------------------------------------------------------ |
+| `pnpm dev`                     | API et front en mode développement                           |
+| `pnpm dev:api`                 | API seule, rechargée à chaque sauvegarde                     |
+| `pnpm dev:web`                 | Front seul (Vite)                                            |
+| `pnpm db:up`                   | Démarre PostgreSQL seul                                      |
+| `docker compose up -d mailpit` | Boîte aux lettres de développement (<http://127.0.0.1:8025>) |
+| `pnpm lint`                    | Vérifie le code (ESLint)                                     |
+| `pnpm typecheck`               | Vérifie les types de l'API et du paquet partagé              |
+| `pnpm typecheck:web`           | Vérifie les types du front (erreurs héritées connues)        |
+| `pnpm test`                    | Lance tous les tests (la base doit être démarrée)            |
+| `pnpm format`                  | Met en forme tout le code (Prettier)                         |
+| `pnpm build`                   | Compile tous les paquets                                     |
 
 La CI (`.github/workflows/ci.yml`) lance la mise en forme, le lint, les types, les tests et le
 build à chaque pull request.
