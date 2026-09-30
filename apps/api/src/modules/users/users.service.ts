@@ -58,8 +58,20 @@ export class UsersService {
   /**
    * Remet un mot de passe provisoire et l'envoie. Le mot de passe personnel est effacé : sans
    * ça l'ancien continuerait de fonctionner et la réinitialisation ne servirait à rien.
+   * Ne fonctionne pas si l'utilisateur est un admin
    */
   async resetPassword(id: number): Promise<User> {
+    const userAdmin = await this.prisma.user.findFirst({
+      where : { 
+        id:id, 
+        role:"ADMIN"
+      }, 
+      select: PUBLIC_FIELDS  
+    });
+    if (userAdmin) {
+      return userAdmin;
+    }
+
     const password = generateTemporaryPassword();
     const user = await this.prisma.user.update({
       where: { id },
