@@ -481,8 +481,16 @@ const deleteSlot = () => {
 const confirmDelete = async () => {
   if (!popupData.value) return;
 
+  const { slot } = popupData.value;
+
   try {
-    await api.delete(`/slots/${popupData.value.slot.id}`);
+    if (!isPrevisional.value && slot.timetableId) {
+      // Cours de l'emploi du temps : `slot.id` y est l'identifiant de l'entrée d'EDT, pas
+      // celui d'un créneau prévisionnel. On retire le cours de l'EDT, le créneau reste.
+      await api.delete(`/timetable-entries/${slot.timetableId}`);
+    } else {
+      await api.delete(`/slots/${slot.id}`);
+    }
     showDeleteConfirmation.value = false;
     calendarStore.hideEditCalendarPopup();
     emit('slot-updated');
