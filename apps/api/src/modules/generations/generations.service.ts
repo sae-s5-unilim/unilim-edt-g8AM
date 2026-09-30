@@ -25,14 +25,16 @@ function toGeneration(row: GenerationRow): Generation {
   // Les erreurs sont écrites par le worker : si leur forme change sans que l'API suive, mieux
   // vaut une liste vide qu'une page en erreur.
   const errors = row.errors === null ? null : generationErrorSchema.array().safeParse(row.errors);
+  const constraints = generationConstraintsSchema.safeParse(row.constraints);
   return {
     id: row.id,
     weekId: row.weekId,
     promotionId: row.promotionId,
     fromScratch: row.fromScratch,
-    constraints: generationConstraintsSchema.parse(row.constraints),
+    constraints: constraints.success ? constraints.data : defaultGenerationConstraints(),
     status: row.status,
     errors: errors === null ? null : errors.success ? errors.data : [],
+
     placedCount: row.placedCount,
     failureReason: row.failureReason,
     createdAt: row.createdAt.toISOString(),

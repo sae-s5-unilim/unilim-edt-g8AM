@@ -9,7 +9,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    port: 5173,
-    proxy: { '/api': 'http://localhost:3000' },
+    host: true,
+    port: Number(process.env.VITE_PORT) || 5273,
+    proxy: { '/api': 'http://127.0.0.1:3000' },
   },
 });

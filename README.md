@@ -14,6 +14,7 @@ l'IUT du Limousin. Projet repris et réécrit par le groupe G8 (SAE S5A.01).
 | API             | NestJS (TypeScript), Prisma             | `apps/api`        |
 | Base de données | PostgreSQL                              | —                 |
 | Front           | Vue 3 (TypeScript), Vite, vue-router    | `apps/web`        |
+| Passerelle / H3 | Caddy 2 (HTTP/3 QUIC, TLS automatique)  | `infra/caddy`     |
 | Types partagés  | Schémas Zod communs au front et à l'API | `packages/shared` |
 | Solveur         | Python + OR-Tools (worker)              | `solver`          |
 
@@ -52,8 +53,8 @@ l'API sur <http://localhost:3000/api/health>. La base contient le jeu de démo :
 worker Python séparé (voir [`solver/README.md`](solver/README.md)). Sans lui, les demandes de
 génération restent « en attente ».
 
-Pour tout lancer en conteneurs (base, migrations, API et solveur) :
-`docker compose up --build`.
+Pour tout lancer en conteneurs (base, migrations, API, solveur et passerelle HTTP/3 / front) :
+`docker compose up --build`. L'application est alors accessible en HTTPS / HTTP/3 sur <https://localhost> (ports `80`, `443/tcp` et `443/udp` pour QUIC).
 
 ### Erreur 503 ou P1000
 

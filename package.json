@@ -8,6 +8,9 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @unilim-edt/api --filter @unilim-edt/web dev",
+    "dev:h3": "docker compose up -d postgres gateway-dev && pnpm dev",
+    "h3:up": "docker compose up -d gateway-dev",
+    "h3:down": "docker compose stop gateway-dev",
     "build": "pnpm -r build",
     "dev:api": "pnpm --filter @unilim-edt/api dev",
     "dev:web": "pnpm --filter @unilim-edt/web dev",
@@ -18,6 +21,7 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm --filter \"!@unilim-edt/web\" -r typecheck",
     "typecheck:web": "pnpm --filter @unilim-edt/web typecheck",
+    "db:studio": "pnpm --filter @unilim-edt/api exec prisma studio -p 55555",
     "test": "pnpm -r test"
   },
   "devDependencies": {
