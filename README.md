@@ -94,10 +94,15 @@ pnpm --filter @unilim-edt/api prisma:seed
 - **Génération des emplois du temps** : l'API ne résout rien, elle dépose une demande dans
   la table `generations`. Le worker `solver/` la traite et écrit les cours placés. L'écran suit
   l'avancement en relisant la demande.
-- **Dette connue du front** (axe « Front ») : 15 erreurs de types héritées de l'ancienne
+- **Dette connue du front** (axe « Front ») : 14 erreurs de types héritées de l'ancienne
   application (`pnpm typecheck:web`), code pas encore soumis au lint ni à Prettier, dossiers en
   double (`Features/Popup` et `Features/Popups`, `Features/ListManager` et
   `Features/ListManagers`), année n° 1 écrite en dur dans quelques composants.
+
+  Attention avec les dossiers en double : `Features/Popup` et `Features/Popups` ne sont **pas**
+  deux versions du même code. Les fichiers homonymes diffèrent de plusieurs centaines de
+  lignes et les pages tirent dans l'un ou dans l'autre. Ne pas « nettoyer » en supprimant un
+  dossier entier.
 
 ## Base de données
 
