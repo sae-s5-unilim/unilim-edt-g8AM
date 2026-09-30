@@ -13,4 +13,10 @@ export default defineConfig({
     port: Number(process.env.VITE_PORT) || 5273,
     proxy: { '/api': 'http://127.0.0.1:3000' },
   },
+  build: {
+    sourcemap: true,
+  },
+  css: {
+    devSourcemap: true,
+  },
 });
