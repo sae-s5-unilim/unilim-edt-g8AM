@@ -1,0 +1,5 @@
+# Couverture du solveur (pytest-cov). Les tests eux-mêmes ne comptent pas.
+[run]
+omit =
+    tests/*
+    .venv/*
