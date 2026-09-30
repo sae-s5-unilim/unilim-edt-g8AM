@@ -99,6 +99,7 @@
                                                 ? '#007AFF'
                                                 : '#FF9500'
                                         "
+                                        :disabled="user.is_admin"
                                         iconColor="white"
                                         small
                                         tooltip="Gérer le mot de passe"
@@ -110,6 +111,7 @@
                                         iconColor="white"
                                         small
                                         tooltip="Supprimer"
+                                        :disabled="user.is_admin"
                                     />
                                 </div>
                             </td>
@@ -191,8 +193,8 @@
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                         />
                     </div>
-
-                    <div>
+                    
+                    <div v-if="!form.is_admin">
                         <label class="block text-sm font-medium text-gray-700"
                             >Rôle</label
                         >
@@ -202,6 +204,15 @@
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                         >
                             <option
+                                v-if="editingUser"
+                                v-for="role in roles.filter(r => r.id != 'ADMIN')"
+                                :key="role.id"
+                                :value="role.id"
+                            >
+                                {{ role.name }}
+                            </option>
+                            <option
+                                v-if="!editingUser"
                                 v-for="role in roles"
                                 :key="role.id"
                                 :value="role.id"
@@ -305,6 +316,7 @@ const toRow = (u) => ({
     lastname: u.lastName,
     email: u.email,
     role_id: u.role,
+    is_admin: u.role == "ADMIN",
     role: { name: ROLE_LABELS[u.role] },
 });
 
@@ -334,6 +346,7 @@ const form = ref({
     lastname: "",
     email: "",
     role_id: "",
+    is_admin: false,
 });
 
 // Charger les utilisateurs
@@ -366,6 +379,7 @@ const openCreateModal = () => {
         lastname: "",
         email: "",
         role_id: "",
+        is_admin: false
     };
     isModalOpen.value = true;
 };
@@ -380,6 +394,7 @@ const openEditModal = (user) => {
         lastname: user.lastname,
         email: user.email,
         role_id: user.role_id,
+        is_admin: user.is_admin
     };
     isModalOpen.value = true;
 };
@@ -395,6 +410,7 @@ const closeModal = () => {
         lastname: "",
         email: "",
         role_id: "",
+        is_admin: false
     };
 };
 
