@@ -45,7 +45,7 @@ const teacherCodeDisplay = computed(() => {
         neutralized: content.isNeutralized,
       },
     ]"
-    :style="{ width: `${content.hours * 96}px` }"
+    style="width: 96px"
     @dblclick.stop="openEditPopup"
   >
     <p class="text-gray-600 text-ellipsis overflow-hidden text-nowrap text-sm font-semibold">
