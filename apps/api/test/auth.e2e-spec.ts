@@ -24,6 +24,8 @@ const tag = unique();
 const serviceAccount = 'admin';
 const teacherAccount = `auth-prof-${tag}`;
 const teacherPassword = `${teacherAccount}123`;
+const lockedAccount = `auth-lock-${tag}`;
+const lockedAccountPassword = `${lockedAccount}123`;
 
 /** Aucune session, aucun DEV_USER : c'est la connexion qui décide. */
 let app: INestApplication<App>;
@@ -41,6 +43,17 @@ beforeAll(async () => {
       acronym: `A${tag.slice(0, 2)}`,
       role: 'VIEWER',
       temporaryPasswordHash: await hashPassword(teacherPassword),
+    },
+  });
+  await prisma.user.create({
+    data: {
+      username: lockedAccount,
+      email: `${lockedAccount}@example.com`,
+      firstName: 'Test',
+      lastName: tag,
+      acronym: `L${tag.slice(0, 2)}`,
+      role: 'VIEWER',
+      temporaryPasswordHash: await hashPassword(lockedAccountPassword),
     },
   });
 
@@ -81,6 +94,7 @@ afterAll(async () => {
     });
   }
   await prisma.user.deleteMany({ where: { username: teacherAccount } });
+  await prisma.user.deleteMany({ where: { username: lockedAccount } });
   await app.close();
   await prisma.$disconnect();
 });
@@ -113,6 +127,17 @@ describe('Se connecter', () => {
     const wrongPassword = await login('admin', 'pas-le-bon').expect(401);
     const unknownUser = await login(`inconnu-${tag}`, 'peu importe').expect(401);
     expect(bodyOf<ApiError>(wrongPassword).message).toBe(bodyOf<ApiError>(unknownUser).message);
+  });
+
+  it('bloque la connexion après cinq tentatives échouées', async () => {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await login(lockedAccount, 'pas-le-bon').expect(401);
+    }
+
+    const locked = await login(lockedAccount, lockedAccountPassword).expect(401);
+    expect(bodyOf<ApiError>(locked).message).toMatch(
+      /^Vous avez atteint le nombre d'essais maximum\. Veuillez réessayer dans \d+ minutes\.$/u,
+    );
   });
 
   it('donne accès aux routes une fois connecté, puis plus rien après déconnexion', async () => {
