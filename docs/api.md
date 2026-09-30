@@ -16,6 +16,7 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 | POST    | `/auth/login`               | public   | fait | Connexion, crée la session                         |
 | POST    | `/auth/logout`              | connecté | fait | Déconnexion                                        |
 | POST    | `/auth/personal-password`   | connecté | fait | Remplace le mot de passe provisoire                |
+| POST    | `/auth/change-password`     | connecté | fait | Change le mot de passe après vérification de l'ancien |
 | GET     | `/roles`                    | connecté | fait | Rôles et leur libellé                              |
 | GET     | `/users`, `/users/:id`      | ADMIN    | fait | Comptes (jamais de mot de passe dans les réponses) |
 | POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)  |

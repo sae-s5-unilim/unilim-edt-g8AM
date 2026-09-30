@@ -1,8 +1,10 @@
 import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
 import {
   loginSchema,
+  changePasswordSchema,
   personalPasswordSchema,
   type AuthenticatedUser,
+  type ChangePassword,
   type Login,
   type PersonalPassword,
 } from '@unilim-edt/shared';
@@ -69,5 +71,14 @@ export class AuthController {
     @Me() me: CurrentUser,
   ): Promise<void> {
     await this.auth.setPersonalPassword(me.id, body);
+  }
+
+  @Post('change-password')
+  @HttpCode(204)
+  async changePassword(
+    @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePassword,
+    @Me() me: CurrentUser,
+  ): Promise<void> {
+    await this.auth.changePassword(me.id, body);
   }
 }

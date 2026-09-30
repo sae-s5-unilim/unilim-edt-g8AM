@@ -37,6 +37,11 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'Mot de passe personnel' },
   },
   {
+    path: '/profil',
+    component: () => import('@/pages/ProfilePage.vue'),
+    meta: { title: 'Profil', roles: EVERYONE },
+  },
+  {
     path: '/calendrier-previsionnel',
     component: () => import('@/pages/AdminCalendarPage.vue'),
     meta: { title: 'Calendrier prévisionnel', roles: READERS },

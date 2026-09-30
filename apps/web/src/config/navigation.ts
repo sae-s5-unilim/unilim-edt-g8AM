@@ -20,6 +20,7 @@ const configurationMenuItems: MenuItem[] = [
 ];
 
 export const sidebarMenuItems: MenuItem[] = [
+  { iconClass: 'UserCircle', label: 'Profil', route: 'profil' },
   {
     iconClass: 'Calendar',
     label: 'Calendrier Prévisionnel',

@@ -1,5 +1,10 @@
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
-import type { AuthenticatedUser, Login, PersonalPassword } from '@unilim-edt/shared';
+import type {
+  AuthenticatedUser,
+  ChangePassword,
+  Login,
+  PersonalPassword,
+} from '@unilim-edt/shared';
 import { mustChoosePassword } from '../../common/auth/personal-password';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
@@ -81,6 +86,26 @@ export class AuthService {
       data: {
         passwordHash: await hashPassword(input.password),
         // Le mot de passe provisoire ne sert plus à rien une fois le choix fait.
+        temporaryPasswordHash: null,
+      },
+    });
+  }
+
+  async changePassword(userId: number, input: ChangePassword): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const stored = user?.passwordHash ?? user?.temporaryPasswordHash;
+    if (
+      stored === undefined ||
+      stored === null ||
+      !(await verifyPassword(input.currentPassword, stored))
+    ) {
+      throw new UnauthorizedException('Le mot de passe actuel est incorrect.');
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash: await hashPassword(input.password),
         temporaryPasswordHash: null,
       },
     });
