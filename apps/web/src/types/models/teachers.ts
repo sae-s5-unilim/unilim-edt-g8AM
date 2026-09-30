@@ -1,5 +1,5 @@
-import { Item } from "./utils";
-import { Teaching } from "./teachings";
+import { Item } from "@/types/models/utils";
+import { Teaching } from "@/types/models/teachings";
 
 /**
  * @interface TeacherAvailability

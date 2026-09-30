@@ -95,14 +95,20 @@ pnpm --filter @unilim-edt/api prisma:seed
   la table `generations`. Le worker `solver/` la traite et écrit les cours placés. L'écran suit
   l'avancement en relisant la demande.
 - **Dette connue du front** (axe « Front ») : 14 erreurs de types héritées de l'ancienne
-  application (`pnpm typecheck:web`), code pas encore soumis au lint ni à Prettier, dossiers en
-  double (`Features/Popup` et `Features/Popups`, `Features/ListManager` et
-  `Features/ListManagers`), année n° 1 écrite en dur dans quelques composants.
+  application (`pnpm typecheck:web`), code pas encore soumis au lint ni à Prettier, année n° 1
+  écrite en dur dans quelques composants.
 
-  Attention avec les dossiers en double : `Features/Popup` et `Features/Popups` ne sont **pas**
-  deux versions du même code. Les fichiers homonymes diffèrent de plusieurs centaines de
-  lignes et les pages tirent dans l'un ou dans l'autre. Ne pas « nettoyer » en supprimant un
-  dossier entier.
+  L'arborescence est rangée ainsi :
+
+  | Dossier                                                              | Contenu                                                                                               |
+  | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+  | `ui/`                                                                | composants génériques, sans logique métier (`form/`, `popup/`, `list/`, `navigation/`)                |
+  | `features/<domaine>/`                                                | un dossier par domaine : `calendar`, `timetable`, `groups`, `rooms`, `teachers`, `teachings`, `years` |
+  | `pages/`                                                             | une page par route, cf. `router.ts`                                                                   |
+  | `layouts/`, `stores/`, `services/`, `composables/`, `types/`, `api/` | inchangés                                                                                             |
+
+  Un composant appelé par une seule page reste dans son domaine ; il ne monte dans `ui/` que
+  lorsqu'un deuxième domaine s'en sert.
 
 ## Base de données
 

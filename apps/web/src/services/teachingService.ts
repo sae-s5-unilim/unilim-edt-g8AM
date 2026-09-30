@@ -2,9 +2,9 @@ import type { CourseType, Teaching as ApiTeaching, TeachingRoom } from "@unilim-
 import { api, rejectWithMessage } from "@/api/client";
 import type { Period } from "@/types/models/periods";
 import type { SlotTypeModel } from "@/types/models/slotTypes";
-import { getSlotTypes } from "./displayService";
+import { getSlotTypes } from "@/services/displayService";
 import type { Teaching } from "@/types/models/teachings";
-import { fromLegacyTeaching, toLegacyTeaching } from "./adapters";
+import { fromLegacyTeaching, toLegacyTeaching } from "@/services/adapters";
 
 export const useTeachingService = () => {
     /** Enseignements d'une année : `GET /api/years/:yearId/teachings`. */

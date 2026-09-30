@@ -1,7 +1,7 @@
 import type { Group as ApiGroup, Promotion as ApiPromotion } from "@unilim-edt/shared";
 import { api, rejectWithMessage } from "@/api/client";
 import type { Group } from "@/types/models/groups";
-import { toLegacyGroup } from "./legacy";
+import { toLegacyGroup } from "@/services/groups/legacy";
 
 export const useGroupService = () => {
     /** Groupes de TD d'une promotion (lus dans l'arbre de la promotion). */

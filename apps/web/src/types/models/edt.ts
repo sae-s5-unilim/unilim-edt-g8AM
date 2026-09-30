@@ -1,7 +1,7 @@
-import { Room } from "./rooms";
-import { Teacher } from "./teachers";
-import { Teaching } from "./teachings";
-import type { Group, Subgroup, Promotion } from "./groups";
+import { Room } from "@/types/models/rooms";
+import { Teacher } from "@/types/models/teachers";
+import { Teaching } from "@/types/models/teachings";
+import type { Group, Subgroup, Promotion } from "@/types/models/groups";
 
 export type EdtEventType = "CM" | "TD" | "TP" | "SAE" | string;
 

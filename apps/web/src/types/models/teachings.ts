@@ -1,6 +1,6 @@
-import { Item } from "./utils";
-import { Period } from "./periods";
-import { Teacher } from "./teachers";
+import { Item } from "@/types/models/utils";
+import { Period } from "@/types/models/periods";
+import { Teacher } from "@/types/models/teachers";
 
 /**
  * @interface Teaching
