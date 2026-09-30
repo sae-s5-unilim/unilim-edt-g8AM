@@ -1,7 +1,7 @@
 import type { Promotion as ApiPromotion, Year } from "@unilim-edt/shared";
 import { api, rejectWithMessage } from "@/api/client";
 import type { Promotion } from "@/types/models/groups";
-import { toLegacyPromotion } from "./legacy";
+import { toLegacyPromotion } from "@/services/groups/legacy";
 
 type PromotionPayload = {
     name: string;

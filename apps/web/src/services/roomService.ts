@@ -1,7 +1,7 @@
 import type { Availability, Room as ApiRoom, Year } from "@unilim-edt/shared";
 import { api, rejectWithMessage } from "@/api/client";
 import type { Room, RoomAvailabilityInput, RoomInput, RoomUpdateInput } from "@/types/models/rooms";
-import { fromLegacyAvailability, toLegacyAvailability } from "./adapters";
+import { fromLegacyAvailability, toLegacyAvailability } from "@/services/adapters";
 
 const toLegacyRoom = (room: ApiRoom, availabilities: Availability[] = []): Room => ({
     id: room.id,

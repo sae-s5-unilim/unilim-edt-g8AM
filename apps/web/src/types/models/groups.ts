@@ -1,4 +1,4 @@
-import { Item } from "./utils";
+import { Item } from "@/types/models/utils";
 
 export type SemesterSummary = {
     id: number;
