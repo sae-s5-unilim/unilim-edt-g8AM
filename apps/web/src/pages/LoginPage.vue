@@ -7,9 +7,9 @@
         <div class="form-group">
           <label for="username">Nom d'utilisateur</label>
           <input
-            type="text"
             id="username"
             v-model="form.username"
+            type="text"
             placeholder="Nom d'utilisateur"
           />
           <div v-if="form.errors.username" class="error-message">
@@ -18,12 +18,7 @@
         </div>
         <div class="form-group">
           <label for="password">Mot de passe</label>
-          <input
-            type="password"
-            id="password"
-            v-model="form.password"
-            placeholder="Mot de passe"
-          />
+          <input id="password" v-model="form.password" type="password" placeholder="Mot de passe" />
           <div v-if="form.errors.password" class="error-message">
             {{ form.errors.password }}
           </div>
@@ -31,9 +26,7 @@
             {{ form.errors._form }}
           </div>
         </div>
-        <button type="submit" class="login-button" :disabled="form.processing">
-          Se connecter
-        </button>
+        <button type="submit" class="login-button" :disabled="form.processing">Se connecter</button>
       </form>
     </div>
   </div>
@@ -49,7 +42,7 @@ const auth = useAuthStore();
 
 const form = useApiForm({
   username: '',
-  password: ''
+  password: '',
 });
 
 const submit = () => {
@@ -116,7 +109,7 @@ input {
 .login-button {
   width: 100%;
   padding: 10px;
-  background-color: #72C489;
+  background-color: #72c489;
   color: white;
   border: none;
   border-radius: 15px;

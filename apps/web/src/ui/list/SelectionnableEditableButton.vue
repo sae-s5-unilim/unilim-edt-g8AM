@@ -1,72 +1,70 @@
 <script setup lang="ts">
-import SelectionnableButton from "@/ui/list/SelectionnableButton.vue";
-import IconButton from "@/ui/IconButton.vue";
-import { Item } from "@/types/models/utils";
-import { getCurrentInstance } from "vue";
+import SelectionnableButton from '@/ui/list/SelectionnableButton.vue';
+import IconButton from '@/ui/IconButton.vue';
+import { Item } from '@/types/models/utils';
+import { getCurrentInstance } from 'vue';
 
 const props = defineProps<{
-    item: Item;
-    selected?: boolean;
+  item: Item;
+  selected?: boolean;
 }>();
 
-const currentInstance = getCurrentInstance();
-
-const emit = defineEmits(["select", "edit", "delete"]);
+const emit = defineEmits(['select', 'edit', 'delete']);
 
 const hasListener = (eventName: string) => {
-  const instance = getCurrentInstance()
-  return !!instance!.vnode.props?.[`on${eventName[0].toUpperCase()}${eventName.slice(1)}`]
-}
+  const instance = getCurrentInstance();
+  return !!instance!.vnode.props?.[`on${eventName[0].toUpperCase()}${eventName.slice(1)}`];
+};
 
 const handleEdit = () => {
-    emit("edit", props.item.id);
+  emit('edit', props.item.id);
 };
 
 const handleSelect = () => {
-    emit("select", props.item.id);
+  emit('select', props.item.id);
 };
 
 const handleDelete = () => {
-    emit("delete", props.item.id);
+  emit('delete', props.item.id);
 };
 
 const handleDrag = (event: DragEvent) => {
-    if (event.dataTransfer) {
-        // Format attendu par CalendarCell
-        const teacherData = {
-            id: props.item.id,
-            name: props.item.name
-        };
-        event.dataTransfer.setData('teacher', JSON.stringify(teacherData));
-        event.dataTransfer.effectAllowed = 'move';
-    }
+  if (event.dataTransfer) {
+    // Format attendu par CalendarCell
+    const teacherData = {
+      id: props.item.id,
+      name: props.item.name,
+    };
+    event.dataTransfer.setData('teacher', JSON.stringify(teacherData));
+    event.dataTransfer.effectAllowed = 'move';
+  }
 };
 </script>
 
 <template>
-    <div class="selectionnable-button-editable flex items-center gap-2">
-        <SelectionnableButton
-            class="w-full"
-            :name="item.name"
-            :selected
-            @click="handleSelect"
-            @dragstart="handleDrag"
-        />
-        <IconButton
-            v-if="hasListener('delete')"
-            iconClass="Trash"
-            bgColor="#FDE8E8"
-            iconColor="#DC2626"
-            @click="handleDelete"
-            hasShadow
-        />
+  <div class="selectionnable-button-editable flex items-center gap-2">
+    <SelectionnableButton
+      class="w-full"
+      :name="item.name"
+      :selected
+      @click="handleSelect"
+      @dragstart="handleDrag"
+    />
+    <IconButton
+      v-if="hasListener('delete')"
+      icon-class="Trash"
+      bg-color="#FDE8E8"
+      icon-color="#DC2626"
+      has-shadow
+      @click="handleDelete"
+    />
 
-        <IconButton
-            v-if="hasListener('edit')"
-            iconClass="Pencil"
-            bgColor="#E8DEF8"
-            @click="handleEdit"
-            hasShadow
-        />
-    </div>
+    <IconButton
+      v-if="hasListener('edit')"
+      icon-class="Pencil"
+      bg-color="#E8DEF8"
+      has-shadow
+      @click="handleEdit"
+    />
+  </div>
 </template>

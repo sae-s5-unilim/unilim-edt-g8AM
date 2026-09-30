@@ -1,13 +1,14 @@
-import { Item } from "@/types/models/utils";
-import { Period } from "@/types/models/periods";
-import { Teacher } from "@/types/models/teachers";
+import { Item } from '@/types/models/utils';
+import { Period } from '@/types/models/periods';
+import { Teacher } from '@/types/models/teachers';
 
 /**
  * @interface Teaching
  *
  * Représente un enseignement.
  */
-export type Teaching = Item &  MCCCFormInput &{
+export type Teaching = Item &
+  MCCCFormInput & {
     /**
      * Le code apogee de l'enseignement.
      */
@@ -21,38 +22,38 @@ export type Teaching = Item &  MCCCFormInput &{
     title: string;
     year_id?: number;
     year?: {
-        id: number;
-        name?: string;
+      id: number;
+      name?: string;
     };
-    
+
     // TODO: Change
-    semester: number | null
-    trimester: number | null
-};
+    semester: number | null;
+    trimester: number | null;
+  };
 
 export interface MCCCFormInput {
-    /**
-     * Le nombre initial de CM de l'enseignement.
-     */
-    initial_cm?: number;
-    /**
-     * Le nombre initial de TD de l'enseignement.
-     */
-    initial_td?: number;
-    /**
-     * Le nombre initial de TP de l'enseignement.
-     */
-    initial_tp?: number;
-    /**
-     * Le nombre continu de CM de l'enseignement.
-     */
-    continuing_cm?: number;
-    /**
-     * Le nombre continu de TD de l'enseignement.
-     */
-    continuing_td?: number;
-    /**
-     * Le nombre continu de TP de l'enseignement.
-     */
-    continuing_tp?: number;
+  /**
+   * Le nombre initial de CM de l'enseignement.
+   */
+  initial_cm?: number;
+  /**
+   * Le nombre initial de TD de l'enseignement.
+   */
+  initial_td?: number;
+  /**
+   * Le nombre initial de TP de l'enseignement.
+   */
+  initial_tp?: number;
+  /**
+   * Le nombre continu de CM de l'enseignement.
+   */
+  continuing_cm?: number;
+  /**
+   * Le nombre continu de TD de l'enseignement.
+   */
+  continuing_td?: number;
+  /**
+   * Le nombre continu de TP de l'enseignement.
+   */
+  continuing_tp?: number;
 }

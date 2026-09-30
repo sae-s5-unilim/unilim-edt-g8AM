@@ -1,26 +1,26 @@
 <script setup lang="ts">
-import FormField from "@/ui/form/FormField.vue";
-import FormActions from "@/ui/form/FormActions.vue";
-import FormButton from "@/ui/FormButton.vue";
-import ErrorPopup from "@/ui/popup/ErrorPopup.vue";
-import { FormInputType, SelectOption } from "@/types/models/utils";
-import { reactive, ref, computed, watch } from "vue";
-import { User } from "@/types/models/teachers";
-import { useTeacherService } from "@/services/teacherService";
-import { MESSAGES } from "@/constants";
-import { useErrorMessage } from "@/composables/useErrorMessage";
+import FormField from '@/ui/form/FormField.vue';
+import FormActions from '@/ui/form/FormActions.vue';
+import FormButton from '@/ui/FormButton.vue';
+import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
+import { FormInputType, SelectOption } from '@/types/models/utils';
+import { reactive, ref, computed, watch } from 'vue';
+import { User } from '@/types/models/teachers';
+import { useTeacherService } from '@/services/teacherService';
+import { MESSAGES } from '@/constants';
+import { useErrorMessage } from '@/composables/useErrorMessage';
 
 const teacherService = useTeacherService();
 
 const props = defineProps<{
-    yearId: number;
-    users: User[];
+  yearId: number;
+  users: User[];
 }>();
 
-const emit = defineEmits(["successfullyAdded", "edited"]);
+const emit = defineEmits(['successfullyAdded', 'edited']);
 
 const teacher = reactive<{ user: User | null }>({
-    user: props.users?.[0] ?? null,
+  user: props.users?.[0] ?? null,
 });
 
 const selectedUserId = ref<number | null>(props.users?.[0]?.id ?? null);
@@ -28,77 +28,71 @@ const userError = ref<string | undefined>();
 const { errorMessage, setError, resetError } = useErrorMessage();
 
 const userOptions = computed<SelectOption[]>(
-    () => props.users?.map((user) => ({ label: user.username, value: user.id })) || []
+  () => props.users?.map((user) => ({ label: user.username, value: user.id })) || [],
 );
 
 watch(
-    () => props.users,
-    (users) => {
-        if (!users?.length) {
-            teacher.user = null;
-            selectedUserId.value = null;
-            return;
-        }
+  () => props.users,
+  (users) => {
+    if (!users?.length) {
+      teacher.user = null;
+      selectedUserId.value = null;
+      return;
+    }
 
-        if (selectedUserId.value === null) {
-            selectedUserId.value = users[0].id;
-        }
-    },
-    { immediate: true, deep: true }
+    if (selectedUserId.value === null) {
+      selectedUserId.value = users[0].id;
+    }
+  },
+  { immediate: true, deep: true },
 );
 
 watch(selectedUserId, (value) => {
-    if (value === null) {
-        teacher.user = null;
-        return;
-    }
+  if (value === null) {
+    teacher.user = null;
+    return;
+  }
 
-    const selectedUser = props.users.find((user) => user.id === value);
+  const selectedUser = props.users.find((user) => user.id === value);
 
-    if (!selectedUser) {
-        userError.value = MESSAGES.DEFAULT_ERROR_MESSAGE;
-        return;
-    }
+  if (!selectedUser) {
+    userError.value = MESSAGES.DEFAULT_ERROR_MESSAGE;
+    return;
+  }
 
-    teacher.user = selectedUser;
-    userError.value = undefined;
-    emit("edited");
+  teacher.user = selectedUser;
+  userError.value = undefined;
+  emit('edited');
 });
 
-const handleAdd = async () => {
-    if (!teacher.user) {
-        userError.value = MESSAGES.DEFAULT_ERROR_MESSAGE;
-        return;
-    }
+const handleAdd = () => {
+  if (!teacher.user) {
+    userError.value = MESSAGES.DEFAULT_ERROR_MESSAGE;
+    return;
+  }
 
-    resetError();
-    teacherService
-        .addTeacher(props.yearId, { user: teacher.user })
-        .then((returnedTeacher) => emit("successfullyAdded", returnedTeacher))
-        .catch((error) => setError(error));
+  resetError();
+  teacherService
+    .addTeacher(props.yearId, { user: teacher.user })
+    .then((returnedTeacher) => emit('successfullyAdded', returnedTeacher))
+    .catch((error) => setError(error));
 };
 </script>
 
 <template>
-    <div class="flex flex-col gap-6">
-        <FormField
-            label="Utilisateur"
-            :type="FormInputType.SELECT"
-            :options="userOptions"
-            :error="userError"
-            v-model="selectedUserId"
-        />
-        <FormActions>
-            <FormButton
-                class="bg-green-500 text-white w-full sm:w-auto"
-                @click="handleAdd"
-                >Ajouter</FormButton
-            >
-        </FormActions>
-        <ErrorPopup
-            v-if="errorMessage"
-            :message="errorMessage!"
-            @close="resetError"
-        />
-    </div>
+  <div class="flex flex-col gap-6">
+    <FormField
+      v-model="selectedUserId"
+      label="Utilisateur"
+      :type="FormInputType.SELECT"
+      :options="userOptions"
+      :error="userError"
+    />
+    <FormActions>
+      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"
+        >Ajouter</FormButton
+      >
+    </FormActions>
+    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
+  </div>
 </template>
