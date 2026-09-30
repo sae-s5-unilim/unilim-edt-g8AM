@@ -16,3 +16,11 @@ allowBuilds:
 # Uniquement des versions stables, figées à la version exacte : aucune version de test
 # (rc, beta, next) et aucune mise à jour sans décision explicite dans une PR.
 saveExact: true
+
+# Résolution des vulnérabilités de dépendances transitives (audit de sécurité)
+overrides:
+  mysql2: 3.24.5
+  deepmerge-ts: 8.0.2
+
+minimumReleaseAgeExclude:
+  - mysql2@3.24.5
