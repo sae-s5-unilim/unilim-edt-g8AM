@@ -55,12 +55,12 @@ export class AuthGuard implements CanActivate {
   }
 
   private async resolveUser(request: AuthenticatedRequest): Promise<CurrentUser | null> {
-    const sessionUserId = readSessionValue(
-      readCookie(request, SESSION_COOKIE),
-      this.env.SESSION_SECRET,
-    );
-    if (sessionUserId !== null) {
-      return this.load({ id: sessionUserId });
+    const sessionCookie = readCookie(request, SESSION_COOKIE);
+    const session = readSessionValue(sessionCookie, this.env.SESSION_SECRET);
+    // Un cookie présent mais invalide doit rester refusé : ne pas repasser sur DEV_USER,
+    // sinon une session révoquée serait immédiatement remplacée par la session de développement.
+    if (sessionCookie !== undefined) {
+      return session === null ? null : this.load({ id: session.userId }, session.sessionVersion);
     }
     if (this.env.DEV_USER) {
       return this.load({ username: this.env.DEV_USER });
@@ -69,14 +69,21 @@ export class AuthGuard implements CanActivate {
   }
 
   /** Charge l'utilisateur sans jamais faire sortir ses empreintes de mots de passe. */
-  private async load(where: { id: number } | { username: string }): Promise<CurrentUser | null> {
+  private async load(
+    where: { id: number } | { username: string },
+    sessionVersion?: number,
+  ): Promise<CurrentUser | null> {
     const user = await this.prisma.user.findUnique({ where });
     if (user === null) {
       return null;
     }
+    if (sessionVersion !== undefined && sessionVersion !== user.sessionVersion) {
+      return null;
+    }
     // Les empreintes restent ici : elles ne sortent jamais de la garde.
-    const { passwordHash, temporaryPasswordHash, ...rest } = user;
+    const { passwordHash, temporaryPasswordHash, sessionVersion: _sessionVersion, ...rest } = user;
     void temporaryPasswordHash;
+    void _sessionVersion;
     return {
       ...rest,
       mustChoosePassword: mustChoosePassword({ username: user.username, passwordHash }),

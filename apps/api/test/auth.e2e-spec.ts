@@ -206,7 +206,12 @@ describe('Mot de passe personnel', () => {
 
   it('permet de changer son mot de passe depuis son profil', async () => {
     const agent = request.agent(app.getHttpServer());
+    const otherAgent = request.agent(app.getHttpServer());
     await agent
+      .post('/api/auth/login')
+      .send({ username: teacherAccount, password: 'un-mot-de-passe-choisi' })
+      .expect(200);
+    await otherAgent
       .post('/api/auth/login')
       .send({ username: teacherAccount, password: 'un-mot-de-passe-choisi' })
       .expect(200);
@@ -229,6 +234,8 @@ describe('Mot de passe personnel', () => {
       })
       .expect(204);
 
+    await agent.get('/api/auth/me').expect(200);
+    await otherAgent.get('/api/auth/me').expect(401);
     await login(teacherAccount, 'un-mot-de-passe-choisi').expect(401);
     await login(teacherAccount, 'un-nouveau-mot-de-passe').expect(200);
   });

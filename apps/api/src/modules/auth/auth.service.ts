@@ -80,18 +80,21 @@ export class AuthService {
   }
 
   /** Remplace le mot de passe provisoire par celui que la personne choisit. */
-  async setPersonalPassword(userId: number, input: PersonalPassword): Promise<void> {
-    await this.prisma.user.update({
+  async setPersonalPassword(userId: number, input: PersonalPassword): Promise<number> {
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
         passwordHash: await hashPassword(input.password),
         // Le mot de passe provisoire ne sert plus à rien une fois le choix fait.
         temporaryPasswordHash: null,
+        sessionVersion: { increment: 1 },
       },
+      select: { sessionVersion: true },
     });
+    return updated.sessionVersion;
   }
 
-  async changePassword(userId: number, input: ChangePassword): Promise<void> {
+  async changePassword(userId: number, input: ChangePassword): Promise<number> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     const stored = user?.passwordHash ?? user?.temporaryPasswordHash;
     if (
@@ -102,13 +105,24 @@ export class AuthService {
       throw new UnauthorizedException('Le mot de passe actuel est incorrect.');
     }
 
-    await this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
         passwordHash: await hashPassword(input.password),
         temporaryPasswordHash: null,
+        sessionVersion: { increment: 1 },
       },
+      select: { sessionVersion: true },
     });
+    return updated.sessionVersion;
+  }
+
+  async getSessionVersion(userId: number): Promise<number> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { sessionVersion: true },
+    });
+    return user?.sessionVersion ?? 0;
   }
 
   describe(user: {
