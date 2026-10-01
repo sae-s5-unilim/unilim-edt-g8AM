@@ -626,10 +626,13 @@ async function exportPdf() {
   try {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+    const [{ default: html2canvas }, jspdfModule] = await Promise.all([
       import('html2canvas'),
       import('jspdf'),
     ]);
+    const jsPDF =
+      jspdfModule.jsPDF ??
+      (jspdfModule as unknown as { default: typeof jspdfModule.jsPDF }).default;
 
     const gridElement =
       orientation.value === 'vertical'

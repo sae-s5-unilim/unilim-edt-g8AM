@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { useTeachingService } from '@/services/teachingService';
+import { usePeriodService } from '@/services/periodsService';
 import SearchBar from '@/ui/SearchBar.vue';
 import { Teaching } from '@/types/models/teachings';
 
@@ -68,7 +69,8 @@ const toggleTeachingsList = () => {
 const fetchTeachings = async () => {
   try {
     // TODO(axe Front) : année n° 1 écrite en dur depuis l'ancienne application ; utiliser l'année sélectionnée.
-    teachings.value = await useTeachingService().getTeachings(1);
+    const periodsData = await usePeriodService().getPeriods(1);
+    teachings.value = await useTeachingService().getTeachings(1, periodsData);
 
     if (!selectedTeaching.value && teachings.value.length > 0) {
       const defaultTeaching = teachings.value[0];

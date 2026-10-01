@@ -1,7 +1,7 @@
 import type { AuthenticatedUser } from '@unilim-edt/shared';
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { api } from '@/api/client';
+import { api, apiCache } from '@/api/client';
 
 /**
  * Utilisateur connecté, chargé au démarrage (`GET /api/auth/me`).
@@ -11,6 +11,8 @@ import { api } from '@/api/client';
  */
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthenticatedUser | null>(null);
+  const isInitialized = ref(false);
+  let inFlightLoad: Promise<void> | null = null;
 
   const isAdmin = computed(() => user.value?.role === 'ADMIN');
   /** Rôles « Consultation » et « Responsable » : lecture seule du calendrier et de l'EDT. */
@@ -21,11 +23,20 @@ export const useAuthStore = defineStore('auth', () => {
   const mustChoosePassword = computed(() => user.value?.mustChoosePassword === true);
 
   async function load(): Promise<void> {
-    try {
-      user.value = (await api.get<AuthenticatedUser>('/auth/me')).data;
-    } catch {
-      user.value = null;
+    if (inFlightLoad) {
+      return inFlightLoad;
     }
+    inFlightLoad = (async () => {
+      try {
+        user.value = (await api.get<AuthenticatedUser>('/auth/me', { cache: false })).data;
+      } catch {
+        user.value = null;
+      } finally {
+        isInitialized.value = true;
+        inFlightLoad = null;
+      }
+    })();
+    return inFlightLoad;
   }
 
   async function logout(): Promise<void> {
@@ -33,8 +44,10 @@ export const useAuthStore = defineStore('auth', () => {
       await api.post('/auth/logout');
     } finally {
       user.value = null;
+      isInitialized.value = true;
+      apiCache.clear();
     }
   }
 
-  return { user, isAdmin, isReaderOrExtended, mustChoosePassword, load, logout };
+  return { user, isInitialized, isAdmin, isReaderOrExtended, mustChoosePassword, load, logout };
 });
