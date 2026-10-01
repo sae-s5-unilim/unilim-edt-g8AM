@@ -20,7 +20,10 @@ export const toLegacyGroup = (g: ApiGroup): Group => ({
 });
 
 /** Les périodes d'une promotion sont exposées comme ses « semestres », comme avant. */
-export const toLegacyPromotion = (p: ApiPromotion, periodNumbers: Map<number, number>): Promotion => ({
+export const toLegacyPromotion = (
+  p: ApiPromotion,
+  periodNumbers: Map<number, number>,
+): Promotion => ({
   id: p.id,
   name: p.name,
   groups: p.groups.map(toLegacyGroup),

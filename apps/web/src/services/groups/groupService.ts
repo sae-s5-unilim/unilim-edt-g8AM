@@ -1,41 +1,41 @@
-import type { Group as ApiGroup, Promotion as ApiPromotion } from "@unilim-edt/shared";
-import { api, rejectWithMessage } from "@/api/client";
-import type { Group } from "@/types/models/groups";
-import { toLegacyGroup } from "./legacy";
+import type { Group as ApiGroup, Promotion as ApiPromotion } from '@unilim-edt/shared';
+import { api, rejectWithMessage } from '@/api/client';
+import type { Group } from '@/types/models/groups';
+import { toLegacyGroup } from '@/services/groups/legacy';
 
 export const useGroupService = () => {
-    /** Groupes de TD d'une promotion (lus dans l'arbre de la promotion). */
-    const getGroups = (promotionId?: number): Promise<Group[]> =>
-        promotionId === undefined
-            ? Promise.resolve([])
-            : api
-            .get<ApiPromotion>(`/promotions/${promotionId}`)
-            .then((response) => response.data.groups.map(toLegacyGroup))
-            .catch(rejectWithMessage);
+  /** Groupes de TD d'une promotion (lus dans l'arbre de la promotion). */
+  const getGroups = (promotionId?: number): Promise<Group[]> =>
+    promotionId === undefined
+      ? Promise.resolve([])
+      : api
+          .get<ApiPromotion>(`/promotions/${promotionId}`)
+          .then((response) => response.data.groups.map(toLegacyGroup))
+          .catch(rejectWithMessage);
 
-    const getGroup = (groupId: number): Promise<Group> =>
-        api
-            .get<ApiGroup>(`/groups/${groupId}`)
-            .then((response) => toLegacyGroup(response.data))
-            .catch(rejectWithMessage);
+  const getGroup = (groupId: number): Promise<Group> =>
+    api
+      .get<ApiGroup>(`/groups/${groupId}`)
+      .then((response) => toLegacyGroup(response.data))
+      .catch(rejectWithMessage);
 
-    const addGroup = (promotionId: number, group: Group): Promise<Group> =>
-        api
-            .post<ApiGroup>(`/promotions/${promotionId}/groups`, { name: group.name })
-            .then((response) => toLegacyGroup(response.data))
-            .catch(rejectWithMessage);
+  const addGroup = (promotionId: number, group: Group): Promise<Group> =>
+    api
+      .post<ApiGroup>(`/promotions/${promotionId}/groups`, { name: group.name })
+      .then((response) => toLegacyGroup(response.data))
+      .catch(rejectWithMessage);
 
-    const updateGroup = (group: Group): Promise<Group> =>
-        api
-            .patch<ApiGroup>(`/groups/${group.id}`, { name: group.name })
-            .then((response) => toLegacyGroup(response.data))
-            .catch(rejectWithMessage);
+  const updateGroup = (group: Group): Promise<Group> =>
+    api
+      .patch<ApiGroup>(`/groups/${group.id}`, { name: group.name })
+      .then((response) => toLegacyGroup(response.data))
+      .catch(rejectWithMessage);
 
-    const deleteGroup = (groupId: number): Promise<void> =>
-        api
-            .delete(`/groups/${groupId}`)
-            .then(() => undefined)
-            .catch(rejectWithMessage);
+  const deleteGroup = (groupId: number): Promise<void> =>
+    api
+      .delete(`/groups/${groupId}`)
+      .then(() => undefined)
+      .catch(rejectWithMessage);
 
-    return { getGroups, getGroup, addGroup, updateGroup, deleteGroup };
+  return { getGroups, getGroup, addGroup, updateGroup, deleteGroup };
 };

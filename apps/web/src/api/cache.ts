@@ -155,7 +155,7 @@ export class ApiCacheManager {
       ttl,
     };
 
-    this.memoryCache.set(key, entry as CacheEntry);
+    this.memoryCache.set(key, entry);
 
     if (persist && typeof window !== 'undefined' && window.sessionStorage) {
       try {

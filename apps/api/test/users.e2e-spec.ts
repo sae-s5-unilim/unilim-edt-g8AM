@@ -1,0 +1,107 @@
+import type { INestApplication } from '@nestjs/common';
+import { PrismaPg } from '@prisma/adapter-pg';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadEnv } from '../src/config/env';
+import { PrismaClient } from '../src/generated/prisma/client';
+import { createTestApp, unique } from './helpers';
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: loadEnv().DATABASE_URL }),
+});
+const tag = unique();
+const admin = `users-admin-${tag}`;
+const targetAdmin = `users-target-${tag}`;
+const viewer = `users-viewer-${tag}`;
+
+let adminId: number;
+let targetAdminId: number;
+let asAdmin: INestApplication<App>;
+let asViewer: INestApplication<App>;
+let anonymous: INestApplication<App>;
+
+beforeAll(async () => {
+  const users = await Promise.all(
+    (
+      [
+        [admin, 'ADMIN', 'A1'],
+        [targetAdmin, 'ADMIN', 'A2'],
+        [viewer, 'VIEWER', 'V1'],
+      ] as const
+    ).map(([username, role, acronym]) =>
+      prisma.user.create({
+        data: {
+          username,
+          email: `${username}@example.com`,
+          firstName: 'Test',
+          lastName: tag,
+          acronym,
+          role,
+        },
+      }),
+    ),
+  );
+
+  const adminUser = users[0];
+  const targetUser = users[1];
+  if (adminUser === undefined || targetUser === undefined) {
+    throw new Error('Les comptes de test n’ont pas été créés');
+  }
+  adminId = adminUser.id;
+  targetAdminId = targetUser.id;
+  asAdmin = await createTestApp(admin);
+  asViewer = await createTestApp(viewer);
+  anonymous = await createTestApp(undefined);
+});
+
+afterAll(async () => {
+  await anonymous?.close();
+  await asViewer?.close();
+  await asAdmin?.close();
+  await prisma.user.deleteMany({ where: { username: { in: [admin, targetAdmin, viewer] } } });
+  await prisma.$disconnect();
+});
+
+describe('Administration des utilisateurs', () => {
+  // Vérifie qu’une route d’administration est inaccessible sans session.
+  it('refuse l’accès à une route protégée sans être connecté', async () => {
+    await request(anonymous.getHttpServer()).get('/api/users').expect(401);
+  });
+
+  // Vérifie que le rôle VIEWER ne peut pas administrer les utilisateurs.
+  it('refuse l’administration à un utilisateur sans le rôle ADMIN', async () => {
+    await request(asViewer.getHttpServer()).get('/api/users').expect(403);
+  });
+
+  // Vérifie qu’un administrateur peut modifier les informations d’un autre administrateur.
+  it('permet à un administrateur de modifier un autre administrateur', async () => {
+    const response = await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${targetAdminId}`)
+      .send({ firstName: 'Administrateur modifié' })
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      id: targetAdminId,
+      username: targetAdmin,
+      firstName: 'Administrateur modifié',
+      role: 'ADMIN',
+    });
+  });
+
+  // Vérifie qu’un administrateur peut supprimer un autre administrateur.
+  it('permet à un administrateur de supprimer un autre administrateur', async () => {
+    await request(asAdmin.getHttpServer()).delete(`/api/users/${targetAdminId}`).expect(204);
+    await request(asAdmin.getHttpServer()).get(`/api/users/${targetAdminId}`).expect(404);
+  });
+
+  // Vérifie qu’un administrateur peut réinitialiser un mot de passe, sans qu’aucun hash ne fuite.
+  it('permet à un administrateur de réinitialiser un mot de passe', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/users/${adminId}/reset-password`)
+      .expect(201);
+    expect(res.body).toMatchObject({ id: adminId, username: admin });
+    expect(res.body).not.toHaveProperty('passwordHash');
+    expect(res.body).not.toHaveProperty('temporaryPasswordHash');
+  });
+});

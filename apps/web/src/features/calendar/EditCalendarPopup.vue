@@ -1,0 +1,769 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { api } from '@/api/client';
+import { useRoomService } from '@/services/roomService';
+import { useTeacherService } from '@/services/teacherService';
+import Popup from '@/ui/popup/Popup.vue';
+import { useRoute } from 'vue-router';
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
+import { useCalendarStore } from '@/stores/calendar';
+import { SlotType } from '@/types/models/calendars';
+import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
+
+const calendarStore = useCalendarStore();
+const showPopup = computed(() => calendarStore.showingEditCalendarPopup);
+const popupData = computed(() => calendarStore.editCalendarPopupData);
+
+const route = useRoute();
+const isPrevisional = computed(() => route.path.includes('/calendrier-previsionnel'));
+
+const emit = defineEmits<{
+  (event: 'slot-updated'): void;
+}>();
+
+const slotDuration = ref('');
+const initialDuration = ref('');
+const isEvaluation = ref(false);
+const showConfirmation = ref(false);
+const showDeleteConfirmation = ref(false);
+const conflictWarnings = ref<string[]>([]);
+const checkConflictsTimeout = ref<ReturnType<typeof setTimeout> | null>(null);
+const allBusyTeacherIds = ref<number[]>([]);
+const allBusyRoomIds = ref<number[]>([]);
+
+const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
+const teachersLoading = ref(false);
+const teachersError = ref<string | null>(null);
+const teachersLoaded = ref(false);
+const loadedYearId = ref<number | null>(null);
+const teachingYearId = ref<number | null>(null);
+const selectedTeacherIds = ref<number[]>([]);
+const initialTeacherIds = ref<number[]>([]);
+const teacherIdToAdd = ref<number | ''>('');
+
+const selectedRoomIds = ref<number[]>([]);
+const initialRoomIds = ref<number[]>([]);
+const roomIdToAdd = ref<number | ''>('');
+const roomOptions = ref<Array<{ id: number; name: string }>>([]);
+const roomsLoading = ref(false);
+const roomsError = ref<string | null>(null);
+
+const teachersSelectionChanged = computed(() => {
+  const current = [...selectedTeacherIds.value].sort((a, b) => a - b);
+  const initial = [...initialTeacherIds.value].sort((a, b) => a - b);
+  if (current.length !== initial.length) {
+    return true;
+  }
+  return current.some((id, index) => id !== initial[index]);
+});
+
+const roomsSelectionChanged = computed(() => {
+  const current = [...selectedRoomIds.value].sort((a, b) => a - b);
+  const initial = [...initialRoomIds.value].sort((a, b) => a - b);
+  if (current.length !== initial.length) {
+    return true;
+  }
+  return current.some((id, index) => id !== initial[index]);
+});
+
+const hasChanges = computed(() => {
+  const initialIsEvaluation = !!(popupData.value?.slot?.isEvaluation ?? false);
+  return (
+    slotDuration.value !== initialDuration.value ||
+    teachersSelectionChanged.value ||
+    roomsSelectionChanged.value ||
+    isEvaluation.value !== initialIsEvaluation
+  );
+});
+
+const syncTeacherSelection = (ids: number[]) => {
+  const normalized = Array.isArray(ids) ? ids.map((id) => Number(id)) : [];
+  selectedTeacherIds.value = [...normalized];
+  initialTeacherIds.value = [...normalized];
+};
+
+const syncRoomSelection = (ids: number[]) => {
+  const normalized = Array.isArray(ids) ? ids.map((id) => Number(id)) : [];
+  selectedRoomIds.value = [...normalized];
+  initialRoomIds.value = [...normalized];
+};
+
+const resetTeacherOptionState = () => {
+  teachersLoaded.value = false;
+  loadedYearId.value = null;
+  teacherOptions.value = [];
+  teachersError.value = null;
+  teacherIdToAdd.value = '';
+  teachingYearId.value = null;
+};
+
+const resolveTeachingYearId = async (): Promise<number | null> => {
+  if (teachingYearId.value) {
+    return teachingYearId.value;
+  }
+
+  const teachingId = popupData.value?.slot?.teachingId;
+  if (!teachingId) {
+    return null;
+  }
+
+  try {
+    // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (501 pour l'instant).
+    const { data } = await api.get(`/teachings/${teachingId}/planning`);
+    const resolvedYearId = data?.year?.id ?? data?.year_id ?? null;
+    if (resolvedYearId) {
+      teachingYearId.value = resolvedYearId;
+      return resolvedYearId;
+    }
+  } catch (error) {
+    console.error("Erreur lors de la récupération de l'année de l'enseignement:", error);
+    teachersError.value = "Impossible de déterminer l'année de ce créneau.";
+  }
+
+  return null;
+};
+
+const fetchTeacherOptions = async () => {
+  if (teachersLoading.value) {
+    return;
+  }
+
+  const yearId = await resolveTeachingYearId();
+  if (!yearId) {
+    return;
+  }
+
+  if (teachersLoaded.value && loadedYearId.value === yearId) {
+    return;
+  }
+
+  try {
+    teachersLoading.value = true;
+    teachersError.value = null;
+    const data = await useTeacherService().getTeachers(yearId);
+    teacherOptions.value = Array.isArray(data)
+      ? data.map((teacher: any) => ({
+          id: teacher.id,
+          name:
+            `${teacher.firstname ?? teacher.first_name ?? ''} ${teacher.lastname ?? teacher.last_name ?? ''}`.trim() ||
+            teacher.name ||
+            teacher.code ||
+            `Prof ${teacher.id}`,
+        }))
+      : [];
+    teachersLoaded.value = true;
+    loadedYearId.value = yearId;
+  } catch (error) {
+    console.error('Erreur lors du chargement des enseignants:', error);
+    teachersError.value = 'Impossible de charger la liste des enseignants.';
+  } finally {
+    teachersLoading.value = false;
+  }
+};
+
+const getFallbackTeacherName = (id: number) => {
+  const slotTeachers = popupData.value?.slot?.teachers ?? [];
+  const slotTeacher = slotTeachers.find((teacher: any) => teacher.id === id);
+  if (slotTeacher?.code) {
+    return slotTeacher.code;
+  }
+
+  try {
+    const stored = JSON.parse(localStorage.getItem('lastTeacherDrag') || '{}');
+    if (stored?.id === id) {
+      return stored.name ?? stored.code ?? `Prof ${id}`;
+    }
+  } catch (error) {
+    console.warn('Impossible de lire lastTeacherDrag depuis le localStorage:', error);
+  }
+
+  return `Prof ${id}`;
+};
+
+const fetchRoomOptions = async () => {
+  if (roomOptions.value.length > 0) return; // Already loaded
+
+  try {
+    roomsLoading.value = true;
+    roomsError.value = null;
+    roomOptions.value = await useRoomService().getRooms();
+  } catch (error) {
+    console.error('Erreur lors du chargement des salles:', error);
+    roomsError.value = 'Impossible de charger la liste des salles.';
+  } finally {
+    roomsLoading.value = false;
+  }
+};
+
+watch(selectedTeacherIds, () => {
+  if (teachersError.value && teachersError.value.includes('enseignant')) {
+    teachersError.value = null;
+  }
+});
+
+const selectedTeachersDetails = computed(() => {
+  return selectedTeacherIds.value.map((id) => {
+    const option = teacherOptions.value.find((teacher) => teacher.id === id);
+    if (option) {
+      return option;
+    }
+
+    return {
+      id,
+      name: getFallbackTeacherName(id),
+    };
+  });
+});
+
+const availableTeacherOptions = computed(() => {
+  return teacherOptions.value.filter((teacher) => !selectedTeacherIds.value.includes(teacher.id));
+});
+
+const groupedTeacherOptions = computed(() => {
+  const available = availableTeacherOptions.value.filter(
+    (t) => !allBusyTeacherIds.value.includes(t.id),
+  );
+  const busy = availableTeacherOptions.value.filter((t) => allBusyTeacherIds.value.includes(t.id));
+
+  return { available, busy };
+});
+
+const selectedRoomsDetails = computed(() => {
+  return selectedRoomIds.value.map((id) => {
+    const option = roomOptions.value.find((room) => room.id === id);
+    if (option) {
+      return option;
+    }
+    // Fallback if room not in options yet (though we load all rooms)
+    const assigned = popupData.value?.slot?.assigned_rooms?.find((r: any) => r.id === id);
+    return assigned ? { id, name: assigned.name } : { id, name: `Salle ${id}` };
+  });
+});
+
+const availableRoomOptions = computed(() => {
+  return roomOptions.value.filter((room) => !selectedRoomIds.value.includes(room.id));
+});
+
+const groupedRoomOptions = computed(() => {
+  const available = availableRoomOptions.value.filter((r) => !allBusyRoomIds.value.includes(r.id));
+  const busy = availableRoomOptions.value.filter((r) => allBusyRoomIds.value.includes(r.id));
+
+  return { available, busy };
+});
+
+const handleAddTeacher = () => {
+  const rawValue = teacherIdToAdd.value;
+  if (rawValue === '' || rawValue === null || rawValue === undefined) {
+    return;
+  }
+
+  const teacherId = Number(rawValue);
+
+  if (
+    Number.isInteger(teacherId) &&
+    teacherId > 0 &&
+    !selectedTeacherIds.value.includes(teacherId)
+  ) {
+    selectedTeacherIds.value = [...selectedTeacherIds.value, teacherId];
+
+    // Trigger availability check immediately
+    if (checkConflictsTimeout.value) clearTimeout(checkConflictsTimeout.value);
+    checkConflictsTimeout.value = setTimeout(() => {
+      void checkConflicts();
+    }, 100);
+  }
+  teacherIdToAdd.value = '';
+};
+
+const handleAddRoom = () => {
+  if (roomIdToAdd.value === '' || roomIdToAdd.value === null) {
+    return;
+  }
+  const roomId = Number(roomIdToAdd.value);
+  if (!Number.isNaN(roomId) && !selectedRoomIds.value.includes(roomId)) {
+    selectedRoomIds.value = [...selectedRoomIds.value, roomId];
+  }
+  roomIdToAdd.value = '';
+};
+
+const removeTeacher = (teacherId: number) => {
+  selectedTeacherIds.value = selectedTeacherIds.value.filter((id) => id !== teacherId);
+};
+
+const removeRoom = (roomId: number) => {
+  selectedRoomIds.value = selectedRoomIds.value.filter((id) => id !== roomId);
+};
+
+watch(
+  popupData,
+  (data) => {
+    if (data?.slot) {
+      isEvaluation.value = !!(data.slot.isEvaluation ?? false);
+      initialDuration.value = data.slot.hours.toString();
+      slotDuration.value = initialDuration.value;
+
+      const slotTeacherIds =
+        Array.isArray(data.slot.teacherIds) && data.slot.teacherIds.length
+          ? data.slot.teacherIds
+          : (data.slot.teachers ?? []).map((teacher: any) => teacher.id);
+      syncTeacherSelection(slotTeacherIds);
+
+      const slotRoomIds = (data.slot.assigned_rooms ?? []).map((room: any) => room.id);
+      syncRoomSelection(slotRoomIds);
+
+      resetTeacherOptionState();
+
+      if (showPopup.value) {
+        void fetchTeacherOptions();
+        void fetchRoomOptions();
+      }
+    } else {
+      isEvaluation.value = false;
+      initialDuration.value = '';
+      slotDuration.value = '';
+      syncTeacherSelection([]);
+      syncRoomSelection([]);
+      resetTeacherOptionState();
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  showPopup,
+  (visible) => {
+    if (visible) {
+      void fetchTeacherOptions();
+      void fetchRoomOptions();
+    } else {
+      teacherIdToAdd.value = '';
+      roomIdToAdd.value = '';
+    }
+  },
+  { immediate: true },
+);
+
+const closePopup = () => {
+  if (hasChanges.value) {
+    showConfirmation.value = true;
+  } else {
+    calendarStore.hideEditCalendarPopup();
+  }
+};
+
+const checkConflicts = async () => {
+  conflictWarnings.value = [];
+  if (!popupData.value?.slot) return;
+
+  const slotAny = popupData.value.slot as any;
+  const start = slotAny.start;
+  const day = slotAny.day; // 0-5 mapping to day_id
+
+  if (!start || day === undefined) return;
+
+  const duration = parseFloat(slotDuration.value);
+  if (isNaN(duration) || duration <= 0) return;
+
+  // Calculate end time (assuming duration is minutes, and start is HH:MM)
+  const [h, m] = start.split(':').map(Number);
+  const startTotal = h * 60 + m;
+  const endTotal = startTotal + duration;
+
+  const endH = Math.floor(endTotal / 60);
+  const endM = Math.floor(endTotal % 60);
+  const endTime = `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`;
+
+  try {
+    const res = await api.post('/slots/check-availability', {
+      week_id: slotAny.weekId, // Use id from slot data
+      day_of_week: day,
+      start_time: start.substring(0, 5),
+      end_time: endTime,
+      teacher_ids: selectedTeacherIds.value,
+      room_ids: selectedRoomIds.value,
+      exclude_timetable_id: slotAny.timetableId,
+    });
+
+    const { busy_teachers, busy_rooms, all_busy_teacher_ids, all_busy_room_ids } = res.data;
+    const warns = [];
+    if (busy_teachers && busy_teachers.length) {
+      warns.push(`Enseignants occupés: ${busy_teachers.join(', ')}`);
+    }
+    if (busy_rooms && busy_rooms.length) {
+      warns.push(`Salles occupées: ${busy_rooms.join(', ')}`);
+    }
+    conflictWarnings.value = warns;
+
+    allBusyTeacherIds.value = all_busy_teacher_ids || [];
+    allBusyRoomIds.value = all_busy_room_ids || [];
+  } catch (e) {
+    console.error('Conflict check failed', e);
+  }
+};
+
+watch(
+  [selectedTeacherIds, selectedRoomIds, slotDuration],
+  () => {
+    if (checkConflictsTimeout.value) clearTimeout(checkConflictsTimeout.value);
+
+    checkConflictsTimeout.value = setTimeout(() => {
+      void checkConflicts();
+    }, 500);
+  },
+  { deep: true },
+);
+
+watch(showPopup, (v) => {
+  if (v) {
+    // Delay slightly to ensure data is populated
+    setTimeout(checkConflicts, 100);
+  } else {
+    conflictWarnings.value = [];
+  }
+});
+
+const confirmClose = () => {
+  showConfirmation.value = false;
+  showDeleteConfirmation.value = false;
+  calendarStore.hideEditCalendarPopup();
+};
+
+const cancelClose = () => {
+  showConfirmation.value = false;
+};
+
+const updateSlot = async () => {
+  if (!popupData.value) return;
+
+  const parsedDuration = parseFloat(slotDuration.value);
+  if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
+    console.error('Durée invalide pour le créneau.');
+    return;
+  }
+
+  if (!selectedTeacherIds.value.length) {
+    console.error('Aucun enseignant sélectionné pour le créneau.');
+    teachersError.value = 'Sélectionnez au moins un enseignant.';
+    return;
+  }
+
+  try {
+    if (!isPrevisional.value && popupData.value.slot.timetableId) {
+      // Créneau de l'emploi du temps : l'API attend des minutes entières.
+      await api.patch(`/timetable-entries/${popupData.value.slot.timetableId}`, {
+        durationMinutes: Math.round(parsedDuration * 60),
+        isEvaluation: isEvaluation.value,
+        teacherIds: selectedTeacherIds.value,
+        roomIds: selectedRoomIds.value,
+      });
+    } else {
+      // Créneau du calendrier prévisionnel. Les salles ne se choisissent pas ici :
+      // elles découlent de l'enseignement et du type de cours (voir #126).
+      await api.patch(`/slots/${popupData.value.slot.id}`, {
+        durationMinutes: Math.round(parsedDuration * 60),
+        isEvaluation: isEvaluation.value,
+        teacherIds: selectedTeacherIds.value,
+      });
+    }
+
+    calendarStore.hideEditCalendarPopup();
+    emit('slot-updated');
+  } catch (error) {
+    console.error('Erreur lors de la mise à jour du créneau:', error);
+  }
+};
+
+const deleteSlot = () => {
+  if (!popupData.value) return;
+  showDeleteConfirmation.value = true;
+};
+
+const confirmDelete = async () => {
+  if (!popupData.value) return;
+
+  const { slot } = popupData.value;
+
+  try {
+    if (!isPrevisional.value && slot.timetableId) {
+      // Cours de l'emploi du temps : `slot.id` y est l'identifiant de l'entrée d'EDT, pas
+      // celui d'un créneau prévisionnel. On retire le cours de l'EDT, le créneau reste.
+      await api.delete(`/timetable-entries/${slot.timetableId}`);
+    } else {
+      await api.delete(`/slots/${slot.id}`);
+    }
+    showDeleteConfirmation.value = false;
+    calendarStore.hideEditCalendarPopup();
+    emit('slot-updated');
+  } catch (error) {
+    console.error('Erreur lors de la suppression du créneau:', error);
+  }
+};
+
+const cancelDelete = () => {
+  showDeleteConfirmation.value = false;
+};
+
+const moveToWaitingZone = async () => {
+  if (!popupData.value?.slot) return;
+  const slotAny = popupData.value.slot as any;
+
+  if (!slotAny.timetableId) {
+    console.error('Missing timetableId cant move to waiting zone');
+    return;
+  }
+
+  try {
+    await api.patch(`/timetable-entries/${slotAny.timetableId}`, {
+      dayIndex: null,
+      startTime: null,
+    });
+
+    calendarStore.hideEditCalendarPopup();
+    emit('slot-updated');
+  } catch (error) {
+    console.error("Erreur lors du déplacement en zone d'attente:", error);
+  }
+};
+
+const slotTypeLabel = computed(() => {
+  if (!popupData.value) return '';
+  switch (popupData.value.slot.type) {
+    case SlotType.CM:
+      return 'CM';
+    case SlotType.TD:
+      return 'TD';
+    case SlotType.TP:
+      return 'TP';
+    default:
+      return popupData.value.slot.type;
+  }
+});
+</script>
+
+<template>
+  <Popup title="Modification du créneau" :show="showPopup" @close="closePopup">
+    <template #content>
+      <div
+        v-if="conflictWarnings.length > 0"
+        class="mb-4 p-3 bg-amber-50 rounded-md border border-amber-200"
+      >
+        <div
+          v-for="(warning, index) in conflictWarnings"
+          :key="index"
+          class="flex items-start gap-2 text-amber-800 text-sm mb-1 last:mb-0"
+        >
+          <span class="mt-0.5 text-amber-500">⚠</span>
+          <span>{{ warning }}</span>
+        </div>
+      </div>
+
+      <div v-if="popupData" class="space-y-4">
+        <div>
+          <span class="text-sm text-gray-500">Type</span>
+          <p class="text-base font-semibold text-gray-700">{{ slotTypeLabel }}</p>
+        </div>
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-sm font-medium text-gray-700">Professeurs</label>
+            <span class="text-xs text-gray-500"
+              >{{ selectedTeacherIds.length }} sélectionné(s)</span
+            >
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <div
+              v-for="teacher in selectedTeachersDetails"
+              :key="teacher.id"
+              class="flex items-center gap-2 bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full text-sm"
+            >
+              <span>{{ teacher.name }}</span>
+              <button
+                type="button"
+                class="text-emerald-600 hover:text-emerald-800"
+                @click="removeTeacher(teacher.id)"
+              >
+                ✕
+              </button>
+            </div>
+            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500"
+              >Aucun professeur sélectionné.</span
+            >
+          </div>
+
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <select
+              v-model.number="teacherIdToAdd"
+              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+              :disabled="teachersLoading"
+            >
+              <option value="" disabled>
+                {{ teachersLoading ? 'Chargement...' : 'Sélectionner un professeur' }}
+              </option>
+              <optgroup label="Disponibles">
+                <option
+                  v-for="teacher in groupedTeacherOptions.available"
+                  :key="teacher.id"
+                  :value="teacher.id"
+                >
+                  {{ teacher.name }}
+                </option>
+              </optgroup>
+              <optgroup label="Indisponibles/Occupés">
+                <option
+                  v-for="teacher in groupedTeacherOptions.busy"
+                  :key="teacher.id"
+                  :value="teacher.id"
+                  class="text-gray-400"
+                >
+                  {{ teacher.name }} (Occupé)
+                </option>
+              </optgroup>
+            </select>
+            <button
+              type="button"
+              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50"
+              :disabled="teacherIdToAdd === ''"
+              @click="handleAddTeacher"
+            >
+              Ajouter
+            </button>
+          </div>
+          <p class="text-xs text-gray-500">
+            Supprimez/ajoutez les enseignants pour refléter le bon binôme.
+          </p>
+          <p v-if="teachersError" class="text-xs text-rose-600">{{ teachersError }}</p>
+        </div>
+
+        <div v-if="!isPrevisional" class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-sm font-medium text-gray-700">Salles</label>
+            <span class="text-xs text-gray-500">{{ selectedRoomIds.length }} assignée(s)</span>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <div
+              v-for="room in selectedRoomsDetails"
+              :key="room.id"
+              class="flex items-center gap-2 bg-blue-50 text-blue-800 px-3 py-1 rounded-full text-sm"
+            >
+              <span>{{ room.name }}</span>
+              <button
+                type="button"
+                class="text-blue-600 hover:text-blue-800"
+                @click="removeRoom(room.id)"
+              >
+                ✕
+              </button>
+            </div>
+            <span v-if="!selectedRoomIds.length" class="text-sm text-gray-500"
+              >Aucune salle sélectionnée.</span
+            >
+          </div>
+
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <select
+              v-model="roomIdToAdd"
+              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+              :disabled="roomsLoading"
+            >
+              <option value="" disabled>
+                {{ roomsLoading ? 'Chargement...' : 'Sélectionner une salle' }}
+              </option>
+              <optgroup label="Disponibles">
+                <option
+                  v-for="room in groupedRoomOptions.available"
+                  :key="room.id"
+                  :value="room.id"
+                >
+                  {{ room.name }}
+                </option>
+              </optgroup>
+              <optgroup label="Indisponibles/Occupées">
+                <option
+                  v-for="room in groupedRoomOptions.busy"
+                  :key="room.id"
+                  :value="room.id"
+                  class="text-gray-400"
+                >
+                  {{ room.name }} (Occupée)
+                </option>
+              </optgroup>
+            </select>
+            <button
+              type="button"
+              class="px-4 py-2 rounded-md bg-blue-500 text-white text-sm disabled:opacity-50"
+              :disabled="roomIdToAdd === ''"
+              @click="handleAddRoom"
+            >
+              Ajouter
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Heures</label>
+          <input
+            v-model="slotDuration"
+            type="text"
+            placeholder="ex : 10.5"
+            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+          />
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input
+            id="isEvaluation"
+            v-model="isEvaluation"
+            type="checkbox"
+            class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50"
+          />
+          <label for="isEvaluation" class="text-sm font-medium text-gray-700 select-none"
+            >Est une évaluation</label
+          >
+        </div>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex flex-col gap-2">
+        <button
+          :disabled="!slotDuration"
+          :class="[
+            'w-full py-3 px-4 rounded-lg transition-colors',
+            slotDuration
+              ? 'bg-emerald-500 text-white hover:bg-emerald-600'
+              : 'bg-gray-300 text-gray-500 cursor-not-allowed',
+          ]"
+          @click="updateSlot"
+        >
+          Enregistrer
+        </button>
+        <button
+          v-if="!isPrevisional"
+          class="w-full py-3 px-4 rounded-lg transition-colors bg-amber-500 text-white hover:bg-amber-600"
+          @click="moveToWaitingZone"
+        >
+          Mettre en attente
+        </button>
+        <button
+          class="w-full py-3 px-4 rounded-lg transition-colors bg-red-500 text-white hover:bg-red-600"
+          @click="deleteSlot"
+        >
+          Supprimer le créneau
+        </button>
+      </div>
+    </template>
+  </Popup>
+
+  <CloseWithoutSaveConfirmationPopup
+    :show="showConfirmation"
+    @close="confirmClose"
+    @cancel="cancelClose"
+  />
+
+  <DeleteConfirmationPopup
+    v-if="showDeleteConfirmation"
+    :show="showDeleteConfirmation"
+    @delete="confirmDelete"
+    @cancel="cancelDelete"
+  />
+</template>

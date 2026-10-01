@@ -30,7 +30,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/login',
-    component: () => import('@/Pages/LoginPage.vue'),
+    component: () => import('@/pages/LoginPage.vue'),
     meta: {
       title: 'Connexion',
       description:
@@ -40,7 +40,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/create-personal-password',
-    component: () => import('@/Pages/PersonnalPasswordPage.vue'),
+    component: () => import('@/pages/PersonalPasswordPage.vue'),
     meta: {
       title: 'Mot de passe personnel',
       description:
@@ -49,7 +49,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/calendrier-previsionnel',
-    component: () => import('@/Pages/AdminCalendarPage.vue'),
+    component: () => import('@/pages/AdminCalendarPage.vue'),
     meta: {
       title: 'Calendrier prévisionnel',
       description:
@@ -59,7 +59,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/calendrier-previsionnel/editeur',
-    component: () => import('@/Pages/AdminCalendarPage.vue'),
+    component: () => import('@/pages/AdminCalendarPage.vue'),
     meta: {
       title: 'Calendrier prévisionnel',
       description:
@@ -69,7 +69,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/calendrier-previsionnel/groupes',
-    component: () => import('@/Pages/GroupsPage.vue'),
+    component: () => import('@/pages/GroupsPage.vue'),
     meta: {
       title: 'Groupes',
       description:
@@ -79,7 +79,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/calendrier-previsionnel/enseignants-enseignements',
-    component: () => import('@/Pages/TeachersTeachingsPage.vue'),
+    component: () => import('@/pages/TeachersTeachingsPage.vue'),
     meta: {
       title: 'Enseignants et enseignements',
       description:
@@ -89,7 +89,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/timetable',
-    component: () => import('@/Pages/EDTPage.vue'),
+    component: () => import('@/pages/TimetablePage.vue'),
     meta: {
       title: 'Emploi du temps',
       description:
@@ -99,7 +99,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/service',
-    component: () => import('@/Pages/WorkInProgressPage.vue'),
+    component: () => import('@/pages/WorkInProgressPage.vue'),
     meta: {
       title: 'Service',
       description:
@@ -109,7 +109,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/stats',
-    component: () => import('@/Pages/StatsPage.vue'),
+    component: () => import('@/pages/StatsPage.vue'),
     meta: {
       title: 'Statistiques',
       description:
@@ -120,7 +120,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/configurations', redirect: '/configurations/labels' },
   {
     path: '/configurations/labels',
-    component: () => import('@/Pages/ConfigPage.vue'),
+    component: () => import('@/pages/ConfigPage.vue'),
     meta: {
       title: 'Libellés',
       description:
@@ -130,7 +130,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/configurations/utilisateurs',
-    component: () => import('@/Pages/UsersManagementPage.vue'),
+    component: () => import('@/pages/UsersManagementPage.vue'),
     meta: {
       title: 'Utilisateurs',
       description:

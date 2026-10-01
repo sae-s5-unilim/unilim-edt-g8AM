@@ -217,14 +217,12 @@ describe('Année, promotions, groupes, enseignements', () => {
 
 describe('Routes encore à implémenter', () => {
   it('répondent 501 en indiquant l’axe responsable', async () => {
-    // L'envoi des mots de passe provisoires par mail relève de l'axe « Auth et utilisateurs ».
-    const res = await request(asAdmin.getHttpServer())
-      .post('/api/users/1/reset-password')
-      .expect(501);
+    // La duplication d'une année reste à écrire (axe « Référentiels »).
+    const res = await request(asAdmin.getHttpServer()).post('/api/years/1/clone').expect(501);
     expect(res.body).toEqual({
       statusCode: 501,
       error: 'Not Implemented',
-      message: 'À implémenter (axe « Auth et utilisateurs »)',
+      message: 'À implémenter (axe « Référentiels »)',
     });
   });
 });
