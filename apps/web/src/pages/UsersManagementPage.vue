@@ -4,11 +4,11 @@
       <div class="flex justify-between items-center mb-6">
         <h1 class="text-2xl font-bold">Gestion des Utilisateurs</h1>
         <IconButton
-          icon-class="UserPlus"
-          bg-color="#007AFF"
-          icon-color="white"
-          tooltip="Ajouter un utilisateur"
           @click="openCreateModal"
+          iconClass="UserPlus"
+          bgColor="#007AFF"
+          iconColor="white"
+          tooltip="Ajouter un utilisateur"
         />
       </div>
 
@@ -80,28 +80,30 @@
               <td class="px-6 py-4 whitespace-nowrap text-sm space-x-2">
                 <div class="flex gap-2">
                   <IconButton
-                    icon-class="Edit2"
-                    bg-color="#007AFF"
-                    icon-color="white"
+                    @click="openEditModal(user)"
+                    iconClass="Edit2"
+                    bgColor="#007AFF"
+                    iconColor="white"
                     small
                     tooltip="Modifier"
-                    @click="openEditModal(user)"
                   />
                   <IconButton
-                    icon-class="KeyRound"
-                    :bg-color="user.has_password ? '#007AFF' : '#FF9500'"
-                    icon-color="white"
+                    @click="confirmResetPwd(user)"
+                    iconClass="KeyRound"
+                    :bgColor="user.has_password ? '#007AFF' : '#FF9500'"
+                    :disabled="user.is_admin"
+                    iconColor="white"
                     small
                     tooltip="Gérer le mot de passe"
-                    @click="resetPassword(user.id)"
                   />
                   <IconButton
-                    icon-class="Trash2"
-                    bg-color="#FF3B30"
-                    icon-color="white"
+                    @click="confirmDelete(user)"
+                    iconClass="Trash2"
+                    bgColor="#FF3B30"
+                    iconColor="white"
                     small
                     tooltip="Supprimer"
-                    @click="confirmDelete(user)"
+                    :disabled="user.is_admin"
                   />
                 </div>
               </td>
@@ -117,12 +119,12 @@
         :title="editingUser ? 'Modifier un utilisateur' : 'Ajouter un utilisateur'"
         @close="closeModal"
       >
-        <form class="space-y-4" @submit.prevent="handleSubmit">
+        <form @submit.prevent="handleSubmit" class="space-y-4">
           <div>
             <label class="block text-sm font-medium text-gray-700">Nom d'utilisateur</label>
             <input
-              v-model="form.username"
               type="text"
+              v-model="form.username"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
@@ -133,8 +135,8 @@
               >Acronyme (2 à 3 caractères)</label
             >
             <input
-              v-model="form.acronym"
               type="text"
+              v-model="form.acronym"
               required
               minlength="2"
               maxlength="3"
@@ -145,8 +147,8 @@
           <div>
             <label class="block text-sm font-medium text-gray-700">Prénom</label>
             <input
-              v-model="form.firstname"
               type="text"
+              v-model="form.firstname"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
@@ -155,8 +157,8 @@
           <div>
             <label class="block text-sm font-medium text-gray-700">Nom</label>
             <input
-              v-model="form.lastname"
               type="text"
+              v-model="form.lastname"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
@@ -165,21 +167,21 @@
           <div>
             <label class="block text-sm font-medium text-gray-700">Email</label>
             <input
-              v-model="form.email"
               type="email"
+              v-model="form.email"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
-          <div>
+          <div v-if="!form.is_admin">
             <label class="block text-sm font-medium text-gray-700">Rôle</label>
             <select
               v-model="form.role_id"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             >
-              <option v-for="role in roles" :key="role.id" :value="role.id">
+              <option v-for="role in getRolesWithUser(editingUser)" :key="role.id" :value="role.id">
                 {{ role.name }}
               </option>
             </select>
@@ -188,8 +190,8 @@
           <div class="mt-6 flex justify-end space-x-3">
             <button
               type="button"
-              class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
               @click="closeModal"
+              class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
             >
               Annuler
             </button>
@@ -216,16 +218,45 @@
 
         <div class="flex justify-end space-x-3">
           <button
-            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
             @click="closeDeleteModal"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
           >
             Annuler
           </button>
           <button
-            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
             @click="deleteUser"
+            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
           >
             Supprimer
+          </button>
+        </div>
+      </Popup>
+
+      <!-- Modal de confirmation de suppression -->
+      <Popup
+        v-if="isResetPwdModalOpen"
+        :show="true"
+        title="Confirmer la réinitialisation"
+        @close="closeResetPwdModal"
+      >
+        <p class="text-sm text-gray-500 mb-4">
+          Êtes-vous sûr de vouloir réinitialiser le mot de passe de l'utilisateur
+          {{ userToResetPwd.firstname }} {{ userToResetPwd.lastname }} ? Cette action est
+          irréversible.
+        </p>
+
+        <div class="flex justify-end space-x-3">
+          <button
+            @click="closeResetPwdModal"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+          >
+            Annuler
+          </button>
+          <button
+            @click="resetPassword(userToResetPwd.id)"
+            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
+          >
+            Réinitialiser
           </button>
         </div>
       </Popup>
@@ -250,6 +281,7 @@ const toRow = (u) => ({
   lastname: u.lastName,
   email: u.email,
   role_id: u.role,
+  is_admin: u.role == 'ADMIN',
   role: { name: ROLE_LABELS[u.role] },
 });
 
@@ -267,8 +299,10 @@ const users = ref([]);
 const roles = ref([]);
 const isModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
+const isResetPwdModalOpen = ref(false);
 const editingUser = ref(null);
 const userToDelete = ref(null);
+const userToResetPwd = ref(null);
 
 const form = ref({
   username: '',
@@ -277,6 +311,7 @@ const form = ref({
   lastname: '',
   email: '',
   role_id: '',
+  is_admin: false,
 });
 
 // Charger les utilisateurs
@@ -284,8 +319,10 @@ const loadUsers = async () => {
   try {
     const response = await api.get('/users');
     users.value = response.data.map(toRow);
-  } catch {
-    alert('Erreur lors du chargement des utilisateurs');
+  } catch (error) {
+    alert(
+      `Erreur lors du chargement des utilisateurs : ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 };
 
@@ -294,9 +331,19 @@ const loadRoles = async () => {
   try {
     const response = await api.get('/roles');
     roles.value = response.data.map((r) => ({ id: r.value, name: r.label }));
-  } catch {
-    alert('Erreur lors du chargement des rôles');
+  } catch (error) {
+    alert(
+      `Erreur lors du chargement des rôles : ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
+};
+
+// Donne les roles pour le select (si c'est en mode modification, pas de role ADMIN)
+const getRolesWithUser = (isEditing) => {
+  if (isEditing) {
+    return roles.value.filter((r) => r.id != 'ADMIN');
+  }
+  return roles.value;
 };
 
 // Ouvrir le modal de création
@@ -309,6 +356,7 @@ const openCreateModal = () => {
     lastname: '',
     email: '',
     role_id: '',
+    is_admin: false,
   };
   isModalOpen.value = true;
 };
@@ -323,6 +371,7 @@ const openEditModal = (user) => {
     lastname: user.lastname,
     email: user.email,
     role_id: user.role_id,
+    is_admin: user.is_admin,
   };
   isModalOpen.value = true;
 };
@@ -338,6 +387,7 @@ const closeModal = () => {
     lastname: '',
     email: '',
     role_id: '',
+    is_admin: false,
   };
 };
 
@@ -381,6 +431,18 @@ const deleteUser = async () => {
   }
 };
 
+// Confirmer la suppression
+const confirmResetPwd = (user) => {
+  userToResetPwd.value = user;
+  isResetPwdModalOpen.value = true;
+};
+
+// Fermer le modal de suppression
+const closeResetPwdModal = () => {
+  isResetPwdModalOpen.value = false;
+  userToResetPwd.value = null;
+};
+
 // Réinitialiser le mot de passe
 const resetPassword = async (userId) => {
   try {
@@ -402,8 +464,8 @@ const getRoleClass = (roleName) => {
   return classes[roleName] || classes.default;
 };
 
-onMounted(() => {
-  void loadUsers();
-  void loadRoles();
+onMounted(async () => {
+  await loadUsers();
+  await loadRoles();
 });
 </script>
