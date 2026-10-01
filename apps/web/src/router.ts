@@ -145,12 +145,20 @@ export const router = createRouter({ history: createWebHistory(), routes });
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore();
-  if (!auth.user) {
-    await auth.load();
-  }
+
+  // Pour les pages publiques (ex: /login), ne pas bloquer le rendu : chargement en arrière-plan
   if (to.meta.public) {
+    if (!auth.isInitialized) {
+      void auth.load();
+    }
     return true;
   }
+
+  // Pour les pages privées, initialiser une seule fois l'utilisateur sans recharger à chaque changement de page
+  if (!auth.isInitialized) {
+    await auth.load();
+  }
+
   if (!auth.user) {
     return '/login';
   }

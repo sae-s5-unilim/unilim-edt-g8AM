@@ -18,8 +18,8 @@ const menuItems = computed(() => {
     return sidebarMenuItems;
 });
 
-onMounted(async () => {
-    await labelsStore.fetchLabels();
+onMounted(() => {
+    void labelsStore.fetchLabels();
 });
 </script>
 

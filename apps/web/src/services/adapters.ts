@@ -105,7 +105,7 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
     continuing_td: t.td.continued ?? undefined,
     initial_tp: t.tp.initial,
     continuing_tp: t.tp.continued ?? undefined,
-    semester: period?.type === PeriodType.SEMESTER ? t.periodId : null,
+    semester: period ? (period.type === PeriodType.SEMESTER ? t.periodId : null) : t.periodId,
     trimester: period?.type === PeriodType.TRIMESTER ? t.periodId : null,
   };
 };

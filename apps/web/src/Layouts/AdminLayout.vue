@@ -7,35 +7,24 @@ import AddYearPopup from "@/Components/Popup/AddYearPopup.vue";
 import IconButton from "@/Components/IconButton.vue";
 import Filter from "@/Components/Filter.vue";
 import { api } from "@/api/client";
+import { useYearsStore } from "@/stores/yearsStore";
 import { useAuthStore } from "@/stores/authStore";
 
-interface Year {
-    id: number;
-    name: string;
-}
-
 const auth = useAuthStore();
+const yearsStore = useYearsStore();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
 const currentPath = ref(window.location.pathname.split("/")[1]);
 const showAddYearPopup = ref(false);
-const years = ref<Year[]>([]);
-const selectedYearIndex = ref(0);
 
-const selectedYear = computed(() => {
-    return years.value[selectedYearIndex.value]?.name || "Aucune année";
-});
+const selectedYear = computed(() => yearsStore.selectedYear);
 
 const handlePreviousYear = () => {
-    if (selectedYearIndex.value > 0) {
-        selectedYearIndex.value--;
-    }
+    yearsStore.selectPrevious();
 };
 
 const handleNextYear = () => {
-    if (selectedYearIndex.value < years.value.length - 1) {
-        selectedYearIndex.value++;
-    }
+    yearsStore.selectNext();
 };
 
 const getCurrentSubmenu = () => {
@@ -49,13 +38,13 @@ const handleAddYear = () => {
     showAddYearPopup.value = true;
 };
 
-onMounted(async () => {
-    try {
-        const response = await api.get("/years");
-        years.value = response.data;
-    } catch (error) {
-        console.error("Erreur lors de la récupération des années:", error);
-    }
+const handleYearAdded = () => {
+    showAddYearPopup.value = false;
+    void yearsStore.fetchYears(true);
+};
+
+onMounted(() => {
+    void yearsStore.fetchYears();
 });
 </script>
 
@@ -98,5 +87,6 @@ onMounted(async () => {
         v-if="showAddYearPopup"
         :show="showAddYearPopup"
         @close="showAddYearPopup = false"
+        @add="handleYearAdded"
     />
 </template>
