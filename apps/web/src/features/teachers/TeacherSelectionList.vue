@@ -20,11 +20,6 @@ const handleAdd = (newTeacher: Partial<Teacher>) => {
 
 <template>
   <div class="teachers-list-manager h-full w-full">
-    <ListManager
-      title="Enseignants"
-      :items="teachers"
-      @add="handleAdd"
-      @edit="handleEdit"
-    />
+    <ListManager title="Enseignants" :items="teachers" @add="handleAdd" @edit="handleEdit" />
   </div>
 </template>
