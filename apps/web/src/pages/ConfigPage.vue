@@ -117,9 +117,14 @@ const calendarLabels = computed(() => {
 
 const sidebarLabels = computed(() => {
   return labelsStore.labels.filter((label: Label) =>
-    ['Calendrier Prévisionnel', 'EDT', 'Service', 'Configurations', 'Déconnexion'].includes(
-      label.original_name,
-    ),
+    [
+      'Calendrier Prévisionnel',
+      'EDT',
+      'Statistiques',
+      'Service',
+      'Configurations',
+      'Déconnexion',
+    ].includes(label.original_name),
   );
 });
 
