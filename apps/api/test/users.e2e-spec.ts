@@ -89,7 +89,7 @@ describe('Administration des utilisateurs', () => {
     });
   });
 
-    // Vérifie qu’un administrateur peut supprimer un autre administrateur.
+  // Vérifie qu’un administrateur peut supprimer un autre administrateur.
   it('permet à un administrateur de supprimer un autre administrateur', async () => {
     await request(asAdmin.getHttpServer()).delete(`/api/users/${targetAdminId}`).expect(204);
     await request(asAdmin.getHttpServer()).get(`/api/users/${targetAdminId}`).expect(404);
@@ -97,8 +97,6 @@ describe('Administration des utilisateurs', () => {
 
   // Vérifie que la réinitialisation signale clairement sa non-implémentation actuelle.
   it('déclare la réinitialisation d’un mot de passe existant comme non implémentée', async () => {
-    await request(asAdmin.getHttpServer())
-      .post(`/api/users/${adminId}/reset-password`)
-      .expect(501);
+    await request(asAdmin.getHttpServer()).post(`/api/users/${adminId}/reset-password`).expect(501);
   });
 });

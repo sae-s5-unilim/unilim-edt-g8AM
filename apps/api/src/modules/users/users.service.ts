@@ -62,11 +62,11 @@ export class UsersService {
    */
   async resetPassword(id: number): Promise<User> {
     const userAdmin = await this.prisma.user.findFirst({
-      where : { 
-        id:id, 
-        role:"ADMIN"
-      }, 
-      select: PUBLIC_FIELDS  
+      where: {
+        id: id,
+        role: 'ADMIN',
+      },
+      select: PUBLIC_FIELDS,
     });
     if (userAdmin) {
       return userAdmin;
