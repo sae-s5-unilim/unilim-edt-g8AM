@@ -95,8 +95,13 @@ describe('Administration des utilisateurs', () => {
     await request(asAdmin.getHttpServer()).get(`/api/users/${targetAdminId}`).expect(404);
   });
 
-  // Vérifie que la réinitialisation signale clairement sa non-implémentation actuelle.
-  it('déclare la réinitialisation d’un mot de passe existant comme non implémentée', async () => {
-    await request(asAdmin.getHttpServer()).post(`/api/users/${adminId}/reset-password`).expect(501);
+  // Vérifie qu’un administrateur peut réinitialiser un mot de passe, sans qu’aucun hash ne fuite.
+  it('permet à un administrateur de réinitialiser un mot de passe', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/users/${adminId}/reset-password`)
+      .expect(201);
+    expect(res.body).toMatchObject({ id: adminId, username: admin });
+    expect(res.body).not.toHaveProperty('passwordHash');
+    expect(res.body).not.toHaveProperty('temporaryPasswordHash');
   });
 });

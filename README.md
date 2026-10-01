@@ -94,9 +94,11 @@ pnpm --filter @unilim-edt/api prisma:seed
 - **Génération des emplois du temps** : l'API ne résout rien, elle dépose une demande dans
   la table `generations`. Le worker `solver/` la traite et écrit les cours placés. L'écran suit
   l'avancement en relisant la demande.
-- **Dette connue du front** (axe « Front ») : 14 erreurs de types héritées de l'ancienne
-  application (`pnpm typecheck:web`), code pas encore soumis au lint ni à Prettier, année n° 1
-  écrite en dur dans quelques composants.
+- **Dette connue du front** (axe « Front ») : le front passe désormais Prettier, ESLint et le
+  typecheck comme le reste du dépôt. Il reste environ 300 **avertissements** ESLint de typage
+  (`any` hérités des réponses d'API de l'ancienne application), volontairement laissés en
+  avertissement pour ne pas bloquer la CI : ils se résorbent écran par écran. Année n° 1 écrite
+  en dur dans quelques composants.
 
   L'arborescence est rangée ainsi :
 
@@ -187,8 +189,8 @@ Utilisateurs. **Il n'en est pas averti dans l'interface** — c'est suivi à par
 | `pnpm db:up`                   | Démarre PostgreSQL seul                                      |
 | `docker compose up -d mailpit` | Boîte aux lettres de développement (<http://127.0.0.1:8025>) |
 | `pnpm lint`                    | Vérifie le code (ESLint)                                     |
-| `pnpm typecheck`               | Vérifie les types de l'API et du paquet partagé              |
-| `pnpm typecheck:web`           | Vérifie les types du front (erreurs héritées connues)        |
+| `pnpm typecheck`               | Vérifie les types de tout le dépôt, front compris            |
+| `pnpm typecheck:web`           | Vérifie les types du front seul                              |
 | `pnpm test`                    | Lance tous les tests (la base doit être démarrée)            |
 | `pnpm format`                  | Met en forme tout le code (Prettier)                         |
 | `pnpm build`                   | Compile tous les paquets                                     |

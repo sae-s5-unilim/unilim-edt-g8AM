@@ -15,20 +15,17 @@
  * confirms, the popup emits a "cancel" event. If the user cancels, the
  * confirmation popup is hidden.
  */
-import { ref, onMounted } from "vue";
-import EditGroupForm from "@/features/groups/EditGroupForm.vue";
-import CloseWithoutSaveConfirmationPopup from "@/ui/popup/CloseWithoutSaveConfirmationPopup.vue";
-import Popup from "@/ui/popup/PopupComponent.vue";
-import { Group } from "@/types/models/groups";
-import { useGroupService } from "@/services/groups/groupService";
-import ErrorPopup from "@/ui/popup/ErrorPopup.vue";
+import { ref, onMounted } from 'vue';
+import EditGroupForm from '@/features/groups/EditGroupForm.vue';
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
+import { Group } from '@/types/models/groups';
+import { useGroupService } from '@/services/groups/groupService';
+import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 
 const props = defineProps<{ groupId: number }>();
 
-const emit = defineEmits([
-    "cancel",
-    "successfullyEdited",
-]);
+const emit = defineEmits(['cancel', 'successfullyEdited']);
 
 const groupService = useGroupService();
 const group = ref<Group | undefined>();
@@ -37,63 +34,57 @@ const hasBeenEdited = ref<boolean>(false);
 const errorMessage = ref<string | undefined>();
 
 const fetchGroup = () =>
-    groupService
-        .getGroup(props.groupId)
-        .then((returnedGroup) => (group.value = returnedGroup))
-        .catch((error) => (errorMessage.value = error));
+  groupService
+    .getGroup(props.groupId)
+    .then((returnedGroup) => (group.value = returnedGroup))
+    .catch((error) => (errorMessage.value = error));
 
 onMounted(fetchGroup);
 
 const showCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = true);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = true);
 
 const hideCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = false);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = false);
 
 const handleCancel = () =>
-    hasBeenEdited.value
-        ? showCloseWithoutSaveConfirmationPopup()
-        : emit("cancel");
+  hasBeenEdited.value ? showCloseWithoutSaveConfirmationPopup() : emit('cancel');
 
 const handleCloseWithoutSaving = () => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("cancel");
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('cancel');
 };
 
 const handleHasBeenEdited = () => {
-    hasBeenEdited.value = true;
+  hasBeenEdited.value = true;
 };
 
 const resetErrorMessage = () => {
-    errorMessage.value = undefined;
+  errorMessage.value = undefined;
 };
 
 const handleSuccessfullyEdited = (group: Group) => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("successfullyEdited", group);
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('successfullyEdited', group);
 };
 </script>
 
 <template>
-    <Popup title="Modifier un groupe" @close="handleCancel" :show="true">
-        <EditGroupForm
-            v-if="group"
-            :group="group"
-            @successfullyEdited="handleSuccessfullyEdited"
-            @edited="handleHasBeenEdited"
-        />
-        <div v-else class="w-full flex justify-center">
-            <div>Chargement...</div>
-        </div>
-    </Popup>
-    <CloseWithoutSaveConfirmationPopup
-        :show="isCloseWithoutSaveConfirmationPopupVisible"
-        @close="handleCloseWithoutSaving"
-        @cancel="hideCloseWithoutSaveConfirmationPopup"
+  <Popup title="Modifier un groupe" :show="true" @close="handleCancel">
+    <EditGroupForm
+      v-if="group"
+      :group="group"
+      @successfully-edited="handleSuccessfullyEdited"
+      @edited="handleHasBeenEdited"
     />
-    <ErrorPopup
-        v-if="errorMessage"
-        :message="errorMessage"
-        @close="resetErrorMessage"
-    />
+    <div v-else class="w-full flex justify-center">
+      <div>Chargement...</div>
+    </div>
+  </Popup>
+  <CloseWithoutSaveConfirmationPopup
+    :show="isCloseWithoutSaveConfirmationPopupVisible"
+    @close="handleCloseWithoutSaving"
+    @cancel="hideCloseWithoutSaveConfirmationPopup"
+  />
+  <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetErrorMessage" />
 </template>

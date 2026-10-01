@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import Popup from "@/ui/popup/PopupComponent.vue";
+import Popup from '@/ui/popup/PopupComponent.vue';
 
-const emit = defineEmits(["close"]);
+const emit = defineEmits(['close']);
 
 defineProps<{
-    message: string;
+  message: string;
 }>();
 </script>
 
 <template>
-    <Popup title="Erreur" :show="true" @close="emit('close')">
-        <p>{{ message }}</p>
-    </Popup>
+  <Popup title="Erreur" :show="true" @close="emit('close')">
+    <p>{{ message }}</p>
+  </Popup>
 </template>

@@ -8,9 +8,9 @@ const props = defineProps<{
 const emit = defineEmits(['update:modelValue']);
 
 const updateField = (key: keyof User, value: string) => {
-  emit('update:modelValue', { 
-    ...props.modelValue, 
-    [key]: value 
+  emit('update:modelValue', {
+    ...props.modelValue,
+    [key]: value,
   });
 };
 </script>
@@ -20,24 +20,24 @@ const updateField = (key: keyof User, value: string) => {
     <!-- Prénom -->
     <div class="flex flex-col gap-2">
       <label class="text-lg font-medium">Prénom</label>
-      <input 
+      <input
         :value="modelValue.firstname"
-        @input="updateField('firstname', ($event.target as HTMLInputElement).value)"
-        type="text" 
+        type="text"
         class="border border-gray-300 rounded-lg p-2"
         placeholder="ex : Jean"
+        @input="updateField('firstname', ($event.target as HTMLInputElement).value)"
       />
     </div>
 
     <!-- Nom -->
     <div class="flex flex-col gap-2">
       <label class="text-lg font-medium">Nom</label>
-      <input 
+      <input
         :value="modelValue.lastname"
-        @input="updateField('lastname', ($event.target as HTMLInputElement).value)"
-        type="text" 
+        type="text"
         class="border border-gray-300 rounded-lg p-2"
         placeholder="ex : Dupont"
+        @input="updateField('lastname', ($event.target as HTMLInputElement).value)"
       />
     </div>
 
