@@ -8,7 +8,6 @@ import CalendarTable from '@/features/calendar/CalendarTable.vue';
 import { useAuthStore } from '@/stores/authStore';
 
 const auth = useAuthStore();
-const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
 const teachers = ref<Teacher[]>([]);
 const selectedTeacherIds = ref<number[]>([]);
@@ -29,12 +28,11 @@ onMounted(async () => {
       <TeachersListManager
         v-model:selected-teacher-ids="selectedTeacherIds"
         :teachers="teachers"
-        :has-add="!isReaderOrExtended"
         class="w-1/4 calendar-teachers"
         style="max-width: 300px"
       />
       <div class="flex-1">
-        <CalendarTable :readonly="isReaderOrExtended" />
+        <CalendarTable />
         <!-- <AddCalendarPopup
                     v-if="calendarStore.showingAddCalendarPopup"
                     v-model:show="calendarStore.showingAddCalendarPopup"
