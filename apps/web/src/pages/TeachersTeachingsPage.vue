@@ -145,7 +145,6 @@ onMounted(async () => {
           @delete="handleTeacherDelete"
         />
         <TeachingsListManager
-          title="Liste des Enseignements"
           class="flex-1 min-w-0 h-full order-2"
           :year-id="yearId"
           :selected-teaching-ids="selectedTeachingIds"
