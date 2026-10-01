@@ -460,8 +460,20 @@ async function loadEventsForSelection() {
 
 watch(
   [selectedWeekId, selectedGroup],
-  () => {
-    void loadEventsForSelection();
+  async ([weekId], [previousWeekId]) => {
+    // Les messages de la sélection précédente ne concernent plus l'EDT affiché.
+    generateError.value = null;
+    generateSuccess.value = null;
+    placementError.value = null;
+
+    await loadEventsForSelection();
+
+    // Une semaine sans EDT généré n'a rien à éditer : on quitte le mode édition,
+    // sinon « Regénérer l'EDT » répond « Aucun cours à générer pour cette semaine ».
+    const weekChanged = weekId !== previousWeekId;
+    if (weekChanged && events.value.length === 0 && stagedEvents.value.length === 0) {
+      isEditMode.value = false;
+    }
   },
   { immediate: true },
 );
