@@ -1,22 +1,18 @@
 <script setup lang="ts">
-import Popup from "@/ui/popup/PopupComponent.vue";
+import Popup from '@/ui/popup/PopupComponent.vue';
 
 defineProps<{
-    show?: boolean;
+  show?: boolean;
 }>();
 
-const emit = defineEmits(["close", "cancel", "confirm"]);
+const emit = defineEmits(['close', 'cancel', 'confirm']);
 </script>
 
 <template>
-  <Popup 
-    title="Modifications non enregistrées"
-    :show="show"
-    @close="emit('cancel')"
-  >
+  <Popup title="Modifications non enregistrées" :show="show" @close="emit('cancel')">
     <div class="flex flex-col gap-4">
       <p>Voulez-vous vraiment fermer sans sauvegarder ?</p>
-      
+
       <div class="flex justify-end gap-4">
         <button
           type="button"

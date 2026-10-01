@@ -15,21 +15,17 @@
  * confirms, the popup emits a "cancel" event. If the user cancels, the
  * confirmation popup is hidden.
  */
-import { ref, onMounted } from "vue";
-import EditPromotionForm from "@/features/groups/EditPromotionForm.vue";
-import CloseWithoutSaveConfirmationPopup from "@/ui/popup/CloseWithoutSaveConfirmationPopup.vue";
-import Popup from "@/ui/popup/PopupComponent.vue";
-import { Promotion } from "@/types/models/groups";
-import { usePromotionService } from "@/services/groups/promotionService";
-import ErrorPopup from "@/ui/popup/ErrorPopup.vue";
+import { ref, onMounted } from 'vue';
+import EditPromotionForm from '@/features/groups/EditPromotionForm.vue';
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
+import { Promotion } from '@/types/models/groups';
+import { usePromotionService } from '@/services/groups/promotionService';
+import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 
 const props = defineProps<{ promotionId: number; yearId: number }>();
 
-const emit = defineEmits([
-    "cancel",
-    "successfullyEdited",
-    "successfullyDeleted",
-]);
+const emit = defineEmits(['cancel', 'successfullyEdited', 'successfullyDeleted']);
 
 const promotionService = usePromotionService();
 
@@ -39,68 +35,62 @@ const isCloseWithoutSaveConfirmationPopupVisible = ref<boolean>(false);
 const hasBeenEdited = ref<boolean>(false);
 
 const fetchPromotion = () =>
-    promotionService
-        .getPromotion(props.promotionId)
-        .then((returnedPromotion) => (promotion.value = returnedPromotion))
-        .catch((error) => (errorMessage.value = error));
+  promotionService
+    .getPromotion(props.promotionId)
+    .then((returnedPromotion) => (promotion.value = returnedPromotion))
+    .catch((error) => (errorMessage.value = error));
 
 onMounted(fetchPromotion);
 
 const showCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = true);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = true);
 
 const hideCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = false);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = false);
 
 const handleCancel = () =>
-    hasBeenEdited.value
-        ? showCloseWithoutSaveConfirmationPopup()
-        : emit("cancel");
+  hasBeenEdited.value ? showCloseWithoutSaveConfirmationPopup() : emit('cancel');
 
 const handleCloseWithoutSaving = () => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("cancel");
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('cancel');
 };
 
 const handleHasBeenEdited = () => {
-    hasBeenEdited.value = true;
+  hasBeenEdited.value = true;
 };
 
 const resetErrorMessage = () => (errorMessage.value = undefined);
 
 const handleSuccessfullyEdited = (promotion: Promotion) => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("successfullyEdited", promotion);
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('successfullyEdited', promotion);
 };
 
 const handleSuccessfullyDeleted = (id: number) => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("successfullyDeleted", id);
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('successfullyDeleted', id);
 };
 </script>
 
 <template>
-    <Popup title="Modifier une promotion" @close="handleCancel" :show="true">
-        <EditPromotionForm
-            v-if="promotion"
-            :promotion="promotion"
-            :yearId="props.yearId"
-            @successfullyEdited="handleSuccessfullyEdited"
-            @successfullyDeleted="handleSuccessfullyDeleted"
-            @edited="handleHasBeenEdited"
-        />
-        <div v-else class="w-full flex justify-center">
-            <div>Chargement...</div>
-        </div>
-    </Popup>
-    <CloseWithoutSaveConfirmationPopup
-        :show="isCloseWithoutSaveConfirmationPopupVisible"
-        @close="handleCloseWithoutSaving"
-        @cancel="hideCloseWithoutSaveConfirmationPopup"
+  <Popup title="Modifier une promotion" :show="true" @close="handleCancel">
+    <EditPromotionForm
+      v-if="promotion"
+      :promotion="promotion"
+      :year-id="props.yearId"
+      @successfully-edited="handleSuccessfullyEdited"
+      @successfully-deleted="handleSuccessfullyDeleted"
+      @edited="handleHasBeenEdited"
     />
-    <ErrorPopup
-        v-if="errorMessage"
-        :message="errorMessage"
-        @close="resetErrorMessage"
-    />
+    <div v-else class="w-full flex justify-center">
+      <div>Chargement...</div>
+    </div>
+  </Popup>
+  <CloseWithoutSaveConfirmationPopup
+    :show="isCloseWithoutSaveConfirmationPopupVisible"
+    @close="handleCloseWithoutSaving"
+    @cancel="hideCloseWithoutSaveConfirmationPopup"
+  />
+  <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetErrorMessage" />
 </template>

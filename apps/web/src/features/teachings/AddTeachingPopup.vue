@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import CloseWithoutSaveConfirmationPopup from "@/ui/popup/CloseWithoutSaveConfirmationPopup.vue";
-import { onMounted, ref } from "vue";
-import Popup from "@/ui/popup/PopupComponent.vue";
-import AddTeachingForm from "@/features/teachings/AddTeachingForm.vue";
-import { usePeriodService } from "@/services/periodsService";
-import { useTeachingService } from "@/services/teachingService";
-import { Period, PeriodType } from "@/types/models/periods";
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
+import { onMounted, ref } from 'vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
+import AddTeachingForm from '@/features/teachings/AddTeachingForm.vue';
+import { usePeriodService } from '@/services/periodsService';
+import { Period, PeriodType } from '@/types/models/periods';
 
 const props = defineProps<{ yearId: number }>();
 
-const emit = defineEmits(["cancel", "successfullyAdded"]);
+const emit = defineEmits(['cancel', 'successfullyAdded']);
 
 const isCloseWithoutSaveConfirmationPopupVisible = ref(false);
 const hasBeenEdited = ref<boolean>(false);
@@ -19,56 +18,54 @@ const periodsType = ref<PeriodType | undefined>();
 onMounted(() => fetchPeriods());
 
 const showCloseWithoutSaveConfirmationPopup = () => {
-    isCloseWithoutSaveConfirmationPopupVisible.value = true;
+  isCloseWithoutSaveConfirmationPopupVisible.value = true;
 };
 
 const hideCloseWithoutSaveConfirmationPopup = () => {
-    isCloseWithoutSaveConfirmationPopupVisible.value = false;
+  isCloseWithoutSaveConfirmationPopupVisible.value = false;
 };
 
 const handleCancel = () =>
-    hasBeenEdited.value
-        ? showCloseWithoutSaveConfirmationPopup()
-        : emit("cancel");
+  hasBeenEdited.value ? showCloseWithoutSaveConfirmationPopup() : emit('cancel');
 
 const handleCloseWithoutSaving = () => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("cancel");
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('cancel');
 };
 
 const handleHasBeenEdited = () => {
-    hasBeenEdited.value = true;
+  hasBeenEdited.value = true;
 };
 
 const handleSuccessfullyAdded = (teaching: any) => {
-    hasBeenEdited.value = false;
-    emit("successfullyAdded", teaching);
+  hasBeenEdited.value = false;
+  emit('successfullyAdded', teaching);
 };
 
 const fetchPeriods = async () => {
-    periods.value = await usePeriodService().getPeriods(props.yearId);
-    periodsType.value = periods.value[0]?.type;
+  periods.value = await usePeriodService().getPeriods(props.yearId);
+  periodsType.value = periods.value[0]?.type;
 };
 </script>
 
 <template>
-    <Popup title="Ajouter un enseignement" @close="handleCancel" :show="true">
-        <AddTeachingForm
-            v-if="periods !== undefined && periodsType !== undefined"
-            :periods
-            :periodsType
-            :yearId
-            @successfullyAdded="handleSuccessfullyAdded"
-            @edited="handleHasBeenEdited"
-        />
-        <div v-else class="w-full flex justify-center">
-            <div>Chargement...</div>
-        </div>
-    </Popup>
-    <CloseWithoutSaveConfirmationPopup
-        v-if="isCloseWithoutSaveConfirmationPopupVisible"
-        :show="true"
-        @close="handleCloseWithoutSaving"
-        @cancel="hideCloseWithoutSaveConfirmationPopup"
+  <Popup title="Ajouter un enseignement" :show="true" @close="handleCancel">
+    <AddTeachingForm
+      v-if="periods !== undefined && periodsType !== undefined"
+      :periods
+      :periods-type
+      :year-id
+      @successfully-added="handleSuccessfullyAdded"
+      @edited="handleHasBeenEdited"
     />
+    <div v-else class="w-full flex justify-center">
+      <div>Chargement...</div>
+    </div>
+  </Popup>
+  <CloseWithoutSaveConfirmationPopup
+    v-if="isCloseWithoutSaveConfirmationPopupVisible"
+    :show="true"
+    @close="handleCloseWithoutSaving"
+    @cancel="hideCloseWithoutSaveConfirmationPopup"
+  />
 </template>

@@ -23,21 +23,21 @@
   -->
 
 <script setup lang="ts">
-import Icon from "@/ui/Icon.vue";
-import * as icons from "lucide-vue-next";
+import Icon from '@/ui/Icon.vue';
+import * as icons from 'lucide-vue-next';
 
 defineProps<{
-    iconClass: keyof typeof icons,
-    bgColor?: string;
-    iconColor?: string;
-    small?: boolean;
-    hasShadow?: boolean;
-    disabled?: boolean;
+  iconClass: keyof typeof icons;
+  bgColor?: string;
+  iconColor?: string;
+  small?: boolean;
+  hasShadow?: boolean;
+  disabled?: boolean;
 }>();
 </script>
 
 <template>
-    <!--
+  <!--
     Classes:
     - icon-button: classe de base
     - flex justify-center items-center: centrage de l'icône
@@ -46,22 +46,22 @@ defineProps<{
     - small ? 'p-2 rounded-full' : 'p-4 rounded-xl': taille et bordures selon mode
     - shadow-md: ombre conditionnelle
   -->
-    <button
-        :class="[
-            'icon-button flex justify-center items-center cursor-pointer text-black brightness-100 transition-brightness duration-300 hover:brightness-75',
-            small ? 'p-2 rounded-full' : 'p-4 rounded-xl',
-            {
-                'shadow-md': hasShadow,
-                'brightness-75 pointer-events-none': disabled,
-            },
-        ]"
-        :style="{ 'background-color': bgColor }"
-    >
-        <Icon
-            :name="iconClass"
-            :size="small ? 16 : 24"
-            :color="iconColor ?? 'black'"
-            :strokeWidth="2"
-        />
-    </button>
+  <button
+    :class="[
+      'icon-button flex justify-center items-center cursor-pointer text-black brightness-100 transition-brightness duration-300 hover:brightness-75',
+      small ? 'p-2 rounded-full' : 'p-4 rounded-xl',
+      {
+        'shadow-md': hasShadow,
+        'brightness-75 pointer-events-none': disabled,
+      },
+    ]"
+    :style="{ 'background-color': bgColor }"
+  >
+    <Icon
+      :name="iconClass"
+      :size="small ? 16 : 24"
+      :color="iconColor ?? 'black'"
+      :stroke-width="2"
+    />
+  </button>
 </template>

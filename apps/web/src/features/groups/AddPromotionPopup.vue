@@ -15,50 +15,48 @@
  * confirms, the popup emits a "cancel" event. If the user cancels, the
  * confirmation popup is hidden.
  */
-import { ref } from "vue";
-import AddPromotionForm from "@/features/groups/AddPromotionForm.vue";
-import CloseWithoutSaveConfirmationPopup from "@/ui/popup/CloseWithoutSaveConfirmationPopup.vue";
-import Popup from "@/ui/popup/PopupComponent.vue";
+import { ref } from 'vue';
+import AddPromotionForm from '@/features/groups/AddPromotionForm.vue';
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
 
 defineProps<{ yearId: number }>();
 
-const emit = defineEmits(["cancel", "successfullyAdded"]);
+const emit = defineEmits(['cancel', 'successfullyAdded']);
 
 const isCloseWithoutSaveConfirmationPopupVisible = ref<boolean>(false);
 const hasBeenEdited = ref<boolean>(false);
 
 const showCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = true);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = true);
 
 const hideCloseWithoutSaveConfirmationPopup = () =>
-    (isCloseWithoutSaveConfirmationPopupVisible.value = false);
+  (isCloseWithoutSaveConfirmationPopupVisible.value = false);
 
 const handleCancel = () =>
-    hasBeenEdited.value
-        ? showCloseWithoutSaveConfirmationPopup()
-        : emit("cancel");
+  hasBeenEdited.value ? showCloseWithoutSaveConfirmationPopup() : emit('cancel');
 
 const handleCloseWithoutSaving = () => {
-    hideCloseWithoutSaveConfirmationPopup();
-    emit("cancel");
+  hideCloseWithoutSaveConfirmationPopup();
+  emit('cancel');
 };
 
 const handleHasBeenEdited = () => {
-    hasBeenEdited.value = true;
+  hasBeenEdited.value = true;
 };
 </script>
 
 <template>
-    <Popup title="Ajouter une promotion" @close="handleCancel" :show="true">
-        <AddPromotionForm
-            :yearId
-            @successfullyAdded="$emit('successfullyAdded')"
-            @edited="handleHasBeenEdited"
-        />
-    </Popup>
-    <CloseWithoutSaveConfirmationPopup
-        :show="isCloseWithoutSaveConfirmationPopupVisible"
-        @close="handleCloseWithoutSaving"
-        @cancel="hideCloseWithoutSaveConfirmationPopup"
+  <Popup title="Ajouter une promotion" :show="true" @close="handleCancel">
+    <AddPromotionForm
+      :year-id
+      @successfully-added="$emit('successfullyAdded')"
+      @edited="handleHasBeenEdited"
     />
+  </Popup>
+  <CloseWithoutSaveConfirmationPopup
+    :show="isCloseWithoutSaveConfirmationPopupVisible"
+    @close="handleCloseWithoutSaving"
+    @cancel="hideCloseWithoutSaveConfirmationPopup"
+  />
 </template>

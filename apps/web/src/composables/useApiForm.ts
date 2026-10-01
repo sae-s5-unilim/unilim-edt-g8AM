@@ -7,7 +7,7 @@ type ApiForm<T extends Record<string, unknown>> = T & {
   /** Erreur par champ (validation de l'API) ; `_form` pour une erreur générale. */
   errors: Partial<Record<keyof T | '_form', string>>;
   processing: boolean;
-  post: (url: string, options?: { onSuccess?: () => void }) => Promise<void>;
+  post: (url: string, options?: { onSuccess?: () => void | Promise<void> }) => Promise<void>;
 };
 
 /**
@@ -19,13 +19,13 @@ export function useApiForm<T extends Record<string, unknown>>(initial: T): ApiFo
     ...initial,
     errors: {},
     processing: false,
-    async post(url: string, options: { onSuccess?: () => void } = {}) {
+    async post(url: string, options: { onSuccess?: () => void | Promise<void> } = {}) {
       form.processing = true;
       form.errors = {};
       try {
         const data = Object.fromEntries(Object.keys(initial).map((k) => [k, form[k as keyof T]]));
         await api.post(url, data);
-        options.onSuccess?.();
+        await options.onSuccess?.();
       } catch (error) {
         const parsed = isAxiosError(error) ? apiErrorSchema.safeParse(error.response?.data) : null;
         const details = parsed?.success ? parsed.data.details : undefined;

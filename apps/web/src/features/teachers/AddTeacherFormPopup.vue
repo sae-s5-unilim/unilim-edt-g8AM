@@ -2,7 +2,7 @@
 import Popup from '@/ui/popup/Popup.vue';
 import FormButton from '@/ui/FormButton.vue';
 import BaseTeacherForm from '@/features/teachers/BaseTeacherForm.vue';
-import CloseWithoutSaveConfirmationPopup from "@/ui/popup/CloseWithoutSaveConfirmationPopup.vue";
+import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import type { User } from '@/types/models/teachers';
 import { ref, watch } from 'vue';
 
@@ -10,15 +10,19 @@ const emit = defineEmits(['close', 'add']);
 
 const formData = ref<Partial<User>>({
   firstname: '',
-  lastname: ''
+  lastname: '',
 });
 
 const showCloseConfirmation = ref(false);
 const hasChanges = ref(false);
 
-watch(formData, (newValue) => {
-  hasChanges.value = newValue.firstname !== '' || newValue.lastname !== '';
-}, { deep: true });
+watch(
+  formData,
+  (newValue) => {
+    hasChanges.value = newValue.firstname !== '' || newValue.lastname !== '';
+  },
+  { deep: true },
+);
 
 const closePopup = () => {
   if (hasChanges.value) {
@@ -30,23 +34,18 @@ const closePopup = () => {
 
 const handlers = {
   submit: () => emit('add', formData.value),
-  confirmationClose: () => showCloseConfirmation.value = false,
-  confirmationCancel: () => showCloseConfirmation.value = false,
+  confirmationClose: () => (showCloseConfirmation.value = false),
+  confirmationCancel: () => (showCloseConfirmation.value = false),
   confirmationConfirm: () => {
     showCloseConfirmation.value = false;
     emit('close');
-  }
+  },
 };
 </script>
 
 <template>
   <div class="fixed inset-0" style="z-index: 1000">
-    <Popup 
-      title="Ajouter un enseignant" 
-      :show="true"
-      custom-class="max-w-md"
-      @close="closePopup"
-    >
+    <Popup title="Ajouter un enseignant" :show="true" custom-class="max-w-md" @close="closePopup">
       <BaseTeacherForm v-model="formData">
         <template #actions>
           <div class="flex justify-end">
@@ -68,4 +67,4 @@ const handlers = {
       @confirm="handlers.confirmationConfirm"
     />
   </div>
-</template> 
+</template>

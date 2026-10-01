@@ -21,7 +21,7 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 | POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)  |
 | PATCH   | `/users/:id`                | ADMIN    | fait |                                                    |
 | DELETE  | `/users/:id`                | ADMIN    | fait |                                                    |
-| POST    | `/users/:id/reset-password` | ADMIN    | 501  | Mot de passe provisoire envoyé par mail            |
+| POST    | `/users/:id/reset-password` | ADMIN    | fait | Mot de passe provisoire envoyé par mail            |
 
 Se connecter dépose un cookie de session signé (`edt_session`, `HttpOnly`, `SameSite=Lax`,
 12 h). Les comptes `admin`, `reader` et `extended` se connectent directement ; les autres

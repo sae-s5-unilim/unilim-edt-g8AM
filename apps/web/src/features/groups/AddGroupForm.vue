@@ -7,66 +7,55 @@
  *
  * It uses the yearId prop to determine the year to which the group should be added.
  */
-import FormField from "@/ui/form/FormField.vue";
-import FormActions from "@/ui/form/FormActions.vue";
-import FormButton from "@/ui/FormButton.vue";
-import { Group } from "@/types/models/groups";
-import { MESSAGES } from "@/constants";
-import { reactive, ref, watch } from "vue";
-import ErrorPopup from "@/ui/popup/ErrorPopup.vue";
-import { useGroupService } from "@/services/groups/groupService";
-import { useErrorMessage } from "@/composables/useErrorMessage";
+import FormField from '@/ui/form/FormField.vue';
+import FormActions from '@/ui/form/FormActions.vue';
+import FormButton from '@/ui/FormButton.vue';
+import { Group } from '@/types/models/groups';
+import { MESSAGES } from '@/constants';
+import { reactive, ref, watch } from 'vue';
+import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
+import { useGroupService } from '@/services/groups/groupService';
+import { useErrorMessage } from '@/composables/useErrorMessage';
 
 const props = defineProps<{ promotionId: number }>();
 
-const emit = defineEmits(["successfullyAdded", "edited"]);
+const emit = defineEmits(['successfullyAdded', 'edited']);
 
 const groupService = useGroupService();
-const group = reactive<Group>({ id: 0, name: "" });
+const group = reactive<Group>({ id: 0, name: '' });
 const nameError = ref<string | undefined>();
 
 const { errorMessage, setError, resetError } = useErrorMessage();
 
 watch(
-    () => group.name,
-    () => {
-        nameError.value = undefined;
-        emit("edited");
-    }
+  () => group.name,
+  () => {
+    nameError.value = undefined;
+    emit('edited');
+  },
 );
 
-const handleAdd = async () => {
-    if (group.name.trim() === "") {
-        nameError.value = MESSAGES.EMPTY_GROUP_NAME_ERROR_MESSAGE;
-        return;
-    }
-    resetError();
-    groupService
-        .addGroup(props.promotionId, { ...group })
-        .then((returnedGroup) => emit("successfullyAdded", returnedGroup))
-        .catch((error) => setError(error));
+const handleAdd = () => {
+  if (group.name.trim() === '') {
+    nameError.value = MESSAGES.EMPTY_GROUP_NAME_ERROR_MESSAGE;
+    return;
+  }
+  resetError();
+  groupService
+    .addGroup(props.promotionId, { ...group })
+    .then((returnedGroup) => emit('successfullyAdded', returnedGroup))
+    .catch((error) => setError(error));
 };
 </script>
 
 <template>
-    <div class="flex flex-col gap-6">
-        <FormField
-            label="Nom du groupe"
-            v-model="group.name"
-            :error="nameError"
-            required
-        />
-        <FormActions>
-            <FormButton
-                class="bg-green-500 text-white w-full sm:w-auto"
-                @click="handleAdd"
-                >Ajouter</FormButton
-            >
-        </FormActions>
-        <ErrorPopup
-            v-if="errorMessage"
-            :message="errorMessage!"
-            @close="resetError"
-        />
-    </div>
+  <div class="flex flex-col gap-6">
+    <FormField v-model="group.name" label="Nom du groupe" :error="nameError" required />
+    <FormActions>
+      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"
+        >Ajouter</FormButton
+      >
+    </FormActions>
+    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
+  </div>
 </template>
