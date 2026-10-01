@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted } from 'vue';
 import { useTeacherService } from '@/services/teacherService';
 import type { Teacher } from '@/types/models/teachers';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import TeachersListManager from '@/features/teachers/TeacherSelectionList.vue';
 import CalendarTable from '@/features/calendar/CalendarTable.vue';
-import { useAuthStore } from '@/stores/authStore';
+//import { useAuthStore } from '@/stores/authStore';
 
-const auth = useAuthStore();
+//const auth = useAuthStore();
 
 const teachers = ref<Teacher[]>([]);
 const selectedTeacherIds = ref<number[]>([]);
