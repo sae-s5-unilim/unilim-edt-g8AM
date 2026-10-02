@@ -19,32 +19,28 @@ const isNewAvailability = ref<boolean>(false);
 const backupAvailability = ref<RoomAvailabilityInput | null>(null);
 
 const hasErrorAvailability = ref(false);
-const errorAvailability = ref("");
-const toMinutes = (time:string) => {
+const errorAvailability = ref('');
+const toMinutes = (time: string) => {
   const [hours, minutes] = time.split(':').map(Number);
   return hours * 60 + minutes;
 };
 const emitUpdate = () => {
-    
-    let timeError:boolean = false;
-    // le foreach est pas bon
-    localAvailabilities.value.forEach(availability => {
-        const startHour:string = availability["available_from"]
-        const endHour:string = availability["available_to"]
-        // console.log(availability);
-        if (toMinutes(startHour) > toMinutes(endHour)) {
-            // console.log("ça ne passe pas");
-            timeError = true
-            return; // TODO afficher une erreur
-        }
-    });
-    if (timeError) {
-        hasErrorAvailability.value = true;
-        errorAvailability.value = "Il y a une erreur dans les heures données";
-    } else {
-        emit("update:availabilities", localAvailabilities.value);
-        emit("edited");
+  let timeError: boolean = false;
+  localAvailabilities.value.forEach((availability) => {
+    const startHour: string = availability['available_from'];
+    const endHour: string = availability['available_to'];
+    if (toMinutes(startHour) > toMinutes(endHour)) {
+      timeError = true;
+      return;
     }
+  });
+  if (timeError) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = 'Il y a une erreur dans les heures données';
+  } else {
+    emit('update:availabilities', localAvailabilities.value);
+    emit('edited');
+  }
 };
 
 watch(
@@ -136,45 +132,43 @@ const toggleRecurring = (index: number) => {
   emitUpdate();
 };
 
-const submitAvailability = (isRecurring:boolean) => {
-    // console.log("submit !");
-    const formAvailability = document.getElementById("formAvailability") as HTMLFormElement;
-    
-    if (formAvailability) {
-        const formData = new FormData(formAvailability);
-        const startTime = formData.get("startTime") as string;
-        const endTime = formData.get("endTime") as string;
-        const day = formData.get("day") as string; // les valzeurs sont des chiffres de 0 à 5 (pas de dimanche)
-        const week = formData.get("week") as string;
-        
-        hasErrorAvailability.value = false;
-        errorAvailability.value = "";
-        if (toMinutes(startTime) > toMinutes(endTime) || !startTime || !endTime) {
-            // Erreur dans les heures
-            // console.error("Erreur dans les heures");
-            hasErrorAvailability.value = true;
-            errorAvailability.value = "Il y a une erreur dans les heures données";
-            return;
-        }
-        if (!day) {
-            // Erreur, jour non trouvé
-            // console.error("Erreur dans le jour :", day);
-            hasErrorAvailability.value = true;
-            errorAvailability.value = "Il y a une erreur dans le jour renseigné";
-            return;
-        }
-        if (!week && !isRecurring) {
-            // Erreur, semaine non trouvé
-            // console.error("Erreur dans la semaine :", week);
-            hasErrorAvailability.value = true;
-            errorAvailability.value = "Il y a une erreur dans la semaine renseignée";
-            return;
-        }
-        saveEdit();
-        editingIndex.value = null;
-    } else {
-        // Erreur, form non trouvé
+const submitAvailability = (isRecurring: boolean) => {
+  const formAvailability = document.getElementById('formAvailability') as HTMLFormElement;
+
+  if (formAvailability) {
+    const formData = new FormData(formAvailability);
+    const startTime = formData.get('startTime') as string;
+    const endTime = formData.get('endTime') as string;
+    const day = formData.get('day') as string; // les valzeurs sont des chiffres de 0 à 5 (pas de dimanche)
+    const week = formData.get('week') as string;
+
+    hasErrorAvailability.value = false;
+    errorAvailability.value = '';
+    if (toMinutes(startTime) > toMinutes(endTime) || !startTime || !endTime) {
+      // Erreur dans les heures
+      hasErrorAvailability.value = true;
+      errorAvailability.value = 'Il y a une erreur dans les heures données';
+      return;
     }
+    if (!day) {
+      // Erreur, jour non trouvé
+      hasErrorAvailability.value = true;
+      errorAvailability.value = 'Il y a une erreur dans le jour renseigné';
+      return;
+    }
+    if (!week && !isRecurring) {
+      // Erreur, semaine non trouvé
+      hasErrorAvailability.value = true;
+      errorAvailability.value = 'Il y a une erreur dans la semaine renseignée';
+      return;
+    }
+    saveEdit();
+    editingIndex.value = null;
+  } else {
+    // Erreur, form non trouvé
+    hasErrorAvailability.value = true;
+    errorAvailability.value = "Une erreur est survenue lors de l'action effectuée";
+  }
 };
 </script>
 
@@ -260,10 +254,15 @@ const submitAvailability = (isRecurring:boolean) => {
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
       @click.self="cancelEdit"
     >
-    <form 
-      id="formAvailability"
-      class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg flex flex-col gap-5"
-      @click.stop @submit.prevent="submitAvailability(editingIndex ? (localAvailabilities[editingIndex].is_recurring ?? false) : false )"
+      <form
+        id="formAvailability"
+        class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg flex flex-col gap-5"
+        @click.stop
+        @submit.prevent="
+          submitAvailability(
+            editingIndex ? (localAvailabilities[editingIndex].is_recurring ?? false) : false,
+          )
+        "
       >
         <div class="flex flex-col gap-3 pb-3 border-b border-gray-200">
           <h4 class="text-lg font-semibold text-gray-800">
@@ -343,7 +342,7 @@ const submitAvailability = (isRecurring:boolean) => {
             </div>
           </div>
           <div v-if="hasErrorAvailability" class="text-red-500">
-              <p>{{ errorAvailability }}</p>
+            <p>{{ errorAvailability }}</p>
           </div>
         </div>
 
