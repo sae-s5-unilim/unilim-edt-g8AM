@@ -218,7 +218,10 @@ const submitAvailability = (isRecurring: boolean) => {
                 availability.day_id_enum
               }}
             </td>
-            <td class="border-b border-gray-200 px-3 py-2 text-xs">
+            <td v-if="availability.is_recurring" class="border-b border-gray-200 px-3 py-2 text-xs">
+              -
+            </td>
+            <td v-else class="border-b border-gray-200 px-3 py-2 text-xs">
               Sem. {{ availability.week_id }}
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-xs">
@@ -249,7 +252,7 @@ const submitAvailability = (isRecurring: boolean) => {
       Aucune indisponibilité définie. Cliquez sur "Ajouter" pour en créer une.
     </div>
 
-    <div
+    <div  
       v-if="editingIndex !== null"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
       @click.self="cancelEdit"
@@ -318,7 +321,7 @@ const submitAvailability = (isRecurring: boolean) => {
             label="Semaine"
             :type="FormInputType.SELECT"
             :options="weeks"
-            :required="true"
+            :required="localAvailabilities[editingIndex].is_recurring"
           />
 
           <div class="flex flex-col gap-2">
