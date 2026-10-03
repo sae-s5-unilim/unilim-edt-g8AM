@@ -69,15 +69,13 @@ const handlers = {
 <template>
   <div class="fixed inset-0" style="z-index: 1000">
     <Popup title="Modifier un enseignant" :show="true" custom-class="max-w-md" @close="closePopup">
-      <BaseTeacherForm v-model="formData">
+      <BaseTeacherForm v-model="formData" @submit="handlers.submit">
         <template #actions>
           <div class="flex gap-4 justify-end">
             <FormButton class="bg-red-500 text-white" @click="handlers.delete">
               Supprimer
             </FormButton>
-            <FormButton class="bg-green-500 text-white" @click="handlers.submit">
-              Sauvegarder
-            </FormButton>
+            <FormButton type="submit" class="bg-green-500 text-white"> Sauvegarder </FormButton>
           </div>
         </template>
       </BaseTeacherForm>
