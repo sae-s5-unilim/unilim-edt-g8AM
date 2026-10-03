@@ -263,7 +263,9 @@ const submitAvailability = (isRecurring: boolean) => {
         @click.stop
         @submit.prevent="
           submitAvailability(
-            editingIndex !== null ? (localAvailabilities[editingIndex].is_recurring ?? false) : false,
+            editingIndex !== null
+              ? (localAvailabilities[editingIndex].is_recurring ?? false)
+              : false,
           )
         "
       >
