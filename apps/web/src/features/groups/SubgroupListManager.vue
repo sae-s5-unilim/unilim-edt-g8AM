@@ -11,7 +11,11 @@ import { useSubgroupService } from '@/services/groups/subgroupService';
 
 const labelsStore = useLabelsStore();
 
-const props = defineProps<{ groupId?: number }>();
+const props = defineProps<{
+  groupId?: number;
+  promotionId?: number;
+  yearId?: number;
+}>();
 
 const emit = defineEmits([
   'select',
@@ -50,7 +54,7 @@ const formatSubgroupLabel = (subgroup: Subgroup) => {
 
 const fetchSubgroups = () => {
   subgroupService
-    .getSubgroups(props.groupId)
+    .getSubgroups(props.groupId, props.promotionId, props.yearId ?? 1)
     .then((returnedSubgroups: Subgroup[]) => {
       subgroups.value = returnedSubgroups.map((subgroup) => ({
         ...subgroup,
@@ -62,7 +66,7 @@ const fetchSubgroups = () => {
 };
 
 watch(
-  () => props.groupId,
+  () => [props.groupId, props.promotionId, props.yearId],
   () => fetchSubgroups(),
   { immediate: true },
 );
@@ -95,7 +99,7 @@ const handleSuccessfullyDeleted = (id: number) => {
 </script>
 
 <template>
-  <div>
+  <div class="subgroup-list-manager h-full w-full">
     <ListManager
       :title="title"
       has-add

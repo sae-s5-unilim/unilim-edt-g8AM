@@ -1,8 +1,8 @@
 <template>
   <ConfigLayout>
-    <div class="container mx-auto p-6">
-      <div class="flex justify-between items-center mb-6">
-        <h1 class="text-2xl font-bold">Gestion des Utilisateurs</h1>
+    <div class="container mx-auto p-3 sm:p-6">
+      <div class="flex justify-between items-center mb-4 sm:mb-6">
+        <h1 class="text-xl sm:text-2xl font-bold">Gestion des Utilisateurs</h1>
         <IconButton
           @click="openCreateModal"
           iconClass="UserPlus"
@@ -13,8 +13,8 @@
       </div>
 
       <!-- Table des utilisateurs -->
-      <div class="bg-white shadow-md rounded-lg overflow-hidden">
-        <table class="min-w-full">
+      <div class="bg-white shadow-md rounded-lg overflow-x-auto w-full">
+        <table class="min-w-full divide-y divide-gray-200">
           <thead class="bg-gray-50">
             <tr>
               <th

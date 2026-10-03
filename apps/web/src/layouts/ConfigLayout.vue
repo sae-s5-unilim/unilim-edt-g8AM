@@ -1,56 +1,29 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import HeaderMenu from '@/ui/navigation/HeaderMenu.vue';
 import MainLayout from '@/layouts/MainLayout.vue';
 import { sidebarMenuItems } from '@/config/navigation';
 
-const contentHeight = ref<number>(0);
-const mainLayout = ref<HTMLElement | null>(null);
-const headerMenu = ref<HTMLElement | null>(null);
-const observer = ref<MutationObserver | null>(null);
-const currentPath = ref(window.location.pathname.split('/')[1]);
+const route = useRoute();
+const currentPath = computed(() => route.path.split('/')[1] || '');
 
 const getCurrentSubmenu = () => {
   const currentItem = sidebarMenuItems.find((item) => item.route === currentPath.value);
   return currentItem?.submenu;
 };
-
-const updateMainContentHeight = () => {
-  requestAnimationFrame(() => {
-    const headerMenuHeight = headerMenu.value?.getBoundingClientRect().bottom ?? 0;
-    contentHeight.value = window.innerHeight - headerMenuHeight - 80;
-  });
-};
-
-onMounted(() => {
-  headerMenu.value = mainLayout.value!.querySelector('.header-menu');
-  window.addEventListener('resize', updateMainContentHeight);
-
-  observer.value = new MutationObserver(() => {
-    setTimeout(updateMainContentHeight, 1);
-  });
-
-  observer.value.observe(mainLayout.value!, {
-    attributes: true,
-    subtree: true,
-  });
-
-  updateMainContentHeight();
-});
-
-onUnmounted(() => {
-  observer.value?.disconnect();
-  window.removeEventListener('resize', updateMainContentHeight);
-});
 </script>
 
 <template>
   <MainLayout>
-    <div ref="mainLayout" class="flex flex-col gap-10 -mt-10">
-      <div class="flex justify-between items-center px-6">
+    <div class="flex flex-col gap-3 sm:gap-5 h-full min-h-0">
+      <div
+        v-if="getCurrentSubmenu()"
+        class="flex justify-start sm:justify-center items-center px-1 flex-shrink-0 max-w-full overflow-x-auto"
+      >
         <HeaderMenu :items="getCurrentSubmenu()!" />
       </div>
-      <div class="content w-full" :style="{ '--header-menu-height': contentHeight + 'px' }">
+      <div class="content w-full flex-1 min-h-0 overflow-y-auto">
         <slot />
       </div>
     </div>
@@ -59,6 +32,6 @@ onUnmounted(() => {
 
 <style scoped>
 .content {
-  height: var(--header-menu-height);
+  scrollbar-gutter: stable;
 }
 </style>

@@ -3,7 +3,7 @@ import { MenuItem } from '@/types/models/utils';
 const provisionnalCalendarMenuItems: MenuItem[] = [
   {
     iconClass: 'Calendar',
-    label: 'Calendrier Prévisionnels',
+    label: 'Calendrier Prévisionnel',
     route: 'editeur',
   },
   {
