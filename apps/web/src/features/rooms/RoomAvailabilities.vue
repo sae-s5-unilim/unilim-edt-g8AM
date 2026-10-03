@@ -195,9 +195,10 @@ const toggleRecurring = (index: number) => {
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
       @click.self="cancelEdit"
     >
-      <div
+      <form
         class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg flex flex-col gap-5"
         @click.stop
+        @submit.prevent="saveEdit"
       >
         <div class="flex flex-col gap-3 pb-3 border-b border-gray-200">
           <h4 class="text-lg font-semibold text-gray-800">
@@ -239,6 +240,7 @@ const toggleRecurring = (index: number) => {
         <div class="flex flex-col gap-4">
           <FormField
             v-model="localAvailabilities[editingIndex].day_id_enum"
+            name="day_id_enum"
             label="Jour de la semaine"
             :type="FormInputType.SELECT"
             :options="daysOfWeek"
@@ -247,6 +249,7 @@ const toggleRecurring = (index: number) => {
           <FormField
             v-if="!localAvailabilities[editingIndex].is_recurring"
             v-model="localAvailabilities[editingIndex].week_id"
+            name="week_id"
             label="Semaine"
             :type="FormInputType.SELECT"
             :options="weeks"
@@ -257,12 +260,14 @@ const toggleRecurring = (index: number) => {
             <div class="grid grid-cols-2 gap-3">
               <FormField
                 v-model="localAvailabilities[editingIndex].available_from"
+                name="available_from"
                 label="De"
                 :type="FormInputType.TIME"
               />
 
               <FormField
                 v-model="localAvailabilities[editingIndex].available_to"
+                name="available_to"
                 label="À"
                 :type="FormInputType.TIME"
               />
@@ -278,13 +283,13 @@ const toggleRecurring = (index: number) => {
             Annuler
           </FormButton>
           <FormButton
+            type="submit"
             class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 transition-colors"
-            @click="saveEdit"
           >
             Valider
           </FormButton>
         </div>
-      </div>
+      </form>
     </div>
   </div>
 </template>
