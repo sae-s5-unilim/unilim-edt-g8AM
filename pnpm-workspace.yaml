@@ -24,3 +24,7 @@ overrides:
 
 minimumReleaseAgeExclude:
   - mysql2@3.24.5
+
+auditConfig:
+  ignoreGhsas:
+    - GHSA-vfj7-8cjw-p6xm

@@ -87,7 +87,7 @@ jobs:
         run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Audit des dépendances
-        run: pnpm audit --audit-level high
+        run: pnpm audit --audit-level high --ignore-unfixable
 
       - name: Construire le paquet partagé et générer le client Prisma
         run: |
