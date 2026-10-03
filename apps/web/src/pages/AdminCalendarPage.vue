@@ -67,7 +67,7 @@ onMounted(async () => {
             v-if="showTeachers"
             v-model:selected-teacher-ids="selectedTeacherIds"
             :teachers="teachers"
-            :has-add="!isReaderOrExtended"
+            :has-add="false"
             class="calendar-teachers w-64 sm:w-72 min-w-[15rem] max-w-[18rem] h-full flex-shrink-0 z-10"
           />
         </transition>

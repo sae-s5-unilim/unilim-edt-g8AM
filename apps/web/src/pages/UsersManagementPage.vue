@@ -1,5 +1,5 @@
 <template>
-  <ConfigLayout>
+  <MainLayout>
     <div class="container mx-auto p-3 sm:p-6">
       <div class="flex justify-between items-center mb-4 sm:mb-6">
         <h1 class="text-xl sm:text-2xl font-bold">Gestion des Utilisateurs</h1>
@@ -261,12 +261,12 @@
         </div>
       </Popup>
     </div>
-  </ConfigLayout>
+  </MainLayout>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue';
-import ConfigLayout from '@/layouts/ConfigLayout.vue';
+import MainLayout from '@/layouts/MainLayout.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
 import { ROLE_LABELS } from '@unilim-edt/shared';

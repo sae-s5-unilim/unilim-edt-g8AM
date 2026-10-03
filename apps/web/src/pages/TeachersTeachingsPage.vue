@@ -68,21 +68,6 @@ const handleTeachingDelete = async (teaching: Teaching) => {
   }
 };
 
-// Méthodes pour gérer les enseignants
-const handleTeacherAdd = async (teacher: Partial<Teacher>) => {
-  try {
-    if (!teacher.user) {
-      alert("Choisir d'abord le compte utilisateur de l'enseignant.");
-      return;
-    }
-    await teacherService.addTeacher(yearId.value, { user: teacher.user });
-    // Rafraîchir la liste
-    await loadTeachers();
-  } catch (error) {
-    console.error("Erreur lors de l'ajout:", error);
-  }
-};
-
 const handleTeacherUpdate = async (teacher: Teacher) => {
   try {
     // Le nom d'un enseignant est celui de son compte utilisateur.
@@ -189,7 +174,6 @@ onMounted(async () => {
           ]"
           :year-id="yearId"
           :selected-teacher-ids="selectedTeacherIds"
-          @add="handleTeacherAdd"
           @update="handleTeacherUpdate"
           @delete="handleTeacherDelete"
         />

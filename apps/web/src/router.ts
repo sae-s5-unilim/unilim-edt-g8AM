@@ -117,17 +117,8 @@ const routes: RouteRecordRaw[] = [
       roles: ADMIN,
     },
   },
-  { path: '/configurations', redirect: '/configurations/labels' },
-  {
-    path: '/configurations/labels',
-    component: () => import('@/pages/ConfigPage.vue'),
-    meta: {
-      title: 'Libellés',
-      description:
-        'Paramétrage des libellés personnalisés, codes de matières et styles graphiques.',
-      roles: ADMIN,
-    },
-  },
+  { path: '/configurations', redirect: '/configurations/utilisateurs' },
+  { path: '/configurations/labels', redirect: '/configurations/utilisateurs' },
   {
     path: '/configurations/utilisateurs',
     component: () => import('@/pages/UsersManagementPage.vue'),

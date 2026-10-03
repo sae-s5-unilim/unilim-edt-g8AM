@@ -5,7 +5,6 @@ import { computed, onMounted } from 'vue';
 import { ref } from 'vue';
 import { useLabelsStore } from '@/stores/labelsStore';
 import { useTeacherService } from '@/services/teacherService';
-import AddTeacherPopup from '@/features/teachers/AddTeacherPopup.vue';
 import EditTeacherPopup from '@/features/teachers/EditTeacherPopup.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
@@ -22,12 +21,7 @@ const teacherService = useTeacherService();
 const teachers = ref<Teacher[] | undefined>();
 const errorMessage = ref<string>();
 const teacherToDeleteId = ref<number | undefined>();
-
-const isAddTeacherPopupVisible = ref<boolean>(false);
 const teacherToEditId = ref<number | undefined>();
-
-const showAddTeacherPopup = () => (isAddTeacherPopupVisible.value = true);
-const hideAddTeacherPopup = () => (isAddTeacherPopupVisible.value = false);
 
 const showEditTeacherPopup = (teacherId: number) => (teacherToEditId.value = teacherId);
 const hideEditTeacherPopup = () => (teacherToEditId.value = undefined);
@@ -35,12 +29,7 @@ const hideEditTeacherPopup = () => (teacherToEditId.value = undefined);
 const showDeleteTeacherPopup = (id: number) => (teacherToDeleteId.value = id);
 const hideDeleteTeacherPopup = () => (teacherToDeleteId.value = undefined);
 
-const emit = defineEmits([
-  'select',
-  'successfullyAdded',
-  'successfullyEdited',
-  'successfullyDeleted',
-]);
+const emit = defineEmits(['select', 'successfullyEdited', 'successfullyDeleted']);
 
 const fetchTeachers = () => {
   teacherService
@@ -72,12 +61,6 @@ const handleDeleteTeacher = (teacherId: number) => {
     .catch((error) => (errorMessage.value = error));
 };
 
-const handleSuccessfullyAdded = (teacher: Teacher) => {
-  hideAddTeacherPopup();
-  emit('successfullyAdded', teacher);
-  fetchTeachers();
-};
-
 const handleSuccessfullyEdited = (teacher: Teacher) => {
   fetchTeachers();
   hideEditTeacherPopup();
@@ -97,21 +80,11 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
   <div class="teachers-list-manager h-full w-full">
     <ListManager
       :title="title"
-      has-add
-      can-add
       :items="teachers"
       :selected-items-id="selectedTeacherIds"
       @select="handleSelect"
-      @add="showAddTeacherPopup"
       @edit="showEditTeacherPopup"
       @delete="showDeleteTeacherPopup"
-    />
-    <AddTeacherPopup
-      v-if="isAddTeacherPopupVisible"
-      :teacher-id="undefined"
-      :year-id
-      @successfully-added="handleSuccessfullyAdded"
-      @cancel="hideAddTeacherPopup"
     />
     <EditTeacherPopup
       v-if="teacherToEditId"

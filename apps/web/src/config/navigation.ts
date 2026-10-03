@@ -14,11 +14,6 @@ const provisionnalCalendarMenuItems: MenuItem[] = [
   { iconClass: 'User', label: 'Groupes', route: 'groupes' },
 ];
 
-const configurationMenuItems: MenuItem[] = [
-  { iconClass: 'Pen', label: 'Libéllés', route: 'labels' },
-  { iconClass: 'User', label: 'Utilisateurs', route: 'utilisateurs' },
-];
-
 export const sidebarMenuItems: MenuItem[] = [
   {
     iconClass: 'Calendar',
@@ -38,6 +33,5 @@ export const sidebarMenuItems: MenuItem[] = [
     iconClass: 'Settings',
     label: 'Configurations',
     route: 'configurations',
-    submenu: configurationMenuItems,
   },
 ];
