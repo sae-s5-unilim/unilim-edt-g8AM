@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, useId } from 'vue';
 import { api } from '@/api/client';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
@@ -12,6 +12,8 @@ import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 
 const calendarStore = useCalendarStore();
 const showPopup = computed(() => calendarStore.showingEditCalendarPopup);
+
+const formId = useId();
 const popupData = computed(() => calendarStore.editCalendarPopupData);
 
 const route = useRoute();
@@ -557,7 +559,7 @@ const slotTypeLabel = computed(() => {
         </div>
       </div>
 
-      <div v-if="popupData" class="space-y-4">
+      <form v-if="popupData" :id="formId" class="space-y-4" @submit.prevent="updateSlot">
         <div>
           <span class="text-sm text-gray-500">Type</span>
           <p class="text-base font-semibold text-gray-700">{{ slotTypeLabel }}</p>
@@ -593,6 +595,7 @@ const slotTypeLabel = computed(() => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model.number="teacherIdToAdd"
+              name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="teachersLoading"
             >
@@ -663,6 +666,7 @@ const slotTypeLabel = computed(() => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="roomIdToAdd"
+              name="room_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="roomsLoading"
             >
@@ -705,6 +709,7 @@ const slotTypeLabel = computed(() => {
           <input
             v-model="slotDuration"
             type="text"
+            name="duration"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
@@ -715,17 +720,20 @@ const slotTypeLabel = computed(() => {
             id="isEvaluation"
             v-model="isEvaluation"
             type="checkbox"
+            name="is_evaluation"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50"
           />
           <label for="isEvaluation" class="text-sm font-medium text-gray-700 select-none"
             >Est une évaluation</label
           >
         </div>
-      </div>
+      </form>
     </template>
     <template #footer>
       <div class="flex flex-col gap-2">
         <button
+          type="submit"
+          :form="formId"
           :disabled="!slotDuration"
           :class="[
             'w-full py-3 px-4 rounded-lg transition-colors',
@@ -733,7 +741,6 @@ const slotTypeLabel = computed(() => {
               ? 'bg-emerald-500 text-white hover:bg-emerald-600'
               : 'bg-gray-300 text-gray-500 cursor-not-allowed',
           ]"
-          @click="updateSlot"
         >
           Enregistrer
         </button>
