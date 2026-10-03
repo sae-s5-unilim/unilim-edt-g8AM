@@ -88,7 +88,7 @@ const fetchTeacherOptions = async () => {
     return;
   }
 
-  teachersError.value = "";
+  teachersError.value = '';
   try {
     teachersLoading.value = true;
     teachersError.value = null;
@@ -230,13 +230,13 @@ const closePopup = () => {
 
 const modifyCalendar = async () => {
   if (!popupData.value) return;
-  teachersError.value = "";
+  teachersError.value = '';
   try {
     const parsedDuration = parseFloat(slotDuration.value);
 
     if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
       console.error('Durée invalide pour le créneau.');
-      teachersError.value = "La durée du créneau est invalide";
+      teachersError.value = 'La durée du créneau est invalide';
       return;
     }
 
