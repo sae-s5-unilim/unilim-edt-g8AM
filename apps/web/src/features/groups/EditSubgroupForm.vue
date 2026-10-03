@@ -106,15 +106,17 @@ const handleDelete = () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <form class="flex flex-col gap-6" @submit.prevent="handleEdit">
     <FormField
       v-model="editedSubgroup.name"
+      name="name"
       label="Nom du sous-groupe"
       :error="nameError"
       required
     />
     <FormField
       v-model="editedSubgroup.students_count"
+      name="students_count"
       label="Nombre d'étudiants"
       :type="FormInputType.NUMBER"
       :error="studentsCountError"
@@ -122,7 +124,7 @@ const handleDelete = () => {
       required
     />
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleEdit"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Sauvegarder</FormButton
       >
       <FormButton
@@ -131,11 +133,11 @@ const handleDelete = () => {
         >Supprimer</FormButton
       >
     </FormActions>
-    <DeleteConfirmationPopup
-      :show="isDeleteConfirmationPopupVisible"
-      @delete="handleDelete"
-      @cancel="hideDeleteConfirmationPopup"
-    />
-    <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetError" />
-  </div>
+  </form>
+  <DeleteConfirmationPopup
+    :show="isDeleteConfirmationPopupVisible"
+    @delete="handleDelete"
+    @cancel="hideDeleteConfirmationPopup"
+  />
+  <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetError" />
 </template>
