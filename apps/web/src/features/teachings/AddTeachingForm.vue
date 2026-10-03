@@ -271,10 +271,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <form class="flex flex-col gap-6" @submit.prevent="handleAdd">
     <FormSection title="Informations générales">
       <FormField
         v-model="teaching.name"
+        name="name"
         label="Intitulé de la ressource"
         placeholder="ex : R1.01 - Développement web"
         :error="nameError"
@@ -282,6 +283,7 @@ onMounted(async () => {
       />
       <FormField
         v-model="teaching.apogee_code"
+        name="apogee_code"
         label="Code Apogée"
         placeholder="ex : TIN13A1S"
         :error="apogeeCodeError"
@@ -290,6 +292,7 @@ onMounted(async () => {
       />
       <FormField
         v-model="selectedPeriodId"
+        name="period_id"
         label="Période"
         :type="FormInputType.SELECT"
         :options="periodsOptions"
@@ -343,6 +346,7 @@ onMounted(async () => {
               v-if="rooms.length"
               :key="selection.type.id"
               v-model="selection.selectedRoomIds"
+              :name="`room_ids_${selection.type.id}`"
               :items="roomOptions"
               @change="handleRoomSelectionChange"
             />
@@ -355,10 +359,10 @@ onMounted(async () => {
       </template>
     </FormSection>
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Ajouter</FormButton
       >
     </FormActions>
-    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
-  </div>
+  </form>
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
 </template>
