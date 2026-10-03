@@ -34,9 +34,8 @@ const closePopup = () => {
 
 const handlers = {
   submit: () => emit('add', formData.value),
-  confirmationClose: () => (showCloseConfirmation.value = false),
   confirmationCancel: () => (showCloseConfirmation.value = false),
-  confirmationConfirm: () => {
+  confirmationClose: () => {
     showCloseConfirmation.value = false;
     emit('close');
   },
@@ -62,7 +61,6 @@ const handlers = {
       style="z-index: 1100"
       @close="handlers.confirmationClose"
       @cancel="handlers.confirmationCancel"
-      @confirm="handlers.confirmationConfirm"
     />
   </div>
 </template>

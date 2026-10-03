@@ -412,7 +412,7 @@ const modifyCalendar = async () => {
 
   <CloseWithoutSaveConfirmationPopup
     :show="showConfirmation"
-    @confirm="confirmClose"
+    @close="confirmClose"
     @cancel="cancelClose"
   />
 </template>

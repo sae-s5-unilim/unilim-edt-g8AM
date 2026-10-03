@@ -42,9 +42,8 @@ const handlers = {
   delete: () => (showConfirmation.value.delete = true),
   submit: () => emit('update', formData.value),
 
-  confirmationClose: () => (showConfirmation.value.close = false),
   confirmationCancel: () => (showConfirmation.value.close = false),
-  confirmationConfirm: () => {
+  confirmationClose: () => {
     showConfirmation.value.close = false;
     emit('close');
   },
@@ -98,7 +97,6 @@ const handlers = {
       style="z-index: 1100"
       @close="handlers.confirmationClose"
       @cancel="handlers.confirmationCancel"
-      @confirm="handlers.confirmationConfirm"
     />
   </div>
 </template>
