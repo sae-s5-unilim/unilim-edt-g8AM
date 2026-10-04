@@ -183,7 +183,7 @@ const submitAvailability = (isRecurring: boolean) => {
 
     <div
       v-if="localAvailabilities.length > 0"
-      class="overflow-x-auto max-h-64 overflow-y-auto border border-gray-300 rounded-lg"
+      class="overflow-x-auto border border-gray-300 rounded-lg"
     >
       <table class="min-w-full border-collapse text-sm">
         <thead class="bg-gray-100 sticky top-0">
@@ -263,7 +263,9 @@ const submitAvailability = (isRecurring: boolean) => {
         @click.stop
         @submit.prevent="
           submitAvailability(
-            editingIndex ? (localAvailabilities[editingIndex].is_recurring ?? false) : false,
+            editingIndex !== null
+              ? (localAvailabilities[editingIndex].is_recurring ?? false)
+              : false,
           )
         "
       >

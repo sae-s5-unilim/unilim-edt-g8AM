@@ -2,7 +2,7 @@ import { Item } from '@/types/models/utils';
 
 export type RoomAvailability = Item & {
   room_id: number;
-  week_id: number;
+  week_id: number | null;
   day_id_enum: '0' | '1' | '2' | '3' | '4' | '5';
   available_from: string;
   available_to: string;
