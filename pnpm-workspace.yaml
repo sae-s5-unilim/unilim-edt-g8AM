@@ -25,7 +25,6 @@ overrides:
 minimumReleaseAgeExclude:
   - mysql2@3.24.5
 
-
 # Alertes ignorées par `pnpm audit`, une par une et avec la raison. À retirer dès qu'une
 # version corrigée existe.
 auditConfig:
