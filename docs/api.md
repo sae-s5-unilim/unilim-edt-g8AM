@@ -33,7 +33,7 @@ doivent choisir un mot de passe personnel à leur première connexion (`mustChoo
 | ------------------ | ---------------------------------------- | ---- | ----------------------------------------- |
 | GET, POST          | `/years`                                 | fait | Création : périodes et semaines comprises |
 | GET                | `/years/:yearId`                         | fait | Avec ses périodes                         |
-| POST               | `/years/:yearId/clone`                   | 501  | Duplication d'année (`YearCloneService`)  |
+| POST               | `/years/:yearId/clone`                   | fait | Copie tout sauf les cours placés          |
 | GET                | `/years/:yearId/weeks`, `/weeks/:weekId` | fait |                                           |
 | GET                | `/years/:yearId/alerts`                  | fait |                                           |
 | GET, POST          | `/years/:yearId/promotions`              | fait | Arbre promotions → groupes → sous-groupes |
