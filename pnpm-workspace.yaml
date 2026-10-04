@@ -24,3 +24,12 @@ overrides:
 
 minimumReleaseAgeExclude:
   - mysql2@3.24.5
+
+# Alertes ignorées par `pnpm audit`, une par une et avec la raison. À retirer dès qu'une
+# version corrigée existe.
+auditConfig:
+  ignoreGhsas:
+    # braces <= 3.0.3 (CVE-2026-93687) : aucune version corrigée publiée. Tiré uniquement par
+    # tailwindcss, outil de build : rien n'en part dans le navigateur. `pnpm audit --prod`
+    # ne le signale pas.
+    - GHSA-vfj7-8cjw-p6xm
