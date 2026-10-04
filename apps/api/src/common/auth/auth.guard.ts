@@ -79,7 +79,7 @@ export class AuthGuard implements CanActivate {
     void temporaryPasswordHash;
     return {
       ...rest,
-      mustChoosePassword: mustChoosePassword({ username: user.username, passwordHash }),
+      mustChoosePassword: mustChoosePassword({ passwordHash }),
     };
   }
 }

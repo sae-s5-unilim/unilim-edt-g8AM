@@ -188,6 +188,11 @@ async function main(): Promise<void> {
    * minuscules suivi de 123. Le seed ne tourne jamais en production.
    */
   const initialPassword = (username: string): string => `${username.toLowerCase()}123`;
+  /**
+   * Comptes de démo qui se connectent directement : leur mot de passe est posé comme définitif.
+   * Les enseignants reçoivent un mot de passe provisoire et devront choisir le leur.
+   */
+  const SERVICE_ACCOUNTS = ['admin', 'reader', 'extended'];
 
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
@@ -237,15 +242,17 @@ async function main(): Promise<void> {
           for (const w of year.weeks) weekIds.set(`${y.key}|${w.number}`, w.id);
         }
 
-        // Utilisateurs et enseignants. Chacun reçoit le mot de passe provisoire que posaient
-        // les seeders d'origine : il faudra le changer à la première connexion, sauf pour les
-        // trois comptes de service (voir common/auth/personal-password.ts).
+        // Utilisateurs et enseignants, avec le mot de passe que posaient les seeders d'origine :
+        // définitif pour les trois comptes de service, provisoire pour les enseignants, qui
+        // devront choisir le leur à la première connexion.
         const users = await tx.user.createManyAndReturn({
           data: await Promise.all(
-            data.users.map(async (user) => ({
-              ...user,
-              temporaryPasswordHash: await hashPassword(initialPassword(user.username)),
-            })),
+            data.users.map(async (user) => {
+              const hash = await hashPassword(initialPassword(user.username));
+              return SERVICE_ACCOUNTS.includes(user.username)
+                ? { ...user, passwordHash: hash }
+                : { ...user, temporaryPasswordHash: hash };
+            }),
           ),
         });
         const userIds = new Map(users.map((u) => [u.acronym, u.id]));

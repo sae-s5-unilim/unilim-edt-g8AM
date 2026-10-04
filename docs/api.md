@@ -24,8 +24,10 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 | POST    | `/users/:id/reset-password` | ADMIN    | fait | Mot de passe provisoire envoyé par mail            |
 
 Se connecter dépose un cookie de session signé (`edt_session`, `HttpOnly`, `SameSite=Lax`,
-12 h). Les comptes `admin`, `reader` et `extended` se connectent directement ; les autres
-doivent choisir un mot de passe personnel à leur première connexion (`mustChoosePassword`).
+12 h). Un compte qui n'a qu'un mot de passe provisoire (création ou réinitialisation) doit
+choisir son mot de passe définitif avant d'accéder au reste (`mustChoosePassword`). Aucun compte
+n'y échappe : les comptes de démo `admin`, `reader` et `extended` reçoivent directement un mot
+de passe définitif au seed.
 
 Les réponses de `/users` indiquent `hasPassword` : vrai si le mot de passe définitif est posé,
 faux tant que le compte n'a que son mot de passe provisoire.

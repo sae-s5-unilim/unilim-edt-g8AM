@@ -1,19 +1,11 @@
 /**
- * Règle du mot de passe personnel, reprise de l'ancienne application
- * (AuthController::$excludedUsernames).
+ * Règle du mot de passe personnel.
  *
- * À la création d'un compte, un mot de passe provisoire est posé. La personne doit ensuite
- * choisir le sien à sa première connexion — sauf pour les trois comptes de service, qui
- * gardent le leur.
+ * À la création d'un compte ou à sa réinitialisation, seul un mot de passe provisoire est posé.
+ * La personne doit ensuite choisir son mot de passe définitif avant d'accéder à l'application.
+ * Aucun compte n'y échappe : les comptes de démo qui doivent se connecter directement reçoivent
+ * leur mot de passe définitif dès le seed (voir prisma/seed/seed.ts).
  */
-export const WITHOUT_PERSONAL_PASSWORD = ['admin', 'reader', 'extended'];
-
-export function mustChoosePassword(user: {
-  username: string;
-  passwordHash: string | null;
-}): boolean {
-  if (WITHOUT_PERSONAL_PASSWORD.includes(user.username)) {
-    return false;
-  }
+export function mustChoosePassword(user: { passwordHash: string | null }): boolean {
   return user.passwordHash === null;
 }
