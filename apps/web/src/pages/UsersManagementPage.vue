@@ -283,6 +283,7 @@ const toRow = (u) => ({
   role_id: u.role,
   is_admin: u.role == 'ADMIN',
   role: { name: ROLE_LABELS[u.role] },
+  has_password: u.hasPassword,
 });
 
 // Formulaire de cette page -> corps attendu par l'API.

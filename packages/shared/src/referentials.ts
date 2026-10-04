@@ -36,6 +36,8 @@ export interface User {
   lastName: string;
   acronym: string;
   role: Role;
+  /** Vrai si le mot de passe définitif est posé ; faux tant qu'il ne reste que le provisoire. */
+  hasPassword: boolean;
 }
 
 export const createUserSchema = z.object({

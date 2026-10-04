@@ -17,6 +17,7 @@ const viewer = `users-viewer-${tag}`;
 
 let adminId: number;
 let targetAdminId: number;
+let viewerId: number;
 let asAdmin: INestApplication<App>;
 let asViewer: INestApplication<App>;
 let anonymous: INestApplication<App>;
@@ -45,11 +46,13 @@ beforeAll(async () => {
 
   const adminUser = users[0];
   const targetUser = users[1];
-  if (adminUser === undefined || targetUser === undefined) {
+  const viewerUser = users[2];
+  if (adminUser === undefined || targetUser === undefined || viewerUser === undefined) {
     throw new Error('Les comptes de test n’ont pas été créés');
   }
   adminId = adminUser.id;
   targetAdminId = targetUser.id;
+  viewerId = viewerUser.id;
   asAdmin = await createTestApp(admin);
   asViewer = await createTestApp(viewer);
   anonymous = await createTestApp(undefined);
@@ -72,6 +75,24 @@ describe('Administration des utilisateurs', () => {
   // Vérifie que le rôle VIEWER ne peut pas administrer les utilisateurs.
   it('refuse l’administration à un utilisateur sans le rôle ADMIN', async () => {
     await request(asViewer.getHttpServer()).get('/api/users').expect(403);
+  });
+
+  // Vérifie que `hasPassword` suit le mot de passe définitif, sans que son empreinte ne fuite.
+  it('indique si le mot de passe définitif est posé', async () => {
+    const before = await request(asAdmin.getHttpServer()).get(`/api/users/${viewerId}`).expect(200);
+    expect(before.body).toMatchObject({ id: viewerId, hasPassword: false });
+    expect(before.body).not.toHaveProperty('passwordHash');
+
+    await request(asViewer.getHttpServer())
+      .post('/api/auth/personal-password')
+      .send({ password: 'un-mot-de-passe-choisi', confirmation: 'un-mot-de-passe-choisi' })
+      .expect(204);
+
+    const list = await request(asAdmin.getHttpServer()).get('/api/users').expect(200);
+    const rows = list.body as Array<{ id: number }>;
+    const after = rows.find((u) => u.id === viewerId);
+    expect(after).toMatchObject({ hasPassword: true });
+    expect(after).not.toHaveProperty('passwordHash');
   });
 
   // Vérifie qu’un administrateur peut modifier les informations d’un autre administrateur.

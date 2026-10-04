@@ -27,6 +27,9 @@ Se connecter dépose un cookie de session signé (`edt_session`, `HttpOnly`, `Sa
 12 h). Les comptes `admin`, `reader` et `extended` se connectent directement ; les autres
 doivent choisir un mot de passe personnel à leur première connexion (`mustChoosePassword`).
 
+Les réponses de `/users` indiquent `hasPassword` : vrai si le mot de passe définitif est posé,
+faux tant que le compte n'a que son mot de passe provisoire.
+
 ## Axe « Référentiels »
 
 | Méthode            | Adresse                                  | État | Remarque                                  |

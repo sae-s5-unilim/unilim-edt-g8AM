@@ -86,7 +86,10 @@ describe('Création d’un compte', () => {
 
   it('n’expose jamais le mot de passe dans la réponse de l’API', async () => {
     const res = await request(asAdmin.getHttpServer()).get(`/api/users/${nouveauId}`).expect(200);
-    expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+    // `hasPassword` est attendu ; seules les empreintes ne doivent jamais apparaître.
+    expect(res.body).not.toHaveProperty('passwordHash');
+    expect(res.body).not.toHaveProperty('temporaryPasswordHash');
+    expect(JSON.stringify(res.body)).not.toMatch(/hash/i);
   });
 
   it('pose un mot de passe qui permet de se connecter une fois, puis plus', async () => {
