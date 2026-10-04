@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import type { CreateUser, UpdateUser, User } from '@unilim-edt/shared';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -76,18 +76,17 @@ export class UsersService {
   /**
    * Remet un mot de passe provisoire et l'envoie. Le mot de passe personnel est effacé : sans
    * ça l'ancien continuerait de fonctionner et la réinitialisation ne servirait à rien.
-   * Ne fonctionne pas si l'utilisateur est un admin
+   * Refusée pour un administrateur (403).
    */
   async resetPassword(id: number): Promise<User> {
-    const userAdmin = await this.prisma.user.findFirst({
-      where: {
-        id: id,
-        role: 'ADMIN',
-      },
-      select: PUBLIC_FIELDS,
+    const targetUser = await this.prisma.user.findUniqueOrThrow({
+      where: { id },
+      select: { role: true },
     });
-    if (userAdmin) {
-      return toUser(userAdmin);
+    if (targetUser.role === 'ADMIN') {
+      throw new ForbiddenException(
+        "Le mot de passe d'un administrateur ne peut pas être réinitialisé.",
+      );
     }
 
     const password = generateTemporaryPassword();

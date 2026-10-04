@@ -116,13 +116,29 @@ describe('Administration des utilisateurs', () => {
     await request(asAdmin.getHttpServer()).get(`/api/users/${targetAdminId}`).expect(404);
   });
 
-  // Vérifie qu’un administrateur peut réinitialiser un mot de passe, sans qu’aucun hash ne fuite.
-  it('permet à un administrateur de réinitialiser un mot de passe', async () => {
+  // Vérifie que le mot de passe d’un compte non administrateur peut être réinitialisé, sans
+  // qu’aucun hash ne fuite. Passe après le test de `hasPassword` : le viewer a alors un mot de
+  // passe définitif, qui doit être effacé.
+  it('réinitialise le mot de passe d’un compte non administrateur', async () => {
     const res = await request(asAdmin.getHttpServer())
-      .post(`/api/users/${adminId}/reset-password`)
+      .post(`/api/users/${viewerId}/reset-password`)
       .expect(201);
-    expect(res.body).toMatchObject({ id: adminId, username: admin });
+    expect(res.body).toMatchObject({ id: viewerId, username: viewer, hasPassword: false });
     expect(res.body).not.toHaveProperty('passwordHash');
     expect(res.body).not.toHaveProperty('temporaryPasswordHash');
+  });
+
+  // Vérifie que le mot de passe d’un compte administrateur ne peut pas être réinitialisé.
+  it('refuse de réinitialiser le mot de passe d’un compte administrateur', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/users/${adminId}/reset-password`)
+      .expect(403);
+    expect((res.body as { message: string }).message).toBe(
+      "Le mot de passe d'un administrateur ne peut pas être réinitialisé.",
+    );
+
+    // Rien n'a été écrit : toujours aucun mot de passe provisoire.
+    const stored = await prisma.user.findUniqueOrThrow({ where: { id: adminId } });
+    expect(stored.temporaryPasswordHash).toBeNull();
   });
 });
