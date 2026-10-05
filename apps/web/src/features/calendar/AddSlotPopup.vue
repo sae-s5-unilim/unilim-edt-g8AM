@@ -225,16 +225,15 @@ const createSlot = async () => {
       groupId: popupData.value.groupId ?? null,
       subgroupId: popupData.value.subgroupId ?? null,
       teachingId: selectedTeachingId.value,
-      duration: duration.value / 60, // Convert minutes to hours
-      type: selectedType.value,
+      durationMinutes: duration.value,
+      courseType: selectedType.value,
       isEvaluation: isEvaluation.value,
       isNeutralized: false,
       isReplaced: false,
       roomIds: selectedRoomIds.value,
       teacherIds: selectedTeacherIds.value,
-      // No startTime and dayIndex means it goes to waiting zone
       startTime: null,
-      dayIndex: null,
+      weekday: null,
     };
 
     await api.post(`/weeks/${popupData.value.weekId}/timetable-entries`, payload);
