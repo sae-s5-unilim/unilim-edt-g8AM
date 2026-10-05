@@ -1,41 +1,31 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
+import { useRoute } from 'vue-router';
 import HeaderMenu from '@/ui/navigation/HeaderMenu.vue';
 import { sidebarMenuItems } from '@/config/navigation';
 import MainLayout from '@/layouts/MainLayout.vue';
 import AddYearPopup from '@/features/years/AddYearPopup.vue';
 import IconButton from '@/ui/IconButton.vue';
 import Filter from '@/ui/Filter.vue';
-import { api } from '@/api/client';
+import { useYearsStore } from '@/stores/yearsStore';
 import { useAuthStore } from '@/stores/authStore';
 
-interface Year {
-  id: number;
-  name: string;
-}
-
 const auth = useAuthStore();
+const yearsStore = useYearsStore();
+const route = useRoute();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
-const currentPath = ref(window.location.pathname.split('/')[1]);
+const currentPath = computed(() => route.path.split('/')[1] || '');
 const showAddYearPopup = ref(false);
-const years = ref<Year[]>([]);
-const selectedYearIndex = ref(0);
 
-const selectedYear = computed(() => {
-  return years.value[selectedYearIndex.value]?.name || 'Aucune année';
-});
+const selectedYear = computed(() => yearsStore.selectedYear);
 
 const handlePreviousYear = () => {
-  if (selectedYearIndex.value > 0) {
-    selectedYearIndex.value--;
-  }
+  yearsStore.selectPrevious();
 };
 
 const handleNextYear = () => {
-  if (selectedYearIndex.value < years.value.length - 1) {
-    selectedYearIndex.value++;
-  }
+  yearsStore.selectNext();
 };
 
 const getCurrentSubmenu = () => {
@@ -47,26 +37,29 @@ const handleAddYear = () => {
   showAddYearPopup.value = true;
 };
 
-onMounted(async () => {
-  try {
-    const response = await api.get('/years');
-    years.value = response.data;
-  } catch (error) {
-    console.error('Erreur lors de la récupération des années:', error);
-  }
+const handleYearAdded = () => {
+  showAddYearPopup.value = false;
+  void yearsStore.fetchYears(true);
+};
+
+onMounted(() => {
+  void yearsStore.fetchYears();
 });
 </script>
 
 <template>
   <MainLayout>
-    <div class="flex flex-col gap-10 h-full">
-      <div class="flex justify-between items-center px-6 pt-0">
-        <HeaderMenu
-          v-if="!isReaderOrExtended && getCurrentSubmenu()"
-          :items="getCurrentSubmenu()!"
-        />
-        <div v-else />
-        <div class="flex items-center gap-4">
+    <div class="flex flex-col gap-3 sm:gap-5 h-full min-h-0">
+      <div
+        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 sm:px-2 pt-0 flex-shrink-0"
+      >
+        <div class="flex-1 min-w-0 max-w-full overflow-x-auto">
+          <HeaderMenu
+            v-if="!isReaderOrExtended && getCurrentSubmenu()"
+            :items="getCurrentSubmenu()!"
+          />
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0 self-end sm:self-auto">
           <Filter
             :selected-item-name="selectedYear"
             :has-border="true"
@@ -85,11 +78,12 @@ onMounted(async () => {
               width: '42px',
               padding: '0',
             }"
+            title="Ajouter une année"
             @click="handleAddYear"
           />
         </div>
       </div>
-      <div class="content w-full flex-1">
+      <div class="content w-full flex-1 min-h-0 overflow-y-auto">
         <slot />
       </div>
     </div>
@@ -99,5 +93,6 @@ onMounted(async () => {
     v-if="showAddYearPopup"
     :show="showAddYearPopup"
     @close="showAddYearPopup = false"
+    @add="handleYearAdded"
   />
 </template>

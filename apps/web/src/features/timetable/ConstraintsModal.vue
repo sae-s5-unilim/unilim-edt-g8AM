@@ -68,13 +68,15 @@ const deselectAll = () => {
     v-if="show"
     class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
   >
-    <div
+    <form
       class="rounded-lg p-6 bg-white flex flex-col gap-4 w-full max-w-[600px] max-h-[80vh] overflow-y-auto shadow-lg"
+      @submit.prevent="handleGenerate"
     >
       <!-- Header -->
       <div class="flex justify-between gap-10 items-center border-b border-slate-200 pb-4">
         <h1 class="text-2xl font-bold text-slate-900">Contraintes de génération</h1>
         <button
+          type="button"
           class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
           aria-label="Fermer"
           @click="handleClose"
@@ -97,8 +99,12 @@ const deselectAll = () => {
 
         <!-- Quick actions -->
         <div class="flex gap-2 mb-4">
-          <button class="quick-action-button" @click="selectAll">Tout sélectionner</button>
-          <button class="quick-action-button" @click="deselectAll">Tout désélectionner</button>
+          <button type="button" class="quick-action-button" @click="selectAll">
+            Tout sélectionner
+          </button>
+          <button type="button" class="quick-action-button" @click="deselectAll">
+            Tout désélectionner
+          </button>
         </div>
 
         <!-- Constraints list -->
@@ -111,6 +117,8 @@ const deselectAll = () => {
           >
             <input
               type="checkbox"
+              name="constraints"
+              :value="constraint.id"
               :checked="selectedConstraints.has(constraint.id)"
               class="constraint-checkbox"
               @click.stop="toggleConstraint(constraint.id)"
@@ -130,20 +138,21 @@ const deselectAll = () => {
       <!-- Footer -->
       <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">
         <button
+          type="button"
           class="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition"
           @click="handleClose"
         >
           Annuler
         </button>
         <button
+          type="submit"
           class="px-4 py-2 text-sm font-semibold text-black bg-ffd8e4 border border-black rounded hover:enabled:bg-ffc4d6 disabled:opacity-50 disabled:cursor-not-allowed transition"
           style="background-color: #ffd8e4"
-          @click="handleGenerate"
         >
           Générer
         </button>
       </div>
-    </div>
+    </form>
   </div>
 </template>
 

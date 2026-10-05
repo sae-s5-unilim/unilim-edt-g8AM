@@ -318,10 +318,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <form class="flex flex-col gap-6" @submit.prevent="handleEdit">
     <FormSection title="Informations générales">
       <FormField
         v-model="editedTeaching.name"
+        name="name"
         label="Intitulé de la ressource"
         placeholder="ex : R1.01 - Développement web"
         :error="nameError"
@@ -329,6 +330,7 @@ onMounted(async () => {
       />
       <FormField
         v-model="editedTeaching.apogee_code"
+        name="apogee_code"
         label="Code Apogée"
         placeholder="ex : TIN13A1S"
         :error="apogeeCodeError"
@@ -337,6 +339,7 @@ onMounted(async () => {
       />
       <FormField
         v-model="selectedPeriodId"
+        name="period_id"
         label="Période"
         :type="FormInputType.SELECT"
         :options="periodsOptions"
@@ -390,6 +393,7 @@ onMounted(async () => {
               v-if="rooms.length"
               :key="selection.type.id"
               v-model="selection.selectedRoomIds"
+              :name="`room_ids_${selection.type.id}`"
               :items="roomOptions"
               @change="handleRoomSelectionChange"
             />
@@ -402,7 +406,7 @@ onMounted(async () => {
       </template>
     </FormSection>
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleEdit"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Sauvegarder</FormButton
       >
       <button
@@ -413,11 +417,11 @@ onMounted(async () => {
         Supprimer
       </button>
     </FormActions>
-    <DeleteConfirmationPopup
-      :show="isDeleteConfirmationPopupVisible"
-      @delete="handleDelete"
-      @cancel="hideDeleteConfirmationPopup"
-    />
-    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
-  </div>
+  </form>
+  <DeleteConfirmationPopup
+    :show="isDeleteConfirmationPopupVisible"
+    @delete="handleDelete"
+    @cancel="hideDeleteConfirmationPopup"
+  />
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
 </template>

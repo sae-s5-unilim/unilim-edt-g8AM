@@ -26,7 +26,7 @@ const years = ref<Year[]>([]);
 onMounted(async () => {
   try {
     const response = await api.get('/years');
-    years.value = response.data;
+    years.value = response.data as Year[];
   } catch (error) {
     console.error('Erreur lors de la récupération des années:', error);
   }
@@ -59,22 +59,40 @@ const handleSubmit = async () => {
 
 <template>
   <Popup title="Nouvelle année" :show="show" @close="$emit('close')">
-    <div class="flex flex-col gap-6">
+    <form class="flex flex-col gap-6" @submit.prevent="handleSubmit">
       <div class="flex items-center gap-4">
         <label class="text-lg font-medium">Dupliquer une année précédente</label>
         <label class="flex items-center gap-2">
-          <input v-model="duplicateFromPrevious" type="radio" :value="true" class="w-4 h-4" />
+          <input
+            v-model="duplicateFromPrevious"
+            type="radio"
+            name="duplicate_from_previous"
+            :value="true"
+            class="w-4 h-4"
+          />
           Oui
         </label>
         <label class="flex items-center gap-2">
-          <input v-model="duplicateFromPrevious" type="radio" :value="false" class="w-4 h-4" />
+          <input
+            v-model="duplicateFromPrevious"
+            type="radio"
+            name="duplicate_from_previous"
+            :value="false"
+            class="w-4 h-4"
+          />
           Non
         </label>
       </div>
 
+      <!-- `required` : le navigateur refuse l'envoi tant que l'option vide est sélectionnée. -->
       <div v-if="duplicateFromPrevious" class="flex flex-col gap-2">
         <label class="text-lg font-medium">Calendriers précédents</label>
-        <select v-model="previousYear" class="border border-gray-300 rounded-lg p-2">
+        <select
+          v-model="previousYear"
+          name="previous_year_id"
+          class="border border-gray-300 rounded-lg p-2"
+          required
+        >
           <option value="" disabled selected>Sélectionner une année</option>
           <option v-for="year in years" :key="year.id" :value="year.id">
             {{ year.name }}
@@ -84,7 +102,12 @@ const handleSubmit = async () => {
 
       <div v-if="!duplicateFromPrevious" class="flex flex-col gap-2">
         <label class="text-lg font-medium">Périodicité</label>
-        <select v-model="periodicity" class="border border-gray-300 rounded-lg p-2">
+        <select
+          v-model="periodicity"
+          name="periodicity"
+          class="border border-gray-300 rounded-lg p-2"
+          required
+        >
           <option value="" disabled selected>Choisir une périodicité</option>
           <option value="SEMESTER">Semestre</option>
           <option value="TRIMESTER">Trimestre</option>
@@ -96,17 +119,20 @@ const handleSubmit = async () => {
         <input
           v-model="yearName"
           type="text"
+          name="name"
           class="border border-gray-300 rounded-lg p-2"
           placeholder="ex: 2024-2025"
+          pattern=".*\S.*"
+          required
         />
       </div>
 
       <button
+        type="submit"
         class="w-full bg-green-500 text-white py-2 rounded-lg hover:bg-green-600 transition-colors"
-        @click="handleSubmit"
       >
         Ajouter
       </button>
-    </div>
+    </form>
   </Popup>
 </template>

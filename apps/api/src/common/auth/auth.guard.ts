@@ -86,7 +86,7 @@ export class AuthGuard implements CanActivate {
     void _sessionVersion;
     return {
       ...rest,
-      mustChoosePassword: mustChoosePassword({ username: user.username, passwordHash }),
+      mustChoosePassword: mustChoosePassword({ passwordHash }),
     };
   }
 }

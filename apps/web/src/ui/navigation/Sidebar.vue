@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, computed } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
 import MenuItem from '@/ui/navigation/MenuItem.vue';
 import IconButton from '@/ui/IconButton.vue';
 import { MenuItem as MenuItemType } from '@/types/models/utils';
@@ -10,7 +10,12 @@ defineProps<{
   items: MenuItemType[];
 }>();
 
+const emit = defineEmits<{
+  (e: 'navigate'): void;
+}>();
+
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 
 /** Ferme la session côté API, puis ramène à l'écran de connexion. */
@@ -25,40 +30,67 @@ function toggleSidebar() {
   closed.value = !closed.value;
 }
 
-const currentPath = ref(window.location.pathname.split('/')[1]);
+function handleNavigate(path: string) {
+  emit('navigate');
+  void router.push('/' + path);
+}
+
+const currentPath = computed(() => route.path.split('/')[1] || '');
 </script>
 
 <template>
-  <div
+  <aside
     :class="[
-      'sidebar bg-white shadow-lg p-5 ml-4 my-auto rounded-xl relative transition-all duration-300 w-min flex flex-col gap-40',
+      'sidebar bg-white shadow-xl my-auto rounded-2xl relative transition-all duration-300 w-32 flex flex-col justify-between max-h-[calc(100vh-2rem)] z-30',
       { closed },
     ]"
+    aria-label="Navigation principale"
   >
-    <ul class="flex flex-col justify-center gap-8 h-min">
-      <MenuItem
-        v-for="item in items"
-        :key="item.route"
-        :item="item"
-        :active="currentPath === item.route"
-        @click="$router.push('/' + item.route)"
-      />
-    </ul>
-    <MenuItem
-      :item="{ iconClass: 'Power', label: 'Déconnexion', route: '/logout' }"
-      :active="false"
-      @click="logout"
-    />
+    <div
+      class="sidebar-content flex-1 w-full flex flex-col justify-between overflow-y-auto overflow-x-hidden p-2 sm:p-3"
+    >
+      <ul class="flex flex-col items-center justify-center gap-4 py-2">
+        <MenuItem
+          v-for="item in items"
+          :key="item.route"
+          :item="item"
+          :active="currentPath === item.route"
+          @click="handleNavigate(item.route)"
+        />
+      </ul>
+
+      <div class="pt-3 border-t border-slate-100 flex flex-col items-center">
+        <MenuItem
+          :item="{ iconClass: 'Power', label: 'Déconnexion', route: 'logout' }"
+          :active="false"
+          @click="logout"
+        />
+      </div>
+    </div>
+
+    <!-- Toggle button for desktop collapse -->
     <IconButton
-      class="toggle-button bg-gray-100 absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 shadow-sm"
+      class="toggle-button bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 absolute -right-3.5 top-6 shadow-md hidden lg:flex rounded-full z-40 transition-transform hover:scale-105"
       :icon-class="closed ? 'ChevronRight' : 'ChevronLeft'"
       small
+      title="Réduire / Agrandir le menu"
       @click="toggleSidebar"
     />
-  </div>
+  </aside>
 </template>
 
 <style scoped>
+.sidebar-content {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.sidebar-content::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-content::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
 .sidebar.closed {
   margin-left: -110px;
 }

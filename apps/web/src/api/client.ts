@@ -1,11 +1,20 @@
 import { apiErrorSchema } from '@unilim-edt/shared';
 import axios, { isAxiosError } from 'axios';
 
+import { apiCache, createCacheAdapter } from './cache';
+
+const defaultAdapter = axios.getAdapter(axios.defaults.adapter);
+
 /**
- * Client HTTP unique du front. En développement, Vite transmet `/api` à l'API NestJS
- * (voir vite.config.ts).
+ * Client HTTP unique du front avec cache intelligent et déduplication des requêtes.
+ * En développement, Vite transmet `/api` à l'API NestJS (voir vite.config.ts).
  */
-export const api = axios.create({ baseURL: '/api' });
+export const api = axios.create({
+  baseURL: '/api',
+  adapter: createCacheAdapter(defaultAdapter),
+});
+
+export { apiCache };
 
 const DEFAULT_MESSAGE = 'Une erreur inattendue est survenue.';
 

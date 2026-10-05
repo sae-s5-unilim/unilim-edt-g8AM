@@ -1,11 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import type { CreateUser, UpdateUser, User } from '@unilim-edt/shared';
+import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashPassword } from '../auth/password';
 import { MailService } from '../mail/mail.service';
 import { generateTemporaryPassword, temporaryPasswordMail } from './temporary-password';
 
-/** Les mots de passe ne sortent jamais de la base par cette API. */
+/**
+ * Champs lus en base. `passwordHash` n'est lu que pour calculer `hasPassword` : il est retiré
+ * par `toUser` et ne sort jamais de ce service.
+ */
 const PUBLIC_FIELDS = {
   id: true,
   username: true,
@@ -14,7 +18,15 @@ const PUBLIC_FIELDS = {
   lastName: true,
   acronym: true,
   role: true,
+  passwordHash: true,
 } as const;
+
+type UserRow = Prisma.UserGetPayload<{ select: typeof PUBLIC_FIELDS }>;
+
+const toUser = ({ passwordHash, ...user }: UserRow): User => ({
+  ...user,
+  hasPassword: passwordHash !== null,
+});
 
 @Injectable()
 export class UsersService {
@@ -25,12 +37,18 @@ export class UsersService {
     private readonly mail: MailService,
   ) {}
 
-  list(): Promise<User[]> {
-    return this.prisma.user.findMany({ select: PUBLIC_FIELDS, orderBy: { lastName: 'asc' } });
+  async list(): Promise<User[]> {
+    const users = await this.prisma.user.findMany({
+      select: PUBLIC_FIELDS,
+      orderBy: { lastName: 'asc' },
+    });
+    return users.map(toUser);
   }
 
-  get(id: number): Promise<User> {
-    return this.prisma.user.findUniqueOrThrow({ where: { id }, select: PUBLIC_FIELDS });
+  async get(id: number): Promise<User> {
+    return toUser(
+      await this.prisma.user.findUniqueOrThrow({ where: { id }, select: PUBLIC_FIELDS }),
+    );
   }
 
   /**
@@ -44,11 +62,11 @@ export class UsersService {
       select: PUBLIC_FIELDS,
     });
     await this.sendTemporaryPassword(user, password, 'création');
-    return user;
+    return toUser(user);
   }
 
-  update(id: number, data: UpdateUser): Promise<User> {
-    return this.prisma.user.update({ where: { id }, data, select: PUBLIC_FIELDS });
+  async update(id: number, data: UpdateUser): Promise<User> {
+    return toUser(await this.prisma.user.update({ where: { id }, data, select: PUBLIC_FIELDS }));
   }
 
   async remove(id: number): Promise<void> {
@@ -58,8 +76,19 @@ export class UsersService {
   /**
    * Remet un mot de passe provisoire et l'envoie. Le mot de passe personnel est effacé : sans
    * ça l'ancien continuerait de fonctionner et la réinitialisation ne servirait à rien.
+   * Refusée pour un administrateur (403).
    */
   async resetPassword(id: number): Promise<User> {
+    const targetUser = await this.prisma.user.findUniqueOrThrow({
+      where: { id },
+      select: { role: true },
+    });
+    if (targetUser.role === 'ADMIN') {
+      throw new ForbiddenException(
+        "Le mot de passe d'un administrateur ne peut pas être réinitialisé.",
+      );
+    }
+
     const password = generateTemporaryPassword();
     const user = await this.prisma.user.update({
       where: { id },
@@ -67,7 +96,7 @@ export class UsersService {
       select: PUBLIC_FIELDS,
     });
     await this.sendTemporaryPassword(user, password, 'réinitialisation');
-    return user;
+    return toUser(user);
   }
 
   /**
@@ -76,7 +105,7 @@ export class UsersService {
    * L'échec est tracé pour que l'administrateur puisse relancer une réinitialisation.
    */
   private async sendTemporaryPassword(
-    user: User,
+    user: UserRow,
     password: string,
     reason: 'création' | 'réinitialisation',
   ): Promise<void> {

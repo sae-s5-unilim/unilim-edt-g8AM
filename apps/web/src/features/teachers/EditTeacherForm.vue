@@ -6,7 +6,7 @@ import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import TeacherAvailabilities from '@/features/teachers/TeacherAvailabilities.vue';
 import { FormInputType, SelectOption } from '@/types/models/utils';
-import { reactive, ref, computed, watch, onMounted } from 'vue';
+import { reactive, ref, computed, watch, onMounted, useId } from 'vue';
 import {
   Teacher,
   TeacherUpdateInput,
@@ -26,6 +26,8 @@ const props = defineProps<{
 const emit = defineEmits(['successfullyEdited', 'successfullyDeleted', 'edited']);
 
 const teacherService = useTeacherService();
+
+const formId = useId();
 
 const editedTeacher = reactive<TeacherUpdateInput>({
   id: props.teacher.id,
@@ -156,13 +158,16 @@ const handleDelete = async () => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <FormField
-      v-model="selectedUserId"
-      label="Utilisateur"
-      :type="FormInputType.SELECT"
-      :options="userOptions"
-      :error="userError"
-    />
+    <form :id="formId" @submit.prevent="handleEdit">
+      <FormField
+        v-model="selectedUserId"
+        name="user_id"
+        label="Utilisateur"
+        :type="FormInputType.SELECT"
+        :options="userOptions"
+        :error="userError"
+      />
+    </form>
 
     <TeacherAvailabilities
       :availabilities="availabilities"
@@ -172,7 +177,7 @@ const handleDelete = async () => {
     />
 
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleEdit"
+      <FormButton type="submit" :form="formId" class="bg-green-500 text-white w-full sm:w-auto"
         >Sauvegarder</FormButton
       >
       <FormButton

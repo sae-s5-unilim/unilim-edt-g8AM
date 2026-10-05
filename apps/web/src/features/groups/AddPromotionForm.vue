@@ -100,8 +100,14 @@ watch(
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
-    <FormField v-model="promotion.name" label="Nom de la promotion" :error="nameError" required />
+  <form class="flex flex-col gap-6" @submit.prevent="handleAdd">
+    <FormField
+      v-model="promotion.name"
+      name="name"
+      label="Nom de la promotion"
+      :error="nameError"
+      required
+    />
     <div class="flex flex-col gap-2">
       <p class="text-base font-medium">Semestres concernés</p>
       <p v-if="semesterError" class="text-sm text-red-500">
@@ -111,15 +117,16 @@ watch(
       <MultiSelectCheckboxGrid
         v-else
         v-model="selectedSemesterIds"
+        name="semester_ids"
         :items="semesterOptions"
         :columns="3"
       />
     </div>
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Ajouter</FormButton
       >
     </FormActions>
-    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
-  </div>
+  </form>
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
 </template>

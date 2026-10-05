@@ -26,7 +26,7 @@ export const useTeacherService = () => {
           ...toLegacyAvailability(a),
           name: '',
           teacher_id: teacherId,
-          week_id: a.weekId ?? 0,
+          week_id: a.weekId,
         })),
       };
     } catch (error) {

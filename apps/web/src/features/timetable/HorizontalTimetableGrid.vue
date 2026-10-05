@@ -1200,7 +1200,6 @@ const hasEvents = computed(() => props.events.length > 0);
   font-size: 0.68rem;
   line-height: 1.2;
   color: #1f2937;
-  cursor: pointer;
   z-index: 10;
   white-space: normal;
 }

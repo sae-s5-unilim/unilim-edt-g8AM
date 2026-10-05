@@ -69,31 +69,40 @@ const handleAdd = () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
-    <FormField v-model="nameField" label="Nom de la salle" :error="nameError" required />
+  <form class="flex flex-col gap-6" @submit.prevent="handleAdd">
+    <FormField
+      v-model="nameField"
+      name="name"
+      label="Nom de la salle"
+      :error="nameError"
+      required
+    />
     <FormField
       v-model="seatCapacityField"
+      name="seat_capacity"
       label="Capacité assise"
       :type="FormInputType.NUMBER"
       min="0"
     />
     <FormField
       v-model="computerCapacityField"
+      name="computer_capacity"
       label="Postes informatiques"
       :type="FormInputType.NUMBER"
       min="0"
     />
     <FormField
       v-model="examCapacityField"
+      name="exam_capacity"
       label="Capacité examen"
       :type="FormInputType.NUMBER"
       min="0"
     />
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Ajouter</FormButton
       >
     </FormActions>
-    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
-  </div>
+  </form>
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
 </template>

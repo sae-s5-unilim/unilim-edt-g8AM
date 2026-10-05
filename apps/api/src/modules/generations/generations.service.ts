@@ -41,6 +41,7 @@ function toGeneration(row: GenerationRow): Generation {
     constraints: constraints.success ? constraints.data : defaults,
     status: row.status,
     errors: errors === null ? null : errors.success ? errors.data : [],
+
     placedCount: row.placedCount,
     failureReason: row.failureReason,
     createdAt: row.createdAt.toISOString(),
