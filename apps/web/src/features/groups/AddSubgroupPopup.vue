@@ -50,7 +50,7 @@ const handleHasBeenEdited = () => {
   <Popup title="Ajouter un sous-groupe" :show="true" @close="handleCancel">
     <AddSubgroupForm
       :group-id
-      @successfully-added="$emit('successfullyAdded')"
+      @successfully-added="$emit('successfullyAdded', $event)"
       @edited="handleHasBeenEdited"
     />
   </Popup>

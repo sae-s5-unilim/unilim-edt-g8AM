@@ -42,17 +42,26 @@ const hideAddGroupPopup = () => (isAddGroupPopupVisible.value = false);
 const showEditGroupPopup = (groupId: number) => (groupToEditId.value = groupId);
 const hideEditGroupPopup = () => (groupToEditId.value = undefined);
 
-const fetchGroups = () => {
+const fetchGroups = (forceRefresh = false) => {
   groupService
-    .getGroups(props.promotionId, props.yearId ?? 1)
-    .then(
-      (returnedGroups) =>
-        (groups.value = returnedGroups.map((group) => ({
-          ...group,
-          name: group.name,
-        }))),
-    )
-    .catch((error) => (errorMessage.value = error));
+    .getGroups(props.promotionId, props.yearId ?? 1, forceRefresh)
+    .then((returnedGroups) => {
+      const mapped = returnedGroups.map((group) => ({
+        ...group,
+        name: group.name,
+      }));
+      if (groups.value && forceRefresh) {
+        for (const current of groups.value) {
+          if (!mapped.some((g) => g.id === current.id)) {
+            mapped.push(current);
+          }
+        }
+      }
+      groups.value = mapped;
+    })
+    .catch((error) => {
+      errorMessage.value = error;
+    });
 };
 
 watch(
@@ -63,7 +72,7 @@ watch(
 
 watch(
   () => props.subgroupEditedTrigger,
-  () => fetchGroups(),
+  () => fetchGroups(true),
 );
 
 const handleSelect = (item: number) => {
@@ -74,15 +83,24 @@ const handleAdd = () => {
   showAddGroupPopup();
 };
 
-const handleSuccessfullyAdded = () => {
+const handleSuccessfullyAdded = (newGroup?: Group) => {
   hideAddGroupPopup();
-  fetchGroups();
-  emit('successfullyAdded');
+  if (newGroup && newGroup.id) {
+    if (!groups.value) groups.value = [];
+    if (!groups.value.some((g) => g.id === newGroup.id)) {
+      groups.value.push({
+        ...newGroup,
+        name: newGroup.name,
+      });
+    }
+  }
+  fetchGroups(true);
+  emit('successfullyAdded', newGroup);
 };
 
 const handleSuccessfullyEdited = (group: Group) => {
   hideEditGroupPopup();
-  fetchGroups();
+  fetchGroups(true);
   emit('successfullyEdited', group);
 };
 

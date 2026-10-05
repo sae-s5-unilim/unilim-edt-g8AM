@@ -58,16 +58,23 @@ const formatPromotionLabel = (promotion: Promotion) => {
   return `${promotion.name} (${semestersList})`;
 };
 
-const fetchPromotions = () => {
+const fetchPromotions = (forceRefresh = false) => {
   promotionService
-    .getPromotions(props.yearId)
-    .then(
-      (returnedPromotions: Promotion[]) =>
-        (promotions.value = returnedPromotions.map((promotion) => ({
-          ...promotion,
-          name: formatPromotionLabel(promotion),
-        }))),
-    )
+    .getPromotions(props.yearId, forceRefresh)
+    .then((returnedPromotions: Promotion[]) => {
+      const mapped = returnedPromotions.map((promotion) => ({
+        ...promotion,
+        name: formatPromotionLabel(promotion),
+      }));
+      if (promotions.value) {
+        for (const current of promotions.value) {
+          if (!mapped.some((p) => p.id === current.id)) {
+            mapped.push(current);
+          }
+        }
+      }
+      promotions.value = mapped;
+    })
     .catch(showError);
 };
 
@@ -79,21 +86,30 @@ const handleAdd = () => {
   showAddPromotionPopup();
 };
 
-const handleSuccessfullyAdded = () => {
+const handleSuccessfullyAdded = (newPromotion?: Promotion) => {
   hideAddPromotionPopup();
-  fetchPromotions();
-  emit('successfullyAdded');
+  if (newPromotion && newPromotion.id) {
+    if (!promotions.value) promotions.value = [];
+    if (!promotions.value.some((p) => p.id === newPromotion.id)) {
+      promotions.value.push({
+        ...newPromotion,
+        name: formatPromotionLabel(newPromotion),
+      });
+    }
+  }
+  fetchPromotions(true);
+  emit('successfullyAdded', newPromotion);
 };
 
 const handleSuccessfullyEdited = (promotion: Promotion) => {
   hideEditPromotionPopup();
-  fetchPromotions();
+  fetchPromotions(true);
   emit('successfullyEdited', promotion);
 };
 
 const handleSuccessfullyDeleted = (id: number) => {
   hideEditPromotionPopup();
-  fetchPromotions();
+  fetchPromotions(true);
   emit('successfullyDeleted', id);
 };
 </script>

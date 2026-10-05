@@ -39,9 +39,9 @@ export const DEFAULT_CACHE_RULES: CacheRule[] = [
   { pattern: /^\/roles(\/|$|\?)/, ttl: 30 * 60 * 1000, persist: true },
 
   // Données de structure
-  { pattern: /^\/promotions(\/|$|\?)/, ttl: 5 * 60 * 1000 },
-  { pattern: /^\/groups(\/|$|\?)/, ttl: 5 * 60 * 1000 },
-  { pattern: /^\/subgroups(\/|$|\?)/, ttl: 5 * 60 * 1000 },
+  { pattern: /^\/promotions(\/|$|\?)/, ttl: 0 },
+  { pattern: /^\/groups(\/|$|\?)/, ttl: 0 },
+  { pattern: /^\/subgroups(\/|$|\?)/, ttl: 0 },
   { pattern: /^\/rooms(\/|$|\?)/, ttl: 5 * 60 * 1000 },
   { pattern: /^\/users(\/|$|\?)/, ttl: 5 * 60 * 1000 },
 
@@ -206,6 +206,32 @@ export class ApiCacheManager {
       }
     }
 
+    for (const key of Array.from(this.inFlightRequests.keys())) {
+      if (regex.test(key)) {
+        this.inFlightRequests.delete(key);
+      }
+    }
+
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const toRemove: string[] = [];
+        for (let i = 0; i < window.sessionStorage.length; i++) {
+          const sKey = window.sessionStorage.key(i);
+          if (sKey && sKey.startsWith(STORAGE_PREFIX)) {
+            const rawKey = sKey.slice(STORAGE_PREFIX.length);
+            if (regex.test(rawKey)) {
+              toRemove.push(sKey);
+            }
+          }
+        }
+        for (const k of toRemove) {
+          window.sessionStorage.removeItem(k);
+        }
+      } catch {
+        // Ignorer
+      }
+    }
+
     return count;
   }
 
@@ -213,7 +239,8 @@ export class ApiCacheManager {
    * Invalide automatiquement les caches associés lors des mutations (POST, PUT, PATCH, DELETE).
    */
   public invalidateOnMutation(url: string, _method: string): void {
-    const cleanUrl = url.startsWith('/') ? url : `/${url}`;
+    const rawUrl = url.startsWith('/') ? url : `/${url}`;
+    const cleanUrl = rawUrl.replace(/^\/api\/?/, '/');
 
     if (/^\/labels(\/|$|\?)/.test(cleanUrl)) {
       this.invalidate(/labels/);
@@ -222,32 +249,32 @@ export class ApiCacheManager {
       this.invalidate(/promotions/);
       this.invalidate(/teachers/);
       this.invalidate(/teachings/);
-    } else if (/^\/(promotions|groups|subgroups)/.test(cleanUrl)) {
+    } else if (/(promotions|groups|subgroups)/.test(cleanUrl)) {
       this.invalidate(/promotions/);
       this.invalidate(/groups/);
       this.invalidate(/subgroups/);
-      this.invalidate(/years.*promotions/);
-    } else if (/^\/(teachers|teacher-availabilities)/.test(cleanUrl)) {
+      this.invalidate(/years/);
+    } else if (/(teachers|teacher-availabilities)/.test(cleanUrl)) {
       this.invalidate(/teachers/);
       this.invalidate(/years.*teachers/);
       this.invalidate(/teachings.*teachers/);
-    } else if (/^\/teachings/.test(cleanUrl)) {
+    } else if (/teachings/.test(cleanUrl)) {
       this.invalidate(/teachings/);
       this.invalidate(/years.*teachings/);
       this.invalidate(/planning/);
-    } else if (/^\/(rooms|room-availabilities)/.test(cleanUrl)) {
+    } else if (/(rooms|room-availabilities)/.test(cleanUrl)) {
       this.invalidate(/rooms/);
-    } else if (/^\/users/.test(cleanUrl)) {
+    } else if (/users/.test(cleanUrl)) {
       this.invalidate(/users/);
       this.invalidate(/teachers/);
-    } else if (/^\/(timetable-entries|slots|generations)/.test(cleanUrl)) {
+    } else if (/(timetable-entries|slots|generations)/.test(cleanUrl)) {
       this.invalidate(/timetable-entries/);
       this.invalidate(/planning/);
       this.invalidate(/generations/);
       this.invalidate(/stats/);
     } else {
       // Invalidation générique par préfixe
-      const prefix = cleanUrl.split('/')[1];
+      const prefix = cleanUrl.split('/').filter(Boolean)[0];
       if (prefix) {
         this.invalidate(new RegExp(prefix));
       }
@@ -315,9 +342,28 @@ export function createCacheAdapter(defaultAdapter: AxiosAdapter): AxiosAdapter {
       customConfig.forceRefresh === true ||
       (typeof cacheOption === 'object' && cacheOption?.forceRefresh === true);
 
-    // 2. Si le cache est explicitement désactivé
-    if (cacheOption === false) {
-      return defaultAdapter(config);
+    // 2. Si le cache est explicitement désactivé ou forcé à rafraîchir
+    if (cacheOption === false || forceRefresh) {
+      if (!config.headers) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        config.headers = {} as any;
+      }
+      config.headers['Cache-Control'] = 'no-cache';
+      config.headers['Pragma'] = 'no-cache';
+      config.params = { ...config.params, _t: Date.now() };
+
+      const baseKey = apiCache.generateKey({
+        ...config,
+        params: config.params ? { ...config.params, _t: undefined } : undefined,
+      });
+      apiCache.removeInFlight(baseKey);
+
+      const response = await defaultAdapter(config);
+      const resolved = apiCache.resolveTtl(config.url || '');
+      if (resolved.ttl > 0) {
+        apiCache.set(baseKey, response, resolved.ttl, resolved.persist);
+      }
+      return response;
     }
 
     const cacheKey = apiCache.generateKey(config);
