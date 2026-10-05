@@ -89,10 +89,10 @@ describe('Administration des utilisateurs', () => {
     });
   });
 
-    // Vérifie qu’un administrateur peut supprimer un autre administrateur.
-  it('permet à un administrateur de supprimer un autre administrateur', async () => {
-    await request(asAdmin.getHttpServer()).delete(`/api/users/${targetAdminId}`).expect(204);
-    await request(asAdmin.getHttpServer()).get(`/api/users/${targetAdminId}`).expect(404);
+  // Vérifie qu’un administrateur ne peut pas supprimer un autre administrateur.
+  it('refuse la suppression d’un compte administrateur', async () => {
+    await request(asAdmin.getHttpServer()).delete(`/api/users/${targetAdminId}`).expect(403);
+    await request(asAdmin.getHttpServer()).get(`/api/users/${targetAdminId}`).expect(200);
   });
 
   // Vérifie que la réinitialisation signale clairement sa non-implémentation actuelle.
