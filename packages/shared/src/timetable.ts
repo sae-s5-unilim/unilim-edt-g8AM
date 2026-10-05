@@ -77,6 +77,15 @@ export const listTimetableEntriesQuerySchema = z
   );
 export type ListTimetableEntriesQuery = z.infer<typeof listTimetableEntriesQuerySchema>;
 
+export const placementOptionsQuerySchema = z.object({ timetableId: queryIdSchema });
+export type PlacementOptionsQuery = z.infer<typeof placementOptionsQuerySchema>;
+
+/** Pour chaque jour (0 = lundi … 5 = samedi), les heures de début sans conflit. */
+export interface PlacementOptions {
+  availability: Record<number, Record<string, boolean>>;
+  durationMinutes: number;
+}
+
 /** Jour et heure vont ensemble : un cours est posé, ou il ne l'est pas. */
 const placementFields = {
   weekday: weekdaySchema.nullish(),
