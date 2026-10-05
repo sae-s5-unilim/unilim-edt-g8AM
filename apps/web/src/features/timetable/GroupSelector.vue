@@ -157,146 +157,56 @@ function buildGroupValue(groupId: number) {
 function buildSubgroupValue(subgroupId: number) {
   return `${SUBGROUP_PREFIX}${subgroupId}`;
 }
+
+const isExpanded = ref(!props.modelValue);
+
+const selectedGroupDisplay = computed(() => {
+  if (!props.modelValue) return 'Sélectionner un groupe';
+  if (isPromoSelection(props.modelValue)) {
+    return `Promo ${extractYearLabel(props.modelValue)}`;
+  }
+  const id = extractId(props.modelValue);
+  for (const year of props.years) {
+    const found = year.groups.find((g) => g.id.toString() === id || g.name === props.modelValue);
+    if (found) return `${year.label} · ${found.name}`;
+  }
+  return props.modelValue;
+});
+
+function handleSelectGroup(group: string) {
+  selectGroup(group);
+  isExpanded.value = false;
+}
 </script>
 
 <template>
-  <div class="flex flex-col p-6 bg-white rounded-3xl shadow-lg" style="height: 70vh">
-    <h1 class="text-2xl font-bold mb-4">Groupes</h1>
+  <div
+    class="flex flex-col p-4 sm:p-5 bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 transition-all"
+  >
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <h1 class="text-lg sm:text-xl font-bold text-slate-800">Groupes</h1>
+        <span
+          class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800 max-w-[200px] sm:max-w-none truncate"
+        >
+          {{ selectedGroupDisplay }}
+        </span>
+      </div>
 
-    <div class="relative mb-4">
-      <svg
-        class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-        />
-      </svg>
-      <input
-        v-model="search"
-        type="text"
-        placeholder="Rechercher un groupe..."
-        class="w-full rounded-lg border border-gray-300 bg-white pl-10 pr-9 py-2.5 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
-      />
-      <button
-        v-if="search"
-        type="button"
-        class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
-        title="Effacer la recherche"
-        @click="search = ''"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M6 18L18 6M6 6l12 12"
-          />
-        </svg>
-      </button>
-    </div>
-
-    <div class="flex items-center gap-2 mb-4">
-      <slot name="actions"></slot>
-    </div>
-
-    <div v-if="loading" class="overflow-y-auto scrollbar-visible flex-1">
-      <div class="flex flex-col gap-4">
-        <div v-for="index in 3" :key="index">
-          <div class="flex items-center justify-between mb-3">
-            <div class="flex items-center gap-2.5">
-              <div class="h-5 w-20 bg-gray-300 rounded"></div>
-              <div class="h-5 w-8 bg-indigo-100 rounded-full"></div>
-            </div>
-            <div class="h-8 w-32 bg-gray-300 rounded-lg"></div>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <div v-for="slot in 8" :key="slot" class="h-9 w-16 bg-gray-300 rounded-lg" />
-          </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2">
+          <slot name="actions"></slot>
         </div>
-      </div>
-    </div>
-
-    <div v-else class="overflow-y-auto scrollbar-visible flex-1">
-      <div v-if="hasResults" class="flex flex-col gap-4">
-        <section v-for="year in groupsHierarchy" :key="year.label" class="group-selector__year">
-          <div class="flex items-center justify-between mb-3">
-            <div class="flex items-center gap-2.5">
-              <h3 class="text-sm font-bold text-gray-800">
-                {{ year.label }}
-              </h3>
-              <span class="text-xs font-semibold bg-indigo-50 px-2 py-0.5 rounded-full">
-                {{ year.groups.length }}
-              </span>
-            </div>
-            <button
-              v-if="!search"
-              type="button"
-              class="group-selector__promo-button"
-              :class="{
-                'group-selector__promo-button--active':
-                  isPromoSelection(modelValue) && extractYearLabel(modelValue) === year.label,
-              }"
-              @click="selectGroup(buildPromoValue(year.label))"
-            >
-              Promo entière
-            </button>
-          </div>
-
-          <div class="flex flex-wrap gap-2">
-            <template v-for="item in year.groupStructure" :key="item.id">
-              <button
-                v-if="item.type === 'group'"
-                type="button"
-                class="group-selector__button"
-                :class="{
-                  'group-selector__button--active': modelValue === buildGroupValue(item.id),
-                }"
-                @click="selectGroup(buildGroupValue(item.id))"
-              >
-                {{ item.name }}
-              </button>
-
-              <template v-if="item.type === 'group' && item.subgroups?.length > 0">
-                <button
-                  v-for="subgroup in item.subgroups"
-                  :key="subgroup.id"
-                  type="button"
-                  class="group-selector__button group-selector__button--subgroup"
-                  :class="{
-                    'group-selector__button--active':
-                      modelValue === buildSubgroupValue(subgroup.id),
-                  }"
-                  @click="selectGroup(buildSubgroupValue(subgroup.id))"
-                >
-                  {{ subgroup.name }}
-                </button>
-              </template>
-
-              <button
-                v-if="item.type !== 'group'"
-                type="button"
-                class="group-selector__button group-selector__button--subgroup"
-                :class="{
-                  'group-selector__button--active': modelValue === buildSubgroupValue(item.id),
-                }"
-                @click="selectGroup(buildSubgroupValue(item.id))"
-              >
-                {{ item.name }}
-              </button>
-            </template>
-          </div>
-        </section>
-      </div>
-      <div v-else class="flex flex-col items-center justify-center py-16 px-4">
-        <div class="rounded-full bg-gradient-to-br from-indigo-50 to-purple-50 p-4 mb-4">
+        <button
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs sm:text-sm font-medium text-slate-700 transition"
+          :title="isExpanded ? 'Masquer la liste des groupes' : 'Changer de groupe'"
+          @click="isExpanded = !isExpanded"
+        >
+          <span>{{ isExpanded ? 'Masquer' : 'Changer' }}</span>
           <svg
-            class="w-12 h-12 text-indigo-400"
+            class="w-4 h-4 transition-transform duration-200"
+            :class="{ 'rotate-180': isExpanded }"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -305,14 +215,162 @@ function buildSubgroupValue(subgroupId: number) {
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
-              d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+              d="M19 9l-7 7-7-7"
             />
           </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Panneau dépliable de sélection des groupes -->
+    <div v-show="isExpanded" class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-3">
+      <div class="relative">
+        <svg
+          class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+          />
+        </svg>
+        <input
+          v-model="search"
+          type="text"
+          placeholder="Rechercher un groupe..."
+          class="w-full rounded-lg border border-gray-300 bg-white pl-9 pr-8 py-2 text-xs sm:text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
+        />
+        <button
+          v-if="search"
+          type="button"
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+          title="Effacer la recherche"
+          @click="search = ''"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <div v-if="loading" class="overflow-y-auto max-h-60 sm:max-h-72">
+        <div class="flex flex-col gap-4">
+          <div v-for="index in 3" :key="index">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2.5">
+                <div class="h-5 w-20 bg-gray-300 rounded"></div>
+                <div class="h-5 w-8 bg-indigo-100 rounded-full"></div>
+              </div>
+              <div class="h-8 w-32 bg-gray-300 rounded-lg"></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <div v-for="slot in 8" :key="slot" class="h-9 w-16 bg-gray-300 rounded-lg" />
+            </div>
+          </div>
         </div>
-        <p class="text-sm font-semibold text-gray-700 mb-1">Aucun groupe trouvé</p>
-        <p class="text-xs text-gray-500 text-center">
-          Essayez une autre recherche ou effacez les filtres
-        </p>
+      </div>
+
+      <div v-else class="overflow-y-auto max-h-60 sm:max-h-80">
+        <div v-if="hasResults" class="flex flex-col gap-4">
+          <section v-for="year in groupsHierarchy" :key="year.label" class="group-selector__year">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2.5">
+                <h3 class="text-sm font-bold text-gray-800">
+                  {{ year.label }}
+                </h3>
+                <span class="text-xs font-semibold bg-indigo-50 px-2 py-0.5 rounded-full">
+                  {{ year.groups.length }}
+                </span>
+              </div>
+              <button
+                v-if="!search"
+                type="button"
+                class="group-selector__promo-button"
+                :class="{
+                  'group-selector__promo-button--active':
+                    isPromoSelection(modelValue) && extractYearLabel(modelValue) === year.label,
+                }"
+                @click="handleSelectGroup(buildPromoValue(year.label))"
+              >
+                Promo entière
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <template v-for="item in year.groupStructure" :key="item.id">
+                <button
+                  v-if="item.type === 'group'"
+                  type="button"
+                  class="group-selector__button"
+                  :class="{
+                    'group-selector__button--active': modelValue === buildGroupValue(item.id),
+                  }"
+                  @click="handleSelectGroup(buildGroupValue(item.id))"
+                >
+                  {{ item.name }}
+                </button>
+
+                <template v-if="item.type === 'group' && item.subgroups?.length > 0">
+                  <button
+                    v-for="subgroup in item.subgroups"
+                    :key="subgroup.id"
+                    type="button"
+                    class="group-selector__button group-selector__button--subgroup"
+                    :class="{
+                      'group-selector__button--active':
+                        modelValue === buildSubgroupValue(subgroup.id),
+                    }"
+                    @click="handleSelectGroup(buildSubgroupValue(subgroup.id))"
+                  >
+                    {{ subgroup.name }}
+                  </button>
+                </template>
+
+                <button
+                  v-if="item.type !== 'group'"
+                  type="button"
+                  class="group-selector__button group-selector__button--subgroup"
+                  :class="{
+                    'group-selector__button--active': modelValue === buildSubgroupValue(item.id),
+                  }"
+                  @click="handleSelectGroup(buildSubgroupValue(item.id))"
+                >
+                  {{ item.name }}
+                </button>
+              </template>
+            </div>
+          </section>
+        </div>
+        <div v-else class="flex flex-col items-center justify-center py-16 px-4">
+          <div class="rounded-full bg-gradient-to-br from-indigo-50 to-purple-50 p-4 mb-4">
+            <svg
+              class="w-12 h-12 text-indigo-400"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+              />
+            </svg>
+          </div>
+          <p class="text-sm font-semibold text-gray-700 mb-1">Aucun groupe trouvé</p>
+          <p class="text-xs text-gray-500 text-center">
+            Essayez une autre recherche ou effacez les filtres
+          </p>
+        </div>
       </div>
     </div>
   </div>

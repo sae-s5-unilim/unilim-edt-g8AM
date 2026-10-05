@@ -36,6 +36,8 @@ export interface User {
   lastName: string;
   acronym: string;
   role: Role;
+  /** Vrai si le mot de passe définitif est posé ; faux tant qu'il ne reste que le provisoire. */
+  hasPassword: boolean;
 }
 
 export const createUserSchema = z.object({
@@ -83,6 +85,12 @@ export const createYearSchema = z.object({
   weekCount: z.number().int().min(0).max(60).default(0),
 });
 export type CreateYear = z.input<typeof createYearSchema>;
+
+/** Duplication d'une année : seul le nom de la nouvelle année est à fournir. */
+export const cloneYearSchema = z.object({
+  name: requiredText(),
+});
+export type CloneYear = z.input<typeof cloneYearSchema>;
 
 export interface Alert {
   id: number;

@@ -8,14 +8,31 @@ export interface Label {
   name: string | null;
 }
 
-/** Libellés critiques inlinés pour affichage immédiat sans blocage de rendu */
+/** Libellés par défaut inlinés pour affichage immédiat sans blocage de rendu */
 const INLINED_DEFAULT_LABELS: Label[] = [
-  { id: 1, original_name: 'Promotion', name: null },
-  { id: 2, original_name: 'Groupe', name: null },
-  { id: 3, original_name: 'Sous-groupe', name: null },
-  { id: 4, original_name: 'Enseignant', name: null },
-  { id: 5, original_name: 'Enseignement', name: null },
-  { id: 6, original_name: 'Salle', name: null },
+  { id: 1, original_name: 'Enseignants', name: null },
+  { id: 2, original_name: 'Enseignements', name: null },
+  { id: 3, original_name: 'Mode Enseignants', name: null },
+  { id: 4, original_name: 'Mode Enseignements', name: null },
+  { id: 5, original_name: 'Groupes', name: null },
+  { id: 6, original_name: 'Calendrier Prévisionnel', name: null },
+  { id: 7, original_name: 'Calendrier Prévisionnels', name: null },
+  { id: 8, original_name: 'Enseignants/Enseignements', name: null },
+  { id: 9, original_name: 'Mode Édition', name: null },
+  { id: 10, original_name: 'SAE', name: null },
+  { id: 11, original_name: 'CM', name: null },
+  { id: 12, original_name: 'TD', name: null },
+  { id: 13, original_name: 'TP', name: null },
+  { id: 14, original_name: 'M3C', name: null },
+  { id: 15, original_name: 'Initiale', name: null },
+  { id: 16, original_name: 'Continue', name: null },
+  { id: 17, original_name: 'Promotion', name: null },
+  { id: 18, original_name: 'Groupe', name: null },
+  { id: 19, original_name: 'Demi-groupe', name: null },
+  { id: 20, original_name: 'EDT', name: null },
+  { id: 21, original_name: 'Service', name: null },
+  { id: 22, original_name: 'Configurations', name: null },
+  { id: 23, original_name: 'Déconnexion', name: null },
 ];
 
 const STORAGE_KEY = 'edt_inlined_labels';

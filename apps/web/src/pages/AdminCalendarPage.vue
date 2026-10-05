@@ -11,6 +11,11 @@ import CalendarTable from '@/features/calendar/CalendarTable.vue';
 
 const teachers = ref<Teacher[]>([]);
 const selectedTeacherIds = ref<number[]>([]);
+const showTeachers = ref(typeof window !== 'undefined' ? window.innerWidth >= 1280 : true);
+
+function toggleTeachers() {
+  showTeachers.value = !showTeachers.value;
+}
 
 onMounted(async () => {
   try {

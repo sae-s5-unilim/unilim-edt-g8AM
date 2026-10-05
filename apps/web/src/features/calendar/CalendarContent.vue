@@ -32,7 +32,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div style="max-width: calc(100% - 3rem)" class="calendar-content">
+  <div class="calendar-content w-full">
     <!-- Header avec son propre scroll -->
     <div ref="headerRef" class="overflow-x-scroll hide-scrollbar">
       <CalendarHeader :biggest-c-m="biggestCM" :biggest-t-d="biggestTD" :biggest-t-p="biggestTP" />
