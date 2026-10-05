@@ -80,19 +80,20 @@ const handleAdd = () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <form class="flex flex-col gap-6" @submit.prevent="handleAdd">
     <FormField
       v-model="selectedUserId"
+      name="user_id"
       label="Utilisateur"
       :type="FormInputType.SELECT"
       :options="userOptions"
       :error="userError"
     />
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleAdd"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Ajouter</FormButton
       >
     </FormActions>
-    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
-  </div>
+  </form>
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
 </template>

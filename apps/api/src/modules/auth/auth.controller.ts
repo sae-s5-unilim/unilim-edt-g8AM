@@ -1,8 +1,10 @@
 import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
 import {
   loginSchema,
+  changePasswordSchema,
   personalPasswordSchema,
   type AuthenticatedUser,
+  type ChangePassword,
   type Login,
   type PersonalPassword,
 } from '@unilim-edt/shared';
@@ -46,7 +48,11 @@ export class AuthController {
     const user = await this.auth.login(body);
     setSessionCookie(
       response,
-      createSessionValue(user.id, this.auth.sessionSecret),
+      createSessionValue(
+        user.id,
+        await this.auth.getSessionVersion(user.id),
+        this.auth.sessionSecret,
+      ),
       this.auth.secureCookies,
     );
     return user;
@@ -67,7 +73,28 @@ export class AuthController {
   async personalPassword(
     @Body(new ZodValidationPipe(personalPasswordSchema)) body: PersonalPassword,
     @Me() me: CurrentUser,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    await this.auth.setPersonalPassword(me.id, body);
+    const sessionVersion = await this.auth.setPersonalPassword(me.id, body);
+    setSessionCookie(
+      response,
+      createSessionValue(me.id, sessionVersion, this.auth.sessionSecret),
+      this.auth.secureCookies,
+    );
+  }
+
+  @Post('change-password')
+  @HttpCode(204)
+  async changePassword(
+    @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePassword,
+    @Me() me: CurrentUser,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const sessionVersion = await this.auth.changePassword(me.id, body);
+    setSessionCookie(
+      response,
+      createSessionValue(me.id, sessionVersion, this.auth.sessionSecret),
+      this.auth.secureCookies,
+    );
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, useId } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
@@ -11,6 +11,8 @@ import { SlotType } from '@/types/models/calendars';
 const calendarStore = useCalendarStore();
 const showPopup = computed(() => calendarStore.showingAddCalendarPopup);
 const popupData = computed(() => calendarStore.addCalendarPopupData);
+
+const formId = useId();
 const emit = defineEmits<{
   (event: 'slot-created'): void;
 }>();
@@ -86,6 +88,7 @@ const fetchTeacherOptions = async () => {
     return;
   }
 
+  teachersError.value = '';
   try {
     teachersLoading.value = true;
     teachersError.value = null;
@@ -227,17 +230,19 @@ const closePopup = () => {
 
 const modifyCalendar = async () => {
   if (!popupData.value) return;
-
+  teachersError.value = '';
   try {
     const parsedDuration = parseFloat(slotDuration.value);
 
     if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
       console.error('Durée invalide pour le créneau.');
+      teachersError.value = 'La durée du créneau est invalide';
       return;
     }
 
     if (!selectedTeacherIds.value.length) {
       console.error('Aucun enseignant sélectionné pour le créneau.');
+      teachersError.value = "Aucun enseignant n'a été sélèctionné";
       return;
     }
 
@@ -262,6 +267,7 @@ const modifyCalendar = async () => {
     emit('slot-created');
   } catch (error) {
     console.error('Erreur lors de la sauvegarde:', error);
+    teachersError.value = "Une erreur est survenue lors de l'enregistrement";
   }
 };
 </script>
@@ -269,7 +275,7 @@ const modifyCalendar = async () => {
 <template>
   <Popup title="Ajout d'un horaire" :show="showPopup" @close="closePopup">
     <template #content>
-      <div class="space-y-4">
+      <form :id="formId" class="space-y-4" @submit.prevent="modifyCalendar">
         <!-- Professeurs -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -304,6 +310,7 @@ const modifyCalendar = async () => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
+              name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="teachersLoading || teachersMaxReached"
             >
@@ -345,6 +352,7 @@ const modifyCalendar = async () => {
           <input
             v-model="slotDuration"
             type="text"
+            name="duration"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
@@ -356,6 +364,7 @@ const modifyCalendar = async () => {
             <input
               v-model="evaluation"
               type="checkbox"
+              name="is_evaluation"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span class="text-base text-gray-700">Évaluation</span>
@@ -365,6 +374,7 @@ const modifyCalendar = async () => {
             <input
               v-model="replaced"
               type="checkbox"
+              name="is_replaced"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span class="text-base text-gray-700">Remplacé</span>
@@ -374,16 +384,19 @@ const modifyCalendar = async () => {
             <input
               v-model="neutralized"
               type="checkbox"
+              name="is_neutralized"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span class="text-base text-gray-700">Neutralisé</span>
           </label>
         </div>
-      </div>
+      </form>
     </template>
 
     <template #footer>
       <button
+        type="submit"
+        :form="formId"
         :disabled="!slotDuration"
         :class="[
           'w-full py-3 px-4 rounded-lg transition-colors',
@@ -391,7 +404,6 @@ const modifyCalendar = async () => {
             ? 'bg-emerald-500 text-white hover:bg-emerald-600'
             : 'bg-gray-300 text-gray-500 cursor-not-allowed',
         ]"
-        @click="modifyCalendar"
       >
         Valider
       </button>
@@ -400,7 +412,7 @@ const modifyCalendar = async () => {
 
   <CloseWithoutSaveConfirmationPopup
     :show="showConfirmation"
-    @confirm="confirmClose"
+    @close="confirmClose"
     @cancel="cancelClose"
   />
 </template>

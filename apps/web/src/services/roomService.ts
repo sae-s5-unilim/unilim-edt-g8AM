@@ -13,7 +13,7 @@ const toLegacyRoom = (room: ApiRoom, availabilities: Availability[] = []): Room 
     ...toLegacyAvailability(a),
     name: '',
     room_id: room.id,
-    week_id: a.weekId ?? 0,
+    week_id: a.weekId,
   })),
 });
 

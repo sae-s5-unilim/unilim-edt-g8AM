@@ -1,0 +1,37 @@
+{
+    # Activer explicitement les protocoles HTTP/1.1, HTTP/2 et HTTP/3 (QUIC)
+    servers {
+        protocols h1 h2 h3
+    }
+}
+
+# Hôtes locaux supportés
+https://localhost:{$GATEWAY_HTTPS_PORT:443}, https://127.0.0.1:{$GATEWAY_HTTPS_PORT:443} {
+    # Certificat TLS interne automatique généré par Caddy
+    tls internal
+
+    # Entête Alt-Svc indispensable pour négocier HTTP/3 via QUIC sur le port HTTPS
+    header {
+        Alt-Svc 'h3=":{$GATEWAY_HTTPS_PORT:443}"; ma=2592000'
+        X-Content-Type-Options nosniff
+        X-Frame-Options SAMEORIGIN
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+
+    # Transmission des requêtes API vers le backend NestJS
+    handle /api/* {
+        reverse_proxy {$API_UPSTREAM:api:3000}
+    }
+
+    # Frontend Vue 3 (Single Page Application)
+    handle {
+        root * /srv/web
+        try_files {path} /index.html
+        file_server
+    }
+}
+
+# Redirection automatique du trafic HTTP vers HTTPS
+http://localhost:{$GATEWAY_HTTP_PORT:80}, http://127.0.0.1:{$GATEWAY_HTTP_PORT:80} {
+    redir https://{host}:{$GATEWAY_HTTPS_PORT:443}{uri} permanent
+}

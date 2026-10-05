@@ -6,7 +6,10 @@ import type { User } from '../../generated/prisma/client';
  * Utilisateur connecté, tel que l'API le connaît : jamais ses empreintes de mots de passe,
  * mais l'information de savoir s'il doit encore choisir son mot de passe personnel.
  */
-export type CurrentUser = Omit<User, 'passwordHash' | 'temporaryPasswordHash'> & {
+export type CurrentUser = Omit<
+  User,
+  'passwordHash' | 'temporaryPasswordHash' | 'sessionVersion'
+> & {
   mustChoosePassword: boolean;
 };
 

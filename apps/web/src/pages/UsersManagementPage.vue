@@ -1,8 +1,8 @@
 <template>
-  <ConfigLayout>
-    <div class="container mx-auto p-6">
-      <div class="flex justify-between items-center mb-6">
-        <h1 class="text-2xl font-bold">Gestion des Utilisateurs</h1>
+  <MainLayout>
+    <div class="container mx-auto p-3 sm:p-6">
+      <div class="flex justify-between items-center mb-4 sm:mb-6">
+        <h1 class="text-xl sm:text-2xl font-bold">Gestion des Utilisateurs</h1>
         <IconButton
           icon-class="UserPlus"
           bg-color="#007AFF"
@@ -13,8 +13,8 @@
       </div>
 
       <!-- Table des utilisateurs -->
-      <div class="bg-white shadow-md rounded-lg overflow-hidden">
-        <table class="min-w-full">
+      <div class="bg-white shadow-md rounded-lg overflow-x-auto w-full">
+        <table class="min-w-full divide-y divide-gray-200">
           <thead class="bg-gray-50">
             <tr>
               <th
@@ -90,10 +90,11 @@
                   <IconButton
                     icon-class="KeyRound"
                     :bg-color="user.has_password ? '#007AFF' : '#FF9500'"
+                    :disabled="user.is_admin"
                     icon-color="white"
                     small
                     tooltip="Gérer le mot de passe"
-                    @click="resetPassword(user.id)"
+                    @click="confirmResetPwd(user)"
                   />
                   <IconButton
                     icon-class="Trash2"
@@ -101,6 +102,7 @@
                     icon-color="white"
                     small
                     tooltip="Supprimer"
+                    :disabled="user.is_admin"
                     @click="confirmDelete(user)"
                   />
                 </div>
@@ -172,14 +174,14 @@
             />
           </div>
 
-          <div>
+          <div v-if="!form.is_admin">
             <label class="block text-sm font-medium text-gray-700">Rôle</label>
             <select
               v-model="form.role_id"
               required
               class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             >
-              <option v-for="role in roles" :key="role.id" :value="role.id">
+              <option v-for="role in getRolesWithUser(editingUser)" :key="role.id" :value="role.id">
                 {{ role.name }}
               </option>
             </select>
@@ -229,13 +231,42 @@
           </button>
         </div>
       </Popup>
+
+      <!-- Modal de confirmation de suppression -->
+      <Popup
+        v-if="isResetPwdModalOpen"
+        :show="true"
+        title="Confirmer la réinitialisation"
+        @close="closeResetPwdModal"
+      >
+        <p class="text-sm text-gray-500 mb-4">
+          Êtes-vous sûr de vouloir réinitialiser le mot de passe de l'utilisateur
+          {{ userToResetPwd.firstname }} {{ userToResetPwd.lastname }} ? Cette action est
+          irréversible.
+        </p>
+
+        <div class="flex justify-end space-x-3">
+          <button
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+            @click="closeResetPwdModal"
+          >
+            Annuler
+          </button>
+          <button
+            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
+            @click="resetPassword(userToResetPwd.id)"
+          >
+            Réinitialiser
+          </button>
+        </div>
+      </Popup>
     </div>
-  </ConfigLayout>
+  </MainLayout>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue';
-import ConfigLayout from '@/layouts/ConfigLayout.vue';
+import MainLayout from '@/layouts/MainLayout.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
 import { ROLE_LABELS } from '@unilim-edt/shared';
@@ -250,7 +281,9 @@ const toRow = (u) => ({
   lastname: u.lastName,
   email: u.email,
   role_id: u.role,
+  is_admin: u.role == 'ADMIN',
   role: { name: ROLE_LABELS[u.role] },
+  has_password: u.hasPassword,
 });
 
 // Formulaire de cette page -> corps attendu par l'API.
@@ -267,8 +300,10 @@ const users = ref([]);
 const roles = ref([]);
 const isModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
+const isResetPwdModalOpen = ref(false);
 const editingUser = ref(null);
 const userToDelete = ref(null);
+const userToResetPwd = ref(null);
 
 const form = ref({
   username: '',
@@ -277,6 +312,7 @@ const form = ref({
   lastname: '',
   email: '',
   role_id: '',
+  is_admin: false,
 });
 
 // Charger les utilisateurs
@@ -284,8 +320,10 @@ const loadUsers = async () => {
   try {
     const response = await api.get('/users');
     users.value = response.data.map(toRow);
-  } catch {
-    alert('Erreur lors du chargement des utilisateurs');
+  } catch (error) {
+    alert(
+      `Erreur lors du chargement des utilisateurs : ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 };
 
@@ -294,9 +332,19 @@ const loadRoles = async () => {
   try {
     const response = await api.get('/roles');
     roles.value = response.data.map((r) => ({ id: r.value, name: r.label }));
-  } catch {
-    alert('Erreur lors du chargement des rôles');
+  } catch (error) {
+    alert(
+      `Erreur lors du chargement des rôles : ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
+};
+
+// Donne les roles pour le select (si c'est en mode modification, pas de role ADMIN)
+const getRolesWithUser = (isEditing) => {
+  if (isEditing) {
+    return roles.value.filter((r) => r.id != 'ADMIN');
+  }
+  return roles.value;
 };
 
 // Ouvrir le modal de création
@@ -309,6 +357,7 @@ const openCreateModal = () => {
     lastname: '',
     email: '',
     role_id: '',
+    is_admin: false,
   };
   isModalOpen.value = true;
 };
@@ -323,6 +372,7 @@ const openEditModal = (user) => {
     lastname: user.lastname,
     email: user.email,
     role_id: user.role_id,
+    is_admin: user.is_admin,
   };
   isModalOpen.value = true;
 };
@@ -338,6 +388,7 @@ const closeModal = () => {
     lastname: '',
     email: '',
     role_id: '',
+    is_admin: false,
   };
 };
 
@@ -381,6 +432,18 @@ const deleteUser = async () => {
   }
 };
 
+// Confirmer la suppression
+const confirmResetPwd = (user) => {
+  userToResetPwd.value = user;
+  isResetPwdModalOpen.value = true;
+};
+
+// Fermer le modal de suppression
+const closeResetPwdModal = () => {
+  isResetPwdModalOpen.value = false;
+  userToResetPwd.value = null;
+};
+
 // Réinitialiser le mot de passe
 const resetPassword = async (userId) => {
   try {
@@ -402,8 +465,8 @@ const getRoleClass = (roleName) => {
   return classes[roleName] || classes.default;
 };
 
-onMounted(() => {
-  void loadUsers();
-  void loadRoles();
+onMounted(async () => {
+  await loadUsers();
+  await loadRoles();
 });
 </script>

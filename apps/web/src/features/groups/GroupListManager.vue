@@ -12,6 +12,7 @@ import { Group } from '@/types/models/groups';
 const labelsStore = useLabelsStore();
 
 const props = defineProps<{
+  yearId?: number;
   promotionId?: number;
   selectedGroupId?: number;
   subgroupEditedTrigger?: number;
@@ -43,7 +44,7 @@ const hideEditGroupPopup = () => (groupToEditId.value = undefined);
 
 const fetchGroups = () => {
   groupService
-    .getGroups(props.promotionId)
+    .getGroups(props.promotionId, props.yearId ?? 1)
     .then(
       (returnedGroups) =>
         (groups.value = returnedGroups.map((group) => ({
@@ -55,7 +56,7 @@ const fetchGroups = () => {
 };
 
 watch(
-  () => props.promotionId,
+  () => [props.promotionId, props.yearId],
   () => fetchGroups(),
   { immediate: true },
 );
@@ -89,7 +90,7 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
 </script>
 
 <template>
-  <div>
+  <div class="group-list-manager h-full w-full">
     <ListManager
       :title="title"
       has-add

@@ -1,5 +1,10 @@
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
-import type { AuthenticatedUser, Login, PersonalPassword } from '@unilim-edt/shared';
+import type {
+  AuthenticatedUser,
+  ChangePassword,
+  Login,
+  PersonalPassword,
+} from '@unilim-edt/shared';
 import { mustChoosePassword } from '../../common/auth/personal-password';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
@@ -75,15 +80,49 @@ export class AuthService {
   }
 
   /** Remplace le mot de passe provisoire par celui que la personne choisit. */
-  async setPersonalPassword(userId: number, input: PersonalPassword): Promise<void> {
-    await this.prisma.user.update({
+  async setPersonalPassword(userId: number, input: PersonalPassword): Promise<number> {
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
         passwordHash: await hashPassword(input.password),
         // Le mot de passe provisoire ne sert plus à rien une fois le choix fait.
         temporaryPasswordHash: null,
+        sessionVersion: { increment: 1 },
       },
+      select: { sessionVersion: true },
     });
+    return updated.sessionVersion;
+  }
+
+  async changePassword(userId: number, input: ChangePassword): Promise<number> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const stored = user?.passwordHash ?? user?.temporaryPasswordHash;
+    if (
+      stored === undefined ||
+      stored === null ||
+      !(await verifyPassword(input.currentPassword, stored))
+    ) {
+      throw new UnauthorizedException('Le mot de passe actuel est incorrect.');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash: await hashPassword(input.password),
+        temporaryPasswordHash: null,
+        sessionVersion: { increment: 1 },
+      },
+      select: { sessionVersion: true },
+    });
+    return updated.sessionVersion;
+  }
+
+  async getSessionVersion(userId: number): Promise<number> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { sessionVersion: true },
+    });
+    return user?.sessionVersion ?? 0;
   }
 
   describe(user: {

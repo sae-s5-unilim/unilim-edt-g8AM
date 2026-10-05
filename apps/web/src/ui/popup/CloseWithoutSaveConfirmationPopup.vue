@@ -5,7 +5,7 @@ defineProps<{
   show?: boolean;
 }>();
 
-const emit = defineEmits(['close', 'cancel', 'confirm']);
+const emit = defineEmits(['close', 'cancel']);
 </script>
 
 <template>

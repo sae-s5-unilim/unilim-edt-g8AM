@@ -149,19 +149,15 @@ onMounted(async () => {
   }
 });
 
+// Les `biggest*` comptent des créneaux : chaque créneau a la même largeur (une unité),
+// quelle que soit sa durée. La colonne d'un type fait la largeur de son plus rempli.
 const biggestCM = computed(() => {
   let biggest = 0;
   if (!weeksData.value || weeksData.value.length === 0) return 1;
 
   weeksData.value.forEach((week) => {
     week.groups.forEach((promotion) => {
-      let contentSize = 0;
-      promotion.contents.forEach((content) => {
-        contentSize += content.hours;
-      });
-      if (contentSize > biggest) {
-        biggest = contentSize;
-      }
+      biggest = Math.max(biggest, promotion.contents.length);
     });
   });
   return biggest === 0 ? 1 : biggest;
@@ -175,13 +171,7 @@ const biggestTD = computed(() => {
     week.groups.forEach((promotion) => {
       if (!promotion.groups) return;
       promotion.groups.forEach((tdGroup) => {
-        let contentSize = 0;
-        tdGroup.contents.forEach((content) => {
-          contentSize += content.hours;
-        });
-        if (contentSize > biggest) {
-          biggest = contentSize;
-        }
+        biggest = Math.max(biggest, tdGroup.contents.length);
       });
     });
   });
@@ -198,13 +188,7 @@ const biggestTP = computed(() => {
       promotion.groups.forEach((tdGroup) => {
         if (!tdGroup.groups) return;
         tdGroup.groups.forEach((tpGroup) => {
-          let contentSize = 0;
-          tpGroup.contents.forEach((content) => {
-            contentSize += content.hours;
-          });
-          if (contentSize > biggest) {
-            biggest = contentSize;
-          }
+          biggest = Math.max(biggest, tpGroup.contents.length);
         });
       });
     });
