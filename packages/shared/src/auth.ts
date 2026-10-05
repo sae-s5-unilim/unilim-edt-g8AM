@@ -28,6 +28,18 @@ export const personalPasswordSchema = z
   });
 export type PersonalPassword = z.infer<typeof personalPasswordSchema>;
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    password: z.string().min(PASSWORD_MIN_LENGTH),
+    confirmation: z.string(),
+  })
+  .refine((value) => value.password === value.confirmation, {
+    message: 'Les deux mots de passe ne correspondent pas.',
+    path: ['confirmation'],
+  });
+export type ChangePassword = z.infer<typeof changePasswordSchema>;
+
 export interface AuthenticatedUser {
   id: number;
   username: string;

@@ -67,13 +67,19 @@ const handleEdit = () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
-    <FormField v-model="editedGroup.name" label="Nom du groupe" :error="nameError" required />
+  <form class="flex flex-col gap-6" @submit.prevent="handleEdit">
+    <FormField
+      v-model="editedGroup.name"
+      name="name"
+      label="Nom du groupe"
+      :error="nameError"
+      required
+    />
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleEdit"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Sauvegarder</FormButton
       >
     </FormActions>
-    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
-  </div>
+  </form>
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
 </template>

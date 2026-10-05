@@ -87,6 +87,8 @@ model User {
   temporaryPasswordHash String?  @map("temporary_password_hash")
   /// Mot de passe choisi par l'utilisateur à sa première connexion.
   passwordHash          String?  @map("password_hash")
+  /// Version du cookie de session ; elle augmente lorsqu'un mot de passe est changé.
+  sessionVersion        Int      @default(0) @map("session_version")
   createdAt             DateTime @default(now()) @map("created_at")
   updatedAt             DateTime @updatedAt @map("updated_at")
 

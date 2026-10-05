@@ -215,14 +215,90 @@ describe('Année, promotions, groupes, enseignements', () => {
   });
 });
 
-describe('Routes encore à implémenter', () => {
-  it('répondent 501 en indiquant l’axe responsable', async () => {
-    // La duplication d'une année reste à écrire (axe « Référentiels »).
-    const res = await request(asAdmin.getHttpServer()).post('/api/years/1/clone').expect(501);
-    expect(res.body).toEqual({
-      statusCode: 501,
-      error: 'Not Implemented',
-      message: 'À implémenter (axe « Référentiels »)',
-    });
+describe('Duplication d’une année', () => {
+  it('copie la structure, remappe les identifiants et refuse un nom déjà pris', async () => {
+    const server = asAdmin.getHttpServer();
+    const source = (
+      await request(server)
+        .post('/api/years')
+        .send({ name: `source-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(source.id);
+
+    const promotion = (
+      await request(server)
+        .post(`/api/years/${source.id}/promotions`)
+        .send({ name: 'BUT1', periodIds: [source.periods[0]!.id] })
+        .expect(201)
+    ).body as Promotion;
+    const group = (
+      await request(server)
+        .post(`/api/promotions/${promotion.id}/groups`)
+        .send({ name: 'G1' })
+        .expect(201)
+    ).body as Group;
+    await request(server)
+      .post(`/api/groups/${group.id}/subgroups`)
+      .send({ name: 'G1A', studentsCount: 14 })
+      .expect(201);
+    await request(server)
+      .post(`/api/years/${source.id}/teachings`)
+      .send({
+        apogeeCode: `C${tag}`,
+        title: 'Enseignement à copier',
+        periodId: source.periods[0]!.id,
+        cm: { initial: 10 },
+        td: { initial: 20 },
+        tp: { initial: 0 },
+      })
+      .expect(201);
+
+    const copy = (
+      await request(server)
+        .post(`/api/years/${source.id}/clone`)
+        .send({ name: `copie-${tag}` })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(copy.id);
+    expect(copy).toMatchObject({ name: `copie-${tag}`, periodicity: 'SEMESTER' });
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.periods.map((p) => p.number)).toEqual([1, 2, 3, 4, 5, 6]);
+
+    const weeks = await request(server).get(`/api/years/${copy.id}/weeks`).expect(200);
+    expect(bodyOf<Week[]>(weeks).map((w) => w.name)).toEqual(['S1', 'S2']);
+
+    const tree = await request(server).get(`/api/years/${copy.id}/promotions`).expect(200);
+    expect(tree.body).toEqual([
+      expect.objectContaining({
+        name: 'BUT1',
+        periodIds: [copy.periods[0]!.id],
+        groups: [
+          expect.objectContaining({
+            name: 'G1',
+            subgroups: [expect.objectContaining({ name: 'G1A', studentsCount: 14 })],
+          }),
+        ],
+      }),
+    ]);
+
+    const teachings = await request(server).get(`/api/years/${copy.id}/teachings`).expect(200);
+    expect(teachings.body).toEqual([
+      expect.objectContaining({ apogeeCode: `C${tag}`, periodId: copy.periods[0]!.id }),
+    ]);
+
+    await request(server)
+      .post(`/api/years/${source.id}/clone`)
+      .send({ name: `copie-${tag}` })
+      .expect(409);
+    await request(server)
+      .post('/api/years/999999/clone')
+      .send({ name: `x-${tag}` })
+      .expect(404);
+    await request(server).post(`/api/years/${source.id}/clone`).send({}).expect(400);
+    await request(asViewer.getHttpServer())
+      .post(`/api/years/${source.id}/clone`)
+      .send({ name: `v-${tag}` })
+      .expect(403);
   });
 });

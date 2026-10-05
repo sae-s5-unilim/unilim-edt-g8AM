@@ -460,8 +460,20 @@ async function loadEventsForSelection() {
 
 watch(
   [selectedWeekId, selectedGroup],
-  () => {
-    void loadEventsForSelection();
+  async ([weekId], [previousWeekId]) => {
+    // Les messages de la sélection précédente ne concernent plus l'EDT affiché.
+    generateError.value = null;
+    generateSuccess.value = null;
+    placementError.value = null;
+
+    await loadEventsForSelection();
+
+    // Une semaine sans EDT généré n'a rien à éditer : on quitte le mode édition,
+    // sinon « Regénérer l'EDT » répond « Aucun cours à générer pour cette semaine ».
+    const weekChanged = weekId !== previousWeekId;
+    if (weekChanged && events.value.length === 0 && stagedEvents.value.length === 0) {
+      isEditMode.value = false;
+    }
   },
   { immediate: true },
 );
@@ -614,10 +626,13 @@ async function exportPdf() {
   try {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+    const [{ default: html2canvas }, jspdfModule] = await Promise.all([
       import('html2canvas'),
       import('jspdf'),
     ]);
+    const jsPDF =
+      jspdfModule.jsPDF ??
+      (jspdfModule as unknown as { default: typeof jspdfModule.jsPDF }).default;
 
     const gridElement =
       orientation.value === 'vertical'
@@ -1166,17 +1181,17 @@ async function followGeneration(id: number): Promise<Generation | null> {
 
       <section v-else class="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <header
-          class="flex flex-col gap-4 border-b border-slate-200 p-6 lg:flex-row lg:items-center lg:justify-between"
+          class="flex flex-col gap-4 border-b border-slate-200 p-4 sm:p-6 xl:flex-row xl:items-center xl:justify-between"
         >
           <div>
-            <h2 class="text-xl font-semibold text-slate-800">
+            <h2 class="text-lg sm:text-xl font-semibold text-slate-800">
               {{ selectedGroupYearLabel ?? 'Emploi du temps' }}
             </h2>
-            <p v-if="headerSubtitle" class="text-sm text-slate-500">
+            <p v-if="headerSubtitle" class="text-xs sm:text-sm text-slate-500">
               {{ headerSubtitle }}
             </p>
           </div>
-          <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3">
             <button
               v-if="!isReaderOrExtended"
               class="edit-mode-button"
@@ -1188,7 +1203,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 <span v-else>Activer Édition</span>
               </div>
             </button>
-            <div v-if="availableOrientations.length > 1" class="flex gap-2">
+            <div v-if="availableOrientations.length > 1" class="flex gap-1.5 sm:gap-2">
               <button
                 v-for="option in availableOrientations"
                 :key="option.id"
@@ -1199,22 +1214,27 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 }"
                 @click="setOrientation(option.id)"
               >
-                <span class="text-sm font-semibold">
+                <span class="text-xs sm:text-sm font-semibold">
                   {{ option.label }}
                 </span>
-                <span class="hidden text-xs opacity-70 sm:block">
+                <span class="hidden text-xs opacity-70 md:block">
                   {{ option.description }}
                 </span>
               </button>
             </div>
-            <button type="button" class="export-button" :disabled="exporting" @click="exportPdf">
+            <button
+              type="button"
+              class="export-button text-xs sm:text-sm px-3 py-2"
+              :disabled="exporting"
+              @click="exportPdf"
+            >
               <span v-if="!exporting">Exporter en PDF</span>
               <span v-else>Export en cours…</span>
             </button>
             <button
               v-if="!isReaderOrExtended && isEditMode"
               type="button"
-              class="add-slot-button"
+              class="add-slot-button text-xs sm:text-sm px-3 py-2"
               @click="openAddSlotPopup"
             >
               + Ajouter un cours
@@ -1222,7 +1242,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
             <button
               v-if="!isReaderOrExtended"
               type="button"
-              class="generate-button"
+              class="generate-button text-xs sm:text-sm px-3 py-2"
               :disabled="generating || !selectedSchoolYearId || !selectedWeekId"
               @click="generateEdt"
             >
@@ -1377,12 +1397,12 @@ async function followGeneration(id: number): Promise<Generation | null> {
 
         <div
           ref="timetableWrapperRef"
-          class="rounded-b-2xl bg-white p-6 flex gap-4"
+          class="rounded-b-2xl bg-white p-3 sm:p-5 flex flex-col xl:flex-row gap-4 sm:gap-6"
           :class="{
             'timetable-export--landscape': isExportingPdf && orientation === 'horizontal',
           }"
         >
-          <div class="flex-1 min-w-0">
+          <div class="flex-1 min-w-0 overflow-x-auto">
             <TimetableGrid
               v-if="orientation === 'vertical'"
               :events="filteredEvents"
@@ -1409,7 +1429,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
 
           <div
             v-if="isEditMode"
-            class="w-72 border-l border-slate-200 pl-6 flex flex-col gap-4 transition-all duration-300"
+            class="w-full xl:w-72 xl:border-l border-t xl:border-t-0 border-slate-200 pt-4 xl:pt-0 xl:pl-6 flex flex-col gap-4 transition-all duration-300 flex-shrink-0"
             @dragover.prevent
             @drop="onDropToStaging"
           >

@@ -23,6 +23,7 @@ const updateMCCCFormInput = (newMCCCFormInput: MCCCFormInput) => {
         <td class="p-0 border-b border-l border-gray-300 w-1/3">
           <input
             :value="mcccFormInput.initial_cm"
+            name="initial_cm"
             type="number"
             class="p-2 bg-gray-200 text-center border-none w-full"
             @input="
@@ -36,6 +37,7 @@ const updateMCCCFormInput = (newMCCCFormInput: MCCCFormInput) => {
         <td class="p-0 border-b border-x border-gray-300 w-1/3">
           <input
             :value="mcccFormInput.continuing_cm"
+            name="continuing_cm"
             type="number"
             class="p-2 bg-gray-200 text-center border-none w-full"
             @input="
@@ -52,6 +54,7 @@ const updateMCCCFormInput = (newMCCCFormInput: MCCCFormInput) => {
         <td class="p-0 border-b border-l border-gray-300 w-1/3">
           <input
             :value="mcccFormInput.initial_td"
+            name="initial_td"
             type="number"
             class="p-2 bg-gray-200 text-center border-none w-full"
             @input="
@@ -65,6 +68,7 @@ const updateMCCCFormInput = (newMCCCFormInput: MCCCFormInput) => {
         <td class="p-0 border-b border-x border-gray-300 w-1/3">
           <input
             :value="mcccFormInput.continuing_td"
+            name="continuing_td"
             type="number"
             class="p-2 bg-gray-200 text-center border-none w-full"
             @input="
@@ -81,6 +85,7 @@ const updateMCCCFormInput = (newMCCCFormInput: MCCCFormInput) => {
         <td class="p-0 border-b border-l border-gray-300 w-1/3">
           <input
             :value="mcccFormInput.initial_tp"
+            name="initial_tp"
             type="number"
             class="p-2 bg-gray-200 text-center border-none w-full"
             @input="
@@ -94,6 +99,7 @@ const updateMCCCFormInput = (newMCCCFormInput: MCCCFormInput) => {
         <td class="p-0 border-b border-x border-gray-300 rounded-br-lg w-1/3">
           <input
             :value="mcccFormInput.continuing_tp"
+            name="continuing_tp"
             type="number"
             class="p-2 bg-gray-200 text-center border-none rounded-br-lg w-full"
             @input="

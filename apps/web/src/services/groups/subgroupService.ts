@@ -1,4 +1,8 @@
-import type { Group as ApiGroup, Subgroup as ApiSubgroup } from '@unilim-edt/shared';
+import type {
+  Group as ApiGroup,
+  Promotion as ApiPromotion,
+  Subgroup as ApiSubgroup,
+} from '@unilim-edt/shared';
 import { api, rejectWithMessage } from '@/api/client';
 import type { Subgroup } from '@/types/models/groups';
 import { toLegacySubgroup } from '@/services/groups/legacy';
@@ -14,14 +18,31 @@ const toApi = (payload: SubgroupPayload) => ({
 });
 
 export const useSubgroupService = () => {
-  /** Groupes de TP d'un groupe de TD. */
-  const getSubgroups = (groupId?: number): Promise<Subgroup[]> =>
-    groupId === undefined
-      ? Promise.resolve([])
-      : api
-          .get<ApiGroup>(`/groups/${groupId}`)
-          .then((response) => response.data.subgroups.map(toLegacySubgroup))
-          .catch(rejectWithMessage);
+  /** Groupes de TP d'un groupe (ou de la promotion / de l'année si groupId n'est pas spécifié). */
+  const getSubgroups = (
+    groupId?: number,
+    promotionId?: number,
+    yearId: number = 1,
+  ): Promise<Subgroup[]> => {
+    if (groupId !== undefined) {
+      return api
+        .get<ApiGroup>(`/groups/${groupId}`)
+        .then((response) => response.data.subgroups.map(toLegacySubgroup))
+        .catch(rejectWithMessage);
+    }
+    if (promotionId !== undefined) {
+      return api
+        .get<ApiPromotion>(`/promotions/${promotionId}`)
+        .then((response) => response.data.groups.flatMap((g) => g.subgroups.map(toLegacySubgroup)))
+        .catch(rejectWithMessage);
+    }
+    return api
+      .get<ApiPromotion[]>(`/years/${yearId}/promotions`)
+      .then((response) =>
+        response.data.flatMap((p) => p.groups.flatMap((g) => g.subgroups.map(toLegacySubgroup))),
+      )
+      .catch(rejectWithMessage);
+  };
 
   const getSubgroup = (subgroupId: number): Promise<Subgroup> =>
     api

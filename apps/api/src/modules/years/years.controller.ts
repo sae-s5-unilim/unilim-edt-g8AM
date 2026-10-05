@@ -1,9 +1,14 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
-import { createYearSchema, type Alert, type Week, type Year } from '@unilim-edt/shared';
+import {
+  cloneYearSchema,
+  createYearSchema,
+  type Alert,
+  type Week,
+  type Year,
+} from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
-import { toImplement } from '../../common/http/not-implemented';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { YearsService } from './years.service';
 
@@ -35,8 +40,11 @@ export class YearsController {
    */
   @Post('years/:yearId/clone')
   @Roles('ADMIN')
-  clone(@Param('yearId', IdPipe) _yearId: number): never {
-    return toImplement('Référentiels');
+  clone(
+    @Param('yearId', IdPipe) yearId: number,
+    @Body(new ZodValidationPipe(cloneYearSchema)) body: z.output<typeof cloneYearSchema>,
+  ): Promise<Year> {
+    return this.years.clone(yearId, body.name);
   }
 
   @Get('years/:yearId/weeks')

@@ -4,9 +4,9 @@ import type { Request, Response } from 'express';
 /**
  * Session déposée dans un cookie signé.
  *
- * Le cookie contient l'identifiant de l'utilisateur, la date d'expiration et une signature.
- * Rien n'est stocké côté serveur : une session ne peut donc pas être révoquée avant son
- * échéance, ce qui convient tant qu'on ne demande pas de déconnexion à distance.
+ * Le cookie contient l'identifiant de l'utilisateur, la version de session, la date d'expiration
+ * et une signature. La version stockée sur l'utilisateur permet de révoquer les anciennes
+ * sessions après un changement de mot de passe.
  *
  * `httpOnly` : le cookie n'est pas lisible en JavaScript. `sameSite: lax` : il n'est pas envoyé
  * depuis un autre site, ce qui écarte les requêtes forgées.
@@ -19,26 +19,41 @@ export const SESSION_DURATION_MS = 12 * 60 * 60 * 1000;
 const sign = (payload: string, secret: string): string =>
   createHmac('sha256', secret).update(payload).digest('base64url');
 
-export function createSessionValue(userId: number, secret: string, now = Date.now()): string {
-  const payload = `${userId}.${now + SESSION_DURATION_MS}`;
+export function createSessionValue(
+  userId: number,
+  sessionVersion: number,
+  secret: string,
+  now = Date.now(),
+): string {
+  const payload = `${userId}.${sessionVersion}.${now + SESSION_DURATION_MS}`;
   return `${payload}.${sign(payload, secret)}`;
 }
 
-/** Renvoie l'identifiant de l'utilisateur, ou null si le cookie est absent, faux ou périmé. */
+export type SessionPayload = {
+  userId: number;
+  sessionVersion: number;
+};
+
+/** Renvoie le contenu de session, ou null si le cookie est absent, faux ou périmé. */
 export function readSessionValue(
   value: string | undefined,
   secret: string,
   now = Date.now(),
-): number | null {
+): SessionPayload | null {
   if (value === undefined) {
     return null;
   }
-  const [userIdPart, expiresPart, signature] = value.split('.');
-  if (userIdPart === undefined || expiresPart === undefined || signature === undefined) {
+  const [userIdPart, versionPart, expiresPart, signature] = value.split('.');
+  if (
+    userIdPart === undefined ||
+    versionPart === undefined ||
+    expiresPart === undefined ||
+    signature === undefined
+  ) {
     return null;
   }
 
-  const expected = Buffer.from(sign(`${userIdPart}.${expiresPart}`, secret));
+  const expected = Buffer.from(sign(`${userIdPart}.${versionPart}.${expiresPart}`, secret));
   const actual = Buffer.from(signature);
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     return null;
@@ -46,10 +61,17 @@ export function readSessionValue(
 
   const expiresAt = Number(expiresPart);
   const userId = Number(userIdPart);
-  if (!Number.isInteger(userId) || !Number.isFinite(expiresAt) || expiresAt <= now) {
+  const sessionVersion = Number(versionPart);
+  if (
+    !Number.isInteger(userId) ||
+    !Number.isInteger(sessionVersion) ||
+    sessionVersion < 0 ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt <= now
+  ) {
     return null;
   }
-  return userId;
+  return { userId, sessionVersion };
 }
 
 /** Lit un cookie dans l'en-tête `Cookie`, sans dépendance supplémentaire. */

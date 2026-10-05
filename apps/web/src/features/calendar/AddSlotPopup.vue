@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, useId } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
@@ -11,6 +11,8 @@ import { Teaching } from '@/types/models/teachings';
 
 const calendarStore = useCalendarStore();
 const showPopup = computed(() => calendarStore.showingAddSlotPopup);
+
+const formId = useId();
 const popupData = computed(() => calendarStore.addSlotPopupData);
 
 const emit = defineEmits<{
@@ -250,12 +252,13 @@ const createSlot = async () => {
 <template>
   <Popup title="Ajouter un nouveau cours" :show="showPopup" @close="closePopup">
     <template #content>
-      <div v-if="popupData" class="space-y-4">
+      <form v-if="popupData" :id="formId" class="space-y-4" @submit.prevent="createSlot">
         <!-- Sélecteur de ressource -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>
           <select
             v-model="selectedTeachingId"
+            name="teaching_id"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
             :disabled="teachingsLoading"
           >
@@ -274,6 +277,7 @@ const createSlot = async () => {
           <label class="block text-sm font-medium text-gray-700 mb-1">Type de cours</label>
           <select
             v-model="selectedType"
+            name="type"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           >
             <option v-for="type in slotTypes" :key="type" :value="type">
@@ -314,6 +318,7 @@ const createSlot = async () => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
+              name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="teachersLoading"
             >
@@ -370,6 +375,7 @@ const createSlot = async () => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="roomIdToAdd"
+              name="room_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="roomsLoading"
             >
@@ -398,6 +404,7 @@ const createSlot = async () => {
           <input
             v-model.number="duration"
             type="number"
+            name="duration"
             min="15"
             step="15"
             placeholder="ex : 60"
@@ -411,6 +418,7 @@ const createSlot = async () => {
             id="isEvaluationAdd"
             v-model="isEvaluation"
             type="checkbox"
+            name="is_evaluation"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50"
           />
           <label for="isEvaluationAdd" class="text-sm font-medium text-gray-700 select-none"
@@ -425,11 +433,13 @@ const createSlot = async () => {
             pourrez ensuite le glisser-déposer sur l'emploi du temps.
           </p>
         </div>
-      </div>
+      </form>
     </template>
 
     <template #footer>
       <button
+        type="submit"
+        :form="formId"
         :disabled="!canSubmit"
         :class="[
           'w-full py-3 px-4 rounded-lg transition-colors',
@@ -437,7 +447,6 @@ const createSlot = async () => {
             ? 'bg-emerald-500 text-white hover:bg-emerald-600'
             : 'bg-gray-300 text-gray-500 cursor-not-allowed',
         ]"
-        @click="createSlot"
       >
         Ajouter en zone d'attente
       </button>

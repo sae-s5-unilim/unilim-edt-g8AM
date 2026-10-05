@@ -17,16 +17,20 @@ const displayLabel = computed(() => {
 </script>
 
 <template>
-  <li :class="['menu-item flex flex-col items-center', { disabled: item.disable }]">
+  <li :class="['menu-item flex flex-col items-center w-full px-1', { disabled: item.disable }]">
     <div
       :class="[
-        'icon-wrapper flex justify-center items-center w-14 h-10 rounded-3xl',
-        active ? 'bg-red-100' : 'bg-white',
+        'icon-wrapper flex justify-center items-center w-12 h-10 rounded-2xl transition-colors',
+        active ? 'bg-pink-100 text-pink-700' : 'bg-transparent text-slate-700 hover:bg-slate-100',
       ]"
     >
-      <Icon :name="item.iconClass" :size="24" :stroke-width="2" />
+      <Icon :name="item.iconClass" :size="22" :stroke-width="2" />
     </div>
-    <span class="text-center">{{ displayLabel }}</span>
+    <span
+      class="text-center text-xs font-medium text-slate-700 leading-tight mt-1 max-w-full break-words select-none"
+    >
+      {{ displayLabel }}
+    </span>
   </li>
 </template>
 
