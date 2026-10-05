@@ -10,22 +10,27 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 
 ## Axe « Auth et utilisateurs »
 
-| Méthode | Adresse                     | Rôle     | État | Rôle de la route                                   |
-| ------- | --------------------------- | -------- | ---- | -------------------------------------------------- |
-| GET     | `/auth/me`                  | connecté | fait | Utilisateur connecté (bouchonné par `DEV_USER`)    |
-| POST    | `/auth/login`               | public   | fait | Connexion, crée la session                         |
-| POST    | `/auth/logout`              | connecté | fait | Déconnexion                                        |
-| POST    | `/auth/personal-password`   | connecté | fait | Remplace le mot de passe provisoire                |
-| GET     | `/roles`                    | connecté | fait | Rôles et leur libellé                              |
-| GET     | `/users`, `/users/:id`      | ADMIN    | fait | Comptes (jamais de mot de passe dans les réponses) |
-| POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)  |
-| PATCH   | `/users/:id`                | ADMIN    | fait |                                                    |
-| DELETE  | `/users/:id`                | ADMIN    | fait |                                                    |
-| POST    | `/users/:id/reset-password` | ADMIN    | fait | Mot de passe provisoire envoyé par mail            |
+| Méthode | Adresse                     | Rôle     | État | Rôle de la route                                                     |
+| ------- | --------------------------- | -------- | ---- | -------------------------------------------------------------------- |
+| GET     | `/auth/me`                  | connecté | fait | Utilisateur connecté (bouchonné par `DEV_USER`)                      |
+| POST    | `/auth/login`               | public   | fait | Connexion, crée la session                                           |
+| POST    | `/auth/logout`              | connecté | fait | Déconnexion                                                          |
+| POST    | `/auth/personal-password`   | connecté | fait | Remplace le mot de passe provisoire                                  |
+| GET     | `/roles`                    | connecté | fait | Rôles et leur libellé                                                |
+| GET     | `/users`, `/users/:id`      | ADMIN    | fait | Comptes (jamais de mot de passe dans les réponses)                   |
+| POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)                    |
+| PATCH   | `/users/:id`                | ADMIN    | fait |                                                                      |
+| DELETE  | `/users/:id`                | ADMIN    | fait |                                                                      |
+| POST    | `/users/:id/reset-password` | ADMIN    | fait | Mot de passe provisoire envoyé par mail ; 403 pour un administrateur |
 
 Se connecter dépose un cookie de session signé (`edt_session`, `HttpOnly`, `SameSite=Lax`,
-12 h). Les comptes `admin`, `reader` et `extended` se connectent directement ; les autres
-doivent choisir un mot de passe personnel à leur première connexion (`mustChoosePassword`).
+12 h). Un compte qui n'a qu'un mot de passe provisoire (création ou réinitialisation) doit
+choisir son mot de passe définitif avant d'accéder au reste (`mustChoosePassword`). Aucun compte
+n'y échappe : les comptes de démo `admin`, `reader` et `extended` reçoivent directement un mot
+de passe définitif au seed.
+
+Les réponses de `/users` indiquent `hasPassword` : vrai si le mot de passe définitif est posé,
+faux tant que le compte n'a que son mot de passe provisoire.
 
 ## Axe « Référentiels »
 

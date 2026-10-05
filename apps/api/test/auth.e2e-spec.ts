@@ -21,7 +21,8 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: loadEnv().DATABASE_URL }),
 });
 const tag = unique();
-const serviceAccount = 'admin';
+const adminAccount = `auth-admin-${tag}`;
+const adminPassword = `${adminAccount}123`;
 const teacherAccount = `auth-prof-${tag}`;
 const teacherPassword = `${teacherAccount}123`;
 const lockedAccount = `auth-lock-${tag}`;
@@ -29,11 +30,20 @@ const lockedAccountPassword = `${lockedAccount}123`;
 
 /** Aucune session, aucun DEV_USER : c'est la connexion qui décide. */
 let app: INestApplication<App>;
-/** Le compte de service existait déjà (base seedée) ou a été créé pour ce test. */
-let serviceAccountPasswordWasSet = false;
-let serviceAccountWasCreated = false;
 
 beforeAll(async () => {
+  // Mot de passe définitif dès la création : aucune étape de mot de passe personnel.
+  await prisma.user.create({
+    data: {
+      username: adminAccount,
+      email: `${adminAccount}@example.com`,
+      firstName: 'Administrateur',
+      lastName: tag,
+      acronym: `Z${tag.slice(0, 2)}`,
+      role: 'ADMIN',
+      passwordHash: await hashPassword(adminPassword),
+    },
+  });
   await prisma.user.create({
     data: {
       username: teacherAccount,
@@ -57,42 +67,11 @@ beforeAll(async () => {
     },
   });
 
-  // Le compte de service vient du jeu de démo, qui n'est pas chargé sur le serveur
-  // d'intégration : on le crée au besoin, et on remet la base dans son état à la fin.
-  const admin = await prisma.user.findUnique({ where: { username: serviceAccount } });
-  if (admin === null) {
-    await prisma.user.create({
-      data: {
-        username: serviceAccount,
-        email: `${serviceAccount}@example.com`,
-        firstName: 'Administrateur',
-        lastName: 'Test',
-        acronym: `Z${tag.slice(0, 2)}`,
-        role: 'ADMIN',
-        temporaryPasswordHash: await hashPassword('admin123'),
-      },
-    });
-    serviceAccountWasCreated = true;
-  } else if (admin.temporaryPasswordHash === null && admin.passwordHash === null) {
-    await prisma.user.update({
-      where: { username: serviceAccount },
-      data: { temporaryPasswordHash: await hashPassword('admin123') },
-    });
-    serviceAccountPasswordWasSet = true;
-  }
-
   app = await createTestApp(undefined);
 });
 
 afterAll(async () => {
-  if (serviceAccountWasCreated) {
-    await prisma.user.deleteMany({ where: { username: serviceAccount } });
-  } else if (serviceAccountPasswordWasSet) {
-    await prisma.user.update({
-      where: { username: serviceAccount },
-      data: { temporaryPasswordHash: null },
-    });
-  }
+  await prisma.user.deleteMany({ where: { username: adminAccount } });
   await prisma.user.deleteMany({ where: { username: teacherAccount } });
   await prisma.user.deleteMany({ where: { username: lockedAccount } });
   await app.close();
@@ -107,13 +86,13 @@ describe('Se connecter', () => {
     await request(app.getHttpServer()).get('/api/auth/me').expect(401);
   });
 
-  it('accepte admin / admin123 et dépose un cookie de session', async () => {
-    const res = await login('admin', 'admin123').expect(200);
+  it('accepte un mot de passe définitif et dépose un cookie de session', async () => {
+    const res = await login(adminAccount, adminPassword).expect(200);
 
     const user = bodyOf<AuthenticatedUser>(res);
-    expect(user.username).toBe('admin');
+    expect(user.username).toBe(adminAccount);
     expect(user.role).toBe('ADMIN');
-    // Compte de service : pas d'étape de mot de passe personnel.
+    // Mot de passe définitif déjà posé : pas d'étape de mot de passe personnel.
     expect(user.mustChoosePassword).toBe(false);
 
     const cookies = res.headers['set-cookie'] as unknown as string[];
@@ -124,7 +103,7 @@ describe('Se connecter', () => {
   });
 
   it('refuse un mot de passe faux, sans dire si le compte existe', async () => {
-    const wrongPassword = await login('admin', 'pas-le-bon').expect(401);
+    const wrongPassword = await login(adminAccount, 'pas-le-bon').expect(401);
     const unknownUser = await login(`inconnu-${tag}`, 'peu importe').expect(401);
     expect(bodyOf<ApiError>(wrongPassword).message).toBe(bodyOf<ApiError>(unknownUser).message);
   });
@@ -144,11 +123,11 @@ describe('Se connecter', () => {
     const agent = request.agent(app.getHttpServer());
     await agent
       .post('/api/auth/login')
-      .send({ username: 'admin', password: 'admin123' })
+      .send({ username: adminAccount, password: adminPassword })
       .expect(200);
 
     const me = await agent.get('/api/auth/me').expect(200);
-    expect(bodyOf<AuthenticatedUser>(me).username).toBe('admin');
+    expect(bodyOf<AuthenticatedUser>(me).username).toBe(adminAccount);
 
     await agent.post('/api/auth/logout').expect(204);
     await agent.get('/api/auth/me').expect(401);
