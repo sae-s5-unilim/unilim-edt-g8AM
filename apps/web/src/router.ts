@@ -48,6 +48,11 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/profil',
+    component: () => import('@/pages/ProfilePage.vue'),
+    meta: { title: 'Profil', roles: EVERYONE },
+  },
+  {
     path: '/calendrier-previsionnel',
     component: () => import('@/pages/AdminCalendarPage.vue'),
     meta: {

@@ -17,7 +17,10 @@ const mobileMenuOpen = ref(false);
 const menuItems = computed(() => {
   if (isReaderOrExtended.value) {
     return sidebarMenuItems.filter(
-      (item) => item.route === 'calendrier-previsionnel' || item.route === 'timetable',
+      (item) =>
+        item.route === 'calendrier-previsionnel' ||
+        item.route === 'timetable' ||
+        item.route === 'profil',
     );
   }
   return sidebarMenuItems;

@@ -182,4 +182,40 @@ describe('Mot de passe personnel', () => {
       .send({ password: 'assez-long-celui-ci', confirmation: 'pas-le-meme' })
       .expect(400);
   });
+
+  it('permet de changer son mot de passe depuis son profil', async () => {
+    const agent = request.agent(app.getHttpServer());
+    const otherAgent = request.agent(app.getHttpServer());
+    await agent
+      .post('/api/auth/login')
+      .send({ username: teacherAccount, password: 'un-mot-de-passe-choisi' })
+      .expect(200);
+    await otherAgent
+      .post('/api/auth/login')
+      .send({ username: teacherAccount, password: 'un-mot-de-passe-choisi' })
+      .expect(200);
+
+    await agent
+      .post('/api/auth/change-password')
+      .send({
+        currentPassword: 'mauvais-mot-de-passe',
+        password: 'un-nouveau-mot-de-passe',
+        confirmation: 'un-nouveau-mot-de-passe',
+      })
+      .expect(401);
+
+    await agent
+      .post('/api/auth/change-password')
+      .send({
+        currentPassword: 'un-mot-de-passe-choisi',
+        password: 'un-nouveau-mot-de-passe',
+        confirmation: 'un-nouveau-mot-de-passe',
+      })
+      .expect(204);
+
+    await agent.get('/api/auth/me').expect(200);
+    await otherAgent.get('/api/auth/me').expect(401);
+    await login(teacherAccount, 'un-mot-de-passe-choisi').expect(401);
+    await login(teacherAccount, 'un-nouveau-mot-de-passe').expect(200);
+  });
 });
