@@ -143,9 +143,10 @@ watch(
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <form class="flex flex-col gap-6" @submit.prevent="handleEdit">
     <FormField
       v-model="editedPromotion.name"
+      name="name"
       label="Nom de la promotion"
       :error="nameError"
       required
@@ -159,12 +160,13 @@ watch(
       <MultiSelectCheckboxGrid
         v-else
         v-model="selectedSemesterIds"
+        name="semester_ids"
         :items="semesterOptions"
         :columns="3"
       />
     </div>
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleEdit"
+      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Sauvegarder</FormButton
       >
       <FormButton
@@ -173,11 +175,11 @@ watch(
         >Supprimer</FormButton
       >
     </FormActions>
-    <DeleteConfirmationPopup
-      :show="isDeleteConfirmationPopupVisible"
-      @delete="handleDelete"
-      @cancel="hideDeleteConfirmationPopup"
-    />
-    <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
-  </div>
+  </form>
+  <DeleteConfirmationPopup
+    :show="isDeleteConfirmationPopupVisible"
+    @delete="handleDelete"
+    @cancel="hideDeleteConfirmationPopup"
+  />
+  <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
 </template>

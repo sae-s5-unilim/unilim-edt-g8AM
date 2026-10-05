@@ -310,6 +310,7 @@ const submitAvailability = (isRecurring: boolean) => {
           <FormField
             id="day"
             v-model="localAvailabilities[editingIndex].day_id_enum"
+            name="day_id_enum"
             label="Jour de la semaine"
             :type="FormInputType.SELECT"
             :options="daysOfWeek"
@@ -320,6 +321,7 @@ const submitAvailability = (isRecurring: boolean) => {
             v-if="!localAvailabilities[editingIndex].is_recurring"
             id="week"
             v-model="localAvailabilities[editingIndex].week_id"
+            name="week_id"
             label="Semaine"
             :type="FormInputType.SELECT"
             :options="weeks"
@@ -332,6 +334,7 @@ const submitAvailability = (isRecurring: boolean) => {
               <FormField
                 id="startTime"
                 v-model="localAvailabilities[editingIndex].available_from"
+                name="available_from"
                 label="De"
                 :type="FormInputType.TIME"
                 :required="true"
@@ -340,6 +343,7 @@ const submitAvailability = (isRecurring: boolean) => {
               <FormField
                 id="endTime"
                 v-model="localAvailabilities[editingIndex].available_to"
+                name="available_to"
                 label="À"
                 :type="FormInputType.TIME"
                 :required="true"
@@ -359,8 +363,8 @@ const submitAvailability = (isRecurring: boolean) => {
             Annuler
           </FormButton>
           <FormButton
-            class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 transition-colors"
             type="submit"
+            class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 transition-colors"
           >
             Valider
           </FormButton>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, useId } from 'vue';
 import type { Week } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 import FormField from '@/ui/form/FormField.vue';
@@ -23,6 +23,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits(['successfullyEdited', 'successfullyDeleted', 'edited']);
+
+const formId = useId();
 
 const room = ref<RoomUpdateInput | null>(null);
 const { errorMessage, setError, resetError } = useErrorMessage();
@@ -176,25 +178,36 @@ const handleDelete = () => {
 
 <template>
   <div v-if="room" class="flex flex-col gap-6">
-    <FormField v-model="nameField" label="Nom de la salle" :error="nameError" required />
-    <FormField
-      v-model="seatCapacityField"
-      label="Capacité assise"
-      :type="FormInputType.NUMBER"
-      min="0"
-    />
-    <FormField
-      v-model="computerCapacityField"
-      label="Postes informatiques"
-      :type="FormInputType.NUMBER"
-      min="0"
-    />
-    <FormField
-      v-model="examCapacityField"
-      label="Capacité examen"
-      :type="FormInputType.NUMBER"
-      min="0"
-    />
+    <form :id="formId" class="flex flex-col gap-6" @submit.prevent="handleEdit">
+      <FormField
+        v-model="nameField"
+        name="name"
+        label="Nom de la salle"
+        :error="nameError"
+        required
+      />
+      <FormField
+        v-model="seatCapacityField"
+        name="seat_capacity"
+        label="Capacité assise"
+        :type="FormInputType.NUMBER"
+        min="0"
+      />
+      <FormField
+        v-model="computerCapacityField"
+        name="computer_capacity"
+        label="Postes informatiques"
+        :type="FormInputType.NUMBER"
+        min="0"
+      />
+      <FormField
+        v-model="examCapacityField"
+        name="exam_capacity"
+        label="Capacité examen"
+        :type="FormInputType.NUMBER"
+        min="0"
+      />
+    </form>
 
     <RoomAvailabilities
       :availabilities="availabilities"
@@ -203,7 +216,7 @@ const handleDelete = () => {
       @edited="emit('edited')"
     />
     <FormActions>
-      <FormButton class="bg-green-500 text-white w-full sm:w-auto" @click="handleEdit"
+      <FormButton type="submit" :form="formId" class="bg-green-500 text-white w-full sm:w-auto"
         >Sauvegarder</FormButton
       >
     </FormActions>

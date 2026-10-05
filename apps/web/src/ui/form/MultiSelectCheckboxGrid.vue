@@ -11,6 +11,7 @@ const props = defineProps<{
   items: MultiSelectItem[];
   columns?: 1 | 2 | 3 | 4;
   disabled?: boolean;
+  name?: string;
 }>();
 
 const emit = defineEmits<{
@@ -69,6 +70,8 @@ const handleChange = (itemId: number, event: Event) => {
     >
       <input
         type="checkbox"
+        :name="name"
+        :value="item.id"
         :checked="isSelected(item.id)"
         :disabled="disabled"
         class="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
