@@ -32,4 +32,5 @@ auditConfig:
     # braces <= 3.0.3 (CVE-2026-93687) : aucune version corrigée publiée. Tiré uniquement par
     # tailwindcss, outil de build : rien n'en part dans le navigateur. `pnpm audit --prod`
     # ne le signale pas.
+
     - GHSA-vfj7-8cjw-p6xm

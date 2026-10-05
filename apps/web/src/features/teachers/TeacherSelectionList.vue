@@ -12,7 +12,7 @@ withDefaults(
     hasAdd?: boolean;
   }>(),
   {
-    hasAdd: true,
+    hasAdd: false,
   },
 );
 
