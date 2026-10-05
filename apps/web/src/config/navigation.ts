@@ -3,7 +3,7 @@ import { MenuItem } from '@/types/models/utils';
 const provisionnalCalendarMenuItems: MenuItem[] = [
   {
     iconClass: 'Calendar',
-    label: 'Calendrier Prévisionnels',
+    label: 'Calendrier Prévisionnel',
     route: 'editeur',
   },
   {
@@ -12,11 +12,6 @@ const provisionnalCalendarMenuItems: MenuItem[] = [
     route: 'enseignants-enseignements',
   },
   { iconClass: 'User', label: 'Groupes', route: 'groupes' },
-];
-
-const configurationMenuItems: MenuItem[] = [
-  { iconClass: 'Pen', label: 'Libéllés', route: 'labels' },
-  { iconClass: 'User', label: 'Utilisateurs', route: 'utilisateurs' },
 ];
 
 export const sidebarMenuItems: MenuItem[] = [
@@ -38,6 +33,5 @@ export const sidebarMenuItems: MenuItem[] = [
     iconClass: 'Settings',
     label: 'Configurations',
     route: 'configurations',
-    submenu: configurationMenuItems,
   },
 ];

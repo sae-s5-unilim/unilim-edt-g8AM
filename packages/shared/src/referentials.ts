@@ -84,6 +84,12 @@ export const createYearSchema = z.object({
 });
 export type CreateYear = z.input<typeof createYearSchema>;
 
+/** Duplication d'une année : seul le nom de la nouvelle année est à fournir. */
+export const cloneYearSchema = z.object({
+  name: requiredText(),
+});
+export type CloneYear = z.input<typeof cloneYearSchema>;
+
 export interface Alert {
   id: number;
   yearId: number;

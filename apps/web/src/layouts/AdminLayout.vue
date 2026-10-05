@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
+import { useRoute } from 'vue-router';
 import HeaderMenu from '@/ui/navigation/HeaderMenu.vue';
 import { sidebarMenuItems } from '@/config/navigation';
 import MainLayout from '@/layouts/MainLayout.vue';
@@ -11,9 +12,10 @@ import { useAuthStore } from '@/stores/authStore';
 
 const auth = useAuthStore();
 const yearsStore = useYearsStore();
+const route = useRoute();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
-const currentPath = ref(window.location.pathname.split('/')[1]);
+const currentPath = computed(() => route.path.split('/')[1] || '');
 const showAddYearPopup = ref(false);
 
 const selectedYear = computed(() => yearsStore.selectedYear);
@@ -47,14 +49,17 @@ onMounted(() => {
 
 <template>
   <MainLayout>
-    <div class="flex flex-col gap-10 h-full">
-      <div class="flex justify-between items-center px-6 pt-0">
-        <HeaderMenu
-          v-if="!isReaderOrExtended && getCurrentSubmenu()"
-          :items="getCurrentSubmenu()!"
-        />
-        <div v-else />
-        <div class="flex items-center gap-4">
+    <div class="flex flex-col gap-3 sm:gap-5 h-full min-h-0">
+      <div
+        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 sm:px-2 pt-0 flex-shrink-0"
+      >
+        <div class="flex-1 min-w-0 max-w-full overflow-x-auto">
+          <HeaderMenu
+            v-if="!isReaderOrExtended && getCurrentSubmenu()"
+            :items="getCurrentSubmenu()!"
+          />
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0 self-end sm:self-auto">
           <Filter
             :selected-item-name="selectedYear"
             :has-border="true"
@@ -73,11 +78,12 @@ onMounted(() => {
               width: '42px',
               padding: '0',
             }"
+            title="Ajouter une année"
             @click="handleAddYear"
           />
         </div>
       </div>
-      <div class="content w-full flex-1">
+      <div class="content w-full flex-1 min-h-0 overflow-y-auto">
         <slot />
       </div>
     </div>

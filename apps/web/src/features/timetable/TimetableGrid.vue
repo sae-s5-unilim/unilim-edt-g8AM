@@ -791,15 +791,24 @@ const getAvailableZones = (day: string) => {
 }
 
 .timetable-wrapper {
-  padding: 1.5rem;
+  padding: 0.75rem;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .timetable-wrapper {
+    padding: 1.5rem;
+  }
 }
 
 .timetable-header {
   display: grid;
-  grid-template-columns: 72px repeat(6, minmax(140px, 1fr));
+  grid-template-columns: 56px repeat(6, minmax(100px, 1fr));
   font-weight: 600;
   color: #1f2937;
-  font-size: 0.95rem;
+  font-size: 0.875rem;
+  min-width: 660px;
 }
 
 .timetable-header__time-cell {
@@ -821,8 +830,9 @@ const getAvailableZones = (day: string) => {
 
 .timetable-body {
   display: grid;
-  grid-template-columns: 72px repeat(6, minmax(140px, 1fr));
+  grid-template-columns: 56px repeat(6, minmax(100px, 1fr));
   position: relative;
+  min-width: 660px;
 }
 
 .timetable-time-axis {

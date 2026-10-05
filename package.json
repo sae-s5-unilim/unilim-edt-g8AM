@@ -7,7 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @unilim-edt/api --filter @unilim-edt/web dev",
+    "dev": "docker compose up -d solver && pnpm dev:app",
+    "dev:app": "pnpm --parallel --filter @unilim-edt/api --filter @unilim-edt/web dev",
     "dev:h3": "docker compose up -d postgres gateway-dev && pnpm dev",
     "h3:up": "docker compose up -d gateway-dev",
     "h3:down": "docker compose stop gateway-dev",
