@@ -14,6 +14,16 @@ interface Year {
     name: string;
 }
 
+interface CreatedTeaching {
+  id: number;
+  title: string;
+  apogeeCode: string;
+}
+
+const totalFileLines = ref(0);
+const createdTeachings = ref<CreatedTeaching[]>([]);
+const showCodeModal = ref(false);
+
 const auth = useAuthStore();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
@@ -82,29 +92,44 @@ async function handleFileUpload(event: Event) {
     return;
   }
 
-  const formData = new FormData();
-  formData.append('file', file);
-
   importing.value = true;
 
   try {
+    // 1. Compter les lignes du fichier côté Front (pour l'affichage)
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+    totalFileLines.value = lines.length > 0 ? lines.length - 1 : 0; // -1 pour l'en-tête
+
     const currentYearId = years.value[selectedYearIndex.value]?.id;
 
     if (!currentYearId) {
-      alert('Veuillez d’abord sélectionner une année valide.');
+      alert("Un problème est survenu lors de la récupération de l'année actuelle");
       return;
     }
+
+    // 2. Envoi du fichier
+    const formData = new FormData();
+    formData.append('file', file);
 
     const response = await api.post(
       `/years/${currentYearId}/slots/csv`,
       formData,
     );
 
-    // Axios place le retour JSON dans .data
     const result = response.data;
-    alert(`Importation réussie : ${result.importedCount} créneaux importés.`);
 
-    // Ici : relance le chargement des créneaux de la page si une fonction existe
+    // 3. Gestion du résultat et ouverture de la modale si nécessaire
+    if (result.createdTeachings && result.createdTeachings.length > 0) {
+      createdTeachings.value = result.createdTeachings;
+
+      alert(` Importation terminée : ${result.importedCount} / ${totalFileLines.value} créneaux importés.\n\n⚠️ ${createdTeachings.value.length} nouvelle(s) matière(s) créée(s) !`);
+
+      // Affiche la modale
+      showCodeModal.value = true;
+    } else {
+      alert(` Importation réussie : ${result.importedCount} / ${totalFileLines.value} créneaux importés.`);
+    }
+
     // await loadTimetable();
   } catch (error: any) {
     console.error("Erreur lors de l'import CSV :", error);
@@ -114,6 +139,44 @@ async function handleFileUpload(event: Event) {
   } finally {
     importing.value = false;
     target.value = '';
+  }
+}
+async function saveApogeeCodes() {
+  const hasMissingCodes = createdTeachings.value.some(t => t.apogeeCode.startsWith('XXX'));
+  if (hasMissingCodes) {
+    alert("Veuillez remplacer tous les codes temporaires commençant par 'XXX' par les vrais codes Apogée.");
+    return;
+  }
+
+  try {
+    await Promise.all(
+      createdTeachings.value.map(async (t) => {
+        // 1. On récupère la matière complète existante
+        const { data: existingTeaching } = await api.get(`/teachings/${t.id}`);
+
+        // 2. On reconstruit l'objet STRICTEMENT comme le veut Zod
+        // Ajuste les noms (cmHours, tdHours...) si ton schéma Zod utilise d'autres clés
+        const updatePayload = {
+          title: existingTeaching.title,
+          apogeeCode: t.apogeeCode, // Le nouveau code saisi par l'utilisateur
+          periodId: existingTeaching.periodId ?? null, // Important s'il est nullable
+          cmHours: existingTeaching.cmHoursInitial ?? 0,
+          tdHours: existingTeaching.tdHoursInitial ?? 0,
+          tpHours: existingTeaching.tpHoursInitial ?? 0,
+        };
+
+        // 3. On envoie uniquement ce payload épuré
+        return api.patch(`/teachings/${t.id}`, updatePayload);
+      })
+    );
+
+    alert("✅ Les codes Apogée ont été mis à jour avec succès !");
+    showCodeModal.value = false;
+    createdTeachings.value = [];
+  } catch (error: any) {
+    console.error("Erreur détaillée Axios :", error.response?.data);
+    const message = error.response?.data?.message || "Erreur lors de la mise à jour des codes.";
+    alert(Array.isArray(message) ? message.join('\n') : message);
   }
 }
 
@@ -179,6 +242,48 @@ async function handleFileUpload(event: Event) {
             </div>
         </div>
     </MainLayout>
+
+    <!-- Modale des codes Apogée manquants -->
+    <div v-if="showCodeModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div class="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+        <h2 class="text-xl font-bold mb-4">Nouvelles matières détectées</h2>
+        <p class="mb-6 text-gray-600">
+          Ces matières n'existaient pas en base et ont été créées automatiquement.<br>
+          Veuillez remplacer leurs codes temporaires par les véritables codes Apogée.
+        </p>
+
+        <table class="w-full mb-6 border-collapse">
+          <thead>
+          <tr class="border-b-2 border-gray-200">
+            <th class="text-left p-2">Matière (CSV)</th>
+            <th class="text-left p-2">Code Apogée</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr v-for="teaching in createdTeachings" :key="teaching.id" class="border-b border-gray-100">
+            <td class="p-2 font-medium">{{ teaching.title }}</td>
+            <td class="p-2">
+              <input
+                type="text"
+                v-model="teaching.apogeeCode"
+                class="w-full border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-blue-300 transition-colors"
+                :class="{ 'border-red-500 bg-red-50': teaching.apogeeCode.startsWith('XXX'), 'border-gray-300': !teaching.apogeeCode.startsWith('XXX') }"
+              />
+            </td>
+          </tr>
+          </tbody>
+        </table>
+
+        <div class="flex justify-end">
+          <button
+            @click="saveApogeeCodes"
+            class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded transition-colors"
+          >
+            Enregistrer les codes
+          </button>
+        </div>
+      </div>
+    </div>
 
     <AddYearPopup
         v-if="showAddYearPopup"

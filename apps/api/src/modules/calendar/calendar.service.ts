@@ -365,7 +365,7 @@ export class CalendarService {
       }),
       this.prisma.teaching.findMany({
         where: {yearId},
-        select: {id: true, apogeecode: true},
+        select: {id: true, title: true},
       }),
       this.prisma.promotion.findMany({
         where: {yearId},
@@ -385,7 +385,7 @@ export class CalendarService {
         },
       }),
       this.prisma.user.findMany({
-        select: {id: true, first_name: true, last_name: true}
+        select: {id: true, firstName: true, lastName: true}
       })
     ]);
 
@@ -395,7 +395,6 @@ export class CalendarService {
     const subgroupMap = new Map<string, number>();
 
     promotions.forEach((p, idx) => {
-      // Mapping promotion (par index 1, 2, 3 et par son propre ID)
       promoMap.set(idx + 1, p.id);
       promoMap.set(p.id, p.id);
 
@@ -404,24 +403,41 @@ export class CalendarService {
           const gName = String(g.name ?? '').trim().toUpperCase();
           if (!gName) return;
 
-          // "1_TD1" et "TD1" -> groupId
-          groupMap.set(`${idx + 1}_${gName}`, g.id);
+          // Clés complètes (ex: "G1")
           groupMap.set(gName, g.id);
+          groupMap.set(`${idx + 1}_${gName}`, g.id);
 
-          // Traitement des sous-groupes rattachés au groupe
+          // Extraction du numéro seul si le nom est "G1", "GROUPE 1", etc. -> Clé: "1"
+          const groupDigits = gName.replace(/\D/g, '');
+          if (groupDigits) {
+            groupMap.set(groupDigits, g.id);
+            groupMap.set(`${idx + 1}_${groupDigits}`, g.id);
+          }
+
+          // Traitement des sous-groupes rattachés
           if (Array.isArray(g.subgroups)) {
             g.subgroups.forEach((sg) => {
               const rawSgName = String(sg.name ?? '').trim().toUpperCase();
               if (!rawSgName) return;
-              // 1. Clé brute en base (ex: "G1A" )
+
+              // Clés complètes (ex: "G1A", "1A")
               subgroupMap.set(rawSgName, sg.id);
+
+              // Clé sans le préfixe 'G' (ex: si rawSgName = "G1A", indexer aussi "1A")
+              const withoutPrefix = rawSgName.replace(/^G/, '');
+              subgroupMap.set(withoutPrefix, sg.id);
+
+              // Si le sous-groupe est juste "A" ou "B", créer la combinaison avec le parent
+              const combined = rawSgName.startsWith(gName) ? rawSgName : `${gName}${rawSgName}`;
+              subgroupMap.set(combined, sg.id);
+              subgroupMap.set(combined.replace(/^G/, ''), sg.id);
             });
           }
         });
       }
     });
 
-    // Dictionnaire : numéro ou nom de semaine -> weekId
+    // Dictionnaire : numéro de semaine -> weekId
     const weekMap = new Map<number | string, number>();
 
     weeks.forEach((w) => {
@@ -437,16 +453,26 @@ export class CalendarService {
     });
 
     const teachingMap = new Map<string, number>();
+
     teachings.forEach((t) => {
-      if (t.apogeecode) {
-        teachingMap.set(String(t.apogeecode).trim().toUpperCase(), t.id);
+      if (t.title) {
+        const rawTitle = t.title.trim().toUpperCase();
+        teachingMap.set(rawTitle, t.id);
+
+        const code = extractTeachingCode(t.title);
+        if (code) {
+          teachingMap.set(code, t.id);
+          teachingMap.set(code.replace('.', ''), t.id);
+          // Exemple : si en base c'est "R1.08", matcher aussi "R1.08B"
+          teachingMap.set(code.replace(/[A-Z]$/, ''), t.id);
+        }
       }
     });
 
     const userMap = new Map<number, { firstName: string; lastName: string }>();
     users.forEach((u) => {
-      const firstName = u.first_name ? String(u.first_name).trim().toLowerCase() : '';
-      const lastName = u.last_name ? String(u.last_name).trim().toLowerCase() : '';
+      const firstName = u.firstName ? String(u.firstName).trim().toLowerCase() : '';
+      const lastName = u.lastName ? String(u.lastName).trim().toLowerCase() : '';
       userMap.set(u.id, {firstName, lastName});
     });
 
@@ -466,6 +492,77 @@ export class CalendarService {
       }
     });
 
+    const missingTeachingsMap = new Map<string, { rawName: string; cm: number; td: number; tp: number }>();
+
+    // On lit le fichier une première fois pour isoler les matières inconnues et sommer leurs heures
+    for (const line of rawRows) {
+      const cols = line.split(delimiter).map((c) => c.trim());
+      if (cols.length < 10) continue;
+
+      const [, , , anneeStr, semaineStr, matiere, hcoursStr, htdStr, htpStr, groupeStr] = cols;
+      if (!anneeStr || !semaineStr || !groupeStr || !matiere) continue;
+
+      const csvMatiereCode = extractTeachingCode(matiere);
+      const codeWithoutSuffix = csvMatiereCode.replace(/[A-B]$/, '');
+
+      const teachingId =
+        teachingMap.get(csvMatiereCode) ??
+        teachingMap.get(codeWithoutSuffix);
+
+      // La matière n'existe pas en base : on accumule ses heures
+      if (!teachingId) {
+        const hcours = parseHours(hcoursStr);
+        const htd = parseHours(htdStr);
+        const htp = parseHours(htpStr);
+
+        const existing = missingTeachingsMap.get(csvMatiereCode) || {
+          rawName: matiere,
+          cm: 0,
+          td: 0,
+          tp: 0,
+        };
+        existing.cm += hcours;
+        existing.td += htd;
+        existing.tp += htp;
+        missingTeachingsMap.set(csvMatiereCode, existing);
+      }
+    }
+
+    /////////////////////////////////////////////////////////////////////////////////////
+    ///Création des matières manquantes en base
+    /////////////////////////////////////////////////////////////////////////////////////
+    const createdTeachingsForFront: Array<{
+      id: number;
+      title: string;
+      apogeeCode: string;
+    }> = [];
+
+    if (missingTeachingsMap.size > 0) {
+      for (const [code, data] of missingTeachingsMap.entries()) {
+        const newTeaching = await this.prisma.teaching.create({
+          data: {
+            title: data.rawName,
+            apogeeCode: `XXX_${code}`, // Code temporaire forçant la modif côté front
+            yearId: yearId,
+            cmHoursInitial: data.cm,
+            tdHoursInitial: data.td,
+            tpHoursInitial: data.tp,
+          },
+        });
+
+        // On injecte la nouvelle matière dans le dictionnaire pour la boucle suivante
+        teachingMap.set(code, newTeaching.id);
+        teachingMap.set(data.rawName.trim().toUpperCase(), newTeaching.id);
+
+        // On stocke la matière créée pour l'envoyer au front
+        createdTeachingsForFront.push({
+          id: newTeaching.id,
+          title: newTeaching.title,
+          apogeeCode: newTeaching.apogeeCode,
+        });
+      }
+    }
+
 
     // 2. Traitement et validation des lignes CSV
     const slotsToCreate: Array<{
@@ -479,10 +576,13 @@ export class CalendarService {
       teacherId?: number;
     }> = [];
 
+    const matieresInconnues = new Set<string>();
+
     const weeksInBatch = new Set<number>();
 
     for (const line of rawRows) {
       const cols = line.split(delimiter).map((c) => c.trim());
+
       if (cols.length < 10) continue;
 
       const [nom, prenom, , anneeStr, semaineStr,
@@ -500,18 +600,51 @@ export class CalendarService {
       const htd = parseHours(htdStr);
       const htp = parseHours(htpStr);
 
-      const weekId = weekMap.get(semaine);
-      if (!weekId) continue;
+      let weekId = weekMap.get(semaine);
+
+      /////////////////////////////////////////////////////////////////////////////////////
+      ///Création de la semaine si elle n'existe pas en base
+      /////////////////////////////////////////////////////////////////////////////////////
+      if (!weekId) {
+        const newWeek = await this.prisma.week.create({
+          data: {
+            number: semaine,
+            name: `S${semaine}`, // Génère un nom lisible comme "S12"
+            yearId: yearId,
+          },
+        });
+
+        weekId = newWeek.id;
+
+        // On l'ajoute au dictionnaire pour que les prochaines lignes du CSV
+        // utilisent directement l'ID en mémoire sans refaire d'appel à la BDD
+        weekMap.set(semaine, weekId);
+        weekMap.set(`S${semaine}`, weekId);
+      }
       weeksInBatch.add(weekId);
 
       if (!matiere) continue;
-      const teachingId = teachingMap.get(matiere.toUpperCase());
-      if (!teachingId) continue;
 
-      // Déduction du type et de la durée
+      const csvMatiereCode = extractTeachingCode(matiere);
+      const codeWithoutSuffix = csvMatiereCode.replace(/[A-B]$/, '');
+
+      const teachingId =
+        teachingMap.get(csvMatiereCode) ??
+        teachingMap.get(codeWithoutSuffix);
+
+      if (!teachingId) {
+        matieresInconnues.add(matiere);
+        continue;
+      }
+
+      if (!teachingId) {
+        matieresInconnues.add(matiere);
+        continue;
+      }
+
+      // Déduction du type du cour et de la durée
       let courseType: "CM" | "TD" | "TP";
       let hours: number;
-
       //Détermine si c'est un CM/TD/TP
       if (hcours > 0) {
         courseType = 'CM';
@@ -526,18 +659,47 @@ export class CalendarService {
       const durationMinutes = Math.round(hours * 60);
       if (durationMinutes <= 0) continue;
 
-      // Déduction de l'audience
+
+      // Déduction promo / group / subgroup
       let promotionId: number | undefined;
       let groupId: number | undefined;
       let subgroupId: number | undefined;
 
       const gStr = groupe.toString();
-      if (groupe === 0) {
+
+      // 1. CM ou groupe 0 -> Promotion entière
+      if (groupe === 0 || courseType === 'CM') {
         promotionId = promoMap.get(annee);
-      } else if (gStr.length === 2) {
-        groupId = groupMap.get(`${annee}_${gStr}`);
-      } else if (gStr.length === 3) {
-        subgroupId = subgroupMap.get(gStr);
+      }
+      // 2. TP ou code sur 3 chiffres (ex: "121" -> Promo 1, Groupe 2, Partie A ou B)
+      else if (gStr.length >= 3 || courseType === 'TP') {
+        const tdDigit = gStr.length >= 2 ? gStr.charAt(1) : gStr.charAt(0);
+        const tpDigit = gStr.length >= 3 ? gStr.charAt(2) : '1';
+        const tpLetter = tpDigit === '1' ? 'A' : tpDigit === '2' ? 'B' : tpDigit;
+
+        subgroupId =
+          subgroupMap.get(`G${tdDigit}${tpLetter}`);
+
+        // Si sous-groupe non trouvé, on remonte au groupe TD
+        if (!subgroupId) {
+          groupId = groupMap.get(`G${tdDigit}`) ?? groupMap.get(tdDigit) ?? groupMap.get(`${annee}_${tdDigit}`);
+        }
+      }
+
+      // 3. TD / code sur 2 chiffres (ex: "12" -> Promo 1, Groupe 2)
+      else if (gStr.length === 2) {
+        const tdDigit = gStr.charAt(1); // ex: "12" -> on veut le "2"
+        groupId = groupMap.get(`G${tdDigit}`) ?? groupMap.get(tdDigit) ?? groupMap.get(`${annee}_${tdDigit}`) ?? groupMap.get(gStr);
+      }
+      // 4. Code sur 1 chiffre (ex: "2" -> Promo 2)
+      else if (gStr.length === 1 && gStr !== '0') {
+        groupId = groupMap.get(`G${gStr}`) ?? groupMap.get(gStr) ?? groupMap.get(`${annee}_${gStr}`);
+      }
+
+      // 5. FILET DE SÉCURITÉ ANTI-CRASH :
+      // Si la recherche a échoué, on assigne au moins à la promotion pour ne pas violer la contrainte SQL
+      if (!subgroupId && !groupId && !promotionId) {
+        promotionId = promoMap.get(annee);
       }
 
       // Déduction de l'enseignant
@@ -560,7 +722,7 @@ export class CalendarService {
 
     // 3. Exécution de la transaction : purge ciblée puis insertion
     return this.prisma.$transaction(async (tx) => {
-      // A. Supprimer les liaisons slots_teachers pour les semaines et matières concernées
+      // Supprime les liaisons slots_teachers pour les semaines et matières concernées
       await tx.slotTeacher.deleteMany({
         where: {
           slot: {
@@ -578,41 +740,74 @@ export class CalendarService {
         },
       });
 
-      /*** pas sur sur la crétaion du slot ***/
-        // C. Créer les nouveaux slots et leurs liaisons enseignants
+      /*** Crétaion du slot ***/
+      //Créer les nouveaux slots et leurs liaisons enseignants
       let insertedSlotsCount = 0;
       for (const slotData of slotsToCreate) {
-        const slot = await tx.slot.create({
-          data: {
-            weekId: slotData.weekId,
-            teachingId: slotData.teachingId,
-            courseType: slotData.courseType,
-            durationMinutes: slotData.durationMinutes,
-            promotionId: slotData.promotionId,
-            groupId: slotData.groupId,
-            subgroupId: slotData.subgroupId,
-            isNeutralized: false,
-            isEvaluation: false,
-            isReplaced: false,
-          },
-        });
-
-        if (slotData.teacherId) {
-          await tx.slotTeacher.create({
+        try {
+          const slot = await tx.slot.create({
             data: {
-              slotId: slot.id,
-              teacherId: slotData.teacherId,
+              weekId: slotData.weekId,
+              teachingId: slotData.teachingId,
+              courseType: slotData.courseType,
+              durationMinutes: slotData.durationMinutes,
+              promotionId: slotData.promotionId ?? null,
+              groupId: slotData.groupId ?? null,
+              subgroupId: slotData.subgroupId ?? null,
+              isNeutralized: false,
+              isEvaluation: false,
+              isReplaced: false,
             },
           });
+
+          if (slotData.teacherId) {
+            await tx.slotTeacher.create({
+              data: {
+                slotId: slot.id,
+                teacherId: slotData.teacherId,
+              },
+            });
+          }
+
+          insertedSlotsCount++;
+        } catch (err) {
+          console.error('--- ERREUR PRISMA SUR LE PREMIER SLOT ---');
+          console.error(err);
+          console.error('--- DONNEES ENVOYEES ---');
+          console.error(slotData);
+          throw err; // Obligatoire pour stopper la transaction
         }
-        insertedSlotsCount++;
       }
 
       return {
         success: true,
         importedCount: insertedSlotsCount,
         weeksImpacted: weekIdsArray.length,
+        createdTeachings: createdTeachingsForFront,
       };
-    });
+    },
+      {
+        timeout: 30000,
+        maxWait: 5000,
+      }
+      );
+
+    function extractTeachingCode(rawText: string | null | undefined): string {
+      if (!rawText) return '';
+      let str = rawText.trim().toUpperCase();
+
+      if (str.includes('PORTFOLIO')) return 'PORTFOLIO';
+
+      // Normalise SAÉ / SAE au début
+      str = str.replace(/^SA[EÉ]\s*/i, 'S');
+
+      // Capture le code complet : R1.08B, S5A.01, P1.01, R3.10B, etc.
+      const match = str.match(/^([A-Z0-9]+(\.[A-Z0-9]+)?)/);
+      if (match && match[1]) {
+        return match[1];
+      }
+
+      return str.split(/\s+/)[0] ?? '';
+    }
   }
 }
