@@ -1,0 +1,36 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Paquets autorisés à exécuter un script à l'installation (moteurs Prisma, binaires SWC
+# et esbuild).
+# Tout autre paquet qui en demande un est bloqué par défaut.
+allowBuilds:
+  '@prisma/engines': true
+  '@swc/core': true
+  esbuild: true
+  # Script qui n'affiche qu'un message de financement : refusé.
+  core-js: false
+  prisma: true
+
+# Uniquement des versions stables, figées à la version exacte : aucune version de test
+# (rc, beta, next) et aucune mise à jour sans décision explicite dans une PR.
+saveExact: true
+
+# Résolution des vulnérabilités de dépendances transitives (audit de sécurité)
+overrides:
+  mysql2: 3.24.5
+  deepmerge-ts: 8.0.2
+
+minimumReleaseAgeExclude:
+  - mysql2@3.24.5
+
+# Alertes ignorées par `pnpm audit`, une par une et avec la raison. À retirer dès qu'une
+# version corrigée existe.
+auditConfig:
+  ignoreGhsas:
+    # braces <= 3.0.3 (CVE-2026-93687) : aucune version corrigée publiée. Tiré uniquement par
+    # tailwindcss, outil de build : rien n'en part dans le navigateur. `pnpm audit --prod`
+    # ne le signale pas.
+
+    - GHSA-vfj7-8cjw-p6xm

@@ -1,0 +1,22 @@
+import { fileURLToPath, URL } from 'node:url';
+import vue from '@vitejs/plugin-vue';
+import { defineConfig } from 'vite';
+
+// En développement, les appels /api sont transmis à l'API NestJS (pnpm dev:api).
+export default defineConfig({
+  plugins: [vue()],
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  server: {
+    host: true,
+    port: Number(process.env.VITE_PORT) || 5273,
+    proxy: { '/api': 'http://127.0.0.1:3000' },
+  },
+  build: {
+    sourcemap: true,
+  },
+  css: {
+    devSourcemap: true,
+  },
+});

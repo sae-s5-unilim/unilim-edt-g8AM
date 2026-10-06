@@ -1,0 +1,92 @@
+[
+  {
+    "key": "2024-2025-S",
+    "name": "2024-2025",
+    "periodicity": "SEMESTER",
+    "periods": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "weeks": [
+      {
+        "number": 1,
+        "name": "S1"
+      },
+      {
+        "number": 2,
+        "name": "S2"
+      },
+      {
+        "number": 3,
+        "name": "S3"
+      },
+      {
+        "number": 4,
+        "name": "S4"
+      },
+      {
+        "number": 5,
+        "name": "S5"
+      },
+      {
+        "number": 6,
+        "name": "S6"
+      },
+      {
+        "number": 7,
+        "name": "S7"
+      },
+      {
+        "number": 8,
+        "name": "S8"
+      },
+      {
+        "number": 9,
+        "name": "S9"
+      },
+      {
+        "number": 10,
+        "name": "S10"
+      },
+      {
+        "number": 11,
+        "name": "S11"
+      },
+      {
+        "number": 12,
+        "name": "S12"
+      },
+      {
+        "number": 13,
+        "name": "S13"
+      },
+      {
+        "number": 14,
+        "name": "S14"
+      },
+      {
+        "number": 15,
+        "name": "S15"
+      },
+      {
+        "number": 16,
+        "name": "S16"
+      }
+    ]
+  },
+  {
+    "key": "2024-2025-T",
+    "name": "2024-2025",
+    "periodicity": "TRIMESTER",
+    "periods": [
+      1,
+      2,
+      3
+    ],
+    "weeks": []
+  }
+]

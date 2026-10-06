@@ -1,0 +1,44 @@
+[
+  {
+    "room": "AC",
+    "year": "2024-2025-S",
+    "weekday": "MONDAY",
+    "start": "08:00",
+    "end": "12:30"
+  },
+  {
+    "room": "AC",
+    "year": "2024-2025-S",
+    "weekday": "TUESDAY",
+    "start": "12:30",
+    "end": "19:30"
+  },
+  {
+    "room": "AC",
+    "year": "2024-2025-S",
+    "weekday": "WEDNESDAY",
+    "start": "12:30",
+    "end": "19:30"
+  },
+  {
+    "room": "AC",
+    "year": "2024-2025-S",
+    "weekday": "THURSDAY",
+    "start": "08:00",
+    "end": "19:30"
+  },
+  {
+    "room": "AC",
+    "year": "2024-2025-S",
+    "weekday": "FRIDAY",
+    "start": "08:00",
+    "end": "12:30"
+  },
+  {
+    "room": "AC",
+    "year": "2024-2025-S",
+    "weekday": "SATURDAY",
+    "start": "08:00",
+    "end": "19:30"
+  }
+]

@@ -1,0 +1,304 @@
+import type { INestApplication } from '@nestjs/common';
+import { PrismaPg } from '@prisma/adapter-pg';
+import type { ApiError, Group, Promotion, Room, Teaching, Week, Year } from '@unilim-edt/shared';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadEnv } from '../src/config/env';
+import { PrismaClient } from '../src/generated/prisma/client';
+import { createTestApp, unique } from './helpers';
+
+/** Corps d'une réponse, typé (supertest le type en `any`). */
+const bodyOf = <T>(res: { body: unknown }): T => res.body as T;
+
+/**
+ * Parcours des référentiels par l'API, sur une base vide ou déjà remplie : les tests créent
+ * leurs propres comptes et données (suffixe unique) et les suppriment à la fin.
+ */
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: loadEnv().DATABASE_URL }),
+});
+const tag = unique();
+const admin = `test-admin-${tag}`;
+const viewer = `test-viewer-${tag}`;
+
+let asAdmin: INestApplication<App>;
+let asViewer: INestApplication<App>;
+const created = { roomIds: [] as number[], yearIds: [] as number[] };
+
+beforeAll(async () => {
+  for (const [username, role, acronym] of [
+    [admin, 'ADMIN', 'Y1'],
+    [viewer, 'VIEWER', 'Y2'],
+  ] as const) {
+    await prisma.user.create({
+      data: {
+        username,
+        email: `${username}@example.com`,
+        firstName: 'Test',
+        lastName: tag,
+        acronym: `${acronym}${tag.slice(0, 1)}`,
+        role,
+      },
+    });
+  }
+  asAdmin = await createTestApp(admin);
+  asViewer = await createTestApp(viewer);
+});
+
+afterAll(async () => {
+  await prisma.room.deleteMany({ where: { id: { in: created.roomIds } } });
+  await prisma.year.deleteMany({ where: { id: { in: created.yearIds } } });
+  await prisma.user.deleteMany({ where: { username: { in: [admin, viewer] } } });
+  await asAdmin.close();
+  await asViewer.close();
+  await prisma.$disconnect();
+});
+
+describe('Authentification bouchonnée et rôles', () => {
+  it('GET /api/auth/me renvoie l’utilisateur désigné par DEV_USER', async () => {
+    const res = await request(asViewer.getHttpServer()).get('/api/auth/me').expect(200);
+    expect(res.body).toMatchObject({ username: viewer, role: 'VIEWER' });
+    expect(res.body).not.toHaveProperty('passwordHash');
+  });
+
+  it('un compte « Consultation » lit mais ne modifie pas', async () => {
+    await request(asViewer.getHttpServer()).get('/api/rooms').expect(200);
+    const res = await request(asViewer.getHttpServer())
+      .post('/api/rooms')
+      .send({ name: `X${tag}`, seatCapacity: 1, computerCapacity: 0, examCapacity: 1 })
+      .expect(403);
+    expect(bodyOf<ApiError>(res).message).toBe('Accès refusé : droits insuffisants');
+  });
+});
+
+describe('Salles', () => {
+  it('crée, refuse un doublon, modifie, puis gère les disponibilités', async () => {
+    const server = asAdmin.getHttpServer();
+    const body = { name: `T${tag}`, seatCapacity: 30, computerCapacity: 15, examCapacity: 30 };
+
+    const room = (await request(server).post('/api/rooms').send(body).expect(201)).body as Room;
+    created.roomIds.push(room.id);
+    expect(room).toMatchObject(body);
+
+    const duplicate = await request(server).post('/api/rooms').send(body).expect(409);
+    expect(bodyOf<ApiError>(duplicate).message).toBe('Cet élément existe déjà');
+
+    const updated = await request(server)
+      .patch(`/api/rooms/${room.id}`)
+      .send({ seatCapacity: 32 })
+      .expect(200);
+    expect(bodyOf<Room>(updated).seatCapacity).toBe(32);
+
+    const year = (
+      await request(server)
+        .post('/api/years')
+        .send({ name: `test-${tag}`, periodicity: 'SEMESTER' })
+    ).body as Year;
+    created.yearIds.push(year.id);
+
+    const invalid = await request(server)
+      .post(`/api/rooms/${room.id}/availabilities`)
+      .send({ yearId: year.id, weekday: 'MONDAY', startTime: '14:00', endTime: '08:00' })
+      .expect(400);
+    expect(bodyOf<ApiError>(invalid).details?.[0]?.path).toBe('endTime');
+
+    await request(server)
+      .post(`/api/rooms/${room.id}/availabilities`)
+      .send({
+        yearId: year.id,
+        weekday: 'TUESDAY',
+        startTime: '17:30',
+        endTime: '19:30',
+        kind: 'AVAILABLE',
+      })
+      .expect(201);
+    const list = await request(server)
+      .get(`/api/rooms/${room.id}/availabilities?yearId=${year.id}`)
+      .expect(200);
+    expect(list.body).toEqual([
+      expect.objectContaining({
+        weekday: 'TUESDAY',
+        startTime: '17:30',
+        endTime: '19:30',
+        kind: 'AVAILABLE',
+        weekId: null,
+      }),
+    ]);
+  });
+
+  it('valide les données reçues avec des messages en français', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post('/api/rooms')
+      .send({ name: '' })
+      .expect(400);
+    expect(bodyOf<ApiError>(res).message).toBe('Données invalides');
+    expect(bodyOf<ApiError>(res).details?.length).toBeGreaterThan(0);
+  });
+
+  it('répond 404 sur une salle inexistante et 400 sur un identifiant invalide', async () => {
+    await request(asAdmin.getHttpServer()).get('/api/rooms/999999').expect(404);
+    await request(asAdmin.getHttpServer()).get('/api/rooms/abc').expect(400);
+  });
+});
+
+describe('Année, promotions, groupes, enseignements', () => {
+  it('crée une année avec ses périodes et ses semaines, puis tout son arbre', async () => {
+    const server = asAdmin.getHttpServer();
+    const year = (
+      await request(server)
+        .post('/api/years')
+        .send({ name: `annee-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(year.id);
+    expect(year.periods.map((p) => p.number)).toEqual([1, 2, 3, 4, 5, 6]);
+
+    const weeks = await request(server).get(`/api/years/${year.id}/weeks`).expect(200);
+    expect(bodyOf<Week[]>(weeks).map((w) => w.name)).toEqual(['S1', 'S2']);
+
+    const promotion = (
+      await request(server)
+        .post(`/api/years/${year.id}/promotions`)
+        .send({ name: 'BUT1', periodIds: [year.periods[0]!.id, year.periods[1]!.id] })
+        .expect(201)
+    ).body as Promotion;
+    const group = await request(server)
+      .post(`/api/promotions/${promotion.id}/groups`)
+      .send({ name: 'G1' })
+      .expect(201);
+    await request(server)
+      .post(`/api/groups/${bodyOf<Group>(group).id}/subgroups`)
+      .send({ name: 'G1A', studentsCount: 14 })
+      .expect(201);
+    await request(server)
+      .post(`/api/promotions/${promotion.id}/groups`)
+      .send({ name: 'G1' })
+      .expect(409);
+
+    const tree = await request(server).get(`/api/years/${year.id}/promotions`).expect(200);
+    expect(tree.body).toEqual([
+      expect.objectContaining({
+        name: 'BUT1',
+        periodIds: [year.periods[0]!.id, year.periods[1]!.id],
+        groups: [
+          expect.objectContaining({
+            name: 'G1',
+            subgroups: [expect.objectContaining({ name: 'G1A', studentsCount: 14 })],
+          }),
+        ],
+      }),
+    ]);
+
+    const teaching = (
+      await request(server)
+        .post(`/api/years/${year.id}/teachings`)
+        .send({
+          apogeeCode: `T${tag}`,
+          title: 'Enseignement de test',
+          periodId: year.periods[0]!.id,
+          cm: { initial: 10.5 },
+          td: { initial: 20, continued: 15 },
+          tp: { initial: 0 },
+        })
+        .expect(201)
+    ).body as Teaching;
+    expect(teaching.cm).toEqual({ initial: 10.5, continued: null });
+    expect(teaching.td).toEqual({ initial: 20, continued: 15 });
+
+    const patched = await request(server)
+      .patch(`/api/teachings/${teaching.id}`)
+      .send({ tp: { initial: 12 } })
+      .expect(200);
+    expect(bodyOf<Teaching>(patched).tp).toEqual({ initial: 12, continued: null });
+    expect(bodyOf<Teaching>(patched).cm).toEqual({ initial: 10.5, continued: null });
+  });
+});
+
+describe('Duplication d’une année', () => {
+  it('copie la structure, remappe les identifiants et refuse un nom déjà pris', async () => {
+    const server = asAdmin.getHttpServer();
+    const source = (
+      await request(server)
+        .post('/api/years')
+        .send({ name: `source-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(source.id);
+
+    const promotion = (
+      await request(server)
+        .post(`/api/years/${source.id}/promotions`)
+        .send({ name: 'BUT1', periodIds: [source.periods[0]!.id] })
+        .expect(201)
+    ).body as Promotion;
+    const group = (
+      await request(server)
+        .post(`/api/promotions/${promotion.id}/groups`)
+        .send({ name: 'G1' })
+        .expect(201)
+    ).body as Group;
+    await request(server)
+      .post(`/api/groups/${group.id}/subgroups`)
+      .send({ name: 'G1A', studentsCount: 14 })
+      .expect(201);
+    await request(server)
+      .post(`/api/years/${source.id}/teachings`)
+      .send({
+        apogeeCode: `C${tag}`,
+        title: 'Enseignement à copier',
+        periodId: source.periods[0]!.id,
+        cm: { initial: 10 },
+        td: { initial: 20 },
+        tp: { initial: 0 },
+      })
+      .expect(201);
+
+    const copy = (
+      await request(server)
+        .post(`/api/years/${source.id}/clone`)
+        .send({ name: `copie-${tag}` })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(copy.id);
+    expect(copy).toMatchObject({ name: `copie-${tag}`, periodicity: 'SEMESTER' });
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.periods.map((p) => p.number)).toEqual([1, 2, 3, 4, 5, 6]);
+
+    const weeks = await request(server).get(`/api/years/${copy.id}/weeks`).expect(200);
+    expect(bodyOf<Week[]>(weeks).map((w) => w.name)).toEqual(['S1', 'S2']);
+
+    const tree = await request(server).get(`/api/years/${copy.id}/promotions`).expect(200);
+    expect(tree.body).toEqual([
+      expect.objectContaining({
+        name: 'BUT1',
+        periodIds: [copy.periods[0]!.id],
+        groups: [
+          expect.objectContaining({
+            name: 'G1',
+            subgroups: [expect.objectContaining({ name: 'G1A', studentsCount: 14 })],
+          }),
+        ],
+      }),
+    ]);
+
+    const teachings = await request(server).get(`/api/years/${copy.id}/teachings`).expect(200);
+    expect(teachings.body).toEqual([
+      expect.objectContaining({ apogeeCode: `C${tag}`, periodId: copy.periods[0]!.id }),
+    ]);
+
+    await request(server)
+      .post(`/api/years/${source.id}/clone`)
+      .send({ name: `copie-${tag}` })
+      .expect(409);
+    await request(server)
+      .post('/api/years/999999/clone')
+      .send({ name: `x-${tag}` })
+      .expect(404);
+    await request(server).post(`/api/years/${source.id}/clone`).send({}).expect(400);
+    await request(asViewer.getHttpServer())
+      .post(`/api/years/${source.id}/clone`)
+      .send({ name: `v-${tag}` })
+      .expect(403);
+  });
+});

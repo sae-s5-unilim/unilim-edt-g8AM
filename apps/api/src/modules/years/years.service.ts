@@ -1,0 +1,273 @@
+import { Injectable } from '@nestjs/common';
+import type { Alert, Week, Year } from '@unilim-edt/shared';
+import type { createYearSchema } from '@unilim-edt/shared';
+import type { z } from 'zod';
+import { PrismaService } from '../../prisma/prisma.service';
+
+const DEFAULT_PERIOD_COUNT = { SEMESTER: 6, TRIMESTER: 3 } as const;
+
+const WITH_PERIODS = { periods: { orderBy: { number: 'asc' } } } as const;
+
+type YearRow = {
+  id: number;
+  name: string;
+  periodicity: Year['periodicity'];
+  periods: { id: number; number: number }[];
+};
+
+const toYear = (y: YearRow): Year => ({
+  id: y.id,
+  name: y.name,
+  periodicity: y.periodicity,
+  periods: y.periods.map((p) => ({ id: p.id, number: p.number })),
+});
+
+@Injectable()
+export class YearsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(): Promise<Year[]> {
+    const years = await this.prisma.year.findMany({
+      include: WITH_PERIODS,
+      orderBy: { id: 'asc' },
+    });
+    return years.map(toYear);
+  }
+
+  async get(id: number): Promise<Year> {
+    return toYear(
+      await this.prisma.year.findUniqueOrThrow({ where: { id }, include: WITH_PERIODS }),
+    );
+  }
+
+  /** Crée l'année avec ses périodes (6 semestres ou 3 trimestres par défaut) et ses semaines. */
+  async create(input: z.output<typeof createYearSchema>): Promise<Year> {
+    const periodCount = input.periodCount ?? DEFAULT_PERIOD_COUNT[input.periodicity];
+    const year = await this.prisma.year.create({
+      data: {
+        name: input.name,
+        periodicity: input.periodicity,
+        periods: { create: Array.from({ length: periodCount }, (_, i) => ({ number: i + 1 })) },
+        weeks: {
+          create: Array.from({ length: input.weekCount }, (_, i) => ({
+            number: i + 1,
+            name: `S${i + 1}`,
+          })),
+        },
+      },
+      include: WITH_PERIODS,
+    });
+    return toYear(year);
+  }
+
+  /**
+   * Duplique une année : périodes, semaines, promotions (groupes, sous-groupes, périodes suivies),
+   * enseignants et leurs indisponibilités, indisponibilités des salles, enseignements (enseignants,
+   * salles), créneaux prévisionnels et alertes. Les cours placés dans l'emploi du temps ne sont pas
+   * copiés : l'emploi du temps se regénère à partir des créneaux. Tout est fait dans une seule
+   * transaction : en cas d'erreur, aucune année n'est créée.
+   */
+  async clone(sourceId: number, name: string): Promise<Year> {
+    const source = await this.prisma.year.findUniqueOrThrow({
+      where: { id: sourceId },
+      include: {
+        periods: true,
+        weeks: true,
+        promotions: {
+          include: { periods: true, groups: { include: { subgroups: true } } },
+        },
+        teachers: { include: { availabilities: true } },
+        teachings: { include: { teachers: true, rooms: true } },
+        alerts: true,
+        roomAvailabilities: true,
+      },
+    });
+    const slots = await this.prisma.slot.findMany({
+      where: { teaching: { yearId: sourceId } },
+      include: { teachers: true },
+    });
+
+    const created = await this.prisma.$transaction(
+      async (tx) => {
+        const year = await tx.year.create({
+          data: { name, periodicity: source.periodicity },
+        });
+        // Tout ce qui est copié appartient à l'année source : l'identifiant d'origine a toujours
+        // son équivalent dans la nouvelle année.
+        const newId = (map: Map<number, number>, id: number): number => {
+          const mapped = map.get(id);
+          if (mapped === undefined) throw new Error(`Identifiant ${id} absent de la copie`);
+          return mapped;
+        };
+
+        const periodMap = new Map<number, number>();
+        for (const p of source.periods) {
+          const row = await tx.period.create({ data: { yearId: year.id, number: p.number } });
+          periodMap.set(p.id, row.id);
+        }
+
+        const weekMap = new Map<number, number>();
+        for (const w of source.weeks) {
+          const row = await tx.week.create({
+            data: { yearId: year.id, number: w.number, name: w.name },
+          });
+          weekMap.set(w.id, row.id);
+        }
+
+        const promotionMap = new Map<number, number>();
+        const groupMap = new Map<number, number>();
+        const subgroupMap = new Map<number, number>();
+        for (const promotion of source.promotions) {
+          const newPromotion = await tx.promotion.create({
+            data: {
+              yearId: year.id,
+              name: promotion.name,
+              periods: {
+                create: promotion.periods.map((pp) => ({
+                  periodId: newId(periodMap, pp.periodId),
+                })),
+              },
+            },
+          });
+          promotionMap.set(promotion.id, newPromotion.id);
+          for (const group of promotion.groups) {
+            const newGroup = await tx.group.create({
+              data: { promotionId: newPromotion.id, name: group.name },
+            });
+            groupMap.set(group.id, newGroup.id);
+            for (const subgroup of group.subgroups) {
+              const newSubgroup = await tx.subgroup.create({
+                data: {
+                  groupId: newGroup.id,
+                  name: subgroup.name,
+                  studentsCount: subgroup.studentsCount,
+                },
+              });
+              subgroupMap.set(subgroup.id, newSubgroup.id);
+            }
+          }
+        }
+
+        // Une règle sans semaine (`weekId` nul) vaut pour toute l'année : elle reste sans semaine.
+        const mapOptional = (map: Map<number, number>, id: number | null): number | null =>
+          id === null ? null : newId(map, id);
+        const mapWeek = (weekId: number | null): number | null => mapOptional(weekMap, weekId);
+
+        const teacherMap = new Map<number, number>();
+        for (const teacher of source.teachers) {
+          const newTeacher = await tx.teacher.create({
+            data: {
+              userId: teacher.userId,
+              yearId: year.id,
+              availabilities: {
+                create: teacher.availabilities.map((a) => ({
+                  weekId: mapWeek(a.weekId),
+                  kind: a.kind,
+                  weekday: a.weekday,
+                  startTime: a.startTime,
+                  endTime: a.endTime,
+                })),
+              },
+            },
+          });
+          teacherMap.set(teacher.id, newTeacher.id);
+        }
+
+        await tx.roomAvailability.createMany({
+          data: source.roomAvailabilities.map((a) => ({
+            roomId: a.roomId,
+            yearId: year.id,
+            weekId: mapWeek(a.weekId),
+            kind: a.kind,
+            weekday: a.weekday,
+            startTime: a.startTime,
+            endTime: a.endTime,
+          })),
+        });
+
+        const teachingMap = new Map<number, number>();
+        for (const teaching of source.teachings) {
+          const newTeaching = await tx.teaching.create({
+            data: {
+              yearId: year.id,
+              periodId: mapOptional(periodMap, teaching.periodId),
+              title: teaching.title,
+              apogeeCode: teaching.apogeeCode,
+              cmHoursInitial: teaching.cmHoursInitial,
+              cmHoursContinued: teaching.cmHoursContinued,
+              tdHoursInitial: teaching.tdHoursInitial,
+              tdHoursContinued: teaching.tdHoursContinued,
+              tpHoursInitial: teaching.tpHoursInitial,
+              tpHoursContinued: teaching.tpHoursContinued,
+              teachers: {
+                create: teaching.teachers.map((t) => ({
+                  teacherId: newId(teacherMap, t.teacherId),
+                })),
+              },
+              rooms: {
+                create: teaching.rooms.map((r) => ({ roomId: r.roomId, courseType: r.courseType })),
+              },
+            },
+          });
+          teachingMap.set(teaching.id, newTeaching.id);
+        }
+
+        for (const slot of slots) {
+          await tx.slot.create({
+            data: {
+              weekId: newId(weekMap, slot.weekId),
+              teachingId: newId(teachingMap, slot.teachingId),
+              courseType: slot.courseType,
+              durationMinutes: slot.durationMinutes,
+              promotionId: mapOptional(promotionMap, slot.promotionId),
+              groupId: mapOptional(groupMap, slot.groupId),
+              subgroupId: mapOptional(subgroupMap, slot.subgroupId),
+              substituteTeacherId: mapOptional(teacherMap, slot.substituteTeacherId),
+              isNeutralized: slot.isNeutralized,
+              isEvaluation: slot.isEvaluation,
+              isReplaced: slot.isReplaced,
+              teachers: {
+                create: slot.teachers.map((t) => ({ teacherId: newId(teacherMap, t.teacherId) })),
+              },
+            },
+          });
+        }
+
+        await tx.alert.createMany({
+          data: source.alerts.map((a) => ({ yearId: year.id, message: a.message })),
+        });
+
+        return tx.year.findUniqueOrThrow({ where: { id: year.id }, include: WITH_PERIODS });
+      },
+      { timeout: 120_000 },
+    );
+    return toYear(created);
+  }
+
+  async weeks(yearId: number): Promise<Week[]> {
+    await this.prisma.year.findUniqueOrThrow({ where: { id: yearId }, select: { id: true } });
+    const weeks = await this.prisma.week.findMany({
+      where: { yearId },
+      orderBy: { number: 'asc' },
+    });
+    return weeks.map(({ id, number, name }) => ({ id, yearId, number, name }));
+  }
+
+  async week(id: number): Promise<Week> {
+    const { yearId, number, name } = await this.prisma.week.findUniqueOrThrow({ where: { id } });
+    return { id, yearId, number, name };
+  }
+
+  async alerts(yearId: number): Promise<Alert[]> {
+    const alerts = await this.prisma.alert.findMany({
+      where: { yearId },
+      orderBy: { createdAt: 'desc' },
+    });
+    return alerts.map((a) => ({
+      id: a.id,
+      yearId: a.yearId,
+      message: a.message,
+      createdAt: a.createdAt.toISOString(),
+    }));
+  }
+}

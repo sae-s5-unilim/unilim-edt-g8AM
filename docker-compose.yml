@@ -1,99 +1,123 @@
-services:
-    laravel.test:
-        build:
-            context: '.'
-            dockerfile: Dockerfile
-            args:
-                WWWGROUP: '${WWWGROUP:-1000}'
-                MYSQL_CLIENT: mariadb-client
-        extra_hosts:
-            - 'host.docker.internal:host-gateway'
-        ports:
-            - '${APP_PORT:-80}:80'
-            - '${VITE_PORT:-5173}:${VITE_PORT:-5173}'
-        environment:
-            WWWUSER: '${WWWUSER}'
-            LARAVEL_SAIL: 1
-            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
-            XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
-            IGNITION_LOCAL_SITES_PATH: '${PWD}:/var/www/html'
-            TIMETABLE_GENERATOR_API_URL: http://timetable-generator:5000
-        volumes:
-            - '.:/var/www/html'
-            - '/var/www/html/vendor'
-            - '/var/www/html/node_modules'
-            - '/var/www/html/storage/framework'
-            - '/var/www/html/storage/logs'
-        networks:
-            - sail
-        depends_on:
-            - mariadb
-            - mailpit
-    mariadb:
-        image: 'mariadb:11'
-        ports:
-            - '${FORWARD_DB_PORT:-3306}:3306'
-        environment:
-            MYSQL_ROOT_PASSWORD: '${DB_PASSWORD}'
-            MYSQL_ROOT_HOST: '%'
-            MYSQL_DATABASE: '${DB_DATABASE}'
-            MYSQL_USER: '${DB_USERNAME}'
-            MYSQL_PASSWORD: '${DB_PASSWORD}'
-            MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
-        volumes:
-            - 'sail-mariadb:/var/lib/mysql'
-            - './vendor/laravel/sail/database/mariadb/create-testing-database.sh:/docker-entrypoint-initdb.d/10-create-testing-database.sh'
-        networks:
-            - sail
-        healthcheck:
-            test:
-                - CMD
-                - healthcheck.sh
-                - '--connect'
-                - '--innodb_initialized'
-            retries: 3
-            timeout: 5s
-    phpmyadmin:
-        image: phpmyadmin/phpmyadmin
-        ports:
-            - '8080:80'
-        environment:
-            - PMA_ARBITRARY=1
-            - PMA_HOST=${DB_HOST}
-            - PMA_PORT=${FORWARD_DB_PORT:-3306}
-            - PMA_USER=${DB_USERNAME}
-            - PMA_PASSWORD=${DB_PASSWORD}
-        depends_on:
-            - mariadb
-        networks:
-            - sail
-    mailpit:
-        image: 'axllent/mailpit:latest'
-        ports:
-            - '8025:8025'
-        networks:
-            - sail
-    timetable-generator:
-        image: python:3.11-slim
-        working_dir: /app
-        environment:
-            PYTHONUNBUFFERED: 1
-            API_URL: http://laravel.test
-            APP_PORT: 5000
-            APP_HOST: 0.0.0.0
-        command: /bin/bash -c "pip install --no-cache-dir -r requirements.txt && python -u app.py"
-        ports:
-            - '5000:5000'
-        volumes:
-            - './scripts/timetable-generator:/app'
-        depends_on:
-            - laravel.test
-        networks:
-            - sail
+# Nouvelle stack : PostgreSQL + API NestJS + worker de génération.
+# L'ancienne application reste dans legacy/.
+#
+#   Développement : pnpm db:up          → seulement la base, l'API tourne avec pnpm dev:api
+#   Tout lancer   : docker compose up --build
 
-networks:
-    sail:
-        driver: bridge
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-edt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans le fichier .env}
+      POSTGRES_DB: ${POSTGRES_DB:-unilim_edt}
+    ports:
+      # Ouvert uniquement sur la machine locale, jamais sur le réseau.
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Applique les migrations de la base, puis s'arrête. L'API ne démarre qu'après leur succès.
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: build
+    working_dir: /repo/apps/api
+    command: ['./node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DEV_USER: ${DEV_USER:-admin}
+      API_PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+      SESSION_SECRET: ${SESSION_SECRET:?Définir SESSION_SECRET dans le fichier .env}
+      # Dans docker compose, l'hôte du SMTP est le nom du service.
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-calendrier-previsionnel@unilim.fr}
+    ports:
+      - '127.0.0.1:${API_PORT:-3000}:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  # Boîte aux lettres de développement : capte tous les mails que l'API envoie et les affiche
+  # sur http://127.0.0.1:8025. Rien ne part vers l'extérieur, c'est tout l'intérêt.
+  # Pas de « restart: unless-stopped » : c'est un outil de développement, pas un service.
+  mailpit:
+    image: axllent/mailpit:v1.28
+    ports:
+      # Ouverts uniquement sur la machine locale, comme la base.
+      - '127.0.0.1:${SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
+
+  # Génère les emplois du temps : dépile la table « generations ». Aucun port exposé, il
+  # n'est joignable par personne (voir solver/README.md).
+  solver:
+    build:
+      context: ./solver
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+      SOLVER_POLL_SECONDS: ${SOLVER_POLL_SECONDS:-2}
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Front Vue 3 et passerelle HTTP/3 (Caddy) servant l'application et relayant l'API en HTTPS/QUIC.
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      GATEWAY_HTTP_PORT: ${GATEWAY_HTTP_PORT:-80}
+      GATEWAY_HTTPS_PORT: ${GATEWAY_HTTPS_PORT:-443}
+      API_UPSTREAM: api:3000
+    ports:
+      - '${GATEWAY_HTTP_PORT:-80}:80'
+      - '${GATEWAY_HTTPS_PORT:-443}:443'
+      - '${GATEWAY_HTTPS_PORT:-443}:443/udp'
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+  # Passerelle HTTP/3 de développement : relaie directement vers les serveurs locaux « pnpm dev » (NestJS + Vite)
+  gateway-dev:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    ports:
+      - '${GATEWAY_HTTP_PORT:-80}:80'
+      - '${GATEWAY_HTTPS_PORT:-443}:443'
+      - '${GATEWAY_HTTPS_PORT:-443}:443/udp'
+    volumes:
+      - ./infra/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
 volumes:
-    sail-mariadb:
-        driver: local
+  postgres-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,406 @@
+"""
+Lecture des données nécessaires à une génération, directement dans PostgreSQL.
+
+Remplace `data/api.py` de l'ancien solveur, qui rappelait l'application par HTTP (routes
+`/api/internal/*`, ouvertes sans authentification) pour relire ce qui se trouvait déjà en base.
+
+Le vocabulaire des modèles reste celui du solveur (Cours, Groupe, Salle...), pour que
+`generation.py` fonctionne sans modification.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional, Tuple
+
+from psycopg import Connection
+
+from models.cours import Cours, TypeCours
+from models.enseignant import Enseignant
+from models.groupe import Groupe, TypeGroupe
+from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.jours import Jour
+from models.matiere import Matiere
+from models.salle import Salle
+
+# L'ordre des jours du solveur ; la base les nomme en toutes lettres.
+WEEKDAY_TO_INDEX: Dict[str, int] = {
+    "monday": 0,
+    "tuesday": 1,
+    "wednesday": 2,
+    "thursday": 3,
+    "friday": 4,
+    "saturday": 5,
+}
+INDEX_TO_JOUR: Dict[int, Jour] = {
+    0: Jour.LUNDI,
+    1: Jour.MARDI,
+    2: Jour.MERCREDI,
+    3: Jour.JEUDI,
+    4: Jour.VENDREDI,
+    5: Jour.SAMEDI,
+}
+
+# Amplitude d'une journée, utilisée pour déduire les indisponibilités d'une plage saisie
+# comme « disponible » : ce qui n'est pas déclaré disponible ne l'est pas.
+DAY_START = "08:00"
+DAY_END = "19:00"
+
+
+def _hhmm(value: Any) -> str:
+    """Colonne `time` -> « HH:MM »."""
+    return str(value)[:5]
+
+
+def load_rooms(conn: Connection) -> List[Salle]:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, name, seat_capacity, computer_capacity, exam_capacity"
+            " FROM rooms ORDER BY name"
+        )
+        return [
+            Salle(
+                row["id"],
+                row["name"],
+                row["seat_capacity"],
+                row["computer_capacity"],
+                row["exam_capacity"],
+            )
+            for row in cur.fetchall()
+        ]
+
+
+def load_promotion_tree(conn: Connection, promotion_id: int) -> Dict[Tuple[str, int], Groupe]:
+    """
+    Construit l'arbre promotion -> groupes -> sous-groupes, indexé par (type, identifiant).
+
+    Les effectifs ne sont saisis que sur les sous-groupes : ceux d'un groupe et d'une promotion
+    s'en déduisent. Les noms sont préfixés par leur parent (« BUT1 G1A ») parce que le solveur
+    identifie un groupe par son nom, et que deux promotions peuvent nommer un groupe pareil.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, name FROM promotions WHERE id = %s", (promotion_id,))
+        promotion_row = cur.fetchone()
+        if promotion_row is None:
+            raise LookupError(f"Promotion {promotion_id} introuvable.")
+
+        cur.execute(
+            "SELECT id, name FROM groups WHERE promotion_id = %s ORDER BY name",
+            (promotion_id,),
+        )
+        group_rows = cur.fetchall()
+
+        cur.execute(
+            "SELECT sg.id, sg.group_id, sg.name, sg.students_count"
+            " FROM subgroups sg JOIN groups g ON g.id = sg.group_id"
+            " WHERE g.promotion_id = %s ORDER BY sg.name",
+            (promotion_id,),
+        )
+        subgroup_rows = cur.fetchall()
+
+    index: Dict[Tuple[str, int], Groupe] = {}
+    groups: List[Groupe] = []
+
+    for group_row in group_rows:
+        group_name = f"{promotion_row['name']} {group_row['name']}"
+        subgroups: List[Groupe] = []
+        for subgroup_row in subgroup_rows:
+            if subgroup_row["group_id"] != group_row["id"]:
+                continue
+            subgroup = Groupe(
+                subgroup_row["id"],
+                f"{promotion_row['name']} {subgroup_row['name']}",
+                subgroup_row["students_count"],
+                [],
+                TypeGroupe.SOUS_GROUPE,
+                promotion_id=promotion_id,
+                group_id=group_row["id"],
+            )
+            subgroups.append(subgroup)
+            index[(TypeGroupe.SOUS_GROUPE, subgroup.id)] = subgroup
+
+        group = Groupe(
+            group_row["id"],
+            group_name,
+            sum(subgroup.effectif for subgroup in subgroups),
+            subgroups,
+            TypeGroupe.GROUPE,
+            promotion_id=promotion_id,
+        )
+        groups.append(group)
+        index[(TypeGroupe.GROUPE, group.id)] = group
+
+    promotion = Groupe(
+        promotion_id,
+        promotion_row["name"],
+        sum(group.effectif for group in groups),
+        groups,
+        TypeGroupe.PROMOTION,
+        promotion_id=promotion_id,
+    )
+    index[(TypeGroupe.PROMOTION, promotion_id)] = promotion
+    return index
+
+
+def load_courses(
+    conn: Connection,
+    week_id: int,
+    promotion_id: int,
+    keep_placed: bool,
+) -> List[Cours]:
+    """
+    Créneaux prévisionnels de la semaine qui concernent cette promotion, directement ou par
+    l'un de ses groupes ou sous-groupes.
+
+    `keep_placed` : reprend le jour et l'heure des cours déjà placés, que le solveur fixe au
+    lieu de les déplacer.
+    """
+    groups = load_promotion_tree(conn, promotion_id)
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT s.id,
+                   s.course_type,
+                   s.duration_minutes,
+                   s.promotion_id,
+                   s.group_id,
+                   s.subgroup_id,
+                   t.id   AS teaching_id,
+                   t.apogee_code,
+                   t.title,
+                   te.weekday,
+                   te.start_time
+              FROM slots s
+              JOIN teachings t ON t.id = s.teaching_id
+         LEFT JOIN groups g ON g.id = s.group_id
+         LEFT JOIN subgroups sg ON sg.id = s.subgroup_id
+         LEFT JOIN groups pg ON pg.id = sg.group_id
+         LEFT JOIN timetable_entries te ON te.slot_id = s.id
+             WHERE s.week_id = %s
+               AND COALESCE(s.promotion_id, g.promotion_id, pg.promotion_id) = %s
+             ORDER BY s.id
+            """,
+            (week_id, promotion_id),
+        )
+        slot_rows = cur.fetchall()
+
+        slot_ids = [row["id"] for row in slot_rows]
+        teachers_by_slot: Dict[int, List[Enseignant]] = {}
+        if slot_ids:
+            cur.execute(
+                """
+                SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name
+                  FROM slot_teachers st
+                  JOIN teachers te ON te.id = st.teacher_id
+                  JOIN users u ON u.id = te.user_id
+                 WHERE st.slot_id = ANY(%s)
+                """,
+                (slot_ids,),
+            )
+            for row in cur.fetchall():
+                teachers_by_slot.setdefault(row["slot_id"], []).append(
+                    Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"])
+                )
+
+        # Salles possibles par enseignement et par type de cours.
+        cur.execute(
+            """
+            SELECT tr.teaching_id, tr.course_type, tr.room_id,
+                   r.name, r.seat_capacity, r.computer_capacity, r.exam_capacity
+              FROM teaching_rooms tr
+              JOIN rooms r ON r.id = tr.room_id
+            """
+        )
+        rooms_by_teaching: Dict[Tuple[int, str], List[Salle]] = {}
+        for row in cur.fetchall():
+            rooms_by_teaching.setdefault((row["teaching_id"], row["course_type"]), []).append(
+                Salle(
+                    row["room_id"],
+                    row["name"],
+                    row["seat_capacity"],
+                    row["computer_capacity"],
+                    row["exam_capacity"],
+                )
+            )
+
+    courses: List[Cours] = []
+    for row in slot_rows:
+        if row["subgroup_id"] is not None:
+            audience = groups.get((TypeGroupe.SOUS_GROUPE, row["subgroup_id"]))
+        elif row["group_id"] is not None:
+            audience = groups.get((TypeGroupe.GROUPE, row["group_id"]))
+        else:
+            audience = groups.get((TypeGroupe.PROMOTION, promotion_id))
+        if audience is None:
+            # Le créneau vise un public qui n'est plus rattaché à la promotion.
+            continue
+
+        required_rooms = rooms_by_teaching.get((row["teaching_id"], row["course_type"]))
+        day_index: Optional[int] = None
+        start_time: Optional[str] = None
+        if keep_placed and row["weekday"] is not None and row["start_time"] is not None:
+            day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
+            start_time = _hhmm(row["start_time"])
+
+        courses.append(
+            Cours(
+                row["id"],
+                Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
+                [audience],
+                TypeCours[row["course_type"]],
+                teachers_by_slot.get(row["id"], []),
+                row["duration_minutes"] / 60,
+                required_rooms,
+                False,
+                1,
+                day_index,
+                start_time,
+            )
+        )
+    return courses
+
+
+def _to_unavailable_ranges(rows: List[Dict[str, Any]]) -> Dict[Tuple[str, str], List[Tuple[str, str]]]:
+    """
+    Plages saisies -> plages d'indisponibilité, par (clé, jour).
+
+    La base conserve la saisie telle quelle : « disponible de 8 h à 12 h » ou « indisponible
+    de 14 h à 16 h ». Le solveur ne connaît que l'indisponibilité, donc une journée décrite en
+    « disponible » devient tout ce qui reste en dehors des plages déclarées.
+    """
+    available: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
+    unavailable: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
+
+    for row in rows:
+        key = (row["key"], row["weekday"])
+        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]))
+        target = available if row["kind"] == "available" else unavailable
+        target.setdefault(key, []).append(span)
+
+    result: Dict[Tuple[str, str], List[Tuple[str, str]]] = {
+        key: list(spans) for key, spans in unavailable.items()
+    }
+
+    for key, spans in available.items():
+        gaps: List[Tuple[str, str]] = []
+        cursor = DAY_START
+        for start, end in sorted(spans):
+            if start > cursor:
+                gaps.append((cursor, start))
+            cursor = max(cursor, end)
+        if cursor < DAY_END:
+            gaps.append((cursor, DAY_END))
+        result.setdefault(key, []).extend(gaps)
+
+    return result
+
+
+def load_teacher_unavailabilities(
+    conn: Connection,
+    year_id: int,
+    week_id: int,
+    exclude_promotion_id: Optional[int] = None,
+) -> List[IndisponibiliteEnseignant]:
+    """
+    Règles de l'année, plus celles propres à cette semaine, ainsi que les créneaux
+    déjà occupés par d'autres promotions pour la même semaine.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT u.acronym AS key, ta.weekday, ta.kind, ta.start_time, ta.end_time
+              FROM teacher_availabilities ta
+              JOIN teachers te ON te.id = ta.teacher_id
+              JOIN users u ON u.id = te.user_id
+             WHERE te.year_id = %s
+               AND (ta.week_id IS NULL OR ta.week_id = %s)
+            """,
+            (year_id, week_id),
+        )
+        rows = list(cur.fetchall())
+
+        cur.execute(
+            """
+            SELECT u.acronym AS key,
+                   te.weekday,
+                   'unavailable' AS kind,
+                   te.start_time,
+                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
+              FROM timetable_entries te
+              JOIN timetable_entry_teachers tet ON tet.timetable_entry_id = te.id
+              JOIN teachers t ON t.id = tet.teacher_id
+              JOIN users u ON u.id = t.user_id
+             WHERE te.week_id = %s
+               AND te.weekday IS NOT NULL
+               AND te.start_time IS NOT NULL
+               AND (%s::int IS NULL OR te.promotion_id != %s::int)
+            """,
+            (week_id, exclude_promotion_id, exclude_promotion_id),
+        )
+        rows.extend(cur.fetchall())
+
+    result: List[IndisponibiliteEnseignant] = []
+    for (acronym, weekday), spans in _to_unavailable_ranges(rows).items():
+        jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
+        if jour is None:
+            continue
+        for start, end in spans:
+            result.append(IndisponibiliteEnseignant(0, acronym, jour, start, end))
+    return result
+
+
+def load_room_unavailabilities(
+    conn: Connection,
+    year_id: int,
+    week_id: int,
+    exclude_promotion_id: Optional[int] = None,
+) -> List[IndisponibiliteSalle]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT r.name AS key, ra.weekday, ra.kind, ra.start_time, ra.end_time
+              FROM room_availabilities ra
+              JOIN rooms r ON r.id = ra.room_id
+             WHERE ra.year_id = %s
+               AND (ra.week_id IS NULL OR ra.week_id = %s)
+            """,
+            (year_id, week_id),
+        )
+        rows = list(cur.fetchall())
+
+        cur.execute(
+            """
+            SELECT r.name AS key,
+                   te.weekday,
+                   'unavailable' AS kind,
+                   te.start_time,
+                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
+              FROM timetable_entries te
+              JOIN timetable_entry_rooms ter ON ter.timetable_entry_id = te.id
+              JOIN rooms r ON r.id = ter.room_id
+             WHERE te.week_id = %s
+               AND te.weekday IS NOT NULL
+               AND te.start_time IS NOT NULL
+               AND (%s::int IS NULL OR te.promotion_id != %s::int)
+            """,
+            (week_id, exclude_promotion_id, exclude_promotion_id),
+        )
+        rows.extend(cur.fetchall())
+
+    result: List[IndisponibiliteSalle] = []
+    for (room_name, weekday), spans in _to_unavailable_ranges(rows).items():
+        jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
+        if jour is None:
+            continue
+        for start, end in spans:
+            result.append(IndisponibiliteSalle(0, room_name, jour, start, end))
+    return result
+
+
+def week_year_id(conn: Connection, week_id: int) -> int:
+    with conn.cursor() as cur:
+        cur.execute("SELECT year_id FROM weeks WHERE id = %s", (week_id,))
+        row = cur.fetchone()
+        if row is None:
+            raise LookupError(f"Semaine {week_id} introuvable.")
+        return row["year_id"]

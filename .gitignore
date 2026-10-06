@@ -1,25 +1,37 @@
-/.phpunit.cache
-/node_modules
-/public/build
-/public/hot
-/public/storage
-/storage/*.key
-/storage/pail
-/storage/debugbar
-/vendor
+# Dépendances et builds
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Client Prisma généré
+apps/api/src/generated/
+
+# Documentation que la CLI Prisma dépose dans le projet à la génération
+**/.agents/
+.claude/skills/
+skills-lock.json
+
+# Environnement : seuls les .env.example sont versionnés
 .env
-.env.backup
-.env.production
-.phpactor.json
-.phpunit.result.cache
-package-lock.json
-Homestead.json
-Homestead.yaml
-auth.json
-npm-debug.log
-yarn-error.log
+.env.*
+!.env.example
+
+# Claude Code : réglages personnels
+.claude/settings.local.json
+
+# Python (solveur)
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Éditeurs et système
+.idea/
+.vscode/
 .DS_Store
-/.fleet
-/.idea
-/.vscode
-/.zed
+*.log
+
+# Couverture du solveur (pytest-cov)
+.coverage
+solver/coverage.json

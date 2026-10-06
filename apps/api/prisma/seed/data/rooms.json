@@ -1,0 +1,110 @@
+[
+  {
+    "name": "R46",
+    "seatCapacity": 60,
+    "computerCapacity": 0,
+    "examCapacity": 60
+  },
+  {
+    "name": "R50",
+    "seatCapacity": 30,
+    "computerCapacity": 15,
+    "examCapacity": 30
+  },
+  {
+    "name": "R51",
+    "seatCapacity": 16,
+    "computerCapacity": 16,
+    "examCapacity": 16
+  },
+  {
+    "name": "R52",
+    "seatCapacity": 30,
+    "computerCapacity": 0,
+    "examCapacity": 30
+  },
+  {
+    "name": "103",
+    "seatCapacity": 30,
+    "computerCapacity": 14,
+    "examCapacity": 30
+  },
+  {
+    "name": "104",
+    "seatCapacity": 16,
+    "computerCapacity": 16,
+    "examCapacity": 16
+  },
+  {
+    "name": "105",
+    "seatCapacity": 14,
+    "computerCapacity": 14,
+    "examCapacity": 14
+  },
+  {
+    "name": "108",
+    "seatCapacity": 8,
+    "computerCapacity": 8,
+    "examCapacity": 8
+  },
+  {
+    "name": "109",
+    "seatCapacity": 8,
+    "computerCapacity": 8,
+    "examCapacity": 8
+  },
+  {
+    "name": "111",
+    "seatCapacity": 16,
+    "computerCapacity": 14,
+    "examCapacity": 14
+  },
+  {
+    "name": "112",
+    "seatCapacity": 16,
+    "computerCapacity": 14,
+    "examCapacity": 14
+  },
+  {
+    "name": "205",
+    "seatCapacity": 36,
+    "computerCapacity": 16,
+    "examCapacity": 36
+  },
+  {
+    "name": "206",
+    "seatCapacity": 14,
+    "computerCapacity": 14,
+    "examCapacity": 14
+  },
+  {
+    "name": "208",
+    "seatCapacity": 30,
+    "computerCapacity": 0,
+    "examCapacity": 30
+  },
+  {
+    "name": "209",
+    "seatCapacity": 30,
+    "computerCapacity": 0,
+    "examCapacity": 30
+  },
+  {
+    "name": "AmpA",
+    "seatCapacity": 163,
+    "computerCapacity": 0,
+    "examCapacity": 163
+  },
+  {
+    "name": "AmpB",
+    "seatCapacity": 156,
+    "computerCapacity": 0,
+    "examCapacity": 156
+  },
+  {
+    "name": "AC",
+    "seatCapacity": 120,
+    "computerCapacity": 0,
+    "examCapacity": 120
+  }
+]

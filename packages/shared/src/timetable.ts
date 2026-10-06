@@ -1,0 +1,150 @@
+/**
+ * Contrat de l'API pour l'emploi du temps : les cours placés dans une semaine.
+ *
+ * Un cours placé (`TimetableEntry`) vient en général d'un créneau prévisionnel (`slotId`), mais
+ * il peut aussi avoir été ajouté à la main. Tant que le jour et l'heure sont vides, le cours
+ * existe sans être posé dans la grille.
+ */
+import { z } from 'zod';
+import {
+  courseTypeSchema,
+  durationMinutesSchema,
+  idSchema,
+  queryIdSchema,
+  timeOfDaySchema,
+  weekdaySchema,
+  type CourseType,
+  type TimeOfDay,
+  type Weekday,
+} from './common.js';
+
+export interface TimetableRoom {
+  id: number;
+  name: string;
+}
+
+export interface TimetableTeacher {
+  id: number;
+  acronym: string;
+  firstName: string;
+  lastName: string;
+}
+
+export interface TimetableEntry {
+  id: number;
+  weekId: number;
+  /** Créneau prévisionnel d'origine, vide pour un cours ajouté à la main. */
+  slotId: number | null;
+  teachingId: number;
+  teaching: { id: number; title: string; apogeeCode: string };
+  courseType: CourseType;
+  /** Public : toujours une promotion, éventuellement précisée par un groupe ou un sous-groupe. */
+  promotionId: number;
+  groupId: number | null;
+  subgroupId: number | null;
+  group: { id: number; name: string } | null;
+  subgroup: { id: number; name: string } | null;
+  /** Vides tant que le cours n'est pas posé dans la grille. */
+  weekday: Weekday | null;
+  startTime: TimeOfDay | null;
+  durationMinutes: number;
+  isNeutralized: boolean;
+  isEvaluation: boolean;
+  isReplaced: boolean;
+  rooms: TimetableRoom[];
+  teachers: TimetableTeacher[];
+}
+
+/**
+ * `GET /api/timetable-entries?weekId=3&groupId=12`
+ *
+ * Le public est obligatoire, et un seul à la fois. Demander un groupe renvoie aussi les cours
+ * de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe : un étudiant
+ * de sous-groupe assiste bien aux CM de sa promotion et aux TD de son groupe.
+ */
+export const listTimetableEntriesQuerySchema = z
+  .object({
+    weekId: queryIdSchema,
+    promotionId: queryIdSchema.optional(),
+    groupId: queryIdSchema.optional(),
+    subgroupId: queryIdSchema.optional(),
+  })
+  .refine(
+    (query) =>
+      [query.promotionId, query.groupId, query.subgroupId].filter((value) => value !== undefined)
+        .length === 1,
+    { message: 'Indiquer exactement un public : promotionId, groupId ou subgroupId.' },
+  );
+export type ListTimetableEntriesQuery = z.infer<typeof listTimetableEntriesQuerySchema>;
+
+/** Jour et heure vont ensemble : un cours est posé, ou il ne l'est pas. */
+const placementFields = {
+  weekday: weekdaySchema.nullish(),
+  startTime: timeOfDaySchema.nullish(),
+};
+
+const placementIsConsistent = (value: {
+  weekday?: Weekday | null;
+  startTime?: TimeOfDay | null;
+}): boolean => (value.weekday == null) === (value.startTime == null);
+
+const PLACEMENT_MESSAGE = 'Le jour et l’heure de début vont ensemble.';
+
+export const createTimetableEntrySchema = z
+  .object({
+    promotionId: idSchema,
+    groupId: idSchema.nullish(),
+    subgroupId: idSchema.nullish(),
+    teachingId: idSchema,
+    courseType: courseTypeSchema,
+    durationMinutes: durationMinutesSchema,
+    isNeutralized: z.boolean().default(false),
+    isEvaluation: z.boolean().default(false),
+    isReplaced: z.boolean().default(false),
+    roomIds: z.array(idSchema).default([]),
+    teacherIds: z.array(idSchema).default([]),
+    ...placementFields,
+  })
+  .refine(placementIsConsistent, { message: PLACEMENT_MESSAGE, path: ['startTime'] })
+  .refine((value) => value.groupId == null || value.subgroupId == null, {
+    message: 'Un cours vise un groupe ou un sous-groupe, pas les deux.',
+    path: ['subgroupId'],
+  });
+export type CreateTimetableEntry = z.infer<typeof createTimetableEntrySchema>;
+
+/** Déplacement ou retouche d'un cours : seuls les champs envoyés changent. */
+export const updateTimetableEntrySchema = z
+  .object({
+    durationMinutes: durationMinutesSchema.optional(),
+    isNeutralized: z.boolean().optional(),
+    isEvaluation: z.boolean().optional(),
+    isReplaced: z.boolean().optional(),
+    roomIds: z.array(idSchema).optional(),
+    teacherIds: z.array(idSchema).optional(),
+    ...placementFields,
+  })
+  .refine(
+    (value) =>
+      !('weekday' in value || 'startTime' in value) ||
+      placementIsConsistent(value as { weekday?: Weekday | null; startTime?: TimeOfDay | null }),
+    { message: PLACEMENT_MESSAGE, path: ['startTime'] },
+  );
+export type UpdateTimetableEntry = z.infer<typeof updateTimetableEntrySchema>;
+
+/**
+ * Paramètres pour `GET /api/weeks/:weekId/placement-options?timetableId=...` (#58).
+ */
+export const placementOptionsQuerySchema = z.object({
+  timetableId: queryIdSchema,
+});
+export type PlacementOptionsQuery = z.infer<typeof placementOptionsQuerySchema>;
+
+/**
+ * Matrice des créneaux où un cours peut être posé dans la semaine.
+ * Indexé par jour (0 = Lundi à 5 = Samedi), puis heure « HH:MM » -> booléen.
+ */
+export const placementOptionsResponseSchema = z.object({
+  availability: z.record(z.coerce.number(), z.record(z.string(), z.boolean())),
+  duration: z.number().int().positive(),
+});
+export type PlacementOptionsResponse = z.infer<typeof placementOptionsResponseSchema>;
