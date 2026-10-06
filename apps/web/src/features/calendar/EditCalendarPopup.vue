@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { AvailabilityConflicts } from '@unilim-edt/shared';
 import { computed, ref, watch, useId } from 'vue';
 import { api } from '@/api/client';
+import { indexToWeekday } from '@/services/adapters';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
 import Popup from '@/ui/popup/Popup.vue';
@@ -386,31 +388,33 @@ const checkConflicts = async () => {
   const endM = Math.floor(endTotal % 60);
   const endTime = `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`;
 
+  const weekday = indexToWeekday(day);
+  if (weekday === null) return;
+
   try {
-    const res = await api.post('/slots/check-availability', {
-      week_id: slotAny.weekId, // Use id from slot data
-      day_of_week: day,
-      start_time: start.substring(0, 5),
-      end_time: endTime,
-      teacher_ids: selectedTeacherIds.value,
-      room_ids: selectedRoomIds.value,
-      exclude_timetable_id: slotAny.timetableId,
+    const { data } = await api.post<AvailabilityConflicts>('/slots/check-availability', {
+      weekId: slotAny.weekId,
+      weekday,
+      startTime: start.substring(0, 5),
+      endTime,
+      teacherIds: selectedTeacherIds.value,
+      roomIds: selectedRoomIds.value,
+      excludeTimetableEntryId: slotAny.timetableId ?? null,
     });
 
-    const { busy_teachers, busy_rooms, all_busy_teacher_ids, all_busy_room_ids } = res.data;
     const warns = [];
-    if (busy_teachers && busy_teachers.length) {
-      warns.push(`Enseignants occupés: ${busy_teachers.join(', ')}`);
+    if (data.busyTeachers.length) {
+      warns.push(`Enseignants occupés : ${data.busyTeachers.join(', ')}`);
     }
-    if (busy_rooms && busy_rooms.length) {
-      warns.push(`Salles occupées: ${busy_rooms.join(', ')}`);
+    if (data.busyRooms.length) {
+      warns.push(`Salles occupées : ${data.busyRooms.join(', ')}`);
     }
     conflictWarnings.value = warns;
 
-    allBusyTeacherIds.value = all_busy_teacher_ids || [];
-    allBusyRoomIds.value = all_busy_room_ids || [];
+    allBusyTeacherIds.value = data.allBusyTeacherIds;
+    allBusyRoomIds.value = data.allBusyRoomIds;
   } catch (e) {
-    console.error('Conflict check failed', e);
+    console.error('La vérification des conflits a échoué', e);
   }
 };
 
