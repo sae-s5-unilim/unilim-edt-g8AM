@@ -55,8 +55,11 @@ La base démarre vide : les migrations créent les tables, elles ne remplissent 
 démonstration :
 
 ```bash
-docker compose -f docker-compose.prod.yml run --rm migrate ./node_modules/.bin/prisma db seed
+docker compose -f docker-compose.prod.yml run --rm migrate ./node_modules/.bin/tsx prisma/seed/seed.ts
 ```
+
+`prisma db seed` ne fonctionne pas ici : Prisma lance `tsx` sans le chercher dans
+`node_modules/.bin`, et le binaire n’est pas dans le `PATH` du conteneur. D’où l’appel direct.
 
 Comptes créés : `admin`, `reader`, `extended`, mot de passe `admin123`. **Les changer
 immédiatement** dans Configurations → Utilisateurs : l'application est joignable par tout le

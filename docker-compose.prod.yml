@@ -39,6 +39,9 @@ services:
     command: ['./node_modules/.bin/prisma', 'migrate', 'deploy']
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+      # Inutile aux migrations, mais le chargement des données de démonstration passe par ce
+      # service, et le script de départ lit toute la configuration de l'API.
+      SESSION_SECRET: ${SESSION_SECRET:?Définir SESSION_SECRET dans le fichier .env}
     depends_on:
       postgres:
         condition: service_healthy
