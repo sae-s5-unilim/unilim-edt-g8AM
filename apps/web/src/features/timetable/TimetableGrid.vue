@@ -320,7 +320,12 @@ const dayColumns = computed(() => {
         return {
           key: `${day}-${eventData.event.id}-${startTime}-${index}`,
           event: eventData.event,
-          style: computeEventStyle(eventData.event, eventData.column, eventData.span, eventData.totalColumns),
+          style: computeEventStyle(
+            eventData.event,
+            eventData.column,
+            eventData.span,
+            eventData.totalColumns,
+          ),
           startTime,
           endTime,
           professorNames,
@@ -501,7 +506,12 @@ function calculateEventColumns(
   });
 }
 
-function computeEventStyle(event: EdtEvent, column: number = 0, span: number = 1, totalColumns: number = 1) {
+function computeEventStyle(
+  event: EdtEvent,
+  column: number = 0,
+  span: number = 1,
+  totalColumns: number = 1,
+) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + event.duration);
 

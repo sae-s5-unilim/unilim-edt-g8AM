@@ -855,7 +855,10 @@ const hasEvents = computed(() => props.events.length > 0);
                 <span class="horizontal-row__day-name">{{ row.day }}</span>
               </div>
             </div>
-            <div v-if="leafGroupRows && leafGroupRows.length > 0" class="horizontal-row__groups-sidebar">
+            <div
+              v-if="leafGroupRows && leafGroupRows.length > 0"
+              class="horizontal-row__groups-sidebar"
+            >
               <div
                 v-for="leaf in leafGroupRows"
                 :key="leaf.id"
