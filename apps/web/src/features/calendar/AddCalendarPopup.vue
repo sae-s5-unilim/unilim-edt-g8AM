@@ -232,7 +232,7 @@ const modifyCalendar = async () => {
   if (!popupData.value) return;
   teachersError.value = '';
   try {
-    const parsedDuration = parseFloat(slotDuration.value);
+    const parsedDuration = parseFloat(slotDuration.value) * 60;
 
     if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
       console.error('Durée invalide pour le créneau.');
@@ -247,18 +247,18 @@ const modifyCalendar = async () => {
     }
 
     const content = {
-      duration: parsedDuration,
-      teacher_ids: selectedTeacherIds.value,
-      teaching_id: props.teaching.id,
-      substitute_teacher_id: null, // TODO
-      promotion_id: popupData.value.groupData.promotionId,
-      group_id: popupData.value.type == SlotType.TD ? popupData.value.groupData.id : null,
-      subgroup_id: popupData.value.type == SlotType.TP ? popupData.value.groupData.id : null,
-      is_evaluation: evaluation.value,
-      is_replaced: replaced.value,
-      is_neutralized: neutralized.value,
-      week_id: popupData.value.weekData.id,
-      type: popupData.value.type,
+      weekId: popupData.value.weekData.id,
+      teachingId: props.teaching.id,
+      courseType: popupData.value.type,
+      durationMinutes: parsedDuration,
+      promotionId: popupData.value.type == SlotType.CM ? popupData.value.groupData.promotionId : null,
+      groupId: popupData.value.type == SlotType.TD ? popupData.value.groupData.id : null,
+      subgroupId: popupData.value.type == SlotType.TP ? popupData.value.groupData.id : null,
+      teacherIds: selectedTeacherIds.value,
+      substituteTeacherId: null, // TODO
+      isNeutralized: neutralized.value,
+      isEvaluation: evaluation.value,
+      isReplaced: replaced.value,
     };
 
     await api.post(`/slots`, content);
