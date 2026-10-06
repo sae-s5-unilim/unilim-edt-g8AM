@@ -947,6 +947,8 @@ const groupRows = computed<GroupRow[]>(() => {
 });
 
 function generateEdt() {
+  if (generating.value || regenerating.value) return;
+
   if (!selectedSchoolYearId.value) {
     generateError.value = {
       count: 1,
@@ -978,6 +980,8 @@ function generateEdt() {
 }
 
 function regenerateEdt() {
+  if (generating.value || regenerating.value) return;
+
   if (!selectedSchoolYearId.value) {
     generateError.value = {
       count: 1,
@@ -1291,10 +1295,10 @@ async function followGeneration(id: number): Promise<Generation | null> {
               v-if="!isReaderOrExtended"
               type="button"
               class="generate-button text-xs sm:text-sm px-3 py-2"
-              :disabled="generating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
               @click="generateEdt"
             >
-              <span v-if="!generating">Générer l'EDT</span>
+              <span v-if="!(generating || regenerating)">Générer l'EDT</span>
               <span v-else>Génération en cours…</span>
             </button>
           </div>
@@ -1492,10 +1496,10 @@ async function followGeneration(id: number): Promise<Generation | null> {
             <button
               type="button"
               class="regenerate-button"
-              :disabled="regenerating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
               @click="regenerateEdt"
             >
-              <span v-if="!regenerating">Regénérer l'EDT</span>
+              <span v-if="!(generating || regenerating)">Regénérer l'EDT</span>
               <span v-else>Régénération en cours…</span>
             </button>
 
