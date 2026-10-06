@@ -1,0 +1,96 @@
+# Mise en ligne de l'application sur le serveur de l'IUT.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Ce fichier est à la racine pour que Compose trouve le fichier .env qui l'accompagne.
+#
+# Différences avec docker-compose.yml, qui sert au développement :
+#
+#   - ni Mailpit ni gateway-dev. La passerelle de développement ouvre elle aussi les ports 80 et
+#     443 : la démarrer ici provoquerait « address already in use ».
+#   - NODE_ENV=production, et surtout aucun DEV_USER. Le raccourci de connexion est refusé en
+#     production : s'il est défini, l'API s'arrête au démarrage.
+#   - la base n'ouvre aucun port vers l'extérieur, et l'API non plus. Tout passe par Caddy.
+#   - les mails partent dans les journaux (SMTP_HOST vide), faute de serveur SMTP déclaré.
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-edt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans le fichier .env}
+      POSTGRES_DB: ${POSTGRES_DB:-unilim_edt}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Applique les migrations, puis s'arrête. L'API ne démarre qu'après leur succès.
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: build
+    working_dir: /repo/apps/api
+    command: ['./node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      API_PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+      SESSION_SECRET: ${SESSION_SECRET:?Définir SESSION_SECRET dans le fichier .env}
+      MAIL_FROM: ${MAIL_FROM:-calendrier-previsionnel@unilim.fr}
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Dépile la table « generations ». Aucun port exposé (voir solver/README.md).
+  solver:
+    build:
+      context: ./solver
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
+      SOLVER_POLL_SECONDS: ${SOLVER_POLL_SECONDS:-2}
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Sert le front compilé et relaie /api vers NestJS. Seul service ouvert sur le réseau.
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Définir PUBLIC_HOST dans le fichier .env, ex. 164.81.120.90}
+      API_UPSTREAM: api:3000
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./infra/caddy/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

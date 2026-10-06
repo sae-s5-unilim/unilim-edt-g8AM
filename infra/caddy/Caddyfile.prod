@@ -1,0 +1,47 @@
+#  Passerelle du serveur de l'IUT.
+#
+#  Différences avec le Caddyfile de développement : un seul hôte, celui du serveur, donné par
+#  PUBLIC_HOST. Le fichier de développement ne déclare que « localhost » et « 127.0.0.1 », donc
+#  une requête vers l'adresse du serveur ne correspondrait à aucun bloc et Caddy ne servirait
+#  rien.
+#
+#  Le certificat est auto-signé (« tls internal ») : le navigateur affiche un avertissement la
+#  première fois, à accepter une fois par poste. Un vrai certificat suppose une demande à
+#  l'équipe technique de l'IUT.
+#
+#  Le HTTPS n'est pas un luxe ici : en production, l'API marque le cookie de session « Secure »,
+#  et un navigateur ne renvoie pas un tel cookie sur une connexion HTTP. En HTTP simple,
+#  l'application semblerait fonctionner mais personne ne resterait connecté.
+
+{
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+https://{$PUBLIC_HOST} {
+	tls internal
+
+	# Alt-Svc annonce HTTP/3 ; les autres en-têtes sont les protections habituelles.
+	header {
+		Alt-Svc 'h3=":443"; ma=2592000'
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:api:3000}
+	}
+
+	# Front Vue : toute adresse inconnue renvoie index.html, c'est le routage côté navigateur.
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+http://{$PUBLIC_HOST} {
+	redir https://{host}{uri} permanent
+}
