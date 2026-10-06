@@ -12,10 +12,11 @@ apps/api/src/generated/
 .claude/skills/
 skills-lock.json
 
-# Environnement : seuls les .env.example sont versionnés
+# Environnement : seuls les modèles sont versionnés
 .env
 .env.*
 !.env.example
+!deploy/.env.prod.example
 
 # Claude Code : réglages personnels
 .claude/settings.local.json
