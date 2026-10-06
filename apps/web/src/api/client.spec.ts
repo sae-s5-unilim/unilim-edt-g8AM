@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, expect, it } from 'vitest';
 import { useErrorMessage } from '@/composables/useErrorMessage';
-import { errorMessage, rejectWithMessage } from './client';
+import { api, errorMessage, rejectWithMessage } from './client';
 
 /** Erreur telle qu'axios la produit quand l'API répond avec son format d'erreur. */
 function erreurApi(body: unknown): AxiosError {
@@ -61,5 +61,19 @@ describe('rejectWithMessage', () => {
     await rejectWithMessage(origine).catch((e: unknown) => setError(e));
 
     expect(affiche.value).toBe('Salle déjà prise');
+  });
+});
+
+describe('paramètres d’adresse', () => {
+  it('répète la clé pour un tableau, sans crochets', () => {
+    // L'API lit `?weekIds=1&weekIds=2`. Avec les crochets d'axios, elle répond 400 et l'export
+    // CSV des heures dues échouait sans que rien ne le dise.
+    const uri = api.getUri({ url: '/years/1/teacher-hours', params: { weekIds: [3, 4] } });
+    expect(uri).toBe('/api/years/1/teacher-hours?weekIds=3&weekIds=4');
+  });
+
+  it('garde une valeur seule telle quelle', () => {
+    const uri = api.getUri({ url: '/years/1/stats', params: { promotionId: 2 } });
+    expect(uri).toBe('/api/years/1/stats?promotionId=2');
   });
 });
