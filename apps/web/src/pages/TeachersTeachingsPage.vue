@@ -167,7 +167,7 @@ onMounted(async () => {
       <!-- Contenu : disposition en 2 rangées sur écrans xl+, plein écran par onglet sur < xl -->
       <div class="flex flex-col gap-4 sm:gap-6">
         <!-- Rangée du haut : Enseignants + Salles -->
-        <div class="flex gap-4 sm:gap-6 min-h-[500px] h-[60vh]">
+        <div class="flex gap-4 sm:gap-6 min-h-[500px] h-[60vh] flex-shrink-0">
           <TeachersListManager
             class="h-full order-1"
             :class="[
@@ -195,7 +195,7 @@ onMounted(async () => {
 
         <!-- Rangée du bas : Enseignements (pleine largeur) -->
         <TeachingsListManager
-          class="order-3 min-h-[500px] h-[70vh]"
+          class="order-3 min-h-[500px] h-[70vh] flex-shrink-0"
           :class="[
             'xl:block xl:w-full xl:flex-none',
             activeTab === 'teachings' ? 'w-full block' : 'hidden xl:block',

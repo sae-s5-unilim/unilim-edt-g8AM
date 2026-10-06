@@ -385,6 +385,24 @@ const sortEventsByStart = (events: EdtEvent[]): EdtEvent[] => {
   });
 };
 
+const leafGroupRows = computed(() => {
+  if (!props.groupRows || props.groupRows.length === 0) return [];
+  const leaves = props.groupRows.filter((r) => {
+    if (r.type === 'subgroup') return true;
+    if (r.type === 'group') {
+      const hasSubgroups = props.groupRows!.some(
+        (child) => child.type === 'subgroup' && child.name.startsWith(r.name),
+      );
+      return !hasSubgroups;
+    }
+    return false;
+  });
+  if (leaves.length === 0) {
+    leaves.push(...props.groupRows.filter((r) => r.type === 'group'));
+  }
+  return leaves;
+});
+
 const getVerticalLaneForEvent = (
   event: EdtEvent,
   allGroupRows: GroupRow[],
@@ -393,46 +411,43 @@ const getVerticalLaneForEvent = (
     return { lane: 0, totalLanes: 1 };
   }
 
-  const groupOnlyRows = allGroupRows.filter((r) => r.type === 'group');
-  const totalLanes = groupOnlyRows.length * 2;
+  const leaves = leafGroupRows.value;
+  const totalLanes = leaves.length || 1;
+
+  const promoRow = props.groupRows.find((r) => r.type === 'promotion');
+  if (promoRow && event.cible.includes(promoRow.name)) {
+    return { lane: 0, totalLanes };
+  }
+
+  if (event.type === 'CM') {
+    return { lane: 0, totalLanes };
+  }
+
+  let firstMatchIndex = -1;
+  let matchCount = 0;
+  for (let i = 0; i < leaves.length; i++) {
+    const leaf = leaves[i];
+    const isMatch = event.cible.some((c) => leaf.name === c || leaf.name.startsWith(c));
+    if (isMatch) {
+      if (firstMatchIndex === -1) firstMatchIndex = i;
+      matchCount++;
+    }
+  }
+
+  if (firstMatchIndex !== -1) {
+    return { lane: firstMatchIndex, totalLanes: matchCount };
+  }
 
   if (!event.group_id && !event.subgroup_id) {
-    return { lane: 0, totalLanes: totalLanes };
+    return { lane: 0, totalLanes };
   }
 
-  if (event.subgroup_id) {
-    const subgroupRow = allGroupRows.find(
-      (r) => r.type === 'subgroup' && r.subgroupId === event.subgroup_id,
-    );
-    if (subgroupRow) {
-      const parentGroupName = subgroupRow.name?.match(/^([A-Z]\d+)/)?.[1];
-      if (parentGroupName) {
-        const groupIdx = groupOnlyRows.findIndex((r) => r.name === parentGroupName);
-        if (groupIdx >= 0) {
-          const isSubgroupA = subgroupRow.name?.endsWith('A');
-          const lane = groupIdx * 2 + (isSubgroupA ? 0 : 1);
-          return { lane, totalLanes: 1 };
-        }
-      }
-    }
-  }
-
-  if (event.group_id) {
-    const groupIdx = groupOnlyRows.findIndex(
-      (r) => r.type === 'group' && r.groupId === event.group_id,
-    );
-    if (groupIdx >= 0) {
-      return { lane: groupIdx * 2, totalLanes: 2 };
-    }
-  }
-
-  return { lane: 0, totalLanes: totalLanes };
+  return { lane: 0, totalLanes: 1 };
 };
 
 const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPrefix: string) => {
   const displayEvents: any[] = [];
-  const groupOnlyRows = allGroupRows.filter((r) => r.type === 'group');
-  const totalVerticalLanes = groupOnlyRows.length * 2;
+  const totalVerticalLanes = leafGroupRows.value.length || 1;
 
   const timeGroups = new Map<string, EdtEvent[]>();
   events.forEach((event) => {
@@ -710,8 +725,8 @@ function computeEventStyle(
   return {
     left: `${left}px`,
     width: `${Math.max(width, 2)}px`,
-    top: `${topPosition}%`,
-    height: `${heightSpan}%`,
+    top: `calc(${topPosition}% + 2px)`,
+    height: `calc(${heightSpan}% - 4px)`,
     backgroundColor: background,
     borderColor: shadeColor(background, -18),
   };
@@ -840,18 +855,14 @@ const hasEvents = computed(() => props.events.length > 0);
                 <span class="horizontal-row__day-name">{{ row.day }}</span>
               </div>
             </div>
-            <div v-if="groupRows && groupRows.length > 0" class="horizontal-row__groups-sidebar">
-              <template
-                v-for="groupRow in groupRows.filter((r) => r.type === 'group')"
-                :key="groupRow.id"
+            <div v-if="leafGroupRows && leafGroupRows.length > 0" class="horizontal-row__groups-sidebar">
+              <div
+                v-for="leaf in leafGroupRows"
+                :key="leaf.id"
+                class="horizontal-row__group-item horizontal-row__group-item--subgroup"
               >
-                <div class="horizontal-row__group-item horizontal-row__group-item--subgroup">
-                  {{ groupRow.name }}A
-                </div>
-                <div class="horizontal-row__group-item horizontal-row__group-item--subgroup">
-                  {{ groupRow.name }}B
-                </div>
-              </template>
+                {{ leaf.name }}
+              </div>
             </div>
             <div
               class="horizontal-row__lanes"

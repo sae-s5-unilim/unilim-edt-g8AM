@@ -32,6 +32,7 @@ const props = defineProps<{
   title?: string;
   isEditMode?: boolean;
   externalDraggedEvent?: EdtEvent | null;
+  groupRows?: any[];
 }>();
 
 const emit = defineEmits<{
@@ -319,7 +320,7 @@ const dayColumns = computed(() => {
         return {
           key: `${day}-${eventData.event.id}-${startTime}-${index}`,
           event: eventData.event,
-          style: computeEventStyle(eventData.event, eventData.column, eventData.totalColumns),
+          style: computeEventStyle(eventData.event, eventData.column, eventData.span, eventData.totalColumns),
           startTime,
           endTime,
           professorNames,
@@ -350,9 +351,62 @@ function eventsOverlap(event1: EdtEvent, event2: EdtEvent): boolean {
 
 function calculateEventColumns(
   events: EdtEvent[],
-): Array<{ event: EdtEvent; column: number; totalColumns: number }> {
+): Array<{ event: EdtEvent; column: number; span: number; totalColumns: number }> {
   if (events.length === 0) return [];
 
+  if (props.groupRows && props.groupRows.length > 0) {
+    const promoRow = props.groupRows.find((r) => r.type === 'promotion');
+
+    // Trouver toutes les feuilles (groupes sans sous-groupes, ou sous-groupes)
+    const leaves = props.groupRows.filter((r) => {
+      if (r.type === 'subgroup') return true;
+      if (r.type === 'group') {
+        const hasSubgroups = props.groupRows!.some(
+          (child) => child.type === 'subgroup' && child.name.startsWith(r.name),
+        );
+        return !hasSubgroups;
+      }
+      return false;
+    });
+
+    if (leaves.length === 0) {
+      leaves.push(...props.groupRows.filter((r) => r.type === 'group'));
+    }
+
+    if (leaves.length > 0) {
+      return events.map((event) => {
+        let column = 0;
+        let span = 1;
+        const totalColumns = leaves.length;
+
+        if (promoRow && event.cible.includes(promoRow.name)) {
+          span = totalColumns;
+        } else if (event.type === 'CM') {
+          span = totalColumns;
+        } else {
+          let firstMatchIndex = -1;
+          let matchCount = 0;
+          for (let i = 0; i < leaves.length; i++) {
+            const leaf = leaves[i];
+            const isMatch = event.cible.some((c) => leaf.name === c || leaf.name.startsWith(c));
+            if (isMatch) {
+              if (firstMatchIndex === -1) firstMatchIndex = i;
+              matchCount++;
+            }
+          }
+
+          if (firstMatchIndex !== -1) {
+            column = firstMatchIndex;
+            span = matchCount;
+          }
+        }
+
+        return { event, column, span, totalColumns };
+      });
+    }
+  }
+
+  // Fallback (logic originale de chevauchement)
   const groups: Array<{
     events: EdtEvent[];
     columns: Map<EdtEvent, number>;
@@ -441,12 +495,13 @@ function calculateEventColumns(
     return {
       event,
       column: group?.columns.get(event) ?? 0,
+      span: 1,
       totalColumns: group?.totalColumns ?? 1,
     };
   });
 }
 
-function computeEventStyle(event: EdtEvent, column: number = 0, totalColumns: number = 1) {
+function computeEventStyle(event: EdtEvent, column: number = 0, span: number = 1, totalColumns: number = 1) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + event.duration);
 
@@ -474,7 +529,7 @@ function computeEventStyle(event: EdtEvent, column: number = 0, totalColumns: nu
 
   const columnWidth = 100 / totalColumns;
   const leftPosition = column * columnWidth;
-  const width = columnWidth;
+  const width = columnWidth * span;
 
   return {
     top: `${top}px`,
