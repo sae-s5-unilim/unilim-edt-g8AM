@@ -17,6 +17,7 @@ type TeacherRow = {
   id: number;
   yearId: number;
   userId: number;
+  status: any; // Using any or matching the Prisma enum
   user: { acronym: string; firstName: string; lastName: string };
 };
 
@@ -27,6 +28,7 @@ const toTeacher = (t: TeacherRow): Teacher => ({
   acronym: t.user.acronym,
   firstName: t.user.firstName,
   lastName: t.user.lastName,
+  status: t.status as Teacher['status'],
 });
 
 /** Enseignants d'une année. Leur nom et leur trigramme viennent de leur compte utilisateur. */
@@ -53,7 +55,11 @@ export class TeachersService {
   async create(yearId: number, input: CreateTeacher): Promise<Teacher> {
     return toTeacher(
       await this.prisma.teacher.create({
-        data: { yearId, userId: input.userId },
+        data: { 
+          yearId, 
+          userId: input.userId,
+          status: input.status as any
+        },
         include: WITH_USER,
       }),
     );
