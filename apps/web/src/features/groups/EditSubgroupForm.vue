@@ -19,20 +19,18 @@ import { Subgroup } from '@/types/models/groups';
 import { MESSAGES } from '@/constants';
 import { reactive, ref, watch } from 'vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
-import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import { useSubgroupService } from '@/services/groups/subgroupService';
 import { useErrorMessage } from '@/composables/useErrorMessage';
 import { FormInputType } from '@/types/models/utils';
 
 const props = defineProps<{ subgroup: Subgroup }>();
 
-const emit = defineEmits(['successfullyEdited', 'successfullyDeleted', 'edited']);
+const emit = defineEmits(['successfullyEdited', 'edited']);
 
 const subgroupService = useSubgroupService();
 const editedSubgroup = reactive<Subgroup>({ ...props.subgroup });
 const nameError = ref<string | undefined>();
 const studentsCountError = ref<string | undefined>();
-const isDeleteConfirmationPopupVisible = ref<boolean>(false);
 const isSyncingFromProps = ref(false);
 
 const { errorMessage, setError, resetError } = useErrorMessage();
@@ -49,9 +47,6 @@ watch(
   },
   { deep: true },
 );
-
-const showDeleteConfirmationPopup = () => (isDeleteConfirmationPopupVisible.value = true);
-const hideDeleteConfirmationPopup = () => (isDeleteConfirmationPopupVisible.value = false);
 
 watch(
   () => editedSubgroup.name,
@@ -92,17 +87,6 @@ const handleEdit = () => {
     .then((returnedSubgroup) => emit('successfullyEdited', returnedSubgroup))
     .catch((error) => setError(error));
 };
-
-const handleDelete = () => {
-  resetError();
-  subgroupService
-    .deleteSubgroup(editedSubgroup.id)
-    .then(() => {
-      hideDeleteConfirmationPopup();
-      emit('successfullyDeleted', editedSubgroup.id);
-    })
-    .catch((error) => setError(error));
-};
 </script>
 
 <template>
@@ -127,17 +111,7 @@ const handleDelete = () => {
       <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
         >Sauvegarder</FormButton
       >
-      <FormButton
-        class="bg-red-500 text-white w-full sm:w-auto"
-        @click="showDeleteConfirmationPopup"
-        >Supprimer</FormButton
-      >
     </FormActions>
   </form>
-  <DeleteConfirmationPopup
-    :show="isDeleteConfirmationPopupVisible"
-    @delete="handleDelete"
-    @cancel="hideDeleteConfirmationPopup"
-  />
   <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetError" />
 </template>

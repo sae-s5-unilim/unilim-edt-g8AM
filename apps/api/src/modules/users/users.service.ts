@@ -70,6 +70,13 @@ export class UsersService {
   }
 
   async remove(id: number): Promise<void> {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id },
+      select: { role: true },
+    });
+    if (user.role === 'ADMIN') {
+      throw new ForbiddenException('La suppression d’un compte administrateur est interdite.');
+    }
     await this.prisma.user.delete({ where: { id } });
   }
 

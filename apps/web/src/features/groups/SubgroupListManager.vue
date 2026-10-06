@@ -17,12 +17,7 @@ const props = defineProps<{
   yearId?: number;
 }>();
 
-const emit = defineEmits([
-  'select',
-  'successfullyAdded',
-  'successfullyEdited',
-  'successfullyDeleted',
-]);
+const emit = defineEmits(['select', 'successfullyAdded', 'successfullyEdited']);
 
 const subgroupService = useSubgroupService();
 const subgroups = ref<Item[] | undefined>();
@@ -48,19 +43,22 @@ const hideEditSubgroupPopup = () => (subgroupToEditId.value = undefined);
 const showErrorPopup = (error: string) => (errorMessage.value = error);
 const resetErrorMessage = () => (errorMessage.value = undefined);
 
-const formatSubgroupLabel = (subgroup: Subgroup) => {
-  return subgroup.name;
-};
-
-const fetchSubgroups = () => {
+const fetchSubgroups = (forceRefresh = false) => {
   subgroupService
-    .getSubgroups(props.groupId, props.promotionId, props.yearId ?? 1)
+    .getSubgroups(props.groupId, props.promotionId, props.yearId ?? 1, forceRefresh)
     .then((returnedSubgroups: Subgroup[]) => {
-      subgroups.value = returnedSubgroups.map((subgroup) => ({
+      const mapped = returnedSubgroups.map((subgroup) => ({
         ...subgroup,
-        displayName: formatSubgroupLabel(subgroup),
-        name: subgroup.name, // Preserve original name
+        name: subgroup.name,
       }));
+      if (subgroups.value && forceRefresh) {
+        for (const current of subgroups.value) {
+          if (!mapped.some((s) => s.id === current.id)) {
+            mapped.push(current);
+          }
+        }
+      }
+      subgroups.value = mapped;
     })
     .catch(showErrorPopup);
 };
@@ -79,22 +77,25 @@ const handleAdd = () => {
   showAddSubgroupPopup();
 };
 
-const handleSuccessfullyAdded = () => {
+const handleSuccessfullyAdded = (newSubgroup?: Subgroup) => {
   hideAddSubgroupPopup();
-  fetchSubgroups();
-  emit('successfullyAdded');
+  if (newSubgroup && newSubgroup.id) {
+    if (!subgroups.value) subgroups.value = [];
+    if (!subgroups.value.some((s) => s.id === newSubgroup.id)) {
+      subgroups.value.push({
+        ...newSubgroup,
+        name: newSubgroup.name,
+      });
+    }
+  }
+  fetchSubgroups(true);
+  emit('successfullyAdded', newSubgroup);
 };
 
 const handleSuccessfullyEdited = (subgroup: Subgroup) => {
   hideEditSubgroupPopup();
-  fetchSubgroups();
+  fetchSubgroups(true);
   emit('successfullyEdited', subgroup);
-};
-
-const handleSuccessfullyDeleted = (id: number) => {
-  hideEditSubgroupPopup();
-  fetchSubgroups();
-  emit('successfullyDeleted', id);
 };
 </script>
 
@@ -119,7 +120,6 @@ const handleSuccessfullyDeleted = (id: number) => {
       v-if="subgroupToEditId"
       :subgroup-id="subgroupToEditId"
       @successfully-edited="handleSuccessfullyEdited"
-      @successfully-deleted="handleSuccessfullyDeleted"
       @cancel="hideEditSubgroupPopup"
     />
     <ErrorPopup v-if="errorMessage" :message="errorMessage" @close="resetErrorMessage" />

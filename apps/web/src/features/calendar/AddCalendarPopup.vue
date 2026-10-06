@@ -47,8 +47,6 @@ const selectedTeacherIds = ref<number[]>([]);
 const initialTeacherIds = ref<number[]>([]);
 const teacherIdToAdd = ref<number | ''>('');
 
-const MAX_TEACHERS = 2;
-
 const resolveTeachingYearId = async (): Promise<number | null> => {
   if (teachingYearId.value) {
     return teachingYearId.value;
@@ -180,10 +178,8 @@ const availableTeacherOptions = computed(() => {
   return teacherOptions.value.filter((teacher) => !selectedTeacherIds.value.includes(teacher.id));
 });
 
-const canAddMoreTeachers = computed(() => selectedTeacherIds.value.length < MAX_TEACHERS);
-
 const handleAddTeacher = () => {
-  if (!canAddMoreTeachers.value || teacherIdToAdd.value === '' || teacherIdToAdd.value === null) {
+  if (teacherIdToAdd.value === '' || teacherIdToAdd.value === null) {
     return;
   }
   const teacherId = Number(teacherIdToAdd.value);
@@ -196,8 +192,6 @@ const handleAddTeacher = () => {
 const removeTeacher = (teacherId: number) => {
   selectedTeacherIds.value = selectedTeacherIds.value.filter((id) => id !== teacherId);
 };
-
-const teachersMaxReached = computed(() => selectedTeacherIds.value.length >= MAX_TEACHERS);
 
 const hasChanges = computed(() => {
   return (
@@ -232,7 +226,7 @@ const modifyCalendar = async () => {
   if (!popupData.value) return;
   teachersError.value = '';
   try {
-    const parsedDuration = parseFloat(slotDuration.value);
+    const parsedDuration = parseFloat(slotDuration.value) * 60;
 
     if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
       console.error('Durée invalide pour le créneau.');
@@ -247,18 +241,19 @@ const modifyCalendar = async () => {
     }
 
     const content = {
-      duration: parsedDuration,
-      teacher_ids: selectedTeacherIds.value,
-      teaching_id: props.teaching.id,
-      substitute_teacher_id: null, // TODO
-      promotion_id: popupData.value.groupData.promotionId,
-      group_id: popupData.value.type == SlotType.TD ? popupData.value.groupData.id : null,
-      subgroup_id: popupData.value.type == SlotType.TP ? popupData.value.groupData.id : null,
-      is_evaluation: evaluation.value,
-      is_replaced: replaced.value,
-      is_neutralized: neutralized.value,
-      week_id: popupData.value.weekData.id,
-      type: popupData.value.type,
+      weekId: popupData.value.weekData.id,
+      teachingId: props.teaching.id,
+      courseType: popupData.value.type,
+      durationMinutes: parsedDuration,
+      promotionId:
+        popupData.value.type == SlotType.CM ? popupData.value.groupData.promotionId : null,
+      groupId: popupData.value.type == SlotType.TD ? popupData.value.groupData.id : null,
+      subgroupId: popupData.value.type == SlotType.TP ? popupData.value.groupData.id : null,
+      teacherIds: selectedTeacherIds.value,
+      substituteTeacherId: null, // TODO
+      isNeutralized: neutralized.value,
+      isEvaluation: evaluation.value,
+      isReplaced: replaced.value,
     };
 
     await api.post(`/slots`, content);
@@ -279,11 +274,9 @@ const modifyCalendar = async () => {
         <!-- Professeurs -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700"
-              >Professeurs (max {{ MAX_TEACHERS }})</label
-            >
+            <label class="block text-sm font-medium text-gray-700">Professeurs</label>
             <span class="text-xs text-gray-500"
-              >{{ selectedTeacherIds.length }}/{{ MAX_TEACHERS }}</span
+              >{{ selectedTeacherIds.length }} sélectionné(s)</span
             >
           </div>
 
@@ -312,16 +305,10 @@ const modifyCalendar = async () => {
               v-model="teacherIdToAdd"
               name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
-              :disabled="teachersLoading || teachersMaxReached"
+              :disabled="teachersLoading"
             >
               <option value="" disabled>
-                {{
-                  teachersLoading
-                    ? 'Chargement...'
-                    : teachersMaxReached
-                      ? 'Limite atteinte'
-                      : 'Sélectionner un professeur'
-                }}
+                {{ teachersLoading ? 'Chargement...' : 'Sélectionner un professeur' }}
               </option>
               <option
                 v-for="teacher in availableTeacherOptions"
@@ -334,7 +321,7 @@ const modifyCalendar = async () => {
             <button
               type="button"
               class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50"
-              :disabled="teacherIdToAdd === '' || teachersMaxReached"
+              :disabled="teacherIdToAdd === ''"
               @click="handleAddTeacher"
             >
               Ajouter

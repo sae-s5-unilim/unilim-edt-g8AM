@@ -23,21 +23,23 @@ export const useSubgroupService = () => {
     groupId?: number,
     promotionId?: number,
     yearId: number = 1,
+    forceRefresh = false,
   ): Promise<Subgroup[]> => {
+    const config = { cache: forceRefresh ? false : undefined };
     if (groupId !== undefined) {
       return api
-        .get<ApiGroup>(`/groups/${groupId}`)
+        .get<ApiGroup>(`/groups/${groupId}`, config)
         .then((response) => response.data.subgroups.map(toLegacySubgroup))
         .catch(rejectWithMessage);
     }
     if (promotionId !== undefined) {
       return api
-        .get<ApiPromotion>(`/promotions/${promotionId}`)
+        .get<ApiPromotion>(`/promotions/${promotionId}`, config)
         .then((response) => response.data.groups.flatMap((g) => g.subgroups.map(toLegacySubgroup)))
         .catch(rejectWithMessage);
     }
     return api
-      .get<ApiPromotion[]>(`/years/${yearId}/promotions`)
+      .get<ApiPromotion[]>(`/years/${yearId}/promotions`, config)
       .then((response) =>
         response.data.flatMap((p) => p.groups.flatMap((g) => g.subgroups.map(toLegacySubgroup))),
       )

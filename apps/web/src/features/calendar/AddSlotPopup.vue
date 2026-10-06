@@ -3,7 +3,7 @@ import { ref, computed, watch, useId } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
-import { api } from '@/api/client';
+import { api, errorMessage } from '@/api/client';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
@@ -227,27 +227,24 @@ const createSlot = async () => {
       groupId: popupData.value.groupId ?? null,
       subgroupId: popupData.value.subgroupId ?? null,
       teachingId: selectedTeachingId.value,
-      duration: duration.value / 60, // Convert minutes to hours
-      type: selectedType.value,
+      durationMinutes: duration.value,
+      courseType: selectedType.value,
       isEvaluation: isEvaluation.value,
       isNeutralized: false,
       isReplaced: false,
       roomIds: selectedRoomIds.value,
       teacherIds: selectedTeacherIds.value,
-      // No startTime and dayIndex means it goes to waiting zone
       startTime: null,
-      dayIndex: null,
+      weekday: null,
     };
 
     await api.post(`/weeks/${popupData.value.weekId}/timetable-entries`, payload);
 
     calendarStore.hideAddSlotPopup();
     emit('slot-created');
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Erreur lors de la création du créneau:', error);
-    const message =
-      error?.response?.data?.message ?? error?.response?.data?.error ?? 'Erreur inconnue';
-    alert(`Erreur: ${message}`);
+    alert(`Erreur: ${errorMessage(error)}`);
   }
 };
 </script>
