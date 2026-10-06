@@ -23,7 +23,7 @@ export class CacheControlInterceptor implements NestInterceptor {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
       } else {
-        res.setHeader('Cache-Control', 'private, max-age=120, stale-while-revalidate=300');
+        res.setHeader('Cache-Control', 'no-store');
       }
     } else {
       res.setHeader('Cache-Control', 'no-store');
