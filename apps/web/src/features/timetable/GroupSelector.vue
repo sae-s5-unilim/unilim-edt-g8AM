@@ -1,0 +1,460 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import type { EdtYearGroups } from '@/types/models/edt';
+
+const PROMO_PREFIX = 'PROMO::';
+const GROUP_PREFIX = 'GROUP::';
+const SUBGROUP_PREFIX = 'SUBGROUP::';
+
+const props = defineProps<{
+  years: EdtYearGroups[];
+  modelValue: string | null;
+  loading?: boolean;
+}>();
+
+const emit = defineEmits<{
+  (event: 'update:modelValue', value: string | null): void;
+}>();
+
+const search = ref('');
+const activeYear = ref<string | null>(null);
+
+const filteredYears = computed(() => {
+  const filter = search.value.trim().toLowerCase();
+
+  if (!filter) {
+    return props.years;
+  }
+
+  return props.years
+    .map((year) => ({
+      ...year,
+      groups: year.groups.filter((group) => group.name.toLowerCase().includes(filter)),
+    }))
+    .filter((year) => year.groups.length > 0);
+});
+
+watch(
+  () => props.years,
+  (next) => {
+    if (!activeYear.value && next.length > 0) {
+      activeYear.value = next[0].label;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => props.modelValue,
+  (selection) => {
+    if (!selection) {
+      return;
+    }
+
+    const matchingYear = props.years.find((year) => {
+      if (year.groups.some((g) => g.name === selection)) {
+        return true;
+      }
+
+      if (isPromoSelection(selection)) {
+        return extractYearLabel(selection) === year.label;
+      }
+
+      if (isGroupSelection(selection) || isSubgroupSelection(selection)) {
+        const id = extractId(selection);
+        return year.groups.some((g) => g.id.toString() === id);
+      }
+
+      return false;
+    });
+
+    if (matchingYear) {
+      activeYear.value = matchingYear.label;
+    }
+  },
+  { immediate: true },
+);
+
+const hasResults = computed(() => filteredYears.value && filteredYears.value.length > 0);
+
+// Restructure groups and subgroups hierarchy
+const groupsHierarchy = computed(() => {
+  return filteredYears.value.map((year) => ({
+    ...year,
+    groupStructure: buildGroupHierarchy(year.groups),
+  }));
+});
+
+function buildGroupHierarchy(groups: any[]) {
+  const hierarchy: any[] = [];
+  const groupMap = new Map();
+
+  groups.forEach((item) => {
+    if (item.type === 'group') {
+      groupMap.set(item.id, {
+        ...item,
+        subgroups: [],
+      });
+    }
+  });
+
+  groups.forEach((item) => {
+    if (item.type === 'subgroup') {
+      const parentGroup = Array.from(groupMap.values()).find((g) => item.name.startsWith(g.name));
+      if (parentGroup) {
+        parentGroup.subgroups.push(item);
+      } else {
+        hierarchy.push(item);
+      }
+    }
+  });
+
+  groupMap.forEach((group) => {
+    hierarchy.push(group);
+  });
+
+  return hierarchy;
+}
+
+function selectGroup(group: string) {
+  emit('update:modelValue', group);
+}
+
+function isPromoSelection(value: string | null): value is string {
+  return typeof value === 'string' && value.startsWith(PROMO_PREFIX);
+}
+
+function isGroupSelection(value: string | null): value is string {
+  return typeof value === 'string' && value.startsWith(GROUP_PREFIX);
+}
+
+function isSubgroupSelection(value: string | null): value is string {
+  return typeof value === 'string' && value.startsWith(SUBGROUP_PREFIX);
+}
+
+function extractYearLabel(value: string) {
+  return value.slice(PROMO_PREFIX.length);
+}
+
+function extractId(value: string) {
+  const groupMatch = value.match(new RegExp(`^${GROUP_PREFIX}(.+)$`));
+  if (groupMatch) return groupMatch[1];
+
+  const subgroupMatch = value.match(new RegExp(`^${SUBGROUP_PREFIX}(.+)$`));
+  if (subgroupMatch) return subgroupMatch[1];
+
+  return null;
+}
+
+function buildPromoValue(yearLabel: string) {
+  return `${PROMO_PREFIX}${yearLabel}`;
+}
+
+function buildGroupValue(groupId: number) {
+  return `${GROUP_PREFIX}${groupId}`;
+}
+
+function buildSubgroupValue(subgroupId: number) {
+  return `${SUBGROUP_PREFIX}${subgroupId}`;
+}
+
+const isExpanded = ref(!props.modelValue);
+
+const selectedGroupDisplay = computed(() => {
+  if (!props.modelValue) return 'Sélectionner un groupe';
+  if (isPromoSelection(props.modelValue)) {
+    return `Promo ${extractYearLabel(props.modelValue)}`;
+  }
+  const id = extractId(props.modelValue);
+  for (const year of props.years) {
+    const found = year.groups.find((g) => g.id.toString() === id || g.name === props.modelValue);
+    if (found) return `${year.label} · ${found.name}`;
+  }
+  return props.modelValue;
+});
+
+function handleSelectGroup(group: string) {
+  selectGroup(group);
+  isExpanded.value = false;
+}
+</script>
+
+<template>
+  <div
+    class="flex flex-col p-4 sm:p-5 bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 transition-all"
+  >
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <h1 class="text-lg sm:text-xl font-bold text-slate-800">Groupes</h1>
+        <span
+          class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800 max-w-[200px] sm:max-w-none truncate"
+        >
+          {{ selectedGroupDisplay }}
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2">
+          <slot name="actions"></slot>
+        </div>
+        <button
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs sm:text-sm font-medium text-slate-700 transition"
+          :title="isExpanded ? 'Masquer la liste des groupes' : 'Changer de groupe'"
+          @click="isExpanded = !isExpanded"
+        >
+          <span>{{ isExpanded ? 'Masquer' : 'Changer' }}</span>
+          <svg
+            class="w-4 h-4 transition-transform duration-200"
+            :class="{ 'rotate-180': isExpanded }"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M19 9l-7 7-7-7"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Panneau dépliable de sélection des groupes -->
+    <div v-show="isExpanded" class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-3">
+      <div class="relative">
+        <svg
+          class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+          />
+        </svg>
+        <input
+          v-model="search"
+          type="text"
+          placeholder="Rechercher un groupe..."
+          class="w-full rounded-lg border border-gray-300 bg-white pl-9 pr-8 py-2 text-xs sm:text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
+        />
+        <button
+          v-if="search"
+          type="button"
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
+          title="Effacer la recherche"
+          @click="search = ''"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <div v-if="loading" class="overflow-y-auto max-h-60 sm:max-h-72">
+        <div class="flex flex-col gap-4">
+          <div v-for="index in 3" :key="index">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2.5">
+                <div class="h-5 w-20 bg-gray-300 rounded"></div>
+                <div class="h-5 w-8 bg-indigo-100 rounded-full"></div>
+              </div>
+              <div class="h-8 w-32 bg-gray-300 rounded-lg"></div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <div v-for="slot in 8" :key="slot" class="h-9 w-16 bg-gray-300 rounded-lg" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="overflow-y-auto max-h-60 sm:max-h-80">
+        <div v-if="hasResults" class="flex flex-col gap-4">
+          <section v-for="year in groupsHierarchy" :key="year.label" class="group-selector__year">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2.5">
+                <h3 class="text-sm font-bold text-gray-800">
+                  {{ year.label }}
+                </h3>
+                <span class="text-xs font-semibold bg-indigo-50 px-2 py-0.5 rounded-full">
+                  {{ year.groups.length }}
+                </span>
+              </div>
+              <button
+                v-if="!search"
+                type="button"
+                class="group-selector__promo-button"
+                :class="{
+                  'group-selector__promo-button--active':
+                    isPromoSelection(modelValue) && extractYearLabel(modelValue) === year.label,
+                }"
+                @click="handleSelectGroup(buildPromoValue(year.label))"
+              >
+                Promo entière
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <template v-for="item in year.groupStructure" :key="item.id">
+                <button
+                  v-if="item.type === 'group'"
+                  type="button"
+                  class="group-selector__button"
+                  :class="{
+                    'group-selector__button--active': modelValue === buildGroupValue(item.id),
+                  }"
+                  @click="handleSelectGroup(buildGroupValue(item.id))"
+                >
+                  {{ item.name }}
+                </button>
+
+                <template v-if="item.type === 'group' && item.subgroups?.length > 0">
+                  <button
+                    v-for="subgroup in item.subgroups"
+                    :key="subgroup.id"
+                    type="button"
+                    class="group-selector__button group-selector__button--subgroup"
+                    :class="{
+                      'group-selector__button--active':
+                        modelValue === buildSubgroupValue(subgroup.id),
+                    }"
+                    @click="handleSelectGroup(buildSubgroupValue(subgroup.id))"
+                  >
+                    {{ subgroup.name }}
+                  </button>
+                </template>
+
+                <button
+                  v-if="item.type !== 'group'"
+                  type="button"
+                  class="group-selector__button group-selector__button--subgroup"
+                  :class="{
+                    'group-selector__button--active': modelValue === buildSubgroupValue(item.id),
+                  }"
+                  @click="handleSelectGroup(buildSubgroupValue(item.id))"
+                >
+                  {{ item.name }}
+                </button>
+              </template>
+            </div>
+          </section>
+        </div>
+        <div v-else class="flex flex-col items-center justify-center py-16 px-4">
+          <div class="rounded-full bg-gradient-to-br from-indigo-50 to-purple-50 p-4 mb-4">
+            <svg
+              class="w-12 h-12 text-indigo-400"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+              />
+            </svg>
+          </div>
+          <p class="text-sm font-semibold text-gray-700 mb-1">Aucun groupe trouvé</p>
+          <p class="text-xs text-gray-500 text-center">
+            Essayez une autre recherche ou effacez les filtres
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.group-selector__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  background: white;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #374151;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.group-selector__button:hover {
+  border-color: black;
+  background: rgb(197, 195, 195);
+  color: black;
+  transform: translateY(-1px);
+}
+
+.group-selector__button--subgroup {
+  font-size: 0.8125rem;
+  padding: 0.4rem 0.875rem;
+  background: #f9fafb;
+  border-color: #d1d5db;
+  color: #6b7280;
+}
+
+.group-selector__button--subgroup:hover {
+  background: rgb(228, 226, 226);
+}
+
+.group-selector__button--active {
+  background: #ffd8e4;
+  color: black;
+  border-color: black;
+  transform: translateY(-1px);
+}
+
+.group-selector__button--subgroup.group-selector__button--active {
+  background: #ffd8e4;
+}
+
+.group-selector__promo-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  background: white;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  color: #6b7280;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.group-selector__promo-button:hover {
+  border-color: black;
+  background: rgb(228, 226, 226);
+  color: black;
+  transform: translateY(-1px);
+}
+
+.group-selector__promo-button--active {
+  border-color: black;
+  background: #ffd8e4;
+  color: black;
+}
+
+.group-selector__year {
+  border-radius: 1rem;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  padding: 1rem;
+  transition: all 0.2s ease;
+}
+</style>

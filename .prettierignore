@@ -8,5 +8,3 @@ apps/api/prisma/seed/data/
 **/.agents/
 .claude/skills/
 .windsurf/skills/
-# Code repris de l'ancienne application : mis en forme par l'axe « Front ».
-apps/web/src/

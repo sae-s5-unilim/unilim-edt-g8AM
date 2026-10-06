@@ -6,6 +6,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Titre de l'onglet. */
     title?: string;
+    /** Description pour le référencement et les moteurs de recherche. */
+    description?: string;
     /** Rôles autorisés ; absent = toute personne connectée. */
     roles?: Role[];
     /** Page accessible sans être connecté. */
@@ -28,59 +30,109 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/login',
-    component: () => import('@/Pages/LoginPage.vue'),
-    meta: { title: 'Connexion', public: true },
+    component: () => import('@/pages/LoginPage.vue'),
+    meta: {
+      title: 'Connexion',
+      description:
+        'Connexion à la plateforme de calendrier prévisionnel et gestion des emplois du temps du BUT informatique de l’IUT du Limousin.',
+      public: true,
+    },
   },
   {
     path: '/create-personal-password',
-    component: () => import('@/Pages/PersonnalPasswordPage.vue'),
-    meta: { title: 'Mot de passe personnel' },
+    component: () => import('@/pages/PersonalPasswordPage.vue'),
+    meta: {
+      title: 'Mot de passe personnel',
+      description:
+        'Configuration du mot de passe personnel pour sécuriser votre compte enseignant ou gestionnaire.',
+    },
+  },
+  {
+    path: '/profil',
+    component: () => import('@/pages/ProfilePage.vue'),
+    meta: { title: 'Profil', roles: EVERYONE },
   },
   {
     path: '/calendrier-previsionnel',
-    component: () => import('@/Pages/AdminCalendarPage.vue'),
-    meta: { title: 'Calendrier prévisionnel', roles: READERS },
+    component: () => import('@/pages/AdminCalendarPage.vue'),
+    meta: {
+      title: 'Calendrier prévisionnel',
+      description:
+        'Consultation du calendrier prévisionnel des enseignements par semaine et promotion.',
+      roles: READERS,
+    },
   },
   {
     path: '/calendrier-previsionnel/editeur',
-    component: () => import('@/Pages/AdminCalendarPage.vue'),
-    meta: { title: 'Calendrier prévisionnel', roles: ADMIN },
+    component: () => import('@/pages/AdminCalendarPage.vue'),
+    meta: {
+      title: 'Calendrier prévisionnel',
+      description:
+        'Édition et planification des créneaux prévisionnels de cours, TD et TP pour les promotions.',
+      roles: ADMIN,
+    },
   },
   {
     path: '/calendrier-previsionnel/groupes',
-    component: () => import('@/Pages/GroupsPage.vue'),
-    meta: { title: 'Groupes', roles: ADMIN },
+    component: () => import('@/pages/GroupsPage.vue'),
+    meta: {
+      title: 'Groupes',
+      description:
+        'Gestion des promotions, groupes de travaux dirigés (TD) et sous-groupes de TP du département.',
+      roles: ADMIN,
+    },
   },
   {
     path: '/calendrier-previsionnel/enseignants-enseignements',
-    component: () => import('@/Pages/TeachersTeachingsPage.vue'),
-    meta: { title: 'Enseignants et enseignements', roles: ADMIN },
+    component: () => import('@/pages/TeachersTeachingsPage.vue'),
+    meta: {
+      title: 'Enseignants et enseignements',
+      description:
+        'Affectation des modules pédagogiques, répartition des heures de cours et gestion des disponibilités.',
+      roles: ADMIN,
+    },
   },
   {
     path: '/timetable',
-    component: () => import('@/Pages/EDTPage.vue'),
-    meta: { title: 'Emploi du temps', roles: EVERYONE },
+    component: () => import('@/pages/TimetablePage.vue'),
+    meta: {
+      title: 'Emploi du temps',
+      description:
+        'Génération automatique sous contraintes et consultation des emplois du temps hebdomadaires.',
+      roles: EVERYONE,
+    },
   },
   {
     path: '/service',
-    component: () => import('@/Pages/WorkInProgressPage.vue'),
-    meta: { title: 'Service', roles: EVERYONE },
+    component: () => import('@/pages/WorkInProgressPage.vue'),
+    meta: {
+      title: 'Service',
+      description:
+        'Suivi des volumes d’heures de service statutaires et complémentaires des enseignants.',
+      roles: EVERYONE,
+    },
   },
   {
     path: '/stats',
-    component: () => import('@/Pages/StatsPage.vue'),
-    meta: { title: 'Statistiques', roles: ADMIN },
+    component: () => import('@/pages/StatsPage.vue'),
+    meta: {
+      title: 'Statistiques',
+      description:
+        'Tableaux de bord statistiques et récapitulatif des volumes horaires de la formation.',
+      roles: ADMIN,
+    },
   },
-  { path: '/configurations', redirect: '/configurations/labels' },
-  {
-    path: '/configurations/labels',
-    component: () => import('@/Pages/ConfigPage.vue'),
-    meta: { title: 'Libellés', roles: ADMIN },
-  },
+  { path: '/configurations', redirect: '/configurations/utilisateurs' },
+  { path: '/configurations/labels', redirect: '/configurations/utilisateurs' },
   {
     path: '/configurations/utilisateurs',
-    component: () => import('@/Pages/UsersManagementPage.vue'),
-    meta: { title: 'Utilisateurs', roles: ADMIN },
+    component: () => import('@/pages/UsersManagementPage.vue'),
+    meta: {
+      title: 'Utilisateurs',
+      description:
+        'Administration des utilisateurs, attribution des rôles et autorisations d’accès.',
+      roles: ADMIN,
+    },
   },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
@@ -89,12 +141,20 @@ export const router = createRouter({ history: createWebHistory(), routes });
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore();
-  if (!auth.user) {
-    await auth.load();
-  }
+
+  // Pour les pages publiques (ex: /login), ne pas bloquer le rendu : chargement en arrière-plan
   if (to.meta.public) {
+    if (!auth.isInitialized) {
+      void auth.load();
+    }
     return true;
   }
+
+  // Pour les pages privées, initialiser une seule fois l'utilisateur sans recharger à chaque changement de page
+  if (!auth.isInitialized) {
+    await auth.load();
+  }
+
   if (!auth.user) {
     return '/login';
   }
@@ -108,6 +168,20 @@ router.beforeEach(async (to) => {
   return true;
 });
 
+const DEFAULT_DESCRIPTION =
+  'Calendrier prévisionnel et génération des emplois du temps — IUT du Limousin';
+
 router.afterEach((to) => {
-  document.title = to.meta.title ? `${to.meta.title} - Calendrier prévisionnel` : 'Calendrier prévisionnel';
+  document.title = to.meta.title
+    ? `${to.meta.title} - Calendrier prévisionnel`
+    : 'Calendrier prévisionnel';
+
+  const description = to.meta.description ?? DEFAULT_DESCRIPTION;
+  let metaDesc = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+  if (!metaDesc) {
+    metaDesc = document.createElement('meta');
+    metaDesc.name = 'description';
+    document.head.appendChild(metaDesc);
+  }
+  metaDesc.content = description;
 });

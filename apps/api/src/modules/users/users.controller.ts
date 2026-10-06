@@ -10,7 +10,6 @@ import {
 } from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
-import { toImplement } from '../../common/http/not-implemented';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { UsersService } from './users.service';
 
@@ -64,7 +63,7 @@ export class UsersController {
   /** Génère un mot de passe provisoire et l'envoie par mail. */
   @Post('users/:id/reset-password')
   @Roles('ADMIN')
-  resetPassword(@Param('id', IdPipe) _id: number): never {
-    return toImplement('Auth et utilisateurs');
+  resetPassword(@Param('id', IdPipe) id: number): Promise<User> {
+    return this.users.resetPassword(id);
   }
 }

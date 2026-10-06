@@ -1,39 +1,39 @@
-import { Item } from "@/types/models/utils";
+import { Item } from '@/types/models/utils';
 
 export type RoomAvailability = Item & {
-    room_id: number;
-    week_id: number;
-    day_id_enum: '0' | '1' | '2' | '3' | '4' | '5';
-    available_from: string;
-    available_to: string;
-    is_recurring?: boolean;
+  room_id: number;
+  week_id: number | null;
+  day_id_enum: '0' | '1' | '2' | '3' | '4' | '5';
+  available_from: string;
+  available_to: string;
+  is_recurring?: boolean;
 };
 
 export type RoomAvailabilityInput = {
-    id?: number;
-    week_id: number | null;
-    day_id_enum: '0' | '1' | '2' | '3' | '4' | '5';
-    available_from: string;
-    available_to: string;
-    is_recurring?: boolean;
+  id?: number;
+  week_id: number | null;
+  day_id_enum: '0' | '1' | '2' | '3' | '4' | '5';
+  available_from: string;
+  available_to: string;
+  is_recurring?: boolean;
 };
 
 export type Room = Item & {
-    name: string;
-    seat_capacity: number;
-    computer_capacity: number;
-    exam_capacity: number;
-    availabilities?: RoomAvailability[];
+  name: string;
+  seat_capacity: number;
+  computer_capacity: number;
+  exam_capacity: number;
+  availabilities?: RoomAvailability[];
 };
 
 export type RoomInput = {
-    name: string;
-    seat_capacity: number;
-    computer_capacity: number;
-    exam_capacity: number;
-    availabilities?: RoomAvailabilityInput[];
+  name: string;
+  seat_capacity: number;
+  computer_capacity: number;
+  exam_capacity: number;
+  availabilities?: RoomAvailabilityInput[];
 };
 
 export type RoomUpdateInput = RoomInput & {
-    id: number;
+  id: number;
 };

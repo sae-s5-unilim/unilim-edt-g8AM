@@ -1,0 +1,33 @@
+{
+    # Activer HTTP/1.1, HTTP/2 et HTTP/3 (QUIC)
+    servers {
+        protocols h1 h2 h3
+    }
+}
+
+# Passerelle de développement local avec HTTP/3
+https://localhost, https://127.0.0.1 {
+    tls internal
+
+    header {
+        Alt-Svc 'h3=":443"; ma=2592000'
+        X-Content-Type-Options nosniff
+        X-Frame-Options SAMEORIGIN
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+
+    # API NestJS locale (pnpm dev)
+    handle /api/* {
+        reverse_proxy host.docker.internal:3000
+    }
+
+    # Front Vite local (pnpm dev) avec support HMR WebSockets
+    handle {
+        reverse_proxy host.docker.internal:5273
+    }
+}
+
+# Redirection automatique HTTP vers HTTPS
+http://localhost, http://127.0.0.1 {
+    redir https://{host}:443{uri} permanent
+}

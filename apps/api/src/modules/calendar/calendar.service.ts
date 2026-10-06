@@ -76,6 +76,7 @@ function toContent(slot: Slot): PlanningContent {
     isReplaced: slot.isReplaced,
     weekId: slot.weekId,
     teachingId: slot.teachingId,
+    possibleRoomIds: slot.possibleRoomIds,
     ...(slot.promotionId === null ? {} : { promotionId: slot.promotionId }),
     ...(slot.groupId === null ? {} : { groupId: slot.groupId }),
     ...(slot.subgroupId === null ? {} : { subgroupId: slot.subgroupId }),
@@ -365,7 +366,7 @@ export class CalendarService {
       }),
       this.prisma.teaching.findMany({
         where: {yearId},
-        select: {id: true, title: true},
+        select: {id: true, title: true, apogeeCode: true},
       }),
       this.prisma.promotion.findMany({
         where: {yearId},
@@ -538,11 +539,24 @@ export class CalendarService {
     }> = [];
 
     if (missingTeachingsMap.size > 0) {
+      // La colonne tient sur 10 caractères et le code est unique par année : « XXX_ » + le code
+      // du CSV déborde (« XXX_PORTFOLIO ») ou se répète une fois tronqué.
+      const usedApogeeCodes = new Set(teachings.map((t) => t.apogeeCode));
+      const temporaryApogeeCode = (code: string): string => {
+        let candidate = `XXX_${code}`.slice(0, 10);
+        for (let n = 1; usedApogeeCodes.has(candidate); n++) {
+          const suffix = String(n);
+          candidate = `XXX_${code}`.slice(0, 10 - suffix.length) + suffix;
+        }
+        usedApogeeCodes.add(candidate);
+        return candidate;
+      };
+
       for (const [code, data] of missingTeachingsMap.entries()) {
         const newTeaching = await this.prisma.teaching.create({
           data: {
             title: data.rawName,
-            apogeeCode: `XXX_${code}`, // Code temporaire forçant la modif côté front
+            apogeeCode: temporaryApogeeCode(code), // Code temporaire forçant la modif côté front
             yearId: yearId,
             cmHoursInitial: data.cm,
             tdHoursInitial: data.td,

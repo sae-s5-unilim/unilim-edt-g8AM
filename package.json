@@ -7,7 +7,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @unilim-edt/api --filter @unilim-edt/web dev",
+    "dev": "docker compose up -d solver && pnpm dev:app",
+    "dev:app": "pnpm --parallel --filter @unilim-edt/api --filter @unilim-edt/web dev",
+    "dev:h3": "docker compose up -d postgres gateway-dev && pnpm dev",
+    "h3:up": "docker compose up -d gateway-dev",
+    "h3:down": "docker compose stop gateway-dev",
     "build": "pnpm -r build",
     "dev:api": "pnpm --filter @unilim-edt/api dev",
     "dev:web": "pnpm --filter @unilim-edt/web dev",
@@ -18,17 +22,20 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm --filter \"!@unilim-edt/web\" -r typecheck",
+    "typecheck": "pnpm -r typecheck",
     "typecheck:web": "pnpm --filter @unilim-edt/web typecheck",
+    "db:studio": "pnpm --filter @unilim-edt/api exec prisma studio -p 55555",
     "test": "pnpm -r test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.11.0",
     "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-vue": "10.11.1",
     "globals": "17.12.0",
     "prettier": "3.9.8",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.70.0"
+    "typescript-eslint": "8.70.0",
+    "vue-eslint-parser": "10.4.1"
   }
 }

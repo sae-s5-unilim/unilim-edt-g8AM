@@ -1,66 +1,83 @@
 import { CalendarGroup, CalendarWeek, SlotType, CalendarContent } from '@/types/models/calendars';
 import { defineStore } from 'pinia';
 
+import { ref } from 'vue';
+
 interface AddCalendarPopupData {
-    teacherIds: number[];
-    type: SlotType;
-    groupData: CalendarGroup;
-    weekData: CalendarWeek;
+  teacherIds: number[];
+  type: SlotType;
+  groupData: CalendarGroup;
+  weekData: CalendarWeek;
 }
 
 interface EditCalendarPopupData {
-    slot: CalendarContent;
-    groupData: CalendarGroup;
-    weekData: CalendarWeek;
+  slot: CalendarContent;
+  groupData: CalendarGroup;
+  weekData: CalendarWeek;
 }
 
 interface AddSlotPopupData {
-    weekId: number;
-    promotionId: number;
-    groupId?: number;
-    subgroupId?: number;
-    yearId: number;
+  weekId: number;
+  promotionId: number;
+  groupId?: number;
+  subgroupId?: number;
+  yearId: number;
 }
 
-export const useCalendarStore = defineStore('calendar', {
-    state: () => ({
-        showingAddCalendarPopup: false as boolean,
-        addCalendarPopupData: null as AddCalendarPopupData | null,
-        showingEditCalendarPopup: false as boolean,
-        editCalendarPopupData: null as EditCalendarPopupData | null,
-        showingAddSlotPopup: false as boolean,
-        addSlotPopupData: null as AddSlotPopupData | null,
-    }),
-    
-    actions: {
-        showAddCalendarPopup(data: AddCalendarPopupData) {
-            this.addCalendarPopupData = data;
-            this.showingAddCalendarPopup = true;
-        },
-        
-        hideAddCalendarPopup() {
-            this.showingAddCalendarPopup = false;
-            this.addCalendarPopupData = null;
-        },
+export const useCalendarStore = defineStore('calendar', () => {
+  // State
+  const showingAddCalendarPopup = ref(false);
+  const addCalendarPopupData = ref<AddCalendarPopupData | null>(null);
 
-        showEditCalendarPopup(data: EditCalendarPopupData) {
-            this.editCalendarPopupData = data;
-            this.showingEditCalendarPopup = true;
-        },
+  const showingEditCalendarPopup = ref(false);
+  const editCalendarPopupData = ref<EditCalendarPopupData | null>(null);
 
-        hideEditCalendarPopup() {
-            this.showingEditCalendarPopup = false;
-            this.editCalendarPopupData = null;
-        },
+  const showingAddSlotPopup = ref(false);
+  const addSlotPopupData = ref<AddSlotPopupData | null>(null);
 
-        showAddSlotPopup(data: AddSlotPopupData) {
-            this.addSlotPopupData = data;
-            this.showingAddSlotPopup = true;
-        },
+  // Actions
+  const showAddCalendarPopup = (data: AddCalendarPopupData) => {
+    addCalendarPopupData.value = data;
+    showingAddCalendarPopup.value = true;
+  };
 
-        hideAddSlotPopup() {
-            this.showingAddSlotPopup = false;
-            this.addSlotPopupData = null;
-        }
-    }
+  const hideAddCalendarPopup = () => {
+    showingAddCalendarPopup.value = false;
+    addCalendarPopupData.value = null;
+  };
+
+  const showEditCalendarPopup = (data: EditCalendarPopupData) => {
+    editCalendarPopupData.value = data;
+    showingEditCalendarPopup.value = true;
+  };
+
+  const hideEditCalendarPopup = () => {
+    showingEditCalendarPopup.value = false;
+    editCalendarPopupData.value = null;
+  };
+
+  const showAddSlotPopup = (data: AddSlotPopupData) => {
+    addSlotPopupData.value = data;
+    showingAddSlotPopup.value = true;
+  };
+
+  const hideAddSlotPopup = () => {
+    showingAddSlotPopup.value = false;
+    addSlotPopupData.value = null;
+  };
+
+  return {
+    showingAddCalendarPopup,
+    addCalendarPopupData,
+    showingEditCalendarPopup,
+    editCalendarPopupData,
+    showingAddSlotPopup,
+    addSlotPopupData,
+    showAddCalendarPopup,
+    hideAddCalendarPopup,
+    showEditCalendarPopup,
+    hideEditCalendarPopup,
+    showAddSlotPopup,
+    hideAddSlotPopup,
+  };
 });

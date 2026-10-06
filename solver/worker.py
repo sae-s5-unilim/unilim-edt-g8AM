@@ -35,6 +35,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 POLL_SECONDS = float(os.environ.get("SOLVER_POLL_SECONDS", "2"))
 """Une demande abandonnée par un worker interrompu repasse en attente après ce délai."""
 STALE_MINUTES = int(os.environ.get("SOLVER_STALE_MINUTES", "60"))
+"""Attente avant de retenter quand la base ne répond pas (démarrage, redémarrage)."""
+RECONNECT_SECONDS = float(os.environ.get("SOLVER_RECONNECT_SECONDS", "5"))
 
 _stopping = False
 
@@ -169,8 +171,12 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         finish(conn, generation_id, "failed", failure_reason="Aucune salle enregistrée.")
         return
 
-    teacher_unavailabilities = repository.load_teacher_unavailabilities(conn, year_id, week_id)
-    room_unavailabilities = repository.load_room_unavailabilities(conn, year_id, week_id)
+    teacher_unavailabilities = repository.load_teacher_unavailabilities(
+        conn, year_id, week_id, exclude_promotion_id=promotion_id
+    )
+    room_unavailabilities = repository.load_room_unavailabilities(
+        conn, year_id, week_id, exclude_promotion_id=promotion_id
+    )
 
     result = do_generation(
         courses,
@@ -230,19 +236,41 @@ def run_once(conn: psycopg.Connection) -> bool:
     return True
 
 
+def work(conn: psycopg.Connection) -> None:
+    """Dépile la file tant qu'on ne demande pas l'arrêt."""
+    released = release_stale(conn)
+    if released:
+        logger.info("%s demande(s) interrompue(s) remise(s) en attente.", released)
+    logger.info("Worker prêt, file interrogée toutes les %s s.", POLL_SECONDS)
+
+    while not _stopping:
+        if not run_once(conn):
+            time.sleep(POLL_SECONDS)
+
+
 def main() -> int:
+    """
+    Le worker attend sa base au lieu de s'arrêter.
+
+    Il démarre en même temps qu'elle, et elle peut redémarrer sous lui : sortir à la première
+    connexion refusée ferait tourner le conteneur en boucle de redémarrage, sans rien traiter.
+    """
     signal.signal(signal.SIGTERM, _request_stop)
     signal.signal(signal.SIGINT, _request_stop)
 
-    with connect() as conn:
-        released = release_stale(conn)
-        if released:
-            logger.info("%s demande(s) interrompue(s) remise(s) en attente.", released)
-        logger.info("Worker prêt, file interrogée toutes les %s s.", POLL_SECONDS)
-
-        while not _stopping:
-            if not run_once(conn):
-                time.sleep(POLL_SECONDS)
+    while not _stopping:
+        try:
+            with connect() as conn:
+                work(conn)
+        except psycopg.OperationalError as error:
+            if _stopping:
+                break
+            logger.warning(
+                "Base indisponible (%s). Nouvelle tentative dans %s s.",
+                str(error).strip().splitlines()[0],
+                RECONNECT_SECONDS,
+            )
+            time.sleep(RECONNECT_SECONDS)
 
     logger.info("Worker arrêté.")
     return 0

@@ -14,6 +14,7 @@ l'IUT du Limousin. Projet repris et réécrit par le groupe G8 (SAE S5A.01).
 | API             | NestJS (TypeScript), Prisma             | `apps/api`        |
 | Base de données | PostgreSQL                              | —                 |
 | Front           | Vue 3 (TypeScript), Vite, vue-router    | `apps/web`        |
+| Passerelle / H3 | Caddy 2 (HTTP/3 QUIC, TLS automatique)  | `infra/caddy`     |
 | Types partagés  | Schémas Zod communs au front et à l'API | `packages/shared` |
 | Solveur         | Python + OR-Tools (worker)              | `solver`          |
 
@@ -43,17 +44,19 @@ pnpm --filter @unilim-edt/api prisma:seed
 pnpm dev
 ```
 
-`pnpm dev` lance l'API et le front ensemble. L'application est sur <http://localhost:5173>,
-l'API sur <http://localhost:3000/api/health>. La base contient le jeu de démo : l'année
-2024-2025, les promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
+`pnpm dev` lance tout : la base et le solveur en conteneurs, puis l'API et le front sur la
+machine. L'application est sur <http://localhost:5173>, l'API sur
+<http://localhost:3000/api/health>. La base contient le jeu de démo : l'année 2024-2025, les
+promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
 [`apps/api/prisma/seed`](apps/api/prisma/seed/README.md)).
 
-`pnpm dev` ne lance pas le solveur : la génération des emplois du temps est assurée par un
-worker Python séparé (voir [`solver/README.md`](solver/README.md)). Sans lui, les demandes de
-génération restent « en attente ».
+Le solveur tourne en conteneur, lancé par `pnpm dev` en même temps que la base. Sans lui, une
+demande de génération reste « en attente » et l'écran finit par l'annoncer (voir
+[`solver/README.md`](solver/README.md)). Après une modification du solveur, reconstruire son
+image : `docker compose up -d --build solver`.
 
-Pour tout lancer en conteneurs (base, migrations, API et solveur) :
-`docker compose up --build`.
+Pour tout lancer en conteneurs (base, migrations, API, solveur et passerelle HTTP/3 / front) :
+`docker compose up --build`. L'application est alors accessible en HTTPS / HTTP/3 sur <https://localhost> (ports `80`, `443/tcp` et `443/udp` pour QUIC).
 
 ### Erreur 503 ou P1000
 
@@ -94,10 +97,23 @@ pnpm --filter @unilim-edt/api prisma:seed
 - **Génération des emplois du temps** : l'API ne résout rien, elle dépose une demande dans
   la table `generations`. Le worker `solver/` la traite et écrit les cours placés. L'écran suit
   l'avancement en relisant la demande.
-- **Dette connue du front** (axe « Front ») : 15 erreurs de types héritées de l'ancienne
-  application (`pnpm typecheck:web`), code pas encore soumis au lint ni à Prettier, dossiers en
-  double (`Features/Popup` et `Features/Popups`, `Features/ListManager` et
-  `Features/ListManagers`), année n° 1 écrite en dur dans quelques composants.
+- **Dette connue du front** (axe « Front ») : le front passe désormais Prettier, ESLint et le
+  typecheck comme le reste du dépôt. Il reste environ 300 **avertissements** ESLint de typage
+  (`any` hérités des réponses d'API de l'ancienne application), volontairement laissés en
+  avertissement pour ne pas bloquer la CI : ils se résorbent écran par écran. Année n° 1 écrite
+  en dur dans quelques composants.
+
+  L'arborescence est rangée ainsi :
+
+  | Dossier                                                              | Contenu                                                                                               |
+  | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+  | `ui/`                                                                | composants génériques, sans logique métier (`form/`, `popup/`, `list/`, `navigation/`)                |
+  | `features/<domaine>/`                                                | un dossier par domaine : `calendar`, `timetable`, `groups`, `rooms`, `teachers`, `teachings`, `years` |
+  | `pages/`                                                             | une page par route, cf. `router.ts`                                                                   |
+  | `layouts/`, `stores/`, `services/`, `composables/`, `types/`, `api/` | inchangés                                                                                             |
+
+  Un composant appelé par une seule page reste dans son domaine ; il ne monte dans `ui/` que
+  lorsqu'un deuxième domaine s'en sert.
 
 ## Base de données
 
@@ -135,20 +151,53 @@ pnpm --filter @unilim-edt/api prisma:reset
 pnpm --filter @unilim-edt/api prisma:seed
 ```
 
+## Mails
+
+L'API envoie un mail dans deux cas : à la création d'un compte et à la réinitialisation d'un
+mot de passe. Les deux contiennent un mot de passe provisoire, qui ne sert qu'une fois — à la
+première connexion, la personne choisit le sien.
+
+En développement, **rien ne part vers l'extérieur** : Mailpit capte tout.
+
+```bash
+docker compose up -d mailpit
+```
+
+Les mails s'affichent ensuite sur <http://127.0.0.1:8025>.
+
+Trois variables dans le `.env` (voir `.env.example`) :
+
+| Variable    | Effet                                                        |
+| ----------- | ------------------------------------------------------------ |
+| `SMTP_HOST` | `127.0.0.1` depuis la machine, `mailpit` dans docker compose |
+| `SMTP_PORT` | `1025`                                                       |
+| `MAIL_FROM` | adresse affichée comme expéditeur                            |
+
+**`SMTP_HOST` vide vaut « pas de serveur »** : les mails sont alors écrits dans les logs au lieu
+d'être envoyés, mot de passe provisoire compris. C'est ce qui permet aux tests et à la CI de
+tourner sans SMTP, et ça évite qu'une installation sans serveur de mail empêche de créer des
+comptes. En production, l'API le signale par une erreur dans les logs au démarrage.
+
+Un envoi qui échoue n'annule pas l'opération : le compte est créé, son mot de passe est posé, et
+l'échec est tracé dans les logs. L'administrateur relance une réinitialisation depuis l'écran
+Utilisateurs. **Il n'en est pas averti dans l'interface** — c'est suivi à part.
+
 ## Commandes utiles
 
-| Commande             | Effet                                                 |
-| -------------------- | ----------------------------------------------------- |
-| `pnpm dev`           | API et front en mode développement                    |
-| `pnpm dev:api`       | API seule, rechargée à chaque sauvegarde              |
-| `pnpm dev:web`       | Front seul (Vite)                                     |
-| `pnpm db:up`         | Démarre PostgreSQL seul                               |
-| `pnpm lint`          | Vérifie le code (ESLint)                              |
-| `pnpm typecheck`     | Vérifie les types de l'API et du paquet partagé       |
-| `pnpm typecheck:web` | Vérifie les types du front (erreurs héritées connues) |
-| `pnpm test`          | Lance tous les tests (la base doit être démarrée)     |
-| `pnpm format`        | Met en forme tout le code (Prettier)                  |
-| `pnpm build`         | Compile tous les paquets                              |
+| Commande                       | Effet                                                        |
+| ------------------------------ | ------------------------------------------------------------ |
+| `pnpm dev`                     | Tout : base, solveur, API et front                           |
+| `pnpm dev:app`                 | API et front seuls, sans toucher aux conteneurs              |
+| `pnpm dev:api`                 | API seule, rechargée à chaque sauvegarde                     |
+| `pnpm dev:web`                 | Front seul (Vite)                                            |
+| `pnpm db:up`                   | Démarre PostgreSQL seul                                      |
+| `docker compose up -d mailpit` | Boîte aux lettres de développement (<http://127.0.0.1:8025>) |
+| `pnpm lint`                    | Vérifie le code (ESLint)                                     |
+| `pnpm typecheck`               | Vérifie les types de tout le dépôt, front compris            |
+| `pnpm typecheck:web`           | Vérifie les types du front seul                              |
+| `pnpm test`                    | Lance tous les tests (la base doit être démarrée)            |
+| `pnpm format`                  | Met en forme tout le code (Prettier)                         |
+| `pnpm build`                   | Compile tous les paquets                                     |
 
 La CI (`.github/workflows/ci.yml`) lance la mise en forme, le lint, les types, les tests et le
 build à chaque pull request.

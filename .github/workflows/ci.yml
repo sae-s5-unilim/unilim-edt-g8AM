@@ -9,9 +9,48 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Trois jobs en parallèle. Le temps d'attente est celui du plus long, pas leur somme.
+#
+# - statique : mise en forme, lint, types. Pas de base de données, donc pas les ~15 s de
+#   démarrage du conteneur PostgreSQL : il rend son verdict pendant que les tests tournent.
+# - tests : tests de l'API (avec couverture), du front et du paquet partagé, puis build.
+# - solveur : tests Python, sur une base au schéma à jour.
+
 jobs:
-  verifier:
-    name: Lint, types, tests et build
+  statique:
+    name: Mise en forme, lint et types
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      # Le lint et les types de l'API lisent le client Prisma et le paquet partagé compilé.
+      - name: Construire le paquet partagé et générer le client Prisma
+        run: |
+          pnpm --filter @unilim-edt/shared build
+          pnpm --filter @unilim-edt/api exec prisma generate
+
+      - name: Mise en forme
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Types
+        run: pnpm typecheck
+
+  tests:
+    name: Tests et build
     runs-on: ubuntu-latest
 
     services:
@@ -45,27 +84,30 @@ jobs:
           cache: pnpm
 
       - name: Installer les dépendances
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Audit des dépendances
+        run: pnpm audit --audit-level high --ignore-unfixable
 
       - name: Construire le paquet partagé et générer le client Prisma
         run: |
           pnpm --filter @unilim-edt/shared build
           pnpm --filter @unilim-edt/api exec prisma generate
 
-      - name: Mise en forme
-        run: pnpm format:check
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Types
-        run: pnpm typecheck
-
       - name: Appliquer les migrations sur la base de test
         run: pnpm --filter @unilim-edt/api prisma:deploy
 
-      - name: Tests
-        run: pnpm test
+      # L'API est testée avec la mesure de couverture ; les autres paquets sans, ils n'en ont
+      # pas encore de configurée.
+      - name: Tests de l'API, avec couverture
+        run: pnpm --filter @unilim-edt/api test:coverage
+
+      - name: Tests des autres paquets
+        run: pnpm --filter "!@unilim-edt/api" -r test
+
+      - name: Publier la couverture de l'API
+        if: always()
+        run: node .github/scripts/couverture.mjs "API" apps/api/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build
         run: pnpm build
@@ -102,22 +144,38 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-          cache: pip
-          cache-dependency-path: solver/requirements-dev.txt
-
       # Les tests du solveur tournent sur une vraie base : elle doit avoir le schéma à jour.
+      # Seule la CLI Prisma de l'API est nécessaire pour appliquer les migrations : inutile
+      # d'installer tout le monorepo, ni de générer le client.
       - name: Appliquer les migrations sur la base de test
         run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @unilim-edt/api exec prisma generate
+          pnpm install --frozen-lockfile --prefer-offline --filter @unilim-edt/api
           pnpm --filter @unilim-edt/api prisma:deploy
 
-      - name: Installer les dépendances du solveur
-        run: pip install -r solver/requirements-dev.txt
+      - uses: actions/setup-python@v6
+        id: python
+        with:
+          python-version: '3.13'
 
-      - name: Tests
+      # L'environnement Python entier est mis en cache, pas seulement les téléchargements :
+      # c'est l'installation d'OR-Tools qui coûte, pas son téléchargement.
+      - name: Restaurer l'environnement Python
+        id: venv
+        uses: actions/cache@v6
+        with:
+          path: solver/.venv
+          key: venv-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('solver/requirements*.txt') }}
+
+      - name: Installer les dépendances du solveur
+        if: steps.venv.outputs.cache-hit != 'true'
+        run: |
+          python -m venv solver/.venv
+          solver/.venv/bin/pip install -r solver/requirements-dev.txt
+
+      - name: Tests, avec couverture
         working-directory: solver
-        run: python -m pytest
+        run: .venv/bin/python -m pytest --cov=. --cov-report=json:coverage.json --cov-report=term
+
+      - name: Publier la couverture du solveur
+        if: always()
+        run: node .github/scripts/couverture.mjs "Solveur" solver/coverage.json >> "$GITHUB_STEP_SUMMARY"

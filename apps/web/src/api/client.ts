@@ -1,11 +1,20 @@
 import { apiErrorSchema } from '@unilim-edt/shared';
 import axios, { isAxiosError } from 'axios';
 
+import { apiCache, createCacheAdapter } from './cache';
+
+const defaultAdapter = axios.getAdapter(axios.defaults.adapter);
+
 /**
- * Client HTTP unique du front. En développement, Vite transmet `/api` à l'API NestJS
- * (voir vite.config.ts).
+ * Client HTTP unique du front avec cache intelligent et déduplication des requêtes.
+ * En développement, Vite transmet `/api` à l'API NestJS (voir vite.config.ts).
  */
-export const api = axios.create({ baseURL: '/api' });
+export const api = axios.create({
+  baseURL: '/api',
+  adapter: createCacheAdapter(defaultAdapter),
+});
+
+export { apiCache };
 
 const DEFAULT_MESSAGE = 'Une erreur inattendue est survenue.';
 
@@ -24,7 +33,11 @@ export function errorMessage(error: unknown): string {
   return DEFAULT_MESSAGE;
 }
 
-/** Promesse rejetée avec le message lisible, pour les services qui renvoient une chaîne. */
+/**
+ * Promesse rejetée avec le message lisible. On rejette une `Error` et non une chaîne : une
+ * chaîne perd la pile d'origine et n'est pas reconnue comme une erreur par les outils.
+ * `useErrorMessage().setError` lit `error.message`, les appelants ne changent pas.
+ */
 export function rejectWithMessage(error: unknown): Promise<never> {
-  return Promise.reject(errorMessage(error));
+  return Promise.reject(new Error(errorMessage(error), { cause: error }));
 }

@@ -105,7 +105,7 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
     continuing_td: t.td.continued ?? undefined,
     initial_tp: t.tp.initial,
     continuing_tp: t.tp.continued ?? undefined,
-    semester: period?.type === PeriodType.SEMESTER ? t.periodId : null,
+    semester: period ? (period.type === PeriodType.SEMESTER ? t.periodId : null) : t.periodId,
     trimester: period?.type === PeriodType.TRIMESTER ? t.periodId : null,
   };
 };
@@ -142,15 +142,13 @@ export const indexToWeekday = (index: number | null | undefined): Weekday | null
  * trigramme) : les champs que l'API ne renvoie plus sont remplis de valeurs neutres.
  */
 export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
-  const rooms = entry.rooms.map(
-    (room): Room => ({
-      id: room.id,
-      name: room.name,
-      seat_capacity: 0,
-      computer_capacity: 0,
-      exam_capacity: 0,
-    }),
-  );
+  const rooms = entry.rooms.map((room): Room => ({
+    id: room.id,
+    name: room.name,
+    seat_capacity: 0,
+    computer_capacity: 0,
+    exam_capacity: 0,
+  }));
 
   const teachers = entry.teachers.map(
     (teacher): Teacher =>
@@ -195,11 +193,11 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
       title: entry.teaching.title,
       apogee_code: entry.teaching.apogeeCode,
     } as unknown as Teaching,
-    group: entry.group === null ? undefined : ({ ...entry.group } as EdtEvent['group']),
-    subgroup: entry.subgroup === null ? undefined : ({ ...entry.subgroup } as EdtEvent['subgroup']),
+    group: entry.group === null ? undefined : { ...entry.group },
+    subgroup: entry.subgroup === null ? undefined : { ...entry.subgroup },
     created_at: '',
     updated_at: '',
-  } as EdtEvent;
+  };
 }
 
 /** Déplacement d'un cours, tel que l'API l'attend. */

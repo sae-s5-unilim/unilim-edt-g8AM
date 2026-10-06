@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { TimetableEntry } from '@unilim-edt/shared';
+import type { PlacementOptionsResponse, TimetableEntry } from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -150,9 +150,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await prisma.timetableEntryTeacher.deleteMany({ where: { teacher: { yearId } } });
+  await prisma.teacherAvailability.deleteMany({ where: { teacher: { yearId } } });
+  await prisma.teacher.deleteMany({ where: { yearId } });
   await prisma.year.deleteMany({ where: { id: yearId } });
   await prisma.room.deleteMany({ where: { id: roomId } });
-  await prisma.user.deleteMany({ where: { username: { in: [admin, viewer] } } });
+  await prisma.user.deleteMany({ where: { username: { in: [admin, viewer, `prof-${tag}`] } } });
   await asAdmin.close();
   await asViewer.close();
   await prisma.$disconnect();
@@ -361,5 +364,178 @@ describe('Déplacer un cours', () => {
       .patch('/api/timetable-entries/999999999')
       .send({ weekday: 'FRIDAY', startTime: '15:30' })
       .expect(404);
+  });
+
+  describe('placement-options (#58)', () => {
+    it('calcule la grille de disponibilité en respectant les contraintes métier', async () => {
+      const res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.cm}`)
+        .expect(200);
+
+      const data = bodyOf<PlacementOptionsResponse>(res);
+      expect(data.duration).toBe(120);
+      expect(data.availability).toBeDefined();
+
+      // 1. Pause déjeuner (12h-14h) : un cours de 2h (120 min) placé à 12:00 ou 12:30 ne laisse pas 1h libre
+      expect(data.availability[0]?.['12:00']).toBe(false);
+      expect(data.availability[0]?.['12:30']).toBe(false);
+
+      // 2. Pas de CM en même temps que TD : le TD du groupe A a lieu mardi à 10:00 (10:00 - 12:00)
+      // Donc pour le CM de la promo, le mardi à 10:00 doit être interdit
+      expect(data.availability[1]?.['10:00']).toBe(false);
+
+      // 3. Un créneau libre sans conflit d'étudiant ni prof : mardi après-midi à 14:00
+      expect(data.availability[1]?.['14:00']).toBe(true);
+
+      // 4. Samedi après-midi (après 12:00) est en dehors des horaires
+      expect(data.availability[5]?.['14:00']).toBeUndefined();
+    });
+
+    it('permet à deux groupes disjoints (TD A et TD B) d’avoir cours en même temps', async () => {
+      const res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
+        .expect(200);
+
+      const data = bodyOf<PlacementOptionsResponse>(res);
+      // Le TD A a lieu le mardi à 10:00 (index 1). Pour le TD B, ce créneau est libre car groupe B != groupe A
+      expect(data.availability[1]?.['10:00']).toBe(true);
+    });
+
+    it('bloque les créneaux où l’enseignant a déjà cours ou est indisponible', async () => {
+      const user = await prisma.user.create({
+        data: {
+          username: `prof-${tag}`,
+          email: `prof-${tag}@example.com`,
+          firstName: 'Jean',
+          lastName: 'Prof',
+          acronym: `P${tag.slice(0, 2)}`,
+          role: 'VIEWER',
+        },
+      });
+      const teacher = await prisma.teacher.create({
+        data: { userId: user.id, yearId },
+      });
+
+      // L'assigner à entries.cm (lundi 08:00 - 10:00)
+      await prisma.timetableEntryTeacher.create({
+        data: { timetableEntryId: entries.cm, teacherId: teacher.id },
+      });
+      // Et l'assigner à entries.tdB
+      await prisma.timetableEntryTeacher.create({
+        data: { timetableEntryId: entries.tdB, teacherId: teacher.id },
+      });
+
+      // 1. Conflit prof : entries.tdB ne peut pas être posé le lundi à 08:00 car l'enseignant a déjà entries.cm
+      let res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
+        .expect(200);
+      let data = bodyOf<PlacementOptionsResponse>(res);
+      expect(data.availability[0]?.['08:00']).toBe(false);
+
+      // 2. Indisponibilité prof : déclarer une indisponibilité le vendredi après-midi
+      await prisma.teacherAvailability.create({
+        data: {
+          teacherId: teacher.id,
+          weekId,
+          weekday: 'FRIDAY',
+          startTime: new Date('1970-01-01T14:00:00Z'),
+          endTime: new Date('1970-01-01T18:00:00Z'),
+          kind: 'UNAVAILABLE',
+        },
+      });
+
+      res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
+        .expect(200);
+      data = bodyOf<PlacementOptionsResponse>(res);
+      // Vendredi (index 4) à 14:00 est bloqué par l'indisponibilité
+      expect(data.availability[4]?.['14:00']).toBe(false);
+      // Mais vendredi matin à 09:00 est libre
+      expect(data.availability[4]?.['09:00']).toBe(true);
+    });
+
+    it('applique strictement la pause déjeuner (12h-13h après un cours jusqu’à 12h, ou max 12h30 avant un cours à 13h30)', async () => {
+      // Créer un cours de 60 min pour le groupe A (qui a déjà entries.tdA mardi de 10:00 à 12:00)
+      const afterMorningCourse = await prisma.timetableEntry.create({
+        data: {
+          weekId,
+          promotionId,
+          teachingId,
+          groupId: groupAId,
+          courseType: 'TD',
+          durationMinutes: 60,
+          weekday: null,
+          startTime: null,
+        },
+      });
+
+      const resA = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${afterMorningCourse.id}`)
+        .expect(200);
+      const dataA = bodyOf<PlacementOptionsResponse>(resA);
+      // Mardi (index 1) : le matin a cours jusqu'à 12:00.
+      // La pause doit être d'au moins 1h (12:00 - 13:00).
+      // Donc l'après-midi ne peut commencer qu'à partir de 13:00 :
+      expect(dataA.availability[1]?.['12:00']).toBe(false);
+      expect(dataA.availability[1]?.['12:30']).toBe(false);
+      expect(dataA.availability[1]?.['13:00']).toBe(true);
+
+      // Créer un cours fixe à 13:30 le vendredi pour le groupe B
+      await prisma.timetableEntry.create({
+        data: {
+          weekId,
+          promotionId,
+          teachingId,
+          groupId: groupBId,
+          courseType: 'TD',
+          durationMinutes: 90,
+          weekday: 'FRIDAY',
+          startTime: new Date('1970-01-01T13:30:00Z'),
+        },
+      });
+
+      // Créer un cours de 60 min pour le groupe B
+      const beforeAfternoonCourse = await prisma.timetableEntry.create({
+        data: {
+          weekId,
+          promotionId,
+          teachingId,
+          groupId: groupBId,
+          courseType: 'TD',
+          durationMinutes: 60,
+          weekday: null,
+          startTime: null,
+        },
+      });
+
+      const resB = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${beforeAfternoonCourse.id}`)
+        .expect(200);
+      const dataB = bodyOf<PlacementOptionsResponse>(resB);
+      // Vendredi (index 4) : cours à 13:30.
+      // Pour avoir 1h de pause avant 13:30, le cours de 60 min doit se terminer au max à 12:30.
+      // Début à 11:30 (fin 12:30) => pause de 12:30 à 13:30 (60 min) => AUTORISÉ (true)
+      expect(dataB.availability[4]?.['11:30']).toBe(true);
+      // Début à 12:00 (fin 13:00) => pause de 13:00 à 13:30 (30 min < 1h) => INTERDIT (false)
+      expect(dataB.availability[4]?.['12:00']).toBe(false);
+    });
+
+    it('refuse le déplacement d’un cours vers un créneau invalide selon les règles (400)', async () => {
+      // Tenter de déplacer le CM de la promo le mardi à 10:00 (en conflit avec TD A)
+      await request(asAdmin.getHttpServer())
+        .patch(`/api/timetable-entries/${entries.cm}`)
+        .send({ weekday: 'TUESDAY', startTime: '10:00' })
+        .expect(400);
+    });
+
+    it('renvoie 404 pour un cours inexistant et 400 si la semaine ne correspond pas', async () => {
+      await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=999999`)
+        .expect(404);
+
+      await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/999999/placement-options?timetableId=${entries.cm}`)
+        .expect(400);
+    });
   });
 });
