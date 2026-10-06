@@ -204,7 +204,7 @@ const onDropColumn = (e: DragEvent, day: string) => {
     time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
   }
 
-  if (isBlockedSlot(day, time)) {
+  if (isBlockedSlot(day, time) || !isSlotAvailable(day, time)) {
     hoveredSlot.value = null;
     draggedEvent.value = null;
     return;
@@ -542,8 +542,10 @@ watch(
           },
         });
         availabilityMap.value = response.data.availability;
-      } catch (error) {
-        console.error('Erreur lors du chargement des disponibilités:', error);
+      } catch (error: any) {
+        if (error?.response?.status !== 501) {
+          console.error('Erreur lors du chargement des disponibilités:', error);
+        }
         availabilityMap.value = {};
       } finally {
         isLoadingAvailability.value = false;

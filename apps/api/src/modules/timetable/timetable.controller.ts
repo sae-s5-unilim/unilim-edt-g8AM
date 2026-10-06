@@ -2,15 +2,17 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } fr
 import {
   createTimetableEntrySchema,
   listTimetableEntriesQuerySchema,
+  placementOptionsQuerySchema,
   updateTimetableEntrySchema,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
+  type PlacementOptionsQuery,
+  type PlacementOptionsResponse,
   type TimetableEntry,
   type UpdateTimetableEntry,
 } from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
-import { toImplement } from '../../common/http/not-implemented';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { TimetableService } from './timetable.service';
 
@@ -67,7 +69,10 @@ export class TimetableController {
 
   /** Plages où un cours peut être déplacé dans une semaine (#58). */
   @Get('weeks/:weekId/placement-options')
-  placementOptions(@Param('weekId', IdPipe) _weekId: number): never {
-    return toImplement('Calendrier et EDT');
+  placementOptions(
+    @Param('weekId', IdPipe) weekId: number,
+    @Query(new ZodValidationPipe(placementOptionsQuerySchema)) query: PlacementOptionsQuery,
+  ): Promise<PlacementOptionsResponse> {
+    return this.timetable.placementOptions(weekId, query.timetableId);
   }
 }

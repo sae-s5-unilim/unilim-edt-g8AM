@@ -444,7 +444,11 @@ async function loadEventsForSelection() {
       params.subgroupId = entity.id;
     }
 
-    const eventsResponse = await api.get<TimetableEntry[]>('/timetable-entries', { params });
+    const eventsResponse = await api.get<TimetableEntry[]>('/timetable-entries', {
+      params,
+      cache: false,
+      forceRefresh: true,
+    });
     const allEvents = Array.isArray(eventsResponse.data) ? eventsResponse.data : [];
     const transformedEvents = allEvents.map(toLegacyEdtEvent).map(transformEdtEvent);
     events.value = transformedEvents.filter((event) => event.start_time);

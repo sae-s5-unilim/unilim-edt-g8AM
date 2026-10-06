@@ -130,3 +130,21 @@ export const updateTimetableEntrySchema = z
     { message: PLACEMENT_MESSAGE, path: ['startTime'] },
   );
 export type UpdateTimetableEntry = z.infer<typeof updateTimetableEntrySchema>;
+
+/**
+ * Paramètres pour `GET /api/weeks/:weekId/placement-options?timetableId=...` (#58).
+ */
+export const placementOptionsQuerySchema = z.object({
+  timetableId: queryIdSchema,
+});
+export type PlacementOptionsQuery = z.infer<typeof placementOptionsQuerySchema>;
+
+/**
+ * Matrice des créneaux où un cours peut être posé dans la semaine.
+ * Indexé par jour (0 = Lundi à 5 = Samedi), puis heure « HH:MM » -> booléen.
+ */
+export const placementOptionsResponseSchema = z.object({
+  availability: z.record(z.coerce.number(), z.record(z.string(), z.boolean())),
+  duration: z.number().int().positive(),
+});
+export type PlacementOptionsResponse = z.infer<typeof placementOptionsResponseSchema>;

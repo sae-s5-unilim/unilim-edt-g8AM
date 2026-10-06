@@ -45,10 +45,12 @@ export const DEFAULT_CACHE_RULES: CacheRule[] = [
   { pattern: /^\/rooms(\/|$|\?)/, ttl: 5 * 60 * 1000 },
   { pattern: /^\/users(\/|$|\?)/, ttl: 5 * 60 * 1000 },
 
-  // Données opérationnelles
+  // Données opérationnelles (EDT et créneaux : pas de cache pour rester réactif et éviter la désynchronisation)
+  { pattern: /^\/timetable-entries(\/|$|\?)/, ttl: 0 },
+  { pattern: /^\/slots(\/|$|\?)/, ttl: 0 },
+  { pattern: /^\/weeks\/.*\/placement-options/, ttl: 0 },
   { pattern: /^\/teachers(\/|$|\?)/, ttl: 2 * 60 * 1000 },
   { pattern: /^\/teachings(\/|$|\?)/, ttl: 2 * 60 * 1000 },
-  { pattern: /^\/timetable-entries(\/|$|\?)/, ttl: 2 * 60 * 1000 },
   { pattern: /^\/generations(\/|$|\?)/, ttl: 30 * 1000 },
 ];
 
@@ -126,6 +128,12 @@ export class ApiCacheManager {
   public get<T = unknown>(key: string): CacheEntry<T> | null {
     const entry = this.memoryCache.get(key) as CacheEntry<T> | undefined;
     if (!entry) return null;
+
+    if (entry.ttl <= 0) {
+      this.memoryCache.delete(key);
+      this.removeFromStorage(key);
+      return null;
+    }
 
     const isExpired = Date.now() - entry.timestamp > entry.ttl;
     if (isExpired) {
@@ -303,10 +311,17 @@ export function createCacheAdapter(defaultAdapter: AxiosAdapter): AxiosAdapter {
 
     // 1. Les requêtes de mutation (POST, PUT, PATCH, DELETE) contournent le cache
     if (method !== 'get' && method !== 'head') {
-      const response = await defaultAdapter(config);
-      // Invalidation automatique des entrées de cache impactées par la mutation
-      apiCache.invalidateOnMutation(config.url || '', method);
-      return response;
+      try {
+        const response = await defaultAdapter(config);
+        // Invalidation automatique des entrées de cache impactées par la mutation
+        apiCache.invalidateOnMutation(config.url || '', method);
+        return response;
+      } catch (error) {
+        // En cas d'erreur lors d'une mutation (ex: 404), invalider tout de même le cache
+        // pour purger d'éventuelles entrées locales désynchronisées
+        apiCache.invalidateOnMutation(config.url || '', method);
+        throw error;
+      }
     }
 
     const customConfig = config as InternalAxiosRequestConfig & CustomCacheConfig;
@@ -315,8 +330,14 @@ export function createCacheAdapter(defaultAdapter: AxiosAdapter): AxiosAdapter {
       customConfig.forceRefresh === true ||
       (typeof cacheOption === 'object' && cacheOption?.forceRefresh === true);
 
-    // 2. Si le cache est explicitement désactivé
-    if (cacheOption === false) {
+    const resolved = apiCache.resolveTtl(config.url || '');
+    const ttl =
+      typeof cacheOption === 'object' && typeof cacheOption?.ttl === 'number'
+        ? cacheOption.ttl
+        : resolved.ttl;
+
+    // 2. Si le cache est explicitement désactivé ou que le TTL est nul
+    if (cacheOption === false || ttl <= 0) {
       return defaultAdapter(config);
     }
 
@@ -347,13 +368,9 @@ export function createCacheAdapter(defaultAdapter: AxiosAdapter): AxiosAdapter {
     const networkPromise = (async () => {
       try {
         const response = await defaultAdapter(config);
-        const resolved = apiCache.resolveTtl(config.url || '');
-        const ttl =
-          typeof cacheOption === 'object' && typeof cacheOption?.ttl === 'number'
-            ? cacheOption.ttl
-            : resolved.ttl;
-
-        apiCache.set(cacheKey, response, ttl, resolved.persist);
+        if (ttl > 0) {
+          apiCache.set(cacheKey, response, ttl, resolved.persist);
+        }
         return response;
       } finally {
         apiCache.removeInFlight(cacheKey);

@@ -198,8 +198,10 @@ watch(
           },
         });
         availabilityMap.value = response.data.availability;
-      } catch (error) {
-        console.error('Erreur lors du chargement des disponibilités:', error);
+      } catch (error: any) {
+        if (error?.response?.status !== 501) {
+          console.error('Erreur lors du chargement des disponibilités:', error);
+        }
         availabilityMap.value = {};
       } finally {
         isLoadingAvailability.value = false;
@@ -275,7 +277,7 @@ const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
     time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
   }
 
-  if (isBlockedSlot(row.day, time)) {
+  if (isBlockedSlot(row.day, time) || !isSlotAvailable(row.day, time)) {
     hoveredSlot.value = null;
     draggedEvent.value = null;
     return;
