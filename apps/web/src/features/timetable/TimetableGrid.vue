@@ -14,6 +14,13 @@ const START_HOUR = 8;
 const END_HOUR = 20;
 const SLOT_MINUTES = 30;
 const SLOT_HEIGHT = 28;
+/**
+ * Largeur minimale d'un cours, en pixels. Quand plusieurs groupes ont cours en même temps, leurs
+ * cours se partagent la colonne du jour : sans plancher, une promotion entière donnait des
+ * lamelles de quinze pixels où le texte s'empilait lettre par lettre (#181). La colonne s'élargit
+ * donc avec le nombre de cours en parallèle, et la grille défile horizontalement si besoin.
+ */
+const MIN_EVENT_WIDTH = 88;
 
 interface SlotType {
   id: number;
@@ -293,9 +300,12 @@ const dayColumns = computed(() => {
       });
 
     const eventsWithColumns = calculateEventColumns(dayEvents);
+    // Le plus grand nombre de cours en parallèle ce jour-là : c'est lui qui dicte la largeur.
+    const lanes = eventsWithColumns.reduce((most, data) => Math.max(most, data.totalColumns), 1);
 
     return {
       day,
+      lanes,
       events: eventsWithColumns.map((eventData, index) => {
         const startTime = eventData.event.start_time
           ? eventData.event.start_time.substring(0, 5)
@@ -333,6 +343,17 @@ const dayColumns = computed(() => {
     };
   });
 });
+
+/**
+ * Colonnes de la grille : l'heure à gauche, puis un jour par colonne. Un jour chargé réclame plus
+ * de place qu'un jour vide, sinon ses cours deviennent illisibles.
+ */
+const gridTemplateColumns = computed(
+  () =>
+    `56px ${dayColumns.value
+      .map((column) => `minmax(${Math.max(100, column.lanes * MIN_EVENT_WIDTH)}px, 1fr)`)
+      .join(' ')}`,
+);
 
 function parseTimeToMinutes(time: string | undefined): number {
   if (!time) return 0;
@@ -379,7 +400,7 @@ function calculateEventColumns(
         let span = 1;
         const totalColumns = leaves.length;
 
-        if (promoRow && event.cible.includes(promoRow.name)) {
+        if (promoRow && (event.cible ?? []).includes(promoRow.name)) {
           span = totalColumns;
         } else if (event.type === 'CM') {
           span = totalColumns;
@@ -388,7 +409,9 @@ function calculateEventColumns(
           let matchCount = 0;
           for (let i = 0; i < leaves.length; i++) {
             const leaf = leaves[i];
-            const isMatch = event.cible.some((c) => leaf.name === c || leaf.name.startsWith(c));
+            const isMatch = (event.cible ?? []).some(
+              (c) => leaf.name === c || leaf.name.startsWith(c),
+            );
             if (isMatch) {
               if (firstMatchIndex === -1) firstMatchIndex = i;
               matchCount++;
@@ -690,13 +713,13 @@ const getAvailableZones = (day: string) => {
 <template>
   <div>
     <div v-if="hasEvents" class="timetable-wrapper">
-      <div class="timetable-header">
+      <div class="timetable-header" :style="{ gridTemplateColumns }">
         <div class="timetable-header__time-cell" />
         <div v-for="day in DAYS" :key="day" class="timetable-header__day-cell">
           {{ day }}
         </div>
       </div>
-      <div class="timetable-body" :style="{ height: `${gridHeight}px` }">
+      <div class="timetable-body" :style="{ height: `${gridHeight}px`, gridTemplateColumns }">
         <div class="timetable-time-axis">
           <div
             v-for="slot in timeSlots"
