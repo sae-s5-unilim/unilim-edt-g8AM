@@ -963,6 +963,16 @@ function generateEdt() {
     return;
   }
 
+  if (!yearGroups.value || yearGroups.value.length === 0) {
+    generateError.value = {
+      count: 1,
+      items: [
+        { slotInfo: 'Sélection', reason: 'Aucune promotion trouvée pour cette année scolaire.' },
+      ],
+    };
+    return;
+  }
+
   isRegenerateMode.value = false;
   showConstraintsModal.value = true;
 }
@@ -984,19 +994,18 @@ function regenerateEdt() {
     return;
   }
 
+  if (!yearGroups.value || yearGroups.value.length === 0) {
+    generateError.value = {
+      count: 1,
+      items: [
+        { slotInfo: 'Sélection', reason: 'Aucune promotion trouvée pour cette année scolaire.' },
+      ],
+    };
+    return;
+  }
+
   isRegenerateMode.value = true;
   showConstraintsModal.value = true;
-}
-
-/** Promotion concernée : la génération porte toujours sur une promotion entière. */
-function selectedPromotionId(): number | null {
-  const entity = findSelectedEntity(selectedGroup.value);
-  if (!entity) return null;
-  if (entity.type === 'promotion') return entity.id;
-  const owner = yearGroups.value.find((y) =>
-    y.groups.some((g) => g.id === entity.id && g.type === entity.type),
-  );
-  return owner?.id ?? null;
 }
 
 /** Contraintes cochées dans la fenêtre -> objet attendu par l'API. */
@@ -1032,13 +1041,18 @@ async function performGeneration(constraints: string[]) {
   generateSuccess.value = null;
   generateTooRestrictive.value = false;
 
-  const promotionId = selectedPromotionId();
   const weekId = selectedWeekId.value;
+  const promotions = yearGroups.value;
 
-  if (!promotionId || !weekId) {
+  if (!weekId || promotions.length === 0) {
     generateError.value = {
       count: 1,
-      items: [{ slotInfo: 'Sélection', reason: 'Choisissez une semaine et une promotion.' }],
+      items: [
+        {
+          slotInfo: 'Sélection',
+          reason: 'Veuillez sélectionner une année scolaire et une semaine.',
+        },
+      ],
     };
     generating.value = false;
     regenerating.value = false;
@@ -1046,76 +1060,106 @@ async function performGeneration(constraints: string[]) {
   }
 
   try {
-    const created = await api.post<Generation>('/generations', {
-      weekId,
-      promotionId,
-      // Régénérer conserve les cours déjà placés et complète autour.
-      fromScratch: !isRegenerate,
-      constraints: toConstraintMap(constraints),
-    });
+    const constraintMap = toConstraintMap(constraints);
 
-    const generation = await followGeneration(created.data.id);
+    // Déposer les demandes de génération pour chaque promotion de l'année
+    const createdResults = await Promise.all(
+      promotions.map(async (promo) => {
+        const created = await api.post<Generation>('/generations', {
+          weekId,
+          promotionId: promo.id,
+          // Régénérer conserve les cours déjà placés et complète autour.
+          fromScratch: !isRegenerate,
+          constraints: constraintMap,
+        });
+        return { promo, ticket: created.data };
+      }),
+    );
 
-    if (generation === null) {
-      // Jamais passée « en cours » : aucun solveur ne dépile les demandes.
-      const jamaisCommencee = derniereDemande.value?.status === 'PENDING';
+    // Suivre l'avancement de toutes les demandes
+    const results = await Promise.all(
+      createdResults.map(async ({ promo, ticket }) => {
+        const generation = await followGeneration(ticket.id);
+        return { promo, generation };
+      }),
+    );
+
+    const missingSolver = results.some(
+      (r) => r.generation === null && derniereDemande.value?.status === 'PENDING',
+    );
+    if (missingSolver) {
       generateError.value = {
         count: 0,
         items: [
           {
-            slotInfo: jamaisCommencee ? 'Solveur absent' : 'Toujours en cours',
-            reason: jamaisCommencee
-              ? "Personne n'a pris la demande en charge : le solveur ne tourne pas. Lancez-le (voir solver/README.md), la demande sera traitée."
-              : 'Le calcul est plus long que prévu et se poursuit. Rouvrez cet écran dans un moment pour voir le résultat.',
+            slotInfo: 'Solveur absent',
+            reason:
+              "Personne n'a pris les demandes en charge : le solveur ne tourne pas. Lancez-le (voir solver/README.md), les demandes seront traitées.",
           },
         ],
       };
       return;
     }
 
-    if (generation.status === 'FAILED') {
+    const timedOut = results.some((r) => r.generation === null);
+    if (timedOut) {
       generateError.value = {
-        count: 1,
+        count: 0,
         items: [
           {
-            slotInfo: 'Génération',
-            reason: generation.failureReason ?? "La génération n'a pas abouti.",
+            slotInfo: 'Toujours en cours',
+            reason:
+              'Le calcul est plus long que prévu et se poursuit pour certaines promotions. Rouvrez cet écran dans un moment pour voir le résultat.',
           },
         ],
       };
       return;
     }
 
-    const unplaced = generation.errors ?? [];
-    const placed = generation.placedCount ?? 0;
+    let totalPlaced = 0;
+    const allErrors: Array<{ slotInfo: string; reason: string }> = [];
 
-    if (placed === 0) {
+    for (const { promo, generation } of results) {
+      if (!generation) continue;
+      if (generation.status === 'FAILED') {
+        allErrors.push({
+          slotInfo: `Promotion ${promo.label}`,
+          reason: generation.failureReason ?? "La génération n'a pas abouti pour cette promotion.",
+        });
+        continue;
+      }
+
+      const placed = generation.placedCount ?? 0;
+      totalPlaced += placed;
+
+      const unplaced = generation.errors ?? [];
+      for (const err of unplaced) {
+        allErrors.push({
+          slotInfo: `[${promo.label}] ${err.courseCode ? `${err.courseCode} (${err.group ?? ''})` : `Créneau #${err.slotId ?? '?'}`}`,
+          reason: err.reason || err.code,
+        });
+      }
+    }
+
+    if (totalPlaced === 0) {
       generateTooRestrictive.value = true;
       generateError.value = {
-        count: unplaced.length,
+        count: allErrors.length,
         items:
-          unplaced.length > 0
-            ? unplaced.map((error) => ({
-                slotInfo: error.courseCode
-                  ? `${error.courseCode} (${error.group ?? ''})`
-                  : `Créneau #${error.slotId ?? '?'}`,
-                reason: error.reason || error.code,
-              }))
+          allErrors.length > 0
+            ? allErrors
             : [{ slotInfo: 'Aucun cours placé', reason: 'Essayez avec moins de restrictions.' }],
       };
       return;
     }
 
-    generateSuccess.value = `${placed} cours placés.`;
-    if (unplaced.length > 0) {
+    const promoLabels = promotions.map((p) => p.label).join(', ');
+    generateSuccess.value = `${totalPlaced} cours placés pour l'ensemble des promotions (${promoLabels}).`;
+
+    if (allErrors.length > 0) {
       generateError.value = {
-        count: unplaced.length,
-        items: unplaced.map((error) => ({
-          slotInfo: error.courseCode
-            ? `${error.courseCode} (${error.group ?? ''})`
-            : `Créneau #${error.slotId ?? '?'}`,
-          reason: error.reason || error.code,
-        })),
+        count: allErrors.length,
+        items: allErrors,
       };
     }
 
