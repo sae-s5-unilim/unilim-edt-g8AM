@@ -12,6 +12,12 @@ const defaultAdapter = axios.getAdapter(axios.defaults.adapter);
 export const api = axios.create({
   baseURL: '/api',
   adapter: createCacheAdapter(defaultAdapter),
+  /**
+   * Un paramètre à plusieurs valeurs s'écrit en répétant la clé : `?weekIds=1&weekIds=2`, comme
+   * le contrat partagé le décrit. Par défaut axios ajoute des crochets (`?weekIds[]=1`), que
+   * l'API ne sait pas relire : la requête repartait alors en 400 (#104).
+   */
+  paramsSerializer: { indexes: null },
 });
 
 export { apiCache };
