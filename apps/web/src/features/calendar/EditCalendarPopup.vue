@@ -242,6 +242,17 @@ const selectedRoomsDetails = computed(() => {
   });
 });
 
+/**
+ * Salles déclarées possibles pour l'enseignement et le type de cours. Un créneau prévisionnel
+ * n'en réserve aucune : la salle se choisit quand le cours entre dans l'emploi du temps (#126).
+ */
+const possibleRoomsDetails = computed(() => {
+  const ids = popupData.value?.slot?.possibleRoomIds ?? [];
+  return ids.map(
+    (id) => roomOptions.value.find((room) => room.id === id) ?? { id, name: `Salle ${id}` },
+  );
+});
+
 const availableRoomOptions = computed(() => {
   return roomOptions.value.filter((room) => !selectedRoomIds.value.includes(room.id));
 });
@@ -635,6 +646,26 @@ const slotTypeLabel = computed(() => {
             Supprimez/ajoutez les enseignants pour refléter le bon binôme.
           </p>
           <p v-if="teachersError" class="text-xs text-rose-600">{{ teachersError }}</p>
+        </div>
+
+        <div v-if="isPrevisional" class="space-y-2">
+          <label class="block text-sm font-medium text-gray-700">Salles possibles</label>
+          <div class="flex flex-wrap gap-2">
+            <span
+              v-for="room in possibleRoomsDetails"
+              :key="room.id"
+              class="bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm"
+            >
+              {{ room.name }}
+            </span>
+            <span v-if="!possibleRoomsDetails.length" class="text-sm text-gray-500">
+              Aucune salle déclarée pour cet enseignement et ce type de cours.
+            </span>
+          </div>
+          <p class="text-xs text-gray-500">
+            Le prévisionnel ne réserve pas de salle : elle se choisit lors du placement dans
+            l'emploi du temps.
+          </p>
         </div>
 
         <div v-if="!isPrevisional" class="space-y-3">

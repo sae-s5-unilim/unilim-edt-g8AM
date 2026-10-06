@@ -76,6 +76,7 @@ function toContent(slot: Slot): PlanningContent {
     isReplaced: slot.isReplaced,
     weekId: slot.weekId,
     teachingId: slot.teachingId,
+    possibleRoomIds: slot.possibleRoomIds,
     ...(slot.promotionId === null ? {} : { promotionId: slot.promotionId }),
     ...(slot.groupId === null ? {} : { groupId: slot.groupId }),
     ...(slot.subgroupId === null ? {} : { subgroupId: slot.subgroupId }),

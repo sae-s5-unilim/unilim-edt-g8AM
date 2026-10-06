@@ -263,6 +263,17 @@ describe('Prévisionnel d’un enseignement', () => {
     // Les durées sont comptées en heures dans le calendrier.
     expect(promotion.contents[0]!.hours).toBe(2);
   });
+
+  it('annonce les salles possibles, que le prévisionnel ne réserve pas (#126)', async () => {
+    const res = await request(asViewer.getHttpServer())
+      .get(`/api/teachings/${teachingId}/planning`)
+      .expect(200);
+    const planning = bodyOf<TeachingPlanning>(res);
+
+    const cm = planning.weeks[0]!.groups[0]!.contents.find((content) => content.type === 'CM')!;
+    // La salle vient de l'enseignement et du type de cours, jamais d'un choix sur le créneau.
+    expect(cm.possibleRoomIds).toEqual([roomId]);
+  });
 });
 
 describe('Enseignants d’une semaine', () => {
