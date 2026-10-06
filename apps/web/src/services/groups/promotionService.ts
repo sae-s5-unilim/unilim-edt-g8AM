@@ -16,10 +16,12 @@ async function periodNumbers(yearId: number): Promise<Map<number, number>> {
 
 export const usePromotionService = () => {
   /** Promotions d'une année, avec leurs groupes et sous-groupes. */
-  const getPromotions = async (yearId: number): Promise<Promotion[]> => {
+  const getPromotions = async (yearId: number, forceRefresh = false): Promise<Promotion[]> => {
     try {
       const [promotions, numbers] = await Promise.all([
-        api.get<ApiPromotion[]>(`/years/${yearId}/promotions`),
+        api.get<ApiPromotion[]>(`/years/${yearId}/promotions`, {
+          cache: forceRefresh ? false : undefined,
+        }),
         periodNumbers(yearId),
       ]);
       return promotions.data.map((p) => toLegacyPromotion(p, numbers));

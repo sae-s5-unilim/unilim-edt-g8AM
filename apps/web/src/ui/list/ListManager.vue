@@ -99,7 +99,7 @@ const selectedPeriodName = computed(() => props.periods?.[selectedPeriodId.value
 </script>
 
 <template>
-  <div class="list-manager flex flex-col p-6 bg-white rounded-3xl shadow-lg" style="height: 70vh">
+  <div class="list-manager flex flex-col p-6 bg-white rounded-3xl shadow-lg h-full">
     <h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
     <SearchBar
       placeholder="Rechercher..."
@@ -120,7 +120,7 @@ const selectedPeriodName = computed(() => props.periods?.[selectedPeriodId.value
       @next="handleNextPeriod"
     />
 
-    <div class="overflow-y-auto scrollbar-visible" style="height: 100%; min-height: 200px">
+    <div class="overflow-y-auto scrollbar-visible flex-1 min-h-0">
       <SelectionnableEditableButtonList
         v-if="visibleItems.length > 0"
         class="w-full"

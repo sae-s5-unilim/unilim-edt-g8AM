@@ -19,11 +19,27 @@ export class CacheControlInterceptor implements NestInterceptor {
     const url = req.originalUrl || req.url || '';
 
     if (method === 'GET' || method === 'HEAD') {
-      if (url.includes('/auth/me') || url.includes('/health')) {
+      const isDynamicResource =
+        url.includes('/promotions') ||
+        url.includes('/groups') ||
+        url.includes('/subgroups') ||
+        url.includes('/years');
+
+      const isNoCacheRequested =
+        req.headers['cache-control']?.includes('no-cache') ||
+        req.headers['pragma'] === 'no-cache' ||
+        Boolean(req.query?._t);
+
+      if (
+        url.includes('/auth/me') ||
+        url.includes('/health') ||
+        isNoCacheRequested ||
+        isDynamicResource
+      ) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
       } else {
-        res.setHeader('Cache-Control', 'private, max-age=120, stale-while-revalidate=300');
+        res.setHeader('Cache-Control', 'no-store');
       }
     } else {
       res.setHeader('Cache-Control', 'no-store');

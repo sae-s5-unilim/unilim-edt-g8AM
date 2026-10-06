@@ -10,19 +10,19 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 
 ## Axe « Auth et utilisateurs »
 
-| Méthode | Adresse                     | Rôle     | État | Rôle de la route                                   |
-| ------- | --------------------------- | -------- | ---- | -------------------------------------------------- |
-| GET     | `/auth/me`                  | connecté | fait | Utilisateur connecté (bouchonné par `DEV_USER`)    |
-| POST    | `/auth/login`               | public   | fait | Connexion, crée la session                         |
-| POST    | `/auth/logout`              | connecté | fait | Déconnexion                                        |
-| POST    | `/auth/personal-password`   | connecté | fait | Remplace le mot de passe provisoire                |
+| Méthode | Adresse                     | Rôle     | État | Rôle de la route                                      |
+| ------- | --------------------------- | -------- | ---- | ----------------------------------------------------- |
+| GET     | `/auth/me`                  | connecté | fait | Utilisateur connecté (bouchonné par `DEV_USER`)       |
+| POST    | `/auth/login`               | public   | fait | Connexion, crée la session                            |
+| POST    | `/auth/logout`              | connecté | fait | Déconnexion                                           |
+| POST    | `/auth/personal-password`   | connecté | fait | Remplace le mot de passe provisoire                   |
 | POST    | `/auth/change-password`     | connecté | fait | Change le mot de passe après vérification de l'ancien |
-| GET     | `/roles`                    | connecté | fait | Rôles et leur libellé                              |
-| GET     | `/users`, `/users/:id`      | ADMIN    | fait | Comptes (jamais de mot de passe dans les réponses) |
-| POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)  |
-| PATCH   | `/users/:id`                | ADMIN    | fait |                                                    |
-| DELETE  | `/users/:id`                | ADMIN    | fait |                                                    |
-| POST    | `/users/:id/reset-password` | ADMIN    | 501  | Mot de passe provisoire envoyé par mail            |
+| GET     | `/roles`                    | connecté | fait | Rôles et leur libellé                                 |
+| GET     | `/users`, `/users/:id`      | ADMIN    | fait | Comptes (jamais de mot de passe dans les réponses)    |
+| POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)     |
+| PATCH   | `/users/:id`                | ADMIN    | fait |                                                       |
+| DELETE  | `/users/:id`                | ADMIN    | fait |                                                       |
+| POST    | `/users/:id/reset-password` | ADMIN    | 501  | Mot de passe provisoire envoyé par mail               |
 
 Se connecter dépose un cookie de session signé (`edt_session`, `HttpOnly`, `SameSite=Lax`,
 12 h). Un compte qui n'a qu'un mot de passe provisoire (création ou réinitialisation) doit
@@ -78,7 +78,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET           | `/timetable-entries/:id`                      | fait |                                                             |
 | POST          | `/weeks/:weekId/timetable-entries`            | fait | Ajoute un cours à la main                                   |
 | PATCH, DELETE | `/timetable-entries/:id`                      | fait | Déplace ou retire un cours                                  |
-| GET           | `/weeks/:weekId/placement-options`            | 501  | Où un cours peut être déplacé (#58)                         |
+| GET           | `/weeks/:weekId/placement-options`            | fait | Où un cours peut être déplacé (#58)                         |
 | GET           | `/years/:yearId/stats`                        | fait | Statistiques                                                |
 | GET           | `/years/:yearId/teacher-hours`                | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR) |
 

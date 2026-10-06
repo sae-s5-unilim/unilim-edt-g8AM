@@ -25,7 +25,7 @@ import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 
 const props = defineProps<{ subgroupId: number }>();
 
-const emit = defineEmits(['cancel', 'successfullyEdited', 'successfullyDeleted']);
+const emit = defineEmits(['cancel', 'successfullyEdited']);
 
 const subgroupService = useSubgroupService();
 const subgroup = ref<Subgroup | undefined>();
@@ -67,11 +67,6 @@ const handleSuccessfullyEdited = (subgroup: Subgroup) => {
   hideCloseWithoutSaveConfirmationPopup();
   emit('successfullyEdited', subgroup);
 };
-
-const handleSuccessfullyDeleted = (id: number) => {
-  hideCloseWithoutSaveConfirmationPopup();
-  emit('successfullyDeleted', id);
-};
 </script>
 
 <template>
@@ -80,7 +75,6 @@ const handleSuccessfullyDeleted = (id: number) => {
       v-if="subgroup"
       :subgroup
       @successfully-edited="handleSuccessfullyEdited"
-      @successfully-deleted="handleSuccessfullyDeleted"
       @edited="handleHasBeenEdited"
     />
     <div v-else class="w-full flex justify-center">

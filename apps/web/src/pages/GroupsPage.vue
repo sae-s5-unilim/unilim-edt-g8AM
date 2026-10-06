@@ -2,24 +2,23 @@
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import GroupListManager from '@/features/groups/GroupListManager.vue';
 import SubgroupListManager from '@/features/groups/SubgroupListManager.vue';
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import PromotionListManager from '@/features/groups/PromotionListManager.vue';
+import { useYearsStore } from '@/stores/yearsStore';
 
-const yearId = ref<number>(1);
+const yearsStore = useYearsStore();
+const yearId = computed(() => yearsStore.selectedYearId ?? 1);
+
 const selectedPromotionId = ref<number | undefined>();
 const selectedGroupId = ref<number | undefined>();
 const subgroupEditedTrigger = ref<number>(0);
 
 const activeTab = ref<'promotions' | 'groups' | 'subgroups'>('promotions');
 
-const unselectPromotion = () => {
-  selectedPromotionId.value = undefined;
-  selectedGroupId.value = undefined;
-};
-
 const handlePromotionSelect = (id: number) => {
   if (selectedPromotionId.value === id) {
-    unselectPromotion();
+    selectedPromotionId.value = undefined;
+    selectedGroupId.value = undefined;
     return;
   }
   selectedPromotionId.value = id;
@@ -38,12 +37,17 @@ const handleGroupSelect = (id: number) => {
 
 const handlePromotionDeleted = (id: number) => {
   if (selectedPromotionId.value === id) {
-    unselectPromotion();
+    selectedPromotionId.value = undefined;
+    selectedGroupId.value = undefined;
   }
 };
 
-const handleSubgroupSuccessfullyEdited = () => {
+const handleSubgroupChanged = () => {
   // Trigger a refresh of the groups list
+  subgroupEditedTrigger.value += 1;
+};
+
+const handleGroupAdded = () => {
   subgroupEditedTrigger.value += 1;
 };
 </script>
@@ -51,10 +55,44 @@ const handleSubgroupSuccessfullyEdited = () => {
 <template>
   <AdminLayout>
     <div class="flex flex-col w-full h-full min-h-0 gap-3 sm:gap-4">
+      <!-- Explication sur l'ajout d'un groupe et d'un sous-groupe -->
+      <div
+        class="bg-blue-50 border border-blue-200 text-blue-900 rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm shadow-xs flex items-start gap-3"
+      >
+        <div class="flex flex-col gap-1.5 leading-relaxed w-full">
+          <p class="font-semibold text-blue-950">Guide d'ajout d'un groupe ou d'un sous-groupe :</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-slate-700">
+            <div class="flex items-start gap-2 bg-white/70 p-2 rounded-xl border border-blue-100">
+              <span
+                class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 text-blue-800 text-xs font-bold flex-shrink-0 mt-0.5"
+                >1</span
+              >
+              <span>
+                <strong>Ajouter un groupe :</strong> Cliquez d'abord sur une <em>promotion</em> dans
+                la première colonne pour la sélectionner, puis cliquez sur le bouton
+                <strong class="text-pink-600 font-bold">+</strong> dans la colonne <em>Groupes</em>.
+              </span>
+            </div>
+            <div class="flex items-start gap-2 bg-white/70 p-2 rounded-xl border border-blue-100">
+              <span
+                class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 text-blue-800 text-xs font-bold flex-shrink-0 mt-0.5"
+                >2</span
+              >
+              <span>
+                <strong>Ajouter un sous-groupe :</strong> Cliquez d'abord sur un
+                <em>groupe</em> dans la deuxième colonne pour le sélectionner, puis cliquez sur le
+                bouton <strong class="text-pink-600 font-bold">+</strong> dans la colonne
+                <em>Sous-groupes</em>.
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Onglets responsive (< lg) -->
-      <div class="flex items-center justify-between flex-wrap gap-2">
+      <div class="flex lg:hidden items-center justify-between flex-wrap gap-2">
         <div
-          class="flex lg:hidden bg-white p-1 rounded-xl shadow-xs border border-slate-200 self-start gap-1 flex-wrap"
+          class="flex bg-white p-1 rounded-xl shadow-xs border border-slate-200 self-start gap-1 flex-wrap"
         >
           <button
             type="button"
@@ -78,7 +116,7 @@ const handleSubgroupSuccessfullyEdited = () => {
             "
             @click="activeTab = 'groups'"
           >
-            2. Groupes {{ selectedPromotionId ? '(filtré)' : '' }}
+            2. Groupes
           </button>
           <button
             type="button"
@@ -90,20 +128,7 @@ const handleSubgroupSuccessfullyEdited = () => {
             "
             @click="activeTab = 'subgroups'"
           >
-            3. Sous-groupes {{ selectedGroupId ? '(filtré)' : '' }}
-          </button>
-        </div>
-
-        <div v-if="selectedPromotionId || selectedGroupId" class="flex items-center gap-2 text-xs">
-          <span class="text-slate-500 font-medium">Filtrage actif</span>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-full font-medium transition cursor-pointer"
-            title="Afficher tous les groupes et sous-groupes sans filtre"
-            @click="unselectPromotion"
-          >
-            <span>Tout afficher</span>
-            <span class="font-bold">✕</span>
+            3. Sous-groupes
           </button>
         </div>
       </div>
@@ -132,6 +157,7 @@ const handleSubgroupSuccessfullyEdited = () => {
           :selected-group-id="selectedGroupId"
           :subgroup-edited-trigger="subgroupEditedTrigger"
           @select="handleGroupSelect"
+          @successfully-added="handleGroupAdded"
         />
         <SubgroupListManager
           :year-id="yearId"
@@ -142,7 +168,8 @@ const handleSubgroupSuccessfullyEdited = () => {
             'lg:w-1/3 lg:block',
             activeTab === 'subgroups' ? 'w-full block' : 'hidden lg:block',
           ]"
-          @successfully-edited="handleSubgroupSuccessfullyEdited"
+          @successfully-added="handleSubgroupChanged"
+          @successfully-edited="handleSubgroupChanged"
         />
       </div>
     </div>
