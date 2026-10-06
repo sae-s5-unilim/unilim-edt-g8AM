@@ -135,6 +135,11 @@ export interface PlanningContent {
   isReplaced: boolean;
   weekId: number;
   teachingId: number;
+  /**
+   * Salles déclarées possibles pour cet enseignement et ce type de cours. Un créneau
+   * prévisionnel ne réserve pas de salle : il n'en indique que les candidates (#126).
+   */
+  possibleRoomIds: number[];
   promotionId?: number;
   groupId?: number;
   subgroupId?: number;

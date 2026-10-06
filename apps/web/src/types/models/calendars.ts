@@ -70,9 +70,14 @@ export interface CalendarContent {
   groupId?: number;
   subgroupId?: number;
   /**
-   * Salles assignées.
+   * Salles assignées. Uniquement pour un cours de l'emploi du temps : un créneau
+   * prévisionnel ne réserve pas de salle.
    */
   assigned_rooms?: { id: number; name: string }[];
+  /**
+   * Salles possibles pour l'enseignement et le type de cours, en lecture seule (#126).
+   */
+  possibleRoomIds?: number[];
   /**
    * Identifiant de la ligne d'emploi du temps, quand le créneau en vient. Absent pour le
    * calendrier prévisionnel : c'est ce qui distingue les deux, et donc la route appelée à
