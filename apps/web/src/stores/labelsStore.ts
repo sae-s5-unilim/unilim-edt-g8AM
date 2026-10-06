@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { ref } from 'vue';
 import type { Label as ApiLabel } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 
@@ -8,7 +9,6 @@ export interface Label {
   name: string | null;
 }
 
-/** Libellés par défaut inlinés pour affichage immédiat sans blocage de rendu */
 const INLINED_DEFAULT_LABELS: Label[] = [
   { id: 1, original_name: 'Enseignants', name: null },
   { id: 2, original_name: 'Enseignements', name: null },
@@ -52,60 +52,57 @@ function getInitialLabels(): Label[] {
   return [...INLINED_DEFAULT_LABELS];
 }
 
-let inFlightFetch: Promise<void> | null = null;
-let lastFetchedAt = 0;
+export const useLabelsStore = defineStore('labels', () => {
+  const labels = ref<Label[]>(getInitialLabels());
+  const isLoaded = ref(false);
 
-export const useLabelsStore = defineStore('labels', {
-  state: () => ({
-    labels: getInitialLabels(),
-    isLoaded: false,
-  }),
-  getters: {
-    getLabel: (state) => (originalName: string) => {
-      const label = state.labels.find((l) => l.original_name === originalName);
-      return label?.name || label?.original_name || originalName;
-    },
-  },
-  actions: {
-    async fetchLabels(force = false): Promise<void> {
-      const now = Date.now();
-      // Si déjà en cache mémoire et valide, ne pas recharger
-      if (!force && this.isLoaded && now - lastFetchedAt < CACHE_TTL) {
-        return;
-      }
+  let inFlightFetch: Promise<void> | null = null;
+  let lastFetchedAt = 0;
 
-      if (inFlightFetch && !force) {
-        return inFlightFetch;
-      }
+  const getLabel = (originalName: string) => {
+    const label = labels.value.find((l) => l.original_name === originalName);
+    return label?.name || label?.original_name || originalName;
+  };
 
-      inFlightFetch = (async () => {
-        try {
-          const response = await api.get<ApiLabel[]>('/labels', {
-            cache: force ? { forceRefresh: true } : undefined,
-          });
-          this.labels = response.data.map((l) => ({
-            id: l.id,
-            original_name: l.originalName,
-            name: l.customName,
-          }));
-          this.isLoaded = true;
-          lastFetchedAt = Date.now();
+  const fetchLabels = async (force = false): Promise<void> => {
+    const now = Date.now();
+    if (!force && isLoaded.value && now - lastFetchedAt < CACHE_TTL) {
+      return;
+    }
 
-          if (typeof window !== 'undefined' && window.localStorage) {
-            try {
-              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.labels));
-            } catch {
-              // Ignorer
-            }
-          }
-        } catch (error) {
-          console.error('Erreur lors de la récupération des labels:', error);
-        } finally {
-          inFlightFetch = null;
-        }
-      })();
-
+    if (inFlightFetch && !force) {
       return inFlightFetch;
-    },
-  },
+    }
+
+    inFlightFetch = (async () => {
+      try {
+        const response = await api.get<ApiLabel[]>('/labels', {
+          cache: force ? { forceRefresh: true } : undefined,
+        });
+        labels.value = response.data.map((l) => ({
+          id: l.id,
+          original_name: l.originalName,
+          name: l.customName,
+        }));
+        isLoaded.value = true;
+        lastFetchedAt = Date.now();
+
+        if (typeof window !== 'undefined' && window.localStorage) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(labels.value));
+          } catch {
+            // Ignorer
+          }
+        }
+      } catch (error) {
+        console.error('Erreur lors de la récupération des labels:', error);
+      } finally {
+        inFlightFetch = null;
+      }
+    })();
+
+    return inFlightFetch;
+  };
+
+  return { labels, isLoaded, getLabel, fetchLabels };
 });

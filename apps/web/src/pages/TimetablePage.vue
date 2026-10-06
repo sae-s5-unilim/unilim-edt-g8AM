@@ -941,7 +941,11 @@ const groupRows = computed<GroupRow[]>(() => {
     }
   });
 
-  availableItems.forEach((item) => pushRow(item));
+  const sortedItems = [...availableItems].sort((a, b) => {
+    return a.name.localeCompare(b.name, undefined, { numeric: true });
+  });
+
+  sortedItems.forEach((item) => pushRow(item));
 
   return rows;
 });
@@ -1462,6 +1466,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :title="selectedGroupYearLabel ?? 'Emploi du temps'"
               :is-edit-mode="isEditMode"
               :external-dragged-event="externalDraggedEvent"
+              :group-rows="groupRows"
               @event-drop="handleEventDrop"
               @refresh="loadEventsForSelection"
             />
