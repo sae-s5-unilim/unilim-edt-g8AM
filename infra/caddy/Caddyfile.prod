@@ -12,11 +12,16 @@
 #  Le HTTPS n'est pas un luxe ici : en production, l'API marque le cookie de session « Secure »,
 #  et un navigateur ne renvoie pas un tel cookie sur une connexion HTTP. En HTTP simple,
 #  l'application semblerait fonctionner mais personne ne resterait connecté.
-
 {
 	servers {
 		protocols h1 h2 h3
 	}
+
+	# Un client qui vise une adresse IP n’envoie pas de SNI : ce champ ne peut contenir qu’un
+	# nom de domaine. Sans lui, Caddy cherche le site d’après l’adresse locale de la connexion,
+	# qui derrière Docker est celle du conteneur et ne correspond à rien. La poignée de main
+	# échoue alors avec « tlsv1 alert internal error ». Cette ligne dit quel site servir à défaut.
+	default_sni {$PUBLIC_HOST}
 }
 
 https://{$PUBLIC_HOST} {
