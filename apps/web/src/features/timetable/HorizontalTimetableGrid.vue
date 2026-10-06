@@ -403,10 +403,7 @@ const leafGroupRows = computed(() => {
   return leaves;
 });
 
-const getVerticalLaneForEvent = (
-  event: EdtEvent,
-  allGroupRows: GroupRow[],
-): { lane: number; totalLanes: number } => {
+const getVerticalLaneForEvent = (event: EdtEvent): { lane: number; totalLanes: number } => {
   if (!props.groupRows || props.groupRows.length === 0) {
     return { lane: 0, totalLanes: 1 };
   }
@@ -415,7 +412,7 @@ const getVerticalLaneForEvent = (
   const totalLanes = leaves.length || 1;
 
   const promoRow = props.groupRows.find((r) => r.type === 'promotion');
-  if (promoRow && event.cible.includes(promoRow.name)) {
+  if (promoRow && (event.cible ?? []).includes(promoRow.name)) {
     return { lane: 0, totalLanes };
   }
 
@@ -427,7 +424,7 @@ const getVerticalLaneForEvent = (
   let matchCount = 0;
   for (let i = 0; i < leaves.length; i++) {
     const leaf = leaves[i];
-    const isMatch = event.cible.some((c) => leaf.name === c || leaf.name.startsWith(c));
+    const isMatch = (event.cible ?? []).some((c) => leaf.name === c || leaf.name.startsWith(c));
     if (isMatch) {
       if (firstMatchIndex === -1) firstMatchIndex = i;
       matchCount++;
@@ -462,7 +459,7 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
     const sortedByLane = overlappingEvents
       .map((event) => ({
         event,
-        ...getVerticalLaneForEvent(event, allGroupRows),
+        ...getVerticalLaneForEvent(event),
       }))
       .sort((a, b) => a.lane - b.lane);
 
