@@ -226,7 +226,7 @@ const modifyCalendar = async () => {
   if (!popupData.value) return;
   teachersError.value = '';
   try {
-    const parsedDuration = parseFloat(slotDuration.value);
+    const parsedDuration = parseFloat(slotDuration.value) * 60;
 
     if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
       console.error('Durée invalide pour le créneau.');
@@ -244,14 +244,16 @@ const modifyCalendar = async () => {
       weekId: popupData.value.weekData.id,
       teachingId: props.teaching.id,
       courseType: popupData.value.type,
-      durationMinutes: Math.round(parsedDuration * 60),
-      promotionId: popupData.value.groupData.promotionId,
-      groupId: popupData.value.type === SlotType.TD ? popupData.value.groupData.id : null,
-      subgroupId: popupData.value.type === SlotType.TP ? popupData.value.groupData.id : null,
+      durationMinutes: parsedDuration,
+      promotionId:
+        popupData.value.type == SlotType.CM ? popupData.value.groupData.promotionId : null,
+      groupId: popupData.value.type == SlotType.TD ? popupData.value.groupData.id : null,
+      subgroupId: popupData.value.type == SlotType.TP ? popupData.value.groupData.id : null,
+      teacherIds: selectedTeacherIds.value,
+      substituteTeacherId: null, // TODO
+      isNeutralized: neutralized.value,
       isEvaluation: evaluation.value,
       isReplaced: replaced.value,
-      isNeutralized: neutralized.value,
-      teacherIds: selectedTeacherIds.value,
     };
 
     await api.post(`/slots`, content);
@@ -326,7 +328,7 @@ const modifyCalendar = async () => {
             </button>
           </div>
           <p class="text-xs text-gray-500">
-            Glissez-déposez un enseignant ou utilisez la liste ci-dessus pour en ajouter plusieurs.
+            Glissez-déposez un enseignant ou utilisez la liste ci-dessus pour en ajouter un second.
           </p>
           <p v-if="teachersError" class="text-xs text-rose-600">{{ teachersError }}</p>
         </div>
