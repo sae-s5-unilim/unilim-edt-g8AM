@@ -1,4 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   availableTeachersQuerySchema,
   checkAvailabilitySchema,
@@ -13,10 +27,12 @@ import {
   type TeachingPlanning,
   type UpdateSlot,
 } from '@unilim-edt/shared';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { CalendarService } from './calendar.service';
+import type {} from 'multer';
 
 /**
  * Calendrier prévisionnel : les créneaux (slots) « telle semaine, tel enseignement, tel public,
@@ -25,6 +41,7 @@ import { CalendarService } from './calendar.service';
  *
  * Référence : legacy/app/Http/Controllers/Api/CalendarController.php.
  */
+
 @Controller()
 export class CalendarController {
   constructor(private readonly calendar: CalendarService) {}
@@ -92,5 +109,19 @@ export class CalendarController {
     @Query(new ZodValidationPipe(availableTeachersQuerySchema)) query: AvailableTeachersQuery,
   ): Promise<AvailableTeacher[]> {
     return this.calendar.availableTeachers(weekId, query.teachingId);
+  }
+
+  @Post('years/:yearId/slots/csv')
+  @UseInterceptors(FileInterceptor('file'))
+  async importProvisionalCsv(
+    @Param('yearId', ParseIntPipe) yearId: number,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file) {
+      throw new BadRequestException('Aucun fichier CSV fourni.');
+    }
+
+    const csvContent = file.buffer.toString('utf-8');
+    return this.calendar.importProvisionalFromCsv(yearId, csvContent);
   }
 }

@@ -16,6 +16,7 @@
     "dev:api": "pnpm --filter @unilim-edt/api dev",
     "dev:web": "pnpm --filter @unilim-edt/web dev",
     "db:up": "docker compose up -d postgres",
+    "db:studio": "pnpm --filter @unilim-edt/api exec prisma studio -p 55555",
     "db:down": "docker compose down",
     "lint": "eslint .",
     "format": "prettier --write .",
