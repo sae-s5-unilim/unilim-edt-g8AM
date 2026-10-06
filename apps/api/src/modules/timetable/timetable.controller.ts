@@ -6,8 +6,8 @@ import {
   updateTimetableEntrySchema,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
-  type PlacementOptions,
   type PlacementOptionsQuery,
+  type PlacementOptionsResponse,
   type TimetableEntry,
   type UpdateTimetableEntry,
 } from '@unilim-edt/shared';
@@ -67,18 +67,12 @@ export class TimetableController {
     return this.timetable.remove(id);
   }
 
-  /**
-   * Plages où un cours peut être déplacé dans une semaine (#58, #164).
-   *
-   * La grille s'en sert pour peindre en vert les demi-heures sans conflit pendant un
-   * glisser-déposer. Elle conseille, elle n'interdit pas : voir le service.
-   */
+  /** Plages où un cours peut être déplacé dans une semaine (#58). */
   @Get('weeks/:weekId/placement-options')
-  @Roles('ADMIN')
   placementOptions(
     @Param('weekId', IdPipe) weekId: number,
     @Query(new ZodValidationPipe(placementOptionsQuerySchema)) query: PlacementOptionsQuery,
-  ): Promise<PlacementOptions> {
-    return this.timetable.placementOptions(weekId, query);
+  ): Promise<PlacementOptionsResponse> {
+    return this.timetable.placementOptions(weekId, query.timetableId);
   }
 }

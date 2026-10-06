@@ -171,8 +171,12 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         finish(conn, generation_id, "failed", failure_reason="Aucune salle enregistrée.")
         return
 
-    teacher_unavailabilities = repository.load_teacher_unavailabilities(conn, year_id, week_id)
-    room_unavailabilities = repository.load_room_unavailabilities(conn, year_id, week_id)
+    teacher_unavailabilities = repository.load_teacher_unavailabilities(
+        conn, year_id, week_id, exclude_promotion_id=promotion_id
+    )
+    room_unavailabilities = repository.load_room_unavailabilities(
+        conn, year_id, week_id, exclude_promotion_id=promotion_id
+    )
 
     result = do_generation(
         courses,

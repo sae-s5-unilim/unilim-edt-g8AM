@@ -296,13 +296,14 @@ def _to_unavailable_ranges(rows: List[Dict[str, Any]]) -> Dict[Tuple[str, str], 
 
 
 def load_teacher_unavailabilities(
-    conn: Connection, year_id: int, week_id: int
+    conn: Connection,
+    year_id: int,
+    week_id: int,
+    exclude_promotion_id: Optional[int] = None,
 ) -> List[IndisponibiliteEnseignant]:
     """
-    Règles de l'année, plus celles propres à cette semaine.
-
-    L'année ne figure pas sur la disponibilité : elle vient de l'enseignant, rattaché à une
-    année précise.
+    Règles de l'année, plus celles propres à cette semaine, ainsi que les créneaux
+    déjà occupés par d'autres promotions pour la même semaine.
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -316,7 +317,27 @@ def load_teacher_unavailabilities(
             """,
             (year_id, week_id),
         )
-        rows = cur.fetchall()
+        rows = list(cur.fetchall())
+
+        cur.execute(
+            """
+            SELECT u.acronym AS key,
+                   te.weekday,
+                   'unavailable' AS kind,
+                   te.start_time,
+                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
+              FROM timetable_entries te
+              JOIN timetable_entry_teachers tet ON tet.timetable_entry_id = te.id
+              JOIN teachers t ON t.id = tet.teacher_id
+              JOIN users u ON u.id = t.user_id
+             WHERE te.week_id = %s
+               AND te.weekday IS NOT NULL
+               AND te.start_time IS NOT NULL
+               AND (%s::int IS NULL OR te.promotion_id != %s::int)
+            """,
+            (week_id, exclude_promotion_id, exclude_promotion_id),
+        )
+        rows.extend(cur.fetchall())
 
     result: List[IndisponibiliteEnseignant] = []
     for (acronym, weekday), spans in _to_unavailable_ranges(rows).items():
@@ -329,7 +350,10 @@ def load_teacher_unavailabilities(
 
 
 def load_room_unavailabilities(
-    conn: Connection, year_id: int, week_id: int
+    conn: Connection,
+    year_id: int,
+    week_id: int,
+    exclude_promotion_id: Optional[int] = None,
 ) -> List[IndisponibiliteSalle]:
     with conn.cursor() as cur:
         cur.execute(
@@ -342,7 +366,26 @@ def load_room_unavailabilities(
             """,
             (year_id, week_id),
         )
-        rows = cur.fetchall()
+        rows = list(cur.fetchall())
+
+        cur.execute(
+            """
+            SELECT r.name AS key,
+                   te.weekday,
+                   'unavailable' AS kind,
+                   te.start_time,
+                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
+              FROM timetable_entries te
+              JOIN timetable_entry_rooms ter ON ter.timetable_entry_id = te.id
+              JOIN rooms r ON r.id = ter.room_id
+             WHERE te.week_id = %s
+               AND te.weekday IS NOT NULL
+               AND te.start_time IS NOT NULL
+               AND (%s::int IS NULL OR te.promotion_id != %s::int)
+            """,
+            (week_id, exclude_promotion_id, exclude_promotion_id),
+        )
+        rows.extend(cur.fetchall())
 
     result: List[IndisponibiliteSalle] = []
     for (room_name, weekday), spans in _to_unavailable_ranges(rows).items():
