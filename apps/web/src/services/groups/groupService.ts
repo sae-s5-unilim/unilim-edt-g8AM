@@ -4,13 +4,16 @@ import type { Group } from '@/types/models/groups';
 import { toLegacyGroup } from '@/services/groups/legacy';
 
 export const useGroupService = () => {
-  /** Groupes de TD d'une promotion (lus dans l'arbre de la promotion). */
-  const getGroups = (promotionId?: number): Promise<Group[]> =>
-    promotionId === undefined
-      ? Promise.resolve([])
-      : api
+  /** Groupes de TD d'une promotion (ou tous les groupes de l'année si promotionId n'est pas spécifié). */
+  const getGroups = (promotionId?: number, yearId: number = 1): Promise<Group[]> =>
+    promotionId !== undefined
+      ? api
           .get<ApiPromotion>(`/promotions/${promotionId}`)
           .then((response) => response.data.groups.map(toLegacyGroup))
+          .catch(rejectWithMessage)
+      : api
+          .get<ApiPromotion[]>(`/years/${yearId}/promotions`)
+          .then((response) => response.data.flatMap((p) => p.groups.map(toLegacyGroup)))
           .catch(rejectWithMessage);
 
   const getGroup = (groupId: number): Promise<Group> =>

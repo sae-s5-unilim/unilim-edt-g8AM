@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { TimetableEntry } from '@unilim-edt/shared';
+import type { PlacementOptions, TimetableEntry } from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ import { createTestApp, unique } from './helpers';
 const bodyOf = <T>(res: { body: unknown }): T => res.body as T;
 
 /**
- * Emploi du temps : lecture d'une semaine, ajout à la main, déplacement.
+ * Emploi du temps : lecture d'une semaine, ajout à la main, déplacement, créneaux possibles.
  *
  * Le jeu de données reprend la hiérarchie réelle : un CM pour la promotion, un TD pour le
  * groupe A, un TP pour son sous-groupe, et un TD pour un groupe B qui ne doit jamais
@@ -360,6 +360,66 @@ describe('Déplacer un cours', () => {
     await request(asAdmin.getHttpServer())
       .patch('/api/timetable-entries/999999999')
       .send({ weekday: 'FRIDAY', startTime: '15:30' })
+      .expect(404);
+  });
+});
+describe('Créneaux où un cours peut être déplacé', () => {
+  const options = async (timetableId: number): Promise<PlacementOptions> =>
+    bodyOf<PlacementOptions>(
+      await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${timetableId}`)
+        .expect(200),
+    );
+
+  it('rend la durée du cours et une grille indexée par jour', async () => {
+    const { availability, durationMinutes } = await options(entries.tdA);
+    expect(durationMinutes).toBe(120);
+    expect(Object.keys(availability)).toEqual(['0', '1', '2', '3', '4', '5']);
+  });
+
+  it('ignore le cours déplacé lui-même', async () => {
+    const { availability } = await options(entries.tdA);
+    // Le TD du groupe A est mardi 10:00 : sa place actuelle doit rester libre pour lui.
+    expect(availability[1]!['10:00']).toBe(true);
+  });
+
+  it('refuse un créneau pris par la promotion, accepte celui qui suit', async () => {
+    const { availability } = await options(entries.tdA);
+    // Le CM de promotion occupe le lundi de 08:00 à 10:00, et un cours de promotion occupe
+    // tous ses groupes.
+    expect(availability[0]!['08:00']).toBe(false);
+    expect(availability[0]!['09:30']).toBe(false);
+    // Commencer pile à la fin d'un autre cours n'est pas un conflit.
+    expect(availability[0]!['10:00']).toBe(true);
+  });
+
+  it('refuse un créneau pris par un sous-groupe du groupe, pas par un autre groupe', async () => {
+    const { availability } = await options(entries.tdA);
+    // Le TP du sous-groupe A1 occupe le mercredi de 14:00 à 16:00 : il occupe aussi son groupe.
+    expect(availability[2]!['14:00']).toBe(false);
+    // Le TD du groupe B, jeudi 08:00, ne concerne pas le groupe A.
+    expect(availability[3]!['08:00']).toBe(true);
+  });
+
+  it('ne propose que les créneaux où le cours tient avant la fermeture', async () => {
+    const { availability } = await options(entries.tdA);
+    // Deux heures de cours, fermeture à 19:30 en semaine : le dernier départ est 17:30.
+    expect(availability[0]!['17:30']).toBe(true);
+    expect(availability[0]!['18:00']).toBeUndefined();
+    // Le samedi, fermeture à midi.
+    expect(availability[5]!['10:00']).toBe(true);
+    expect(availability[5]!['10:30']).toBeUndefined();
+  });
+
+  it('refuse un utilisateur sans droits, une demande sans cours et un cours inconnu', async () => {
+    await request(asViewer.getHttpServer())
+      .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdA}`)
+      .expect(403);
+    await request(asAdmin.getHttpServer())
+      .get(`/api/weeks/${weekId}/placement-options`)
+      .expect(400);
+    await request(asAdmin.getHttpServer())
+      .get(`/api/weeks/${weekId}/placement-options?timetableId=999999999`)
       .expect(404);
   });
 });

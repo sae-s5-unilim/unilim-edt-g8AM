@@ -5,7 +5,7 @@ const props = defineProps<{
   modelValue: Partial<User>;
 }>();
 
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'submit']);
 
 const updateField = (key: keyof User, value: string) => {
   emit('update:modelValue', {
@@ -16,12 +16,13 @@ const updateField = (key: keyof User, value: string) => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <form class="flex flex-col gap-6" @submit.prevent="emit('submit')">
     <!-- Prénom -->
     <div class="flex flex-col gap-2">
       <label class="text-lg font-medium">Prénom</label>
       <input
         :value="modelValue.firstname"
+        name="firstname"
         type="text"
         class="border border-gray-300 rounded-lg p-2"
         placeholder="ex : Jean"
@@ -34,6 +35,7 @@ const updateField = (key: keyof User, value: string) => {
       <label class="text-lg font-medium">Nom</label>
       <input
         :value="modelValue.lastname"
+        name="lastname"
         type="text"
         class="border border-gray-300 rounded-lg p-2"
         placeholder="ex : Dupont"
@@ -42,5 +44,5 @@ const updateField = (key: keyof User, value: string) => {
     </div>
 
     <slot name="actions" />
-  </div>
+  </form>
 </template>

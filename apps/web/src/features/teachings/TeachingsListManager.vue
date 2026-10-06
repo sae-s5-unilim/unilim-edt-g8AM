@@ -104,7 +104,6 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
     <ListManager
       :title="title"
       has-add
-      has-import
       can-add
       :periods="periods"
       :items="teachings"

@@ -14,6 +14,7 @@ l'IUT du Limousin. Projet repris et réécrit par le groupe G8 (SAE S5A.01).
 | API             | NestJS (TypeScript), Prisma             | `apps/api`        |
 | Base de données | PostgreSQL                              | —                 |
 | Front           | Vue 3 (TypeScript), Vite, vue-router    | `apps/web`        |
+| Passerelle / H3 | Caddy 2 (HTTP/3 QUIC, TLS automatique)  | `infra/caddy`     |
 | Types partagés  | Schémas Zod communs au front et à l'API | `packages/shared` |
 | Solveur         | Python + OR-Tools (worker)              | `solver`          |
 
@@ -43,17 +44,19 @@ pnpm --filter @unilim-edt/api prisma:seed
 pnpm dev
 ```
 
-`pnpm dev` lance l'API et le front ensemble. L'application est sur <http://localhost:5173>,
-l'API sur <http://localhost:3000/api/health>. La base contient le jeu de démo : l'année
-2024-2025, les promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
+`pnpm dev` lance tout : la base et le solveur en conteneurs, puis l'API et le front sur la
+machine. L'application est sur <http://localhost:5173>, l'API sur
+<http://localhost:3000/api/health>. La base contient le jeu de démo : l'année 2024-2025, les
+promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
 [`apps/api/prisma/seed`](apps/api/prisma/seed/README.md)).
 
-`pnpm dev` ne lance pas le solveur : la génération des emplois du temps est assurée par un
-worker Python séparé (voir [`solver/README.md`](solver/README.md)). Sans lui, les demandes de
-génération restent « en attente ».
+Le solveur tourne en conteneur, lancé par `pnpm dev` en même temps que la base. Sans lui, une
+demande de génération reste « en attente » et l'écran finit par l'annoncer (voir
+[`solver/README.md`](solver/README.md)). Après une modification du solveur, reconstruire son
+image : `docker compose up -d --build solver`.
 
-Pour tout lancer en conteneurs (base, migrations, API et solveur) :
-`docker compose up --build`.
+Pour tout lancer en conteneurs (base, migrations, API, solveur et passerelle HTTP/3 / front) :
+`docker compose up --build`. L'application est alors accessible en HTTPS / HTTP/3 sur <https://localhost> (ports `80`, `443/tcp` et `443/udp` pour QUIC).
 
 ### Erreur 503 ou P1000
 
@@ -183,7 +186,8 @@ Utilisateurs. **Il n'en est pas averti dans l'interface** — c'est suivi à par
 
 | Commande                       | Effet                                                        |
 | ------------------------------ | ------------------------------------------------------------ |
-| `pnpm dev`                     | API et front en mode développement                           |
+| `pnpm dev`                     | Tout : base, solveur, API et front                           |
+| `pnpm dev:app`                 | API et front seuls, sans toucher aux conteneurs              |
 | `pnpm dev:api`                 | API seule, rechargée à chaque sauvegarde                     |
 | `pnpm dev:web`                 | Front seul (Vite)                                            |
 | `pnpm db:up`                   | Démarre PostgreSQL seul                                      |

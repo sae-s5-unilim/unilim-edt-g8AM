@@ -68,21 +68,6 @@ const handleTeachingDelete = async (teaching: Teaching) => {
   }
 };
 
-// Méthodes pour gérer les enseignants
-const handleTeacherAdd = async (teacher: Partial<Teacher>) => {
-  try {
-    if (!teacher.user) {
-      alert("Choisir d'abord le compte utilisateur de l'enseignant.");
-      return;
-    }
-    await teacherService.addTeacher(yearId.value, { user: teacher.user });
-    // Rafraîchir la liste
-    await loadTeachers();
-  } catch (error) {
-    console.error("Erreur lors de l'ajout:", error);
-  }
-};
-
 const handleTeacherUpdate = async (teacher: Teacher) => {
   try {
     // Le nom d'un enseignant est celui de son compte utilisateur.
@@ -118,6 +103,8 @@ const loadTeachers = async () => {
 
 // État pour le popup d'édition d'enseignement
 
+const activeTab = ref<'teachings' | 'teachers' | 'rooms'>('teachings');
+
 onMounted(async () => {
   try {
     // Récupère les enseignants
@@ -134,26 +121,79 @@ onMounted(async () => {
 
 <template>
   <AdminLayout>
-    <div class="flex flex-col h-full">
-      <div class="flex flex-1 min-h-0 gap-6">
+    <div class="flex flex-col h-full min-h-0 gap-3 sm:gap-4">
+      <!-- Onglets responsive pour écrans < xl (14 pouces, tablettes, mobiles) -->
+      <div
+        class="flex xl:hidden bg-white p-1 rounded-xl shadow-xs border border-slate-200 self-start gap-1 flex-wrap"
+      >
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition"
+          :class="
+            activeTab === 'teachings'
+              ? 'bg-pink-100 text-pink-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          "
+          @click="activeTab = 'teachings'"
+        >
+          Enseignements ({{ teachings.length }})
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition"
+          :class="
+            activeTab === 'teachers'
+              ? 'bg-pink-100 text-pink-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          "
+          @click="activeTab = 'teachers'"
+        >
+          Enseignants ({{ teachers.length }})
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition"
+          :class="
+            activeTab === 'rooms'
+              ? 'bg-pink-100 text-pink-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          "
+          @click="activeTab = 'rooms'"
+        >
+          Salles
+        </button>
+      </div>
+
+      <!-- Contenu : 3 colonnes sur écrans xl+, plein écran par onglet sur < xl -->
+      <div class="flex flex-1 min-h-0 gap-4 sm:gap-6">
         <TeachersListManager
-          class="flex-none w-[15rem] min-w-[15rem] h-full order-1"
+          class="h-full order-1"
+          :class="[
+            'xl:flex-none xl:w-[15rem] xl:min-w-[15rem]',
+            activeTab === 'teachers' ? 'w-full block' : 'hidden xl:block',
+          ]"
           :year-id="yearId"
           :selected-teacher-ids="selectedTeacherIds"
-          @add="handleTeacherAdd"
           @update="handleTeacherUpdate"
           @delete="handleTeacherDelete"
         />
         <TeachingsListManager
-          title="Liste des Enseignements"
-          class="flex-1 min-w-0 h-full order-2"
+          class="h-full order-2"
+          :class="[
+            'xl:flex-1 xl:min-w-0',
+            activeTab === 'teachings' ? 'w-full block' : 'hidden xl:block',
+          ]"
           :year-id="yearId"
           :selected-teaching-ids="selectedTeachingIds"
           @update="handleTeachingUpdate"
           @delete="handleTeachingDelete"
         />
         <RoomsListManager
-          class="flex-none w-[20rem] min-w-[20rem] h-full order-3"
+          class="h-full order-3"
+          :class="[
+            'xl:flex-none xl:w-[20rem] xl:min-w-[20rem]',
+            activeTab === 'rooms' ? 'w-full block' : 'hidden xl:block',
+          ]"
           :selected-room-ids="selectedRoomIds"
           @select="handleRoomSelect"
           @successfully-added="handleRoomAdded"

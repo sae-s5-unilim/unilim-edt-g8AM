@@ -35,10 +35,15 @@ l'heure de début s'écrit `"08:30"`.
 
 ## Mots de passe
 
-Les comptes sont créés **sans mot de passe** : le hachage est choisi par l'axe « Auth et
-utilisateurs », qui complétera ce script. Convention de l'ancienne application à reprendre :
-`admin123`, `reader123`, `extended123`, et pour un enseignant son trigramme en minuscules
-suivi de `123` (ex. `jl123`).
+Convention de l'ancienne application : `<identifiant>123`.
+
+| Comptes                       | Mot de passe               | Type       |
+| ----------------------------- | -------------------------- | ---------- |
+| `admin`, `reader`, `extended` | `admin123`, `reader123`, … | définitif  |
+| Enseignants (`jl`, `nm`, …)   | `jl123`, `nm123`, …        | provisoire |
+
+Les trois comptes de service se connectent directement. Un enseignant doit choisir son mot de
+passe définitif à sa première connexion.
 
 ## Écarts avec les données d'origine
 
