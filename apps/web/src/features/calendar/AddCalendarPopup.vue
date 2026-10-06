@@ -251,7 +251,8 @@ const modifyCalendar = async () => {
       teachingId: props.teaching.id,
       courseType: popupData.value.type,
       durationMinutes: parsedDuration,
-      promotionId: popupData.value.type == SlotType.CM ? popupData.value.groupData.promotionId : null,
+      promotionId:
+        popupData.value.type == SlotType.CM ? popupData.value.groupData.promotionId : null,
       groupId: popupData.value.type == SlotType.TD ? popupData.value.groupData.id : null,
       subgroupId: popupData.value.type == SlotType.TP ? popupData.value.groupData.id : null,
       teacherIds: selectedTeacherIds.value,
