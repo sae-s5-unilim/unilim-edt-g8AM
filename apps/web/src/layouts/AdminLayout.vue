@@ -64,7 +64,6 @@ onMounted(() => {
   void yearsStore.fetchYears();
 });
 
-
 const fileInput = ref<HTMLInputElement | null>(null);
 
 // Ouvre la boîte de dialogue de sélection de fichier
@@ -92,7 +91,7 @@ async function handleFileUpload(event: Event) {
   try {
     // 1. Compter les lignes du fichier côté Front (pour l'affichage)
     const text = await file.text();
-    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
     totalFileLines.value = lines.length > 0 ? lines.length - 1 : 0; // -1 pour l'en-tête
 
     const currentYearId = yearsStore.selectedYearId;
@@ -106,10 +105,7 @@ async function handleFileUpload(event: Event) {
     const formData = new FormData();
     formData.append('file', file);
 
-    const response = await api.post(
-      `/years/${currentYearId}/slots/csv`,
-      formData,
-    );
+    const response = await api.post(`/years/${currentYearId}/slots/csv`, formData);
 
     const result = response.data;
 
@@ -117,12 +113,16 @@ async function handleFileUpload(event: Event) {
     if (result.createdTeachings && result.createdTeachings.length > 0) {
       createdTeachings.value = result.createdTeachings;
 
-      alert(` Importation terminée : ${result.importedCount} / ${totalFileLines.value} créneaux importés.\n\n⚠️ ${createdTeachings.value.length} nouvelle(s) matière(s) créée(s) !`);
+      alert(
+        ` Importation terminée : ${result.importedCount} / ${totalFileLines.value} créneaux importés.\n\n⚠️ ${createdTeachings.value.length} nouvelle(s) matière(s) créée(s) !`,
+      );
 
       // Affiche la modale
       showCodeModal.value = true;
     } else {
-      alert(` Importation réussie : ${result.importedCount} / ${totalFileLines.value} créneaux importés.`);
+      alert(
+        ` Importation réussie : ${result.importedCount} / ${totalFileLines.value} créneaux importés.`,
+      );
     }
 
     // await loadTimetable();
@@ -139,7 +139,9 @@ async function handleFileUpload(event: Event) {
 async function saveApogeeCodes() {
   const codes = createdTeachings.value.map((t) => t.apogeeCode.trim());
   if (codes.some((code) => code.startsWith('XXX'))) {
-    alert("Veuillez remplacer tous les codes temporaires commençant par 'XXX' par les vrais codes Apogée.");
+    alert(
+      "Veuillez remplacer tous les codes temporaires commençant par 'XXX' par les vrais codes Apogée.",
+    );
     return;
   }
   if (codes.some((code) => code.length === 0 || code.length > APOGEE_CODE_MAX_LENGTH)) {
@@ -171,7 +173,6 @@ async function saveApogeeCodes() {
     alert([message, ...details].join('\n'));
   }
 }
-
 </script>
 
 <template>
@@ -215,7 +216,7 @@ async function saveApogeeCodes() {
               type="file"
               accept=".csv"
               class="hidden"
-              style="display: none;"
+              style="display: none"
               @change="handleFileUpload"
             />
 
@@ -247,33 +248,43 @@ async function saveApogeeCodes() {
   />
 
   <!-- Modale des codes Apogée manquants -->
-  <div v-if="showCodeModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+  <div
+    v-if="showCodeModal"
+    class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+  >
     <div class="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
       <h2 class="text-xl font-bold mb-4">Nouvelles matières détectées</h2>
       <p class="mb-6 text-gray-600">
-        Ces matières n'existaient pas en base et ont été créées automatiquement.<br>
+        Ces matières n'existaient pas en base et ont été créées automatiquement.<br />
         Veuillez remplacer leurs codes temporaires par les véritables codes Apogée.
       </p>
 
       <table class="w-full mb-6 border-collapse">
         <thead>
-        <tr class="border-b-2 border-gray-200">
-          <th class="text-left p-2">Matière (CSV)</th>
-          <th class="text-left p-2">Code Apogée</th>
-        </tr>
+          <tr class="border-b-2 border-gray-200">
+            <th class="text-left p-2">Matière (CSV)</th>
+            <th class="text-left p-2">Code Apogée</th>
+          </tr>
         </thead>
         <tbody>
-        <tr v-for="teaching in createdTeachings" :key="teaching.id" class="border-b border-gray-100">
-          <td class="p-2 font-medium">{{ teaching.title }}</td>
-          <td class="p-2">
-            <input
-              type="text"
-              v-model="teaching.apogeeCode"
-              class="w-full border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-blue-300 transition-colors"
-              :class="{ 'border-red-500 bg-red-50': teaching.apogeeCode.startsWith('XXX'), 'border-gray-300': !teaching.apogeeCode.startsWith('XXX') }"
-            />
-          </td>
-        </tr>
+          <tr
+            v-for="teaching in createdTeachings"
+            :key="teaching.id"
+            class="border-b border-gray-100"
+          >
+            <td class="p-2 font-medium">{{ teaching.title }}</td>
+            <td class="p-2">
+              <input
+                type="text"
+                v-model="teaching.apogeeCode"
+                class="w-full border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-blue-300 transition-colors"
+                :class="{
+                  'border-red-500 bg-red-50': teaching.apogeeCode.startsWith('XXX'),
+                  'border-gray-300': !teaching.apogeeCode.startsWith('XXX'),
+                }"
+              />
+            </td>
+          </tr>
         </tbody>
       </table>
 
@@ -316,5 +327,4 @@ async function saveApogeeCodes() {
   opacity: 0.5;
   cursor: not-allowed;
 }
-
 </style>

@@ -1,6 +1,8 @@
-import {BadRequestException, Injectable} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import type {
+  AvailabilityConflicts,
   AvailableTeacher,
+  CheckAvailability,
   CreateSlot,
   PlanningAudience,
   PlanningContent,
@@ -8,8 +10,12 @@ import type {
   TeachingPlanning,
   UpdateSlot,
 } from '@unilim-edt/shared';
+import { fromTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+
+/** Heure stockée en `time` : Prisma la rend au 1er janvier 1970 en UTC, d'où les `getUTC…`. */
+const toMinutes = (value: Date): number => value.getUTCHours() * 60 + value.getUTCMinutes();
 
 const SLOT_INCLUDE = {
   teaching: { select: { id: true, title: true, apogeeCode: true } },
@@ -85,8 +91,7 @@ function toContent(slot: Slot): PlanningContent {
 
 @Injectable()
 export class CalendarService {
-  constructor(private readonly prisma: PrismaService) {
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   /**
    * Salles déclarées possibles, par enseignement et type de cours. Une seule requête pour tous
@@ -98,8 +103,8 @@ export class CalendarService {
       return new Map();
     }
     const links = await this.prisma.teachingRoom.findMany({
-      where: {teachingId: {in: teachingIds}},
-      select: {teachingId: true, courseType: true, roomId: true},
+      where: { teachingId: { in: teachingIds } },
+      select: { teachingId: true, courseType: true, roomId: true },
     });
     const byKey = new Map<string, number[]>();
     for (const link of links) {
@@ -116,17 +121,17 @@ export class CalendarService {
 
   /** Créneaux prévisionnels d'une semaine. */
   async list(weekId: number): Promise<Slot[]> {
-    await this.prisma.week.findUniqueOrThrow({where: {id: weekId}, select: {id: true}});
+    await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
     const rows = await this.prisma.slot.findMany({
-      where: {weekId},
+      where: { weekId },
       include: SLOT_INCLUDE,
-      orderBy: {id: 'asc'},
+      orderBy: { id: 'asc' },
     });
     return this.decorate(rows);
   }
 
   async get(id: number): Promise<Slot> {
-    const row = await this.prisma.slot.findUniqueOrThrow({where: {id}, include: SLOT_INCLUDE});
+    const row = await this.prisma.slot.findUniqueOrThrow({ where: { id }, include: SLOT_INCLUDE });
     return (await this.decorate([row]))[0]!;
   }
 
@@ -141,7 +146,7 @@ export class CalendarService {
    */
   async planning(teachingId: number): Promise<TeachingPlanning> {
     const teaching = await this.prisma.teaching.findUniqueOrThrow({
-      where: {id: teachingId},
+      where: { id: teachingId },
       select: {
         id: true,
         yearId: true,
@@ -151,14 +156,14 @@ export class CalendarService {
 
     const [weeks, rows, promotions] = await Promise.all([
       this.prisma.week.findMany({
-        where: {yearId: teaching.yearId},
-        select: {id: true, name: true, number: true},
-        orderBy: {number: 'asc'},
+        where: { yearId: teaching.yearId },
+        select: { id: true, name: true, number: true },
+        orderBy: { number: 'asc' },
       }),
       this.prisma.slot.findMany({
-        where: {teachingId},
+        where: { teachingId },
         include: SLOT_INCLUDE,
-        orderBy: {id: 'asc'},
+        orderBy: { id: 'asc' },
       }),
       this.prisma.promotion.findMany({
         where: {
@@ -166,17 +171,17 @@ export class CalendarService {
           // Un enseignement rattaché à une période ne concerne que les promotions qui la suivent.
           ...(teaching.periodId === null
             ? {}
-            : {periods: {some: {periodId: teaching.periodId}}}),
+            : { periods: { some: { periodId: teaching.periodId } } }),
         },
         select: {
           id: true,
           name: true,
           groups: {
-            select: {id: true, name: true, subgroups: {select: {id: true, name: true}}},
-            orderBy: {name: 'asc'},
+            select: { id: true, name: true, subgroups: { select: { id: true, name: true } } },
+            orderBy: { name: 'asc' },
           },
         },
-        orderBy: {name: 'asc'},
+        orderBy: { name: 'asc' },
       }),
     ]);
 
@@ -184,7 +189,7 @@ export class CalendarService {
 
     return {
       teachingId,
-      year: {id: teaching.yearId},
+      year: { id: teaching.yearId },
       weeks: weeks.map((week) => ({
         id: week.id,
         week: week.number,
@@ -249,7 +254,7 @@ export class CalendarService {
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
         isReplaced: input.isReplaced,
-        teachers: {create: input.teacherIds.map((teacherId) => ({teacherId}))},
+        teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
       },
       include: SLOT_INCLUDE,
     });
@@ -264,8 +269,8 @@ export class CalendarService {
     if ('substituteTeacherId' in input) {
       data.substituteTeacher =
         input.substituteTeacherId == null
-          ? {disconnect: true}
-          : {connect: {id: input.substituteTeacherId}};
+          ? { disconnect: true }
+          : { connect: { id: input.substituteTeacherId } };
     }
     if (input.isNeutralized !== undefined) {
       data.isNeutralized = input.isNeutralized;
@@ -279,17 +284,17 @@ export class CalendarService {
     if (input.teacherIds !== undefined) {
       data.teachers = {
         deleteMany: {},
-        create: input.teacherIds.map((teacherId) => ({teacherId})),
+        create: input.teacherIds.map((teacherId) => ({ teacherId })),
       };
     }
 
-    const row = await this.prisma.slot.update({where: {id}, data, include: SLOT_INCLUDE});
+    const row = await this.prisma.slot.update({ where: { id }, data, include: SLOT_INCLUDE });
     return (await this.decorate([row]))[0]!;
   }
 
   /** Supprime un créneau. Le cours placé qui en découle suit (#2). */
   async remove(id: number): Promise<void> {
-    await this.prisma.slot.delete({where: {id}});
+    await this.prisma.slot.delete({ where: { id } });
   }
 
   /**
@@ -298,28 +303,28 @@ export class CalendarService {
    */
   async availableTeachers(weekId: number, teachingId?: number): Promise<AvailableTeacher[]> {
     const week = await this.prisma.week.findUniqueOrThrow({
-      where: {id: weekId},
-      select: {id: true, yearId: true},
+      where: { id: weekId },
+      select: { id: true, yearId: true },
     });
 
     const teachers = await this.prisma.teacher.findMany({
       where: {
         yearId: week.yearId,
-        ...(teachingId === undefined ? {} : {teachings: {some: {teachingId}}}),
+        ...(teachingId === undefined ? {} : { teachings: { some: { teachingId } } }),
       },
       select: {
         id: true,
-        user: {select: {acronym: true, firstName: true, lastName: true}},
+        user: { select: { acronym: true, firstName: true, lastName: true } },
         slots: {
-          where: {slot: {weekId}},
-          select: {slot: {select: {durationMinutes: true}}},
+          where: { slot: { weekId } },
+          select: { slot: { select: { durationMinutes: true } } },
         },
         availabilities: {
-          where: {OR: [{weekId: null}, {weekId}]},
-          select: {kind: true},
+          where: { OR: [{ weekId: null }, { weekId }] },
+          select: { kind: true },
         },
       },
-      orderBy: {user: {lastName: 'asc'}},
+      orderBy: { user: { lastName: 'asc' } },
     });
 
     return teachers.map((teacher) => ({
@@ -355,21 +360,20 @@ export class CalendarService {
     const delimiter = header?.includes(';') ? ';' : '\t';
     const rawRows = lines.slice(1);
 
-    const parseHours = (val: string | undefined) =>
-      parseFloat((val ?? '0').replace(',', '.')) || 0;
+    const parseHours = (val: string | undefined) => parseFloat((val ?? '0').replace(',', '.')) || 0;
 
     // 1. Préchargement en mémoire des entités de l'année pour éviter les requêtes N+1
     const [weeks, teachings, promotions, teachers, users] = await Promise.all([
       this.prisma.week.findMany({
-        where: {yearId},
-        select: {id: true, number: true, name: true},
+        where: { yearId },
+        select: { id: true, number: true, name: true },
       }),
       this.prisma.teaching.findMany({
-        where: {yearId},
-        select: {id: true, title: true, apogeeCode: true},
+        where: { yearId },
+        select: { id: true, title: true, apogeeCode: true },
       }),
       this.prisma.promotion.findMany({
-        where: {yearId},
+        where: { yearId },
         include: {
           groups: {
             include: {
@@ -379,15 +383,15 @@ export class CalendarService {
         },
       }),
       this.prisma.teacher.findMany({
-        where: { yearId: yearId},
+        where: { yearId: yearId },
         select: {
           id: true,
           userId: true,
         },
       }),
       this.prisma.user.findMany({
-        select: {id: true, firstName: true, lastName: true}
-      })
+        select: { id: true, firstName: true, lastName: true },
+      }),
     ]);
 
     // Dictionnaires de lookup rapide
@@ -401,7 +405,9 @@ export class CalendarService {
 
       if (Array.isArray(p.groups)) {
         p.groups.forEach((g) => {
-          const gName = String(g.name ?? '').trim().toUpperCase();
+          const gName = String(g.name ?? '')
+            .trim()
+            .toUpperCase();
           if (!gName) return;
 
           // Clés complètes (ex: "G1")
@@ -418,7 +424,9 @@ export class CalendarService {
           // Traitement des sous-groupes rattachés
           if (Array.isArray(g.subgroups)) {
             g.subgroups.forEach((sg) => {
-              const rawSgName = String(sg.name ?? '').trim().toUpperCase();
+              const rawSgName = String(sg.name ?? '')
+                .trim()
+                .toUpperCase();
               if (!rawSgName) return;
 
               // Clés complètes (ex: "G1A", "1A")
@@ -474,13 +482,14 @@ export class CalendarService {
     users.forEach((u) => {
       const firstName = u.firstName ? String(u.firstName).trim().toLowerCase() : '';
       const lastName = u.lastName ? String(u.lastName).trim().toLowerCase() : '';
-      userMap.set(u.id, {firstName, lastName});
+      userMap.set(u.id, { firstName, lastName });
     });
 
     const teacherMap = new Map<string, number>();
     teachers.forEach((t) => {
       // Ajuste t.userId ou t.user_id selon le nom exact dans ton modèle
-      const targetUserId = (t as { userId?: number; user_id?: number }).userId ?? (t as { user_id?: number }).user_id;
+      const targetUserId =
+        (t as { userId?: number; user_id?: number }).userId ?? (t as { user_id?: number }).user_id;
       if (targetUserId == null) return;
 
       const user = userMap.get(targetUserId);
@@ -493,7 +502,10 @@ export class CalendarService {
       }
     });
 
-    const missingTeachingsMap = new Map<string, { rawName: string; cm: number; td: number; tp: number }>();
+    const missingTeachingsMap = new Map<
+      string,
+      { rawName: string; cm: number; td: number; tp: number }
+    >();
 
     // On lit le fichier une première fois pour isoler les matières inconnues et sommer leurs heures
     for (const line of rawRows) {
@@ -506,9 +518,7 @@ export class CalendarService {
       const csvMatiereCode = extractTeachingCode(matiere);
       const codeWithoutSuffix = csvMatiereCode.replace(/[A-B]$/, '');
 
-      const teachingId =
-        teachingMap.get(csvMatiereCode) ??
-        teachingMap.get(codeWithoutSuffix);
+      const teachingId = teachingMap.get(csvMatiereCode) ?? teachingMap.get(codeWithoutSuffix);
 
       // La matière n'existe pas en base : on accumule ses heures
       if (!teachingId) {
@@ -577,7 +587,6 @@ export class CalendarService {
       }
     }
 
-
     // 2. Traitement et validation des lignes CSV
     const slotsToCreate: Array<{
       weekId: number;
@@ -599,9 +608,8 @@ export class CalendarService {
 
       if (cols.length < 10) continue;
 
-      const [nom, prenom, , anneeStr, semaineStr,
-        matiere, hcoursStr, htdStr,
-        htpStr, groupeStr] = cols;
+      const [nom, prenom, , anneeStr, semaineStr, matiere, hcoursStr, htdStr, htpStr, groupeStr] =
+        cols;
 
       if (!anneeStr) continue;
       if (!semaineStr) continue;
@@ -642,9 +650,7 @@ export class CalendarService {
       const csvMatiereCode = extractTeachingCode(matiere);
       const codeWithoutSuffix = csvMatiereCode.replace(/[A-B]$/, '');
 
-      const teachingId =
-        teachingMap.get(csvMatiereCode) ??
-        teachingMap.get(codeWithoutSuffix);
+      const teachingId = teachingMap.get(csvMatiereCode) ?? teachingMap.get(codeWithoutSuffix);
 
       if (!teachingId) {
         matieresInconnues.add(matiere);
@@ -657,7 +663,7 @@ export class CalendarService {
       }
 
       // Déduction du type du cour et de la durée
-      let courseType: "CM" | "TD" | "TP";
+      let courseType: 'CM' | 'TD' | 'TP';
       let hours: number;
       //Détermine si c'est un CM/TD/TP
       if (hcours > 0) {
@@ -672,7 +678,6 @@ export class CalendarService {
       }
       const durationMinutes = Math.round(hours * 60);
       if (durationMinutes <= 0) continue;
-
 
       // Déduction promo / group / subgroup
       let promotionId: number | undefined;
@@ -691,23 +696,30 @@ export class CalendarService {
         const tpDigit = gStr.length >= 3 ? gStr.charAt(2) : '1';
         const tpLetter = tpDigit === '1' ? 'A' : tpDigit === '2' ? 'B' : tpDigit;
 
-        subgroupId =
-          subgroupMap.get(`G${tdDigit}${tpLetter}`);
+        subgroupId = subgroupMap.get(`G${tdDigit}${tpLetter}`);
 
         // Si sous-groupe non trouvé, on remonte au groupe TD
         if (!subgroupId) {
-          groupId = groupMap.get(`G${tdDigit}`) ?? groupMap.get(tdDigit) ?? groupMap.get(`${annee}_${tdDigit}`);
+          groupId =
+            groupMap.get(`G${tdDigit}`) ??
+            groupMap.get(tdDigit) ??
+            groupMap.get(`${annee}_${tdDigit}`);
         }
       }
 
       // 3. TD / code sur 2 chiffres (ex: "12" -> Promo 1, Groupe 2)
       else if (gStr.length === 2) {
         const tdDigit = gStr.charAt(1); // ex: "12" -> on veut le "2"
-        groupId = groupMap.get(`G${tdDigit}`) ?? groupMap.get(tdDigit) ?? groupMap.get(`${annee}_${tdDigit}`) ?? groupMap.get(gStr);
+        groupId =
+          groupMap.get(`G${tdDigit}`) ??
+          groupMap.get(tdDigit) ??
+          groupMap.get(`${annee}_${tdDigit}`) ??
+          groupMap.get(gStr);
       }
       // 4. Code sur 1 chiffre (ex: "2" -> Promo 2)
       else if (gStr.length === 1 && gStr !== '0') {
-        groupId = groupMap.get(`G${gStr}`) ?? groupMap.get(gStr) ?? groupMap.get(`${annee}_${gStr}`);
+        groupId =
+          groupMap.get(`G${gStr}`) ?? groupMap.get(gStr) ?? groupMap.get(`${annee}_${gStr}`);
       }
 
       // 5. FILET DE SÉCURITÉ ANTI-CRASH :
@@ -735,76 +747,77 @@ export class CalendarService {
     const weekIdsArray = Array.from(weeksInBatch);
 
     // 3. Exécution de la transaction : purge ciblée puis insertion
-    return this.prisma.$transaction(async (tx) => {
-      // Supprime les liaisons slots_teachers pour les semaines et matières concernées
-      await tx.slotTeacher.deleteMany({
-        where: {
-          slot: {
-            weekId: {in: weekIdsArray},
-            teaching: {yearId},
-          },
-        },
-      });
-
-      // B. Supprimer les slots sur le même périmètre
-      await tx.slot.deleteMany({
-        where: {
-          weekId: {in: weekIdsArray},
-          teaching: {yearId},
-        },
-      });
-
-      /*** Crétaion du slot ***/
-      //Créer les nouveaux slots et leurs liaisons enseignants
-      let insertedSlotsCount = 0;
-      for (const slotData of slotsToCreate) {
-        try {
-          const slot = await tx.slot.create({
-            data: {
-              weekId: slotData.weekId,
-              teachingId: slotData.teachingId,
-              courseType: slotData.courseType,
-              durationMinutes: slotData.durationMinutes,
-              promotionId: slotData.promotionId ?? null,
-              groupId: slotData.groupId ?? null,
-              subgroupId: slotData.subgroupId ?? null,
-              isNeutralized: false,
-              isEvaluation: false,
-              isReplaced: false,
+    return this.prisma.$transaction(
+      async (tx) => {
+        // Supprime les liaisons slots_teachers pour les semaines et matières concernées
+        await tx.slotTeacher.deleteMany({
+          where: {
+            slot: {
+              weekId: { in: weekIdsArray },
+              teaching: { yearId },
             },
-          });
+          },
+        });
 
-          if (slotData.teacherId) {
-            await tx.slotTeacher.create({
+        // B. Supprimer les slots sur le même périmètre
+        await tx.slot.deleteMany({
+          where: {
+            weekId: { in: weekIdsArray },
+            teaching: { yearId },
+          },
+        });
+
+        /*** Crétaion du slot ***/
+        //Créer les nouveaux slots et leurs liaisons enseignants
+        let insertedSlotsCount = 0;
+        for (const slotData of slotsToCreate) {
+          try {
+            const slot = await tx.slot.create({
               data: {
-                slotId: slot.id,
-                teacherId: slotData.teacherId,
+                weekId: slotData.weekId,
+                teachingId: slotData.teachingId,
+                courseType: slotData.courseType,
+                durationMinutes: slotData.durationMinutes,
+                promotionId: slotData.promotionId ?? null,
+                groupId: slotData.groupId ?? null,
+                subgroupId: slotData.subgroupId ?? null,
+                isNeutralized: false,
+                isEvaluation: false,
+                isReplaced: false,
               },
             });
+
+            if (slotData.teacherId) {
+              await tx.slotTeacher.create({
+                data: {
+                  slotId: slot.id,
+                  teacherId: slotData.teacherId,
+                },
+              });
+            }
+
+            insertedSlotsCount++;
+          } catch (err) {
+            console.error('--- ERREUR PRISMA SUR LE PREMIER SLOT ---');
+            console.error(err);
+            console.error('--- DONNEES ENVOYEES ---');
+            console.error(slotData);
+            throw err; // Obligatoire pour stopper la transaction
           }
-
-          insertedSlotsCount++;
-        } catch (err) {
-          console.error('--- ERREUR PRISMA SUR LE PREMIER SLOT ---');
-          console.error(err);
-          console.error('--- DONNEES ENVOYEES ---');
-          console.error(slotData);
-          throw err; // Obligatoire pour stopper la transaction
         }
-      }
 
-      return {
-        success: true,
-        importedCount: insertedSlotsCount,
-        weeksImpacted: weekIdsArray.length,
-        createdTeachings: createdTeachingsForFront,
-      };
-    },
+        return {
+          success: true,
+          importedCount: insertedSlotsCount,
+          weeksImpacted: weekIdsArray.length,
+          createdTeachings: createdTeachingsForFront,
+        };
+      },
       {
         timeout: 30000,
         maxWait: 5000,
-      }
-      );
+      },
+    );
 
     function extractTeachingCode(rawText: string | null | undefined): string {
       if (!rawText) return '';
@@ -823,5 +836,85 @@ export class CalendarService {
 
       return str.split(/\s+/)[0] ?? '';
     }
+  }
+
+  /**
+   * Qui est déjà pris sur un horaire donné (#169).
+   *
+   * Le formulaire d'un cours appelle cette route à chaque changement d'enseignant, de salle ou de
+   * durée. Elle sert à deux choses : nommer les conflits parmi les choix faits, et signaler tous
+   * les occupés de l'horaire pour griser les listes déroulantes.
+   *
+   * C'est un avertissement, pas un refus : la base accepte volontairement deux cours au même
+   * moment, et l'enregistrement reste possible.
+   *
+   * Référence : legacy/app/Http/Controllers/Api/CalendarController.php, checkAvailability.
+   */
+  async checkAvailability(input: CheckAvailability): Promise<AvailabilityConflicts> {
+    const start = fromTimeOfDay(input.startTime);
+    const end = fromTimeOfDay(input.endTime);
+
+    // Les cours du même jour qui débordent sur l'horaire visé. Le chevauchement se calcule en base
+    // : un cours gêne s'il commence avant la fin demandée et finit après le début demandé.
+    const overlapping = await this.prisma.timetableEntry.findMany({
+      where: {
+        weekId: input.weekId,
+        weekday: input.weekday,
+        startTime: { not: null, lt: end },
+        ...(input.excludeTimetableEntryId == null
+          ? {}
+          : { id: { not: input.excludeTimetableEntryId } }),
+      },
+      select: {
+        startTime: true,
+        durationMinutes: true,
+        rooms: { select: { room: { select: { id: true, name: true } } } },
+        teachers: {
+          select: {
+            teacher: {
+              select: { id: true, user: { select: { firstName: true, lastName: true } } },
+            },
+          },
+        },
+      },
+    });
+
+    // La fin d'un cours ne s'exprime pas en SQL (heure de début + durée), le filtre se termine ici.
+    // Un cours qui finit pile au début demandé ne gêne pas.
+    const startMinutes = toMinutes(start);
+    const conflicts = overlapping.filter(
+      (entry) =>
+        entry.startTime !== null &&
+        toMinutes(entry.startTime) + entry.durationMinutes > startMinutes,
+    );
+
+    const wantedTeachers = new Set(input.teacherIds);
+    const wantedRooms = new Set(input.roomIds);
+    const busyTeachers = new Map<number, string>();
+    const busyRooms = new Map<number, string>();
+    const allBusyTeacherIds = new Set<number>();
+    const allBusyRoomIds = new Set<number>();
+
+    for (const entry of conflicts) {
+      for (const { teacher } of entry.teachers) {
+        allBusyTeacherIds.add(teacher.id);
+        if (wantedTeachers.has(teacher.id)) {
+          busyTeachers.set(teacher.id, `${teacher.user.lastName} ${teacher.user.firstName}`);
+        }
+      }
+      for (const { room } of entry.rooms) {
+        allBusyRoomIds.add(room.id);
+        if (wantedRooms.has(room.id)) {
+          busyRooms.set(room.id, room.name);
+        }
+      }
+    }
+
+    return {
+      busyTeachers: [...busyTeachers.values()],
+      busyRooms: [...busyRooms.values()],
+      allBusyTeacherIds: [...allBusyTeacherIds],
+      allBusyRoomIds: [...allBusyRoomIds],
+    };
   }
 }

@@ -71,7 +71,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET           | `/teachings/:id/planning`                     | fait | Prévisionnel d'un enseignement, semaine par semaine         |
 | POST          | `/slots`                                      | fait | Ajoute un créneau prévisionnel                              |
 | PATCH, DELETE | `/slots/:id`                                  | fait |                                                             |
-| POST          | `/slots/check-availability`                   | 501  | Vérifie qu'un créneau peut être ajouté                      |
+| POST          | `/slots/check-availability`                   | fait | Vérifie qu'un créneau peut être ajouté                      |
 | GET           | `/weeks/:weekId/available-teachers`           | fait | Enseignants disponibles une semaine                         |
 | GET           | `/teachers/:id/service`                       | fait | Service d'un enseignant (heures par type)                   |
 | GET           | `/timetable-entries` (`?weekId=` + un public) | fait | Cours placés d'une semaine                                  |

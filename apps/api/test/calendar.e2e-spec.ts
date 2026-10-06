@@ -1,6 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { AvailableTeacher, Slot, TeachingPlanning } from '@unilim-edt/shared';
+import type {
+  AvailabilityConflicts,
+  AvailableTeacher,
+  Slot,
+  TeachingPlanning,
+} from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -289,5 +294,92 @@ describe('Enseignants d’une semaine', () => {
     expect(found!.plannedHours).toBeGreaterThan(0);
     // Aucune règle saisie : l'enseignant est considéré disponible.
     expect(found!.available).toBe(true);
+  });
+});
+
+describe('Conflits d’enseignants et de salles sur un horaire', () => {
+  let entryId = 0;
+
+  const check = async (body: Record<string, unknown>, status = 200) =>
+    bodyOf<AvailabilityConflicts>(
+      await request(asAdmin.getHttpServer())
+        .post('/api/slots/check-availability')
+        .send({ weekId, weekday: 'MONDAY', teacherIds: [teacherId], roomIds: [roomId], ...body })
+        .expect(status),
+    );
+
+  beforeAll(async () => {
+    // Un cours déjà posé le lundi de 08:00 à 10:00, avec l'enseignant et la salle du jeu d'essai.
+    const entry = await prisma.timetableEntry.create({
+      data: {
+        weekId,
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        weekday: 'MONDAY',
+        startTime: new Date('1970-01-01T08:00:00Z'),
+        durationMinutes: 120,
+        rooms: { create: { roomId } },
+        teachers: { create: { teacherId } },
+      },
+    });
+    entryId = entry.id;
+  });
+
+  afterAll(async () => {
+    await prisma.timetableEntry.deleteMany({ where: { id: entryId } });
+  });
+
+  it('nomme l’enseignant et la salle choisis quand ils sont déjà pris', async () => {
+    const found = await check({ startTime: '09:00', endTime: '11:00' });
+    expect(found.busyTeachers).toEqual([`${tag} Test`]);
+    expect(found.busyRooms).toEqual([`Salle cal ${tag}`]);
+    expect(found.allBusyTeacherIds).toContain(teacherId);
+    expect(found.allBusyRoomIds).toContain(roomId);
+  });
+
+  it('ne signale rien quand le créneau commence à la fin du cours existant', async () => {
+    const found = await check({ startTime: '10:00', endTime: '11:00' });
+    expect(found.busyTeachers).toEqual([]);
+    expect(found.busyRooms).toEqual([]);
+    expect(found.allBusyTeacherIds).toEqual([]);
+    expect(found.allBusyRoomIds).toEqual([]);
+  });
+
+  it('ne signale rien un autre jour', async () => {
+    const found = await check({ weekday: 'TUESDAY', startTime: '09:00', endTime: '11:00' });
+    expect(found.allBusyTeacherIds).toEqual([]);
+  });
+
+  it('signale les occupés même sans choix, pour griser les listes', async () => {
+    const found = await check({
+      startTime: '09:00',
+      endTime: '11:00',
+      teacherIds: [],
+      roomIds: [],
+    });
+    // Rien à nommer puisque rien n'est choisi, mais la liste des occupés reste complète.
+    expect(found.busyTeachers).toEqual([]);
+    expect(found.busyRooms).toEqual([]);
+    expect(found.allBusyTeacherIds).toEqual([teacherId]);
+    expect(found.allBusyRoomIds).toEqual([roomId]);
+  });
+
+  it('ignore le cours en cours de modification', async () => {
+    const found = await check({
+      startTime: '09:00',
+      endTime: '11:00',
+      excludeTimetableEntryId: entryId,
+    });
+    expect(found.busyTeachers).toEqual([]);
+    expect(found.allBusyTeacherIds).toEqual([]);
+  });
+
+  it('refuse une fin avant le début, et un utilisateur sans droits', async () => {
+    await check({ startTime: '11:00', endTime: '09:00' }, 400);
+    await request(asViewer.getHttpServer())
+      .post('/api/slots/check-availability')
+      .send({ weekId, weekday: 'MONDAY', startTime: '09:00', endTime: '11:00' })
+      .expect(403);
   });
 });
