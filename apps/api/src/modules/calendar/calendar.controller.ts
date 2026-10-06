@@ -1,10 +1,13 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   availableTeachersQuerySchema,
+  checkAvailabilitySchema,
   createSlotSchema,
   updateSlotSchema,
+  type AvailabilityConflicts,
   type AvailableTeacher,
   type AvailableTeachersQuery,
+  type CheckAvailability,
   type CreateSlot,
   type Slot,
   type TeachingPlanning,
@@ -12,7 +15,6 @@ import {
 } from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
-import { toImplement } from '../../common/http/not-implemented';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { CalendarService } from './calendar.service';
 
@@ -69,11 +71,18 @@ export class CalendarController {
     return this.calendar.remove(id);
   }
 
-  /** Vérifie qu'un créneau peut être ajouté (volume horaire restant, enseignants…). */
+  /**
+   * Enseignants et salles déjà pris sur un horaire (#169).
+   *
+   * Avertit, n'interdit pas : la base accepte volontairement deux cours au même moment.
+   */
   @Post('slots/check-availability')
   @Roles('ADMIN')
-  checkAvailability(): never {
-    return toImplement('Calendrier et EDT');
+  @HttpCode(200)
+  checkAvailability(
+    @Body(new ZodValidationPipe(checkAvailabilitySchema)) body: CheckAvailability,
+  ): Promise<AvailabilityConflicts> {
+    return this.calendar.checkAvailability(body);
   }
 
   /** Enseignants d'une semaine : ce qu'ils ont déjà, et leur disponibilité déclarée. */

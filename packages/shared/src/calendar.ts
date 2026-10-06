@@ -11,6 +11,8 @@ import {
   durationMinutesSchema,
   idSchema,
   queryIdSchema,
+  timeOfDaySchema,
+  weekdaySchema,
   type CourseType,
 } from './common.js';
 import type { TimetableTeacher } from './timetable.js';
@@ -173,4 +175,40 @@ export interface AvailableTeacher extends TimetableTeacher {
   available: boolean;
   /** Heures déjà saisies pour lui cette semaine. */
   plannedHours: number;
+}
+
+/**
+ * `POST /api/slots/check-availability`
+ *
+ * Qui est déjà pris sur un horaire donné. Le formulaire d'un cours s'en sert pour avertir avant
+ * l'enregistrement, et pour griser les enseignants et les salles indisponibles.
+ */
+export const checkAvailabilitySchema = z
+  .object({
+    weekId: idSchema,
+    weekday: weekdaySchema,
+    startTime: timeOfDaySchema,
+    endTime: timeOfDaySchema,
+    /** Enseignants envisagés : seuls ceux-là sont nommés dans l'avertissement. */
+    teacherIds: z.array(idSchema).default([]),
+    /** Salles envisagées, même principe. */
+    roomIds: z.array(idSchema).default([]),
+    /** Cours en cours de modification : il ne doit pas se signaler lui-même. */
+    excludeTimetableEntryId: idSchema.nullish(),
+  })
+  .refine((value) => value.startTime < value.endTime, {
+    path: ['endTime'],
+    message: 'l’heure de fin doit être après l’heure de début',
+  });
+export type CheckAvailability = z.infer<typeof checkAvailabilitySchema>;
+
+export interface AvailabilityConflicts {
+  /** Noms des enseignants choisis déjà pris, pour le message d'avertissement. */
+  busyTeachers: string[];
+  /** Noms des salles choisies déjà occupées. */
+  busyRooms: string[];
+  /** Tous les enseignants pris sur cet horaire, choisis ou non : sert à griser les listes. */
+  allBusyTeacherIds: number[];
+  /** Toutes les salles occupées sur cet horaire. */
+  allBusyRoomIds: number[];
 }
