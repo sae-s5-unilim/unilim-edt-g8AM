@@ -121,7 +121,7 @@ onMounted(async () => {
 
 <template>
   <AdminLayout>
-    <div class="flex flex-col h-full min-h-0 gap-3 sm:gap-4">
+    <div class="flex flex-col gap-3 sm:gap-4 pb-8">
       <!-- Onglets responsive pour écrans < xl (14 pouces, tablettes, mobiles) -->
       <div
         class="flex xl:hidden bg-white p-1 rounded-xl shadow-xs border border-slate-200 self-start gap-1 flex-wrap"
@@ -164,41 +164,46 @@ onMounted(async () => {
         </button>
       </div>
 
-      <!-- Contenu : 3 colonnes sur écrans xl+, plein écran par onglet sur < xl -->
-      <div class="flex flex-1 min-h-0 gap-4 sm:gap-6">
-        <TeachersListManager
-          class="h-full order-1"
-          :class="[
-            'xl:flex-none xl:w-[15rem] xl:min-w-[15rem]',
-            activeTab === 'teachers' ? 'w-full block' : 'hidden xl:block',
-          ]"
-          :year-id="yearId"
-          :selected-teacher-ids="selectedTeacherIds"
-          @update="handleTeacherUpdate"
-          @delete="handleTeacherDelete"
-        />
+      <!-- Contenu : disposition en 2 rangées sur écrans xl+, plein écran par onglet sur < xl -->
+      <div class="flex flex-col gap-4 sm:gap-6">
+        <!-- Rangée du haut : Enseignants + Salles -->
+        <div class="flex gap-4 sm:gap-6 min-h-[500px] h-[60vh]">
+          <TeachersListManager
+            class="h-full order-1"
+            :class="[
+              'xl:flex-1 xl:min-w-0',
+              activeTab === 'teachers' ? 'w-full block' : 'hidden xl:block',
+            ]"
+            :year-id="yearId"
+            :selected-teacher-ids="selectedTeacherIds"
+            @update="handleTeacherUpdate"
+            @delete="handleTeacherDelete"
+          />
+          <RoomsListManager
+            class="h-full order-2"
+            :class="[
+              'xl:flex-none xl:w-[20rem] xl:min-w-[20rem]',
+              activeTab === 'rooms' ? 'w-full block' : 'hidden xl:block',
+            ]"
+            :selected-room-ids="selectedRoomIds"
+            @select="handleRoomSelect"
+            @successfully-added="handleRoomAdded"
+            @successfully-edited="handleRoomEdited"
+            @successfully-deleted="handleRoomDeleted"
+          />
+        </div>
+
+        <!-- Rangée du bas : Enseignements (pleine largeur) -->
         <TeachingsListManager
-          class="h-full order-2"
+          class="order-3 min-h-[500px] h-[70vh]"
           :class="[
-            'xl:flex-1 xl:min-w-0',
+            'xl:block xl:w-full xl:flex-none',
             activeTab === 'teachings' ? 'w-full block' : 'hidden xl:block',
           ]"
           :year-id="yearId"
           :selected-teaching-ids="selectedTeachingIds"
           @update="handleTeachingUpdate"
           @delete="handleTeachingDelete"
-        />
-        <RoomsListManager
-          class="h-full order-3"
-          :class="[
-            'xl:flex-none xl:w-[20rem] xl:min-w-[20rem]',
-            activeTab === 'rooms' ? 'w-full block' : 'hidden xl:block',
-          ]"
-          :selected-room-ids="selectedRoomIds"
-          @select="handleRoomSelect"
-          @successfully-added="handleRoomAdded"
-          @successfully-edited="handleRoomEdited"
-          @successfully-deleted="handleRoomDeleted"
         />
       </div>
     </div>
