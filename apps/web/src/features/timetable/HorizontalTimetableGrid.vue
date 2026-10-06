@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue';
 import { api } from '@/api/client';
+import { toPlacementPayload } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
 import type { EdtEvent } from '@/types/models/edt';
 import { useCalendarStore } from '@/stores/calendar';
@@ -93,11 +94,13 @@ const moveToWaitingZone = async (event: EdtEvent) => {
   if (!props.isEditMode) return;
 
   try {
-    // Emploi du temps : axe « Calendrier et EDT » (l'API répond 501 pour l'instant).
-    await api.patch(`/timetable-entries/${event.id}`, {
-      dayIndex: null,
-      startTime: null,
-    });
+    // Un cours est soit posé (jour et heure), soit en attente : les deux champs partent ensemble.
+    // Passer par l'adaptateur, sinon le jour est envoyé sous un nom que l'API ignore et la base
+    // refuse un cours avec un jour mais sans heure (#191).
+    await api.patch(
+      `/timetable-entries/${event.id}`,
+      toPlacementPayload({ dayIndex: null, startTime: null }),
+    );
     emit('refresh');
   } catch (e) {
     console.error(e);
