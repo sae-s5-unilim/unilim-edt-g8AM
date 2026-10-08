@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type {
   Availability,
   CreateTeacher,
+  UpdateTeacher,
   createAvailabilitySchema,
   Teacher,
 } from '@unilim-edt/shared';
@@ -59,6 +60,18 @@ export class TeachersService {
           yearId, 
           userId: input.userId,
           status: input.status as any
+        },
+        include: WITH_USER,
+      }),
+    );
+  }
+
+  async update(id: number, input: UpdateTeacher): Promise<Teacher> {
+    return toTeacher(
+      await this.prisma.teacher.update({
+        where: { id },
+        data: {
+          status: input.status !== undefined ? (input.status as any) : undefined,
         },
         include: WITH_USER,
       }),

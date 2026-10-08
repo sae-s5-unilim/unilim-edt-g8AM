@@ -44,6 +44,7 @@ export type Teacher = Item & {
 
 export type TeacherInput = {
   user: User;
+  status?: TeacherStatus | null;
   availabilities?: TeacherAvailabilityInput[];
 };
 

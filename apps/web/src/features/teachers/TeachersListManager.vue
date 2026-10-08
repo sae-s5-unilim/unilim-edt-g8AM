@@ -6,6 +6,7 @@ import { ref } from 'vue';
 import { useLabelsStore } from '@/stores/labelsStore';
 import { useTeacherService } from '@/services/teacherService';
 import EditTeacherPopup from '@/features/teachers/EditTeacherPopup.vue';
+import AddTeacherPopup from '@/features/teachers/AddTeacherPopup.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 
@@ -22,6 +23,7 @@ const teachers = ref<Teacher[] | undefined>();
 const errorMessage = ref<string>();
 const teacherToDeleteId = ref<number | undefined>();
 const teacherToEditId = ref<number | undefined>();
+const isAddTeacherPopupVisible = ref(false);
 
 const showEditTeacherPopup = (teacherId: number) => (teacherToEditId.value = teacherId);
 const hideEditTeacherPopup = () => (teacherToEditId.value = undefined);
@@ -29,7 +31,10 @@ const hideEditTeacherPopup = () => (teacherToEditId.value = undefined);
 const showDeleteTeacherPopup = (id: number) => (teacherToDeleteId.value = id);
 const hideDeleteTeacherPopup = () => (teacherToDeleteId.value = undefined);
 
-const emit = defineEmits(['select', 'successfullyEdited', 'successfullyDeleted']);
+const showAddTeacherPopup = () => (isAddTeacherPopupVisible.value = true);
+const hideAddTeacherPopup = () => (isAddTeacherPopupVisible.value = false);
+
+const emit = defineEmits(['select', 'successfullyEdited', 'successfullyDeleted', 'successfullyAdded']);
 
 const fetchTeachers = () => {
   teacherService
@@ -73,6 +78,12 @@ const handleSuccessfullyDeleted = (id: number) => {
   emit('successfullyDeleted', id);
 };
 
+const handleSuccessfullyAdded = (teacher: Teacher) => {
+  fetchTeachers();
+  hideAddTeacherPopup();
+  emit('successfullyAdded', teacher);
+};
+
 const resetErrorMessage = () => (errorMessage.value = undefined);
 </script>
 
@@ -85,6 +96,7 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
       @select="handleSelect"
       @edit="showEditTeacherPopup"
       @delete="showDeleteTeacherPopup"
+      @add="showAddTeacherPopup"
     />
     <EditTeacherPopup
       v-if="teacherToEditId"
@@ -93,6 +105,13 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
       @successfully-edited="handleSuccessfullyEdited"
       @successfully-deleted="handleSuccessfullyDeleted"
       @cancel="hideEditTeacherPopup"
+    />
+    
+    <AddTeacherPopup
+      v-if="isAddTeacherPopupVisible"
+      :year-id="props.yearId"
+      @successfully-added="handleSuccessfullyAdded"
+      @cancel="hideAddTeacherPopup"
     />
 
     <DeleteConfirmationPopup

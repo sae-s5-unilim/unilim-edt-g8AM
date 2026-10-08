@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import {
   createAvailabilitySchema,
   createTeacherSchema,
+  updateTeacherSchema,
   type Availability,
   type CreateTeacher,
+  type UpdateTeacher,
   type Teacher,
   type TeacherService,
 } from '@unilim-edt/shared';
@@ -39,6 +41,15 @@ export class TeachersController {
   @Get('teachers/:id')
   get(@Param('id', IdPipe) id: number): Promise<Teacher> {
     return this.teachers.get(id);
+  }
+
+  @Patch('teachers/:id')
+  @Roles('ADMIN')
+  update(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(updateTeacherSchema)) body: UpdateTeacher,
+  ): Promise<Teacher> {
+    return this.teachers.update(id, body);
   }
 
   @Delete('teachers/:id')

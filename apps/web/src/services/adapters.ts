@@ -78,6 +78,7 @@ export const toLegacyTeacher = (t: ApiTeacher): Teacher => ({
   code: t.acronym,
   firstname: t.firstName,
   lastname: t.lastName,
+  status: t.status,
   user: {
     id: t.userId,
     name: `${t.firstName} ${t.lastName}`,
