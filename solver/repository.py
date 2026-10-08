@@ -189,7 +189,7 @@ def load_courses(
         if slot_ids:
             cur.execute(
                 """
-                SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name
+                SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name, te.status
                   FROM slot_teachers st
                   JOIN teachers te ON te.id = st.teacher_id
                   JOIN users u ON u.id = te.user_id
@@ -199,7 +199,7 @@ def load_courses(
             )
             for row in cur.fetchall():
                 teachers_by_slot.setdefault(row["slot_id"], []).append(
-                    Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"])
+                    Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
                 )
 
         # Salles possibles par enseignement et par type de cours.
