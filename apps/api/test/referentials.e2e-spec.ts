@@ -212,6 +212,54 @@ describe('Année, promotions, groupes, enseignements', () => {
       .expect(200);
     expect(bodyOf<Teaching>(patched).tp).toEqual({ initial: 12, continued: null });
     expect(bodyOf<Teaching>(patched).cm).toEqual({ initial: 10.5, continued: null });
+
+    const adminUser = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
+    const teacherRes = await request(server)
+      .post(`/api/years/${year.id}/teachers`)
+      .send({ userId: adminUser.id })
+      .expect(201);
+    const teacher = bodyOf<{ id: number; userId: number }>(teacherRes);
+
+    const foundTeacher = await request(server)
+      .get(`/api/years/${year.id}/teachers/user/${adminUser.id}`)
+      .expect(200);
+    expect(bodyOf<{ id: number }>(foundTeacher).id).toBe(teacher.id);
+
+    const updatedTeachings = await request(server)
+      .put(`/api/teachers/${teacher.id}/teachings`)
+      .send({
+        assignments: [
+          { teachingId: teaching.id, courseType: 'CM', hours: 10.5 },
+          { teachingId: teaching.id, courseType: 'TD', hours: null },
+        ],
+      })
+      .expect(200);
+    expect(updatedTeachings.body).toHaveLength(2);
+    expect(updatedTeachings.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ teachingId: teaching.id, courseType: 'CM', hours: 10.5 }),
+        expect.objectContaining({ teachingId: teaching.id, courseType: 'TD', hours: null }),
+      ]),
+    );
+
+    const getTeachings = await request(server)
+      .get(`/api/teachers/${teacher.id}/teachings`)
+      .expect(200);
+    expect(getTeachings.body).toHaveLength(2);
+
+    const teachingTeachers = await request(server)
+      .get(`/api/teachings/${teaching.id}/teachers`)
+      .expect(200);
+    expect(teachingTeachers.body).toHaveLength(2);
+    expect(teachingTeachers.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          teacherId: teacher.id,
+          courseType: 'CM',
+          teacher: expect.objectContaining({ userId: adminUser.id }),
+        }),
+      ]),
+    );
   });
 });
 

@@ -1,12 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   Availability,
   CreateTeacher,
   createAvailabilitySchema,
   Teacher,
+  TeacherTeachingAssignment,
+  TeacherTeachingItem,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
-import { fromTimeOfDay, toAvailability } from '../../common/mappers';
+import { fromTimeOfDay, toAvailability, toHourVolume } from '../../common/mappers';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const WITH_USER = {
@@ -50,10 +52,26 @@ export class TeachersService {
     );
   }
 
+  async byUser(yearId: number, userId: number): Promise<Teacher> {
+    await this.prisma.year.findUniqueOrThrow({ where: { id: yearId }, select: { id: true } });
+    const row = await this.prisma.teacher.findUnique({
+      where: { userId_yearId: { userId, yearId } },
+      include: WITH_USER,
+    });
+    if (!row) {
+      throw new NotFoundException("Cet utilisateur n'enseigne pas sur cette année.");
+    }
+    return toTeacher(row);
+  }
+
   async create(yearId: number, input: CreateTeacher): Promise<Teacher> {
+    await this.prisma.year.findUniqueOrThrow({ where: { id: yearId }, select: { id: true } });
+    await this.prisma.user.findUniqueOrThrow({ where: { id: input.userId }, select: { id: true } });
     return toTeacher(
-      await this.prisma.teacher.create({
-        data: { yearId, userId: input.userId },
+      await this.prisma.teacher.upsert({
+        where: { userId_yearId: { userId: input.userId, yearId } },
+        create: { yearId, userId: input.userId },
+        update: {},
         include: WITH_USER,
       }),
     );
@@ -61,6 +79,75 @@ export class TeachersService {
 
   async remove(id: number): Promise<void> {
     await this.prisma.teacher.delete({ where: { id } });
+  }
+
+  /** Enseignements affectés à un enseignant avec le type de cours et les heures prévues. */
+  async teachings(teacherId: number): Promise<TeacherTeachingAssignment[]> {
+    await this.prisma.teacher.findUniqueOrThrow({ where: { id: teacherId }, select: { id: true } });
+    const rows = await this.prisma.teacherTeaching.findMany({
+      where: { teacherId },
+      include: {
+        teaching: true,
+      },
+      orderBy: [{ courseType: 'asc' }, { teaching: { apogeeCode: 'asc' } }],
+    });
+    return rows.map((r) => ({
+      teacherId: r.teacherId,
+      teachingId: r.teachingId,
+      courseType: r.courseType,
+      hours: r.hours !== null ? Number(r.hours) : null,
+      teaching: {
+        id: r.teaching.id,
+        apogeeCode: r.teaching.apogeeCode,
+        title: r.teaching.title,
+        cm: toHourVolume(r.teaching.cmHoursInitial, r.teaching.cmHoursContinued),
+        td: toHourVolume(r.teaching.tdHoursInitial, r.teaching.tdHoursContinued),
+        tp: toHourVolume(r.teaching.tpHoursInitial, r.teaching.tpHoursContinued),
+      },
+    }));
+  }
+
+  /** Remplace la liste des enseignements affectés à un enseignant. */
+  async setTeachings(
+    teacherId: number,
+    assignments: TeacherTeachingItem[],
+  ): Promise<TeacherTeachingAssignment[]> {
+    const teacher = await this.prisma.teacher.findUniqueOrThrow({
+      where: { id: teacherId },
+      select: { id: true, yearId: true },
+    });
+
+    if (assignments.length > 0) {
+      const teachingIds = [...new Set(assignments.map((a) => a.teachingId))];
+      const teachings = await this.prisma.teaching.findMany({
+        where: { id: { in: teachingIds } },
+        select: { id: true, yearId: true },
+      });
+      if (teachings.length !== teachingIds.length) {
+        throw new NotFoundException('Un ou plusieurs enseignements sont introuvables.');
+      }
+      const alien = teachings.find((t) => t.yearId !== teacher.yearId);
+      if (alien) {
+        throw new BadRequestException(
+          "L'enseignement n'appartient pas à la même année que l'enseignant.",
+        );
+      }
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.teacherTeaching.deleteMany({ where: { teacherId } }),
+      this.prisma.teacherTeaching.createMany({
+        data: assignments.map((a) => ({
+          teacherId,
+          teachingId: a.teachingId,
+          courseType: a.courseType,
+          hours: a.hours !== null ? a.hours : null,
+        })),
+        skipDuplicates: true,
+      }),
+    ]);
+
+    return this.teachings(teacherId);
   }
 
   async availabilities(teacherId: number): Promise<Availability[]> {
