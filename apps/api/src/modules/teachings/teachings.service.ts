@@ -157,7 +157,7 @@ export class TeachingsService {
     await this.prisma.$transaction([
       this.prisma.teacherTeaching.deleteMany({ where: { teachingId } }),
       this.prisma.teacherTeaching.createMany({
-        data: teacherIds.map((teacherId) => ({ teachingId, teacherId })),
+        data: teacherIds.map((teacherId) => ({ teachingId, teacherId, courseType: 'TD' as const })),
         skipDuplicates: true,
       }),
     ]);

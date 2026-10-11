@@ -103,7 +103,7 @@ beforeAll(async () => {
 
   const user = await prisma.user.findUniqueOrThrow({ where: { username: teacherUser } });
   const teacher = await prisma.teacher.create({
-    data: { userId: user.id, yearId, teachings: { create: { teachingId } } },
+    data: { userId: user.id, yearId, teachings: { create: { teachingId, courseType: 'CM' } } },
   });
   teacherId = teacher.id;
 
