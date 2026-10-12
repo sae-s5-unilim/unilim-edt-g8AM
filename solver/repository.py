@@ -274,7 +274,7 @@ def _to_unavailable_ranges(rows: List[Dict[str, Any]]) -> Dict[Tuple[str, str], 
     for row in rows:
         key = (row["key"], row["weekday"])
         span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]))
-        target = available if row["kind"] == "available" else unavailable
+        target = available if str(row["kind"]).lower() == "available" else unavailable
         target.setdefault(key, []).append(span)
 
     result: Dict[Tuple[str, str], List[Tuple[str, str]]] = {
