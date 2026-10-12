@@ -1,4 +1,3 @@
-
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   Availability,

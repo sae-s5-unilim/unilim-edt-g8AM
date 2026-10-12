@@ -146,13 +146,14 @@ const assignmentsByTeaching = computed<Map<number, TeacherTypeMap>>(() => {
 
     let teacherEntry = teachingMap.get(a.teacherId);
     if (!teacherEntry) {
-      const fullTeacher = teacherLookup.get(a.teacherId) ?? {
+      const fullTeacher: ApiTeacher = teacherLookup.get(a.teacherId) ?? {
         id: a.teacherId,
         yearId: yearsStore.selectedYearId ?? 0,
         userId: a.teacher?.userId ?? 0,
         acronym: a.teacher?.acronym ?? '',
         firstName: a.teacher?.firstName ?? '',
         lastName: a.teacher?.lastName ?? '',
+        status: null,
       };
       teacherEntry = { teacher: fullTeacher, types: new Set() };
       teachingMap.set(a.teacherId, teacherEntry);

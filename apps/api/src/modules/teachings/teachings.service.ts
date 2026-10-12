@@ -186,7 +186,6 @@ export class TeachingsService {
         firstName: link.teacher.user.firstName,
         lastName: link.teacher.user.lastName,
       },
-
     }));
   }
 
