@@ -3,7 +3,6 @@ import type {
   createTeachingSchema,
   SetTeachingRooms,
   SetTeachingTeachers,
-  Teacher,
   TeacherTeachingAssignment,
   Teaching,
   TeachingRoom,

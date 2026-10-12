@@ -250,16 +250,17 @@ describe('Année, promotions, groupes, enseignements', () => {
     const teachingTeachers = await request(server)
       .get(`/api/teachings/${teaching.id}/teachers`)
       .expect(200);
-    expect(teachingTeachers.body).toHaveLength(2);
-    expect(teachingTeachers.body).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          teacherId: teacher.id,
-          courseType: 'CM',
-          teacher: expect.objectContaining({ userId: adminUser.id }),
-        }),
-      ]),
-    );
+    const assignedTeachers =
+      bodyOf<Array<{ teacherId: number; courseType: string; teacher?: { userId: number } }>>(
+        teachingTeachers,
+      );
+    expect(assignedTeachers).toHaveLength(2);
+    expect(
+      assignedTeachers.some(
+        (t) =>
+          t.teacherId === teacher.id && t.courseType === 'CM' && t.teacher?.userId === adminUser.id,
+      ),
+    ).toBe(true);
   });
 });
 
