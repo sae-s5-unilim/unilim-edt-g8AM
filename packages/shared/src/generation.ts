@@ -94,7 +94,8 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
   {
     id: 'USE_CONSTRAINT_TEACHER_HOURS_LIMIT',
     name: 'Volume horaire hebdomadaire',
-    description: "Respecte le volume horaire hebdomadaire maximum des enseignants en fonction de leur statut.",
+    description:
+      'Respecte le volume horaire hebdomadaire maximum des enseignants en fonction de leur statut.',
     enabled: true,
     preference: false,
   },

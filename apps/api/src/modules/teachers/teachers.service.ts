@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type {
   Availability,
   CreateTeacher,
+  Teacher,
+  TeacherStatus,
   UpdateTeacher,
   createAvailabilitySchema,
-  Teacher,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toAvailability } from '../../common/mappers';
@@ -18,7 +19,7 @@ type TeacherRow = {
   id: number;
   yearId: number;
   userId: number;
-  status: any; // Using any or matching the Prisma enum
+  status: TeacherStatus | null;
   user: { acronym: string; firstName: string; lastName: string };
 };
 
@@ -29,7 +30,7 @@ const toTeacher = (t: TeacherRow): Teacher => ({
   acronym: t.user.acronym,
   firstName: t.user.firstName,
   lastName: t.user.lastName,
-  status: t.status as Teacher['status'],
+  status: t.status,
 });
 
 /** Enseignants d'une année. Leur nom et leur trigramme viennent de leur compte utilisateur. */
@@ -56,10 +57,10 @@ export class TeachersService {
   async create(yearId: number, input: CreateTeacher): Promise<Teacher> {
     return toTeacher(
       await this.prisma.teacher.create({
-        data: { 
-          yearId, 
+        data: {
+          yearId,
           userId: input.userId,
-          status: input.status as any
+          status: input.status,
         },
         include: WITH_USER,
       }),
@@ -71,7 +72,7 @@ export class TeachersService {
       await this.prisma.teacher.update({
         where: { id },
         data: {
-          status: input.status !== undefined ? (input.status as any) : undefined,
+          status: input.status,
         },
         include: WITH_USER,
       }),

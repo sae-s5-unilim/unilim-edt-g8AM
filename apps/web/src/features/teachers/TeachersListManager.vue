@@ -34,7 +34,12 @@ const hideDeleteTeacherPopup = () => (teacherToDeleteId.value = undefined);
 const showAddTeacherPopup = () => (isAddTeacherPopupVisible.value = true);
 const hideAddTeacherPopup = () => (isAddTeacherPopupVisible.value = false);
 
-const emit = defineEmits(['select', 'successfullyEdited', 'successfullyDeleted', 'successfullyAdded']);
+const emit = defineEmits([
+  'select',
+  'successfullyEdited',
+  'successfullyDeleted',
+  'successfullyAdded',
+]);
 
 const fetchTeachers = () => {
   teacherService
@@ -106,7 +111,7 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
       @successfully-deleted="handleSuccessfullyDeleted"
       @cancel="hideEditTeacherPopup"
     />
-    
+
     <AddTeacherPopup
       v-if="isAddTeacherPopupVisible"
       :year-id="props.yearId"

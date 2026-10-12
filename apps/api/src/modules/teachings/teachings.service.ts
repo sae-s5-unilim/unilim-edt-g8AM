@@ -146,7 +146,7 @@ export class TeachingsService {
       id: t.id,
       yearId: t.yearId,
       userId: t.userId,
-      status: t.status as Teacher['status'],
+      status: t.status,
       acronym: t.user.acronym,
       firstName: t.user.firstName,
       lastName: t.user.lastName,

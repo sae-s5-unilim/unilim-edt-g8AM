@@ -229,14 +229,14 @@ export interface Teacher {
 
 export const teacherStatusSchema = z.enum(['RESEARCHER', 'CONTRACTOR', 'STAFF', 'OTHER']);
 
-export const createTeacherSchema = z.object({ 
+export const createTeacherSchema = z.object({
   userId: idSchema,
-  status: teacherStatusSchema.nullable().optional()
+  status: teacherStatusSchema.nullable().optional(),
 });
 export type CreateTeacher = z.infer<typeof createTeacherSchema>;
 
 export const updateTeacherSchema = z.object({
-  status: teacherStatusSchema.nullable().optional()
+  status: teacherStatusSchema.nullable().optional(),
 });
 export type UpdateTeacher = z.infer<typeof updateTeacherSchema>;
 
