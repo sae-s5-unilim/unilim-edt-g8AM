@@ -1,5 +1,6 @@
 import datetime
 import json
+import math
 import os
 from collections import defaultdict
 from typing import Any, Callable, DefaultDict, Dict, List, Set, Tuple
@@ -96,8 +97,21 @@ def _has_overlap(slots: List[bool], start: int, end: int) -> bool:
 pause_interdite = ["12:00", "12:30", "13:00"]
 
 def duree_en_creneaux(duree_heures: float) -> int:
-    """Convertit une durée en heures en nombre de créneaux de 30 min"""
-    return int(duree_heures * 2)
+    """
+    Nombre de créneaux de 30 min qu'occupe un cours, arrondi au créneau supérieur.
+
+    Une durée tronquée laisserait croire que l'enseignant, la salle ou le groupe est libre pendant
+    la fin du cours. Toute durée positive occupe au moins un créneau (durée minimale : 30 min) ;
+    une durée nulle ou négative n'en occupe aucun et le cours est refusé (INVALID_DURATION).
+    """
+    if duree_heures <= 0:
+        return 0
+    # Les durées arrivent en heures décimales (minutes / 60) : on retire le bruit flottant avant d'arrondir.
+    return max(1, math.ceil(round(duree_heures * 2, 6)))
+
+
+MOTIF_DUREE_INVALIDE = "Durée nulle ou négative : le cours ne peut pas être placé (durée minimale : 30 min)."
+
 
 # ------------------------
 # Liste des sous-groupes + effectifs par cours
@@ -633,6 +647,12 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
             }
 
             duree_c = duree_en_creneaux(c.duree)
+            if duree_c <= 0:
+                error_data["code"] = "INVALID_DURATION"
+                error_data["reason"] = f"{c.id} ({c.nom_groupe}) : {MOTIF_DUREE_INVALIDE}"
+                errors.append(error_data)
+                cours_places.add(id_cours)
+                continue
 
             candidats: List[Tuple[int, int, Salle]] = []
             for id_j, j in enumerate(jours):
@@ -763,14 +783,15 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
     for id_cours, c in enumerate(cours):
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
+            duree_invalide = duree_en_creneaux(c.duree) <= 0
             errors.append({
                 "slotId": c.id,
                 "courseCode": c.code,
                 "group": c.nom_groupe,
                 "teacherIds": [e.id for e in c.enseignants],
                 "status": "UNSCHEDULED",
-                "code": "NOT_SCHEDULED",
-                "reason": "Cours non placé par le solveur"
+                "code": "INVALID_DURATION" if duree_invalide else "NOT_SCHEDULED",
+                "reason": MOTIF_DUREE_INVALIDE if duree_invalide else "Cours non placé par le solveur",
             })
     
     if FILE_NAME:
