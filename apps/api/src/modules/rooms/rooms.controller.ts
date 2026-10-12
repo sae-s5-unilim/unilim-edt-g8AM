@@ -65,7 +65,7 @@ export class RoomsController {
     @Param('id', IdPipe) id: number,
     @Body(new ZodValidationPipe(createRoomAvailabilitySchema))
     body: z.output<typeof createRoomAvailabilitySchema>,
-  ): Promise<Availability> {
+  ): Promise<Availability[]> {
     return this.rooms.addAvailability(id, body);
   }
 
