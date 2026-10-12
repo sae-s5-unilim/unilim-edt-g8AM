@@ -43,7 +43,7 @@ INDEX_TO_JOUR: Dict[int, Jour] = {
 # Amplitude d'une journée, utilisée pour déduire les indisponibilités d'une plage saisie
 # comme « disponible » : ce qui n'est pas déclaré disponible ne l'est pas.
 DAY_START = "08:00"
-DAY_END = "19:00"
+DAY_END = "19:30"
 
 
 def _hhmm(value: Any) -> str:

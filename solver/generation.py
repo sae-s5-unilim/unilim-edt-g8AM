@@ -61,32 +61,72 @@ def normalize_time(time_str: str) -> str:
     return time_str
 
 
+def _minutes_depuis_ouverture(heure: str) -> int | None:
+    """« HH:MM » ou « HH:MM:SS » -> minutes écoulées depuis 08:00, ou None si illisible."""
+    try:
+        heures, minutes = normalize_time(heure).split(":")
+        return int(heures) * 60 + int(minutes) - 8 * 60
+    except (AttributeError, ValueError):
+        return None
+
+
+def _index_debut(heure: str) -> int | None:
+    """Premier créneau touché par une heure de début : une heure hors grille est arrondie vers le bas."""
+    minutes = _minutes_depuis_ouverture(heure)
+    if minutes is None or minutes < 0 or minutes >= CRANEAUX_COUNT * 30:
+        return None
+    return minutes // 30
+
+
+def _index_fin(heure: str) -> int | None:
+    """
+    Borne de fin **exclue** : « 19:30 » vaut CRANEAUX_COUNT, et une heure hors grille est arrondie
+    vers le haut, du côté prudent (ne jamais libérer un créneau que la plage touche).
+    """
+    minutes = _minutes_depuis_ouverture(heure)
+    if minutes is None or minutes <= 0:
+        return None
+    return min(-(-minutes // 30), CRANEAUX_COUNT)
+
+
 def _build_unavailability_map(
     indispos: List[Any],
     key_getter: Callable[[Any], str],
     label: str,
     jour_to_index: Dict[Jour, int],
 ) -> Dict[Tuple[str, int], List[bool]]:
-    """Return a map (entity_code, day_index) -> boolean slots marking unavailable times."""
+    """
+    Return a map (entity_code, day_index) -> boolean slots marking unavailable times.
+
+    Une plage « de 14:00 à 16:00 » bloque [14:00, 16:00[ : un cours peut commencer à 16:00.
+    """
     unavailability: Dict[Tuple[str, int], List[bool]] = {}
     for indispo in indispos:
         jour_idx = jour_to_index.get(indispo.jour)
         if jour_idx is None:
             continue
-        debut_idx = HORAIRE_TO_INDEX.get(indispo.creneau_debut)
-        fin_idx = HORAIRE_TO_INDEX.get(indispo.creneau_fin)
+        debut_idx = _index_debut(indispo.creneau_debut)
+        fin_idx = _index_fin(indispo.creneau_fin)
         if debut_idx is None or fin_idx is None:
             print(
-                f"Erreur: Créneau {indispo.creneau_debut} ou {indispo.creneau_fin} non trouvé dans creneaux pour {label}"
+                f"Erreur: plage {indispo.creneau_debut}-{indispo.creneau_fin} hors de la grille 08:00-19:30 pour {label}"
             )
             continue
         if fin_idx < debut_idx:
             debut_idx, fin_idx = fin_idx, debut_idx
         key = (key_getter(indispo), jour_idx)
         slots = unavailability.setdefault(key, [False] * CRANEAUX_COUNT)
-        for idx in range(debut_idx, min(fin_idx + 1, CRANEAUX_COUNT)):
+        for idx in range(debut_idx, fin_idx):
             slots[idx] = True
     return unavailability
+
+
+def _plage_touche(start: int, end: int, debut: str, fin: str) -> bool:
+    """Le cours [start, end[ (en créneaux) chevauche-t-il la plage [debut, fin[ ?"""
+    d_idx, f_idx = _index_debut(debut), _index_fin(fin)
+    if d_idx is None or f_idx is None:
+        return False
+    return start < f_idx and d_idx < end
 
 
 def _has_overlap(slots: List[bool], start: int, end: int) -> bool:
@@ -607,7 +647,6 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                 "isFixed": True,
             })
     else:
-        time_map: Dict[str, int] = {t: i for i, t in enumerate(creneaux)}
         
         # Ensemble des IDs de cours déjà placés (fixés) - les marquer comme placés
         fixed_course_ids = {fixed["id_cours"] for fixed in fixed_courses}
@@ -702,9 +741,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                     is_blocked = False
                     for ind in indisponibilites_salles:
                         if ind.salle_numero == s.numero and ind.jour == jours[id_j]:
-                            d_idx = time_map.get(ind.creneau_debut, -1)
-                            f_idx = time_map.get(ind.creneau_fin, -1)
-                            if not (start + duree_c <= d_idx or start > f_idx):
+                            if _plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
                                 is_blocked = True
                                 break
                     if not is_blocked:
@@ -725,9 +762,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                     is_blocked = False
                     for ind in indisponibilites_enseignants:
                         if ind.enseignant_code in (c.code_enseignants or []) and ind.jour == jours[id_j]:
-                            d_idx = time_map.get(ind.creneau_debut, -1)
-                            f_idx = time_map.get(ind.creneau_fin, -1)
-                            if not (start + duree_c <= d_idx or start > f_idx):
+                            if _plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
                                 is_blocked = True
                                 break
                     if not is_blocked:
