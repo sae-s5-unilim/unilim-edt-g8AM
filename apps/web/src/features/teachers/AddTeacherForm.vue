@@ -5,7 +5,7 @@ import FormButton from '@/ui/FormButton.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import { reactive, ref, computed, watch } from 'vue';
-import { User } from '@/types/models/teachers';
+import { User, TeacherStatus } from '@/types/models/teachers';
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
 import { useErrorMessage } from '@/composables/useErrorMessage';
@@ -19,17 +19,27 @@ const props = defineProps<{
 
 const emit = defineEmits(['successfullyAdded', 'edited']);
 
-const teacher = reactive<{ user: User | null }>({
+const teacher = reactive<{ user: User | null; status: TeacherStatus | null }>({
   user: props.users?.[0] ?? null,
+  status: null,
 });
 
 const selectedUserId = ref<number | null>(props.users?.[0]?.id ?? null);
+const selectedStatus = ref<TeacherStatus | null>(null);
 const userError = ref<string | undefined>();
 const { errorMessage, setError, resetError } = useErrorMessage();
 
 const userOptions = computed<SelectOption[]>(
   () => props.users?.map((user) => ({ label: user.username, value: user.id })) || [],
 );
+
+const statusOptions = ref<SelectOption[]>([
+  { label: 'Non défini', value: null },
+  { label: 'Chercheur', value: 'RESEARCHER' },
+  { label: 'Intervenant', value: 'CONTRACTOR' },
+  { label: 'Poste', value: 'STAFF' },
+  { label: 'Autre', value: 'OTHER' },
+]);
 
 watch(
   () => props.users,
@@ -65,6 +75,11 @@ watch(selectedUserId, (value) => {
   emit('edited');
 });
 
+watch(selectedStatus, (value) => {
+  teacher.status = value;
+  emit('edited');
+});
+
 const handleAdd = () => {
   if (!teacher.user) {
     userError.value = MESSAGES.DEFAULT_ERROR_MESSAGE;
@@ -73,7 +88,7 @@ const handleAdd = () => {
 
   resetError();
   teacherService
-    .addTeacher(props.yearId, { user: teacher.user })
+    .addTeacher(props.yearId, { user: teacher.user, status: teacher.status })
     .then((returnedTeacher) => emit('successfullyAdded', returnedTeacher))
     .catch((error) => setError(error));
 };
@@ -88,6 +103,13 @@ const handleAdd = () => {
       :type="FormInputType.SELECT"
       :options="userOptions"
       :error="userError"
+    />
+    <FormField
+      v-model="selectedStatus"
+      name="status"
+      label="Statut"
+      :type="FormInputType.SELECT"
+      :options="statusOptions"
     />
     <FormActions>
       <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"

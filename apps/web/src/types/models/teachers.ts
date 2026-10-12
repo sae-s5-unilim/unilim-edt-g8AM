@@ -23,6 +23,8 @@ export type TeacherAvailabilityInput = {
   is_recurring?: boolean;
 };
 
+export type TeacherStatus = 'RESEARCHER' | 'CONTRACTOR' | 'STAFF' | 'OTHER';
+
 /**
  * @interface Teacher
  */
@@ -33,6 +35,7 @@ export type Teacher = Item & {
   code?: string;
   firstname: string;
   lastname: string;
+  status?: TeacherStatus | null;
 
   user: User;
   teachings?: Teaching[];
@@ -41,6 +44,7 @@ export type Teacher = Item & {
 
 export type TeacherInput = {
   user: User;
+  status?: TeacherStatus | null;
   availabilities?: TeacherAvailabilityInput[];
 };
 

@@ -214,6 +214,8 @@ export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema
 // Enseignants
 // ---------------------------------------------------------------------------
 
+export type TeacherStatus = 'RESEARCHER' | 'CONTRACTOR' | 'STAFF' | 'OTHER';
+
 /** Un utilisateur qui enseigne une année donnée. Nom et trigramme viennent de son compte. */
 export interface Teacher {
   id: number;
@@ -222,10 +224,21 @@ export interface Teacher {
   acronym: string;
   firstName: string;
   lastName: string;
+  status: TeacherStatus | null;
 }
 
-export const createTeacherSchema = z.object({ userId: idSchema });
+export const teacherStatusSchema = z.enum(['RESEARCHER', 'CONTRACTOR', 'STAFF', 'OTHER']);
+
+export const createTeacherSchema = z.object({
+  userId: idSchema,
+  status: teacherStatusSchema.nullable().optional(),
+});
 export type CreateTeacher = z.infer<typeof createTeacherSchema>;
+
+export const updateTeacherSchema = z.object({
+  status: teacherStatusSchema.nullable().optional(),
+});
+export type UpdateTeacher = z.infer<typeof updateTeacherSchema>;
 
 // ---------------------------------------------------------------------------
 // Enseignements

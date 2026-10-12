@@ -27,6 +27,7 @@ USE_CONSTRAINT_INDISPO_ROOMS: bool = True
 USE_CONSTRAINT_ROOM_TOO_SMALL: bool = True
 USE_CONSTRAINT_ROOM_TOO_SMALL_PC: bool = True
 USE_CONSTRAINT_REQUIRED_ROOM: bool = True
+USE_CONSTRAINT_TEACHER_HOURS_LIMIT: bool = True
 
 USE_PREF: bool = True
 USE_PREF_CM_MORNING: bool = True
@@ -112,7 +113,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
         global USE_CONSTRAINT_SATURDAY, USE_CONSTRAINT_ASSIGN_EACH_COURSE, USE_CONSTRAINT_ROOM_NO_OVERLAP
         global USE_CONSTRAINT_TEACHER_NO_OVERLAP, USE_CONSTRAINT_STUDENT_NO_OVERLAP, USE_CONSTRAINT_INDISPO_TEACHERS
         global USE_CONSTRAINT_INDISPO_ROOMS, USE_CONSTRAINT_ROOM_TOO_SMALL, USE_CONSTRAINT_ROOM_TOO_SMALL_PC
-        global USE_CONSTRAINT_REQUIRED_ROOM, USE_PREF_CM_MORNING, USE_PREF_17_19H, USE_PREF_GROUP_COURSES
+        global USE_CONSTRAINT_REQUIRED_ROOM, USE_CONSTRAINT_TEACHER_HOURS_LIMIT, USE_PREF_CM_MORNING, USE_PREF_17_19H, USE_PREF_GROUP_COURSES
         global USE_PREF_THURSDAY_AFTERNOON, USE_PREF_COURSES_MORNING, USE_PREF
         
         # Always enable overlap constraints (they are mandatory)
@@ -129,6 +130,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
         USE_CONSTRAINT_ROOM_TOO_SMALL = constraints.get('USE_CONSTRAINT_ROOM_TOO_SMALL', False)
         USE_CONSTRAINT_ROOM_TOO_SMALL_PC = constraints.get('USE_CONSTRAINT_ROOM_TOO_SMALL_PC', False)
         USE_CONSTRAINT_REQUIRED_ROOM = constraints.get('USE_CONSTRAINT_REQUIRED_ROOM', False)
+        USE_CONSTRAINT_TEACHER_HOURS_LIMIT = constraints.get('USE_CONSTRAINT_TEACHER_HOURS_LIMIT', False)
         USE_PREF_CM_MORNING = constraints.get('USE_PREF_CM_MORNING', False)
         USE_PREF_17_19H = constraints.get('USE_PREF_17_19H', False)
         USE_PREF_GROUP_COURSES = constraints.get('USE_PREF_GROUP_COURSES', False)
@@ -394,6 +396,39 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
             for vars_in_slot in slot_lists:
                 if len(vars_in_slot) > 1:
                     model.Add(sum(vars_in_slot) <= 1)
+
+    if USE_CONSTRAINT_TEACHER_HOURS_LIMIT:
+        STATUS_LIMITS = {
+            "RESEARCHER": 15 * 60,
+            "CONTRACTOR": 20 * 60,
+            "STAFF": 35 * 60,
+            "OTHER": 35 * 60,
+        }
+        
+        teacher_by_id = {}
+        for c in cours:
+            for e in c.enseignants:
+                teacher_by_id[e.id] = e
+                
+        for e in teacher_by_id.values():
+            limit = STATUS_LIMITS.get(e.status, 35 * 60)
+            
+            fixed_duration = 0
+            for fixed in fixed_courses:
+                fc = fixed["cours"]
+                if e.id in [te.id for te in fc.enseignants]:
+                    fixed_duration += int(fc.duree * 60)
+                    
+            var_duration_expr = []
+            for id_cours, vars_list in enumerate(course_assignments):
+                if id_cours in fixed_course_ids:
+                    continue
+                c = cours[id_cours]
+                if len(vars_list) > 0 and e.id in [te.id for te in c.enseignants]:
+                    var_duration_expr.append(int(c.duree * 60) * sum(vars_list))
+                    
+            if var_duration_expr:
+                model.Add(fixed_duration + sum(var_duration_expr) <= limit)
 
     # ------------------------
     # Préférences

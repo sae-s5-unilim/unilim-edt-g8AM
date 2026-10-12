@@ -67,6 +67,7 @@ export class TeachersController {
     @Body(new ZodValidationPipe(setTeacherTeachingsSchema)) body: SetTeacherTeachings,
   ): Promise<TeacherTeachingAssignment[]> {
     return this.teachers.setTeachings(id, body.assignments);
+
   }
 
   @Delete('teachers/:id')
