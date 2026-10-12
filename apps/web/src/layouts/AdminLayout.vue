@@ -28,6 +28,7 @@ const route = useRoute();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
 const currentPath = computed(() => route.path.split('/')[1] || '');
+const isConfigurationsRoute = computed(() => route.path.startsWith('/configurations'));
 const showAddYearPopup = ref(false);
 const importing = ref(false);
 interface ApiErrorBody {
@@ -195,7 +196,7 @@ async function saveApogeeCodes() {
             @next="handleNextYear"
           />
           <IconButton
-            v-if="!isReaderOrExtended"
+            v-if="!isReaderOrExtended && !isConfigurationsRoute"
             icon-class="Plus"
             bg-color="#FFD8E4"
             icon-color="black"
@@ -209,7 +210,7 @@ async function saveApogeeCodes() {
             title="Ajouter une année"
             @click="handleAddYear"
           />
-          <div>
+          <div v-if="!isConfigurationsRoute">
             <!-- Input fichier masqué -->
             <input
               ref="fileInput"

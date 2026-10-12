@@ -162,6 +162,33 @@ export class TeachingsService {
     }));
   }
 
+  /** Tous les rattachements enseignants-enseignements d'une année. */
+  async allYearAssignments(yearId: number): Promise<TeacherTeachingAssignment[]> {
+    const rows = await this.prisma.teacherTeaching.findMany({
+      where: { teaching: { yearId } },
+      include: {
+        teacher: {
+          include: { user: true },
+        },
+      },
+      orderBy: [{ teachingId: 'asc' }, { teacher: { user: { lastName: 'asc' } } }],
+    });
+    return rows.map((link) => ({
+      teacherId: link.teacherId,
+      teachingId: link.teachingId,
+      courseType: link.courseType,
+      hours: link.hours !== null ? Number(link.hours) : null,
+      teacher: {
+        id: link.teacher.id,
+        yearId: link.teacher.yearId,
+        userId: link.teacher.userId,
+        acronym: link.teacher.user.acronym,
+        firstName: link.teacher.user.firstName,
+        lastName: link.teacher.user.lastName,
+      },
+    }));
+  }
+
   /** Remplace la liste des enseignants rattachés à un enseignement. */
   async setTeachers(
     teachingId: number,

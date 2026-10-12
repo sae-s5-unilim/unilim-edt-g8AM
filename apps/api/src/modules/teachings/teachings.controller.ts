@@ -25,6 +25,11 @@ export class TeachingsController {
     return this.teachings.list(yearId);
   }
 
+  @Get('years/:yearId/teacher-teachings')
+  allAssignments(@Param('yearId', IdPipe) yearId: number): Promise<TeacherTeachingAssignment[]> {
+    return this.teachings.allYearAssignments(yearId);
+  }
+
   @Post('years/:yearId/teachings')
   @Roles('ADMIN')
   create(

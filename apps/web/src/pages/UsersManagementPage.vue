@@ -1,5 +1,5 @@
 <template>
-  <MainLayout>
+  <AdminLayout>
     <div class="container mx-auto p-3 sm:p-6">
       <div class="flex justify-between items-center mb-4 sm:mb-6">
         <h1 class="text-xl sm:text-2xl font-bold">Gestion des Utilisateurs</h1>
@@ -95,6 +95,14 @@
                     small
                     tooltip="Gérer le mot de passe"
                     @click="confirmResetPwd(user)"
+                  />
+                  <IconButton
+                    icon-class="BookOpen"
+                    bg-color="#34C759"
+                    icon-color="white"
+                    small
+                    tooltip="Affectations aux enseignements"
+                    @click="$router.push('/configurations/enseignements')"
                   />
                   <IconButton
                     icon-class="Trash2"
@@ -261,12 +269,12 @@
         </div>
       </Popup>
     </div>
-  </MainLayout>
+  </AdminLayout>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue';
-import MainLayout from '@/layouts/MainLayout.vue';
+import AdminLayout from '@/layouts/AdminLayout.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
 import { ROLE_LABELS } from '@unilim-edt/shared';

@@ -134,6 +134,16 @@ const routes: RouteRecordRaw[] = [
       roles: ADMIN,
     },
   },
+  {
+    path: '/configurations/enseignements',
+    component: () => import('@/pages/TeachingsAssignmentsPage.vue'),
+    meta: {
+      title: 'Enseignements et affectations',
+      description:
+        'Association des enseignants aux ressources pédagogiques par promotion et par type de cours (CM, TD, TP).',
+      roles: ADMIN,
+    },
+  },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
 
