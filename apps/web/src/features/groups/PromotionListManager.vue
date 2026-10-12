@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ListManager from '@/ui/list/ListManager.vue';
-import { onMounted, computed, ref } from 'vue';
+import { onMounted, computed, ref, watch } from 'vue';
 import { useLabelsStore } from '@/stores/labelsStore';
 import { Item } from '@/types/models/utils';
 import AddPromotionPopup from '@/features/groups/AddPromotionPopup.vue';
@@ -33,6 +33,14 @@ onMounted(() => {
   fetchPromotions();
   void labelsStore.fetchLabels();
 });
+
+watch(
+  () => props.yearId,
+  () => {
+    promotions.value = undefined; 
+    fetchPromotions(true);
+  },
+);
 
 const title = computed(() => {
   return labelsStore.getLabel('Promotion');
