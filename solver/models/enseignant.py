@@ -6,6 +6,7 @@ class Enseignant:
     code: str
     nom: str
     prenom: str
+    status: str = "OTHER"
 
     def nom_complet(self) -> str:
         """Retourne le nom complet de l'enseignant : Prénom Nom"""

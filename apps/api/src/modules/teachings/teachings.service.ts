@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   createTeachingSchema,
   SetTeachingRooms,
-  Teacher,
+  SetTeachingTeachers,
+  TeacherTeachingAssignment,
   Teaching,
   TeachingRoom,
+  TeachingTeacherItem,
   updateTeachingSchema,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
@@ -129,7 +131,7 @@ export class TeachingsService {
     return this.rooms(teachingId);
   }
 
-  async teachers(teachingId: number): Promise<Teacher[]> {
+  async teachers(teachingId: number): Promise<TeacherTeachingAssignment[]> {
     await this.prisma.teaching.findUniqueOrThrow({
       where: { id: teachingId },
       select: { id: true },
@@ -141,23 +143,95 @@ export class TeachingsService {
           include: { user: { select: { acronym: true, firstName: true, lastName: true } } },
         },
       },
+      orderBy: [{ courseType: 'asc' }, { teacher: { user: { acronym: 'asc' } } }],
     });
-    return links.map(({ teacher: t }) => ({
-      id: t.id,
-      yearId: t.yearId,
-      userId: t.userId,
-      acronym: t.user.acronym,
-      firstName: t.user.firstName,
-      lastName: t.user.lastName,
+    return links.map((link) => ({
+      teacherId: link.teacherId,
+      teachingId: link.teachingId,
+      courseType: link.courseType,
+      hours: link.hours !== null ? Number(link.hours) : null,
+      teacher: {
+        id: link.teacher.id,
+        yearId: link.teacher.yearId,
+        userId: link.teacher.userId,
+        acronym: link.teacher.user.acronym,
+        firstName: link.teacher.user.firstName,
+        lastName: link.teacher.user.lastName,
+      },
+    }));
+  }
+
+  /** Tous les rattachements enseignants-enseignements d'une année. */
+  async allYearAssignments(yearId: number): Promise<TeacherTeachingAssignment[]> {
+    const rows = await this.prisma.teacherTeaching.findMany({
+      where: { teaching: { yearId } },
+      include: {
+        teacher: {
+          include: { user: true },
+        },
+      },
+      orderBy: [{ teachingId: 'asc' }, { teacher: { user: { lastName: 'asc' } } }],
+    });
+    return rows.map((link) => ({
+      teacherId: link.teacherId,
+      teachingId: link.teachingId,
+      courseType: link.courseType,
+      hours: link.hours !== null ? Number(link.hours) : null,
+      teacher: {
+        id: link.teacher.id,
+        yearId: link.teacher.yearId,
+        userId: link.teacher.userId,
+        acronym: link.teacher.user.acronym,
+        firstName: link.teacher.user.firstName,
+        lastName: link.teacher.user.lastName,
+      },
     }));
   }
 
   /** Remplace la liste des enseignants rattachés à un enseignement. */
-  async setTeachers(teachingId: number, teacherIds: number[]): Promise<Teacher[]> {
+  async setTeachers(
+    teachingId: number,
+    input: SetTeachingTeachers,
+  ): Promise<TeacherTeachingAssignment[]> {
+    const teaching = await this.prisma.teaching.findUniqueOrThrow({
+      where: { id: teachingId },
+      select: { id: true, yearId: true },
+    });
+
+    const items: TeachingTeacherItem[] = input.assignments
+      ? input.assignments
+      : (input.teacherIds ?? []).map((teacherId) => ({
+          teacherId,
+          courseType: 'TD' as const,
+          hours: null,
+        }));
+
+    if (items.length > 0) {
+      const teacherIds = [...new Set(items.map((i) => i.teacherId))];
+      const teachers = await this.prisma.teacher.findMany({
+        where: { id: { in: teacherIds } },
+        select: { id: true, yearId: true },
+      });
+      if (teachers.length !== teacherIds.length) {
+        throw new NotFoundException('Un ou plusieurs enseignants sont introuvables.');
+      }
+      const alien = teachers.find((t) => t.yearId !== teaching.yearId);
+      if (alien) {
+        throw new BadRequestException(
+          "L'enseignant n'appartient pas à la même année que l'enseignement.",
+        );
+      }
+    }
+
     await this.prisma.$transaction([
       this.prisma.teacherTeaching.deleteMany({ where: { teachingId } }),
       this.prisma.teacherTeaching.createMany({
-        data: teacherIds.map((teacherId) => ({ teachingId, teacherId })),
+        data: items.map((i) => ({
+          teachingId,
+          teacherId: i.teacherId,
+          courseType: i.courseType,
+          hours: i.hours !== null ? i.hours : null,
+        })),
         skipDuplicates: true,
       }),
     ]);

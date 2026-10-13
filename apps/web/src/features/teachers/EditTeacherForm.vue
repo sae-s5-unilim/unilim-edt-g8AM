@@ -34,9 +34,11 @@ const formId = useId();
 const editedTeacher = reactive<TeacherUpdateInput>({
   id: props.teacher.id,
   user: props.teacher.user,
+  status: props.teacher.status ?? null,
 });
 
 const selectedUserId = ref<number | null>(props.teacher.user?.id ?? null);
+const selectedStatus = ref<string | null>(props.teacher.status ?? null);
 const userError = ref<string | undefined>();
 const { errorMessage, setError, resetError } = useErrorMessage();
 const isSyncingFromProps = ref(false);
@@ -66,13 +68,23 @@ const userOptions = computed<SelectOption[]>(() =>
   props.users.map((user) => ({ label: user.username, value: user.id })),
 );
 
+const statusOptions = ref<SelectOption[]>([
+  { label: 'Non défini', value: null },
+  { label: 'Chercheur', value: 'RESEARCHER' },
+  { label: 'Intervenant', value: 'CONTRACTOR' },
+  { label: 'Poste', value: 'STAFF' },
+  { label: 'Autre', value: 'OTHER' },
+]);
+
 watch(
   () => props.teacher,
   (teacher) => {
     isSyncingFromProps.value = true;
     editedTeacher.id = teacher.id;
     editedTeacher.user = teacher.user;
+    editedTeacher.status = teacher.status;
     selectedUserId.value = teacher.user?.id ?? null;
+    selectedStatus.value = teacher.status ?? null;
     userError.value = undefined;
     availabilities.value =
       teacher.availabilities?.map((a) => ({
@@ -119,6 +131,13 @@ watch(selectedUserId, (value) => {
   editedTeacher.user = selectedUser;
   userError.value = undefined;
 
+  if (!isSyncingFromProps.value) {
+    emit('edited');
+  }
+});
+
+watch(selectedStatus, (value) => {
+  editedTeacher.status = value as any;
   if (!isSyncingFromProps.value) {
     emit('edited');
   }
@@ -178,7 +197,7 @@ const handleDelete = async () => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <form :id="formId" @submit.prevent="handleEdit">
+    <form :id="formId" @submit.prevent="handleEdit" class="flex flex-col gap-4">
       <FormField
         v-model="selectedUserId"
         name="user_id"
@@ -186,6 +205,13 @@ const handleDelete = async () => {
         :type="FormInputType.SELECT"
         :options="userOptions"
         :error="userError"
+      />
+      <FormField
+        v-model="selectedStatus"
+        name="status"
+        label="Statut"
+        :type="FormInputType.SELECT"
+        :options="statusOptions"
       />
     </form>
 

@@ -44,9 +44,14 @@ export const useTeacherService = () => {
   /**
    * Remplace les plages d'un enseignant par celles du formulaire. L'API gère les plages une
    * par une : les anciennes sont supprimées, puis les nouvelles ajoutées.
+   * Met aussi à jour les informations de l'enseignant.
    */
   const updateTeacher = async (teacher: TeacherUpdateInput): Promise<Teacher> => {
     try {
+      if (teacher.status !== undefined) {
+        await api.patch(`/teachers/${teacher.id}`, { status: teacher.status });
+      }
+
       const current = await api.get<Availability[]>(`/teachers/${teacher.id}/availabilities`);
       for (const a of current.data) {
         await api.delete(`/teacher-availabilities/${a.id}`);

@@ -178,7 +178,7 @@ export type UpdateRoom = z.infer<typeof updateRoomSchema>;
 
 export interface Availability {
   id: number;
-  /** Semaine concernée ; absente = toutes les semaines de l'année. */
+  /** Semaine concernée ; les disponibilités récurrentes de salle sont matérialisées par semaine. */
   weekId: number | null;
   kind: AvailabilityKind;
   weekday: Weekday;
@@ -208,6 +208,7 @@ export type CreateAvailability = z.input<typeof createAvailabilitySchema>;
 export const createRoomAvailabilitySchema = availabilityFields
   .extend({ yearId: idSchema })
   .refine(endAfterStart.check, endAfterStart.params);
+/** Une salle récurrente (`weekId: null`) est enregistrée pour chaque semaine de l'année. */
 export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema>;
 
 export interface AvailabilityConflictCheckItem {
@@ -340,6 +341,8 @@ export function validateAvailabilitiesList(
 // Enseignants
 // ---------------------------------------------------------------------------
 
+export type TeacherStatus = 'RESEARCHER' | 'CONTRACTOR' | 'STAFF' | 'OTHER';
+
 /** Un utilisateur qui enseigne une année donnée. Nom et trigramme viennent de son compte. */
 export interface Teacher {
   id: number;
@@ -348,10 +351,21 @@ export interface Teacher {
   acronym: string;
   firstName: string;
   lastName: string;
+  status: TeacherStatus | null;
 }
 
-export const createTeacherSchema = z.object({ userId: idSchema });
+export const teacherStatusSchema = z.enum(['RESEARCHER', 'CONTRACTOR', 'STAFF', 'OTHER']);
+
+export const createTeacherSchema = z.object({
+  userId: idSchema,
+  status: teacherStatusSchema.nullable().optional(),
+});
 export type CreateTeacher = z.infer<typeof createTeacherSchema>;
+
+export const updateTeacherSchema = z.object({
+  status: teacherStatusSchema.nullable().optional(),
+});
+export type UpdateTeacher = z.infer<typeof updateTeacherSchema>;
 
 // ---------------------------------------------------------------------------
 // Enseignements
@@ -408,8 +422,54 @@ export const setTeachingRoomsSchema = z.array(
 );
 export type SetTeachingRooms = z.infer<typeof setTeachingRoomsSchema>;
 
+/** Affectation d'un enseignant à un enseignement selon le type de cours. */
+export interface TeacherTeachingAssignment {
+  teacherId: number;
+  teachingId: number;
+  courseType: CourseType;
+  /** Heures prévues. Null = totalité des heures du programme national pour ce type. */
+  hours: number | null;
+  teaching?: {
+    id: number;
+    apogeeCode: string;
+    title: string;
+    cm: HourVolume;
+    td: HourVolume;
+    tp: HourVolume;
+  };
+  teacher?: {
+    id: number;
+    userId: number;
+    acronym: string;
+    firstName: string;
+    lastName: string;
+  };
+}
+
+export const teacherTeachingItemSchema = z.object({
+  teachingId: idSchema,
+  courseType: courseTypeSchema,
+  hours: z.number().min(0).nullable().default(null),
+});
+export type TeacherTeachingItem = z.infer<typeof teacherTeachingItemSchema>;
+
+export const setTeacherTeachingsSchema = z.object({
+  assignments: z.array(teacherTeachingItemSchema),
+});
+export type SetTeacherTeachings = z.infer<typeof setTeacherTeachingsSchema>;
+
+export const teachingTeacherItemSchema = z.object({
+  teacherId: idSchema,
+  courseType: courseTypeSchema,
+  hours: z.number().min(0).nullable().default(null),
+});
+export type TeachingTeacherItem = z.infer<typeof teachingTeacherItemSchema>;
+
 /** Enseignants rattachés à un enseignement (remplace la liste entière). */
-export const setTeachingTeachersSchema = z.object({ teacherIds: z.array(idSchema) });
+export const setTeachingTeachersSchema = z.object({
+  assignments: z.array(teachingTeacherItemSchema).optional(),
+  teacherIds: z.array(idSchema).optional(),
+});
 export type SetTeachingTeachers = z.infer<typeof setTeachingTeachersSchema>;
 
 // ---------------------------------------------------------------------------

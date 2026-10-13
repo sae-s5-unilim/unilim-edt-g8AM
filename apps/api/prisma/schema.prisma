@@ -247,13 +247,21 @@ model Subgroup {
 // Enseignants et enseignements
 // ---------------------------------------------------------------------------
 
+enum TeacherStatus {
+  RESEARCHER
+  CONTRACTOR
+  STAFF
+  OTHER
+}
+
 /// Un utilisateur qui enseigne une année donnée.
 model Teacher {
-  id        Int      @id @default(autoincrement())
-  userId    Int      @map("user_id")
-  yearId    Int      @map("year_id")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id        Int            @id @default(autoincrement())
+  userId    Int            @map("user_id")
+  yearId    Int            @map("year_id")
+  status    TeacherStatus?
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
 
   user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   year             Year                    @relation(fields: [yearId], references: [id], onDelete: Cascade)
@@ -297,15 +305,19 @@ model Teaching {
   @@map("teachings")
 }
 
-/// Enseignants rattachés à un enseignement.
+/// Enseignants rattachés à un enseignement selon le type de cours (CM, TD, TP).
+/// CHECK : hours IS NULL OR hours >= 0
 model TeacherTeaching {
-  teacherId  Int @map("teacher_id")
-  teachingId Int @map("teaching_id")
+  teacherId  Int        @map("teacher_id")
+  teachingId Int        @map("teaching_id")
+  courseType CourseType @map("course_type")
+  /// Heures prévues pour cet enseignant sur ce type de cours. Null = toutes les heures prévues par le programme national.
+  hours      Decimal?   @map("hours") @db.Decimal(5, 2)
 
   teacher  Teacher  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   teaching Teaching @relation(fields: [teachingId], references: [id], onDelete: Cascade)
 
-  @@id([teacherId, teachingId])
+  @@id([teacherId, teachingId, courseType])
   @@map("teacher_teachings")
 }
 

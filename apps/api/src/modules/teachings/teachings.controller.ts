@@ -6,7 +6,7 @@ import {
   updateTeachingSchema,
   type SetTeachingRooms,
   type SetTeachingTeachers,
-  type Teacher,
+  type TeacherTeachingAssignment,
   type Teaching,
   type TeachingRoom,
 } from '@unilim-edt/shared';
@@ -23,6 +23,11 @@ export class TeachingsController {
   @Get('years/:yearId/teachings')
   list(@Param('yearId', IdPipe) yearId: number): Promise<Teaching[]> {
     return this.teachings.list(yearId);
+  }
+
+  @Get('years/:yearId/teacher-teachings')
+  allAssignments(@Param('yearId', IdPipe) yearId: number): Promise<TeacherTeachingAssignment[]> {
+    return this.teachings.allYearAssignments(yearId);
   }
 
   @Post('years/:yearId/teachings')
@@ -71,7 +76,7 @@ export class TeachingsController {
   }
 
   @Get('teachings/:id/teachers')
-  teachers(@Param('id', IdPipe) id: number): Promise<Teacher[]> {
+  teachers(@Param('id', IdPipe) id: number): Promise<TeacherTeachingAssignment[]> {
     return this.teachings.teachers(id);
   }
 
@@ -80,7 +85,7 @@ export class TeachingsController {
   setTeachers(
     @Param('id', IdPipe) id: number,
     @Body(new ZodValidationPipe(setTeachingTeachersSchema)) body: SetTeachingTeachers,
-  ): Promise<Teacher[]> {
-    return this.teachings.setTeachers(id, body.teacherIds);
+  ): Promise<TeacherTeachingAssignment[]> {
+    return this.teachings.setTeachers(id, body);
   }
 }

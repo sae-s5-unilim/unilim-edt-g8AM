@@ -14,6 +14,19 @@ const provisionnalCalendarMenuItems: MenuItem[] = [
   { iconClass: 'User', label: 'Groupes', route: 'groupes' },
 ];
 
+const configurationsMenuItems: MenuItem[] = [
+  {
+    iconClass: 'User',
+    label: 'Utilisateurs',
+    route: 'utilisateurs',
+  },
+  {
+    iconClass: 'Book',
+    label: 'Enseignements',
+    route: 'enseignements',
+  },
+];
+
 export const sidebarMenuItems: MenuItem[] = [
   { iconClass: 'UserCircle', label: 'Profil', route: 'profil' },
   {
@@ -34,5 +47,6 @@ export const sidebarMenuItems: MenuItem[] = [
     iconClass: 'Settings',
     label: 'Configurations',
     route: 'configurations',
+    submenu: configurationsMenuItems,
   },
 ];

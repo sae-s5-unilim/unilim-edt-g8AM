@@ -74,7 +74,7 @@ export enum FormInputType {
 }
 
 export interface SelectOption {
-  value?: string | number;
+  value?: string | number | null;
   label: string;
 }
 

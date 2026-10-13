@@ -1,11 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import {
   createAvailabilitySchema,
   createTeacherSchema,
+  setTeacherTeachingsSchema,
   type Availability,
   type CreateTeacher,
+  type SetTeacherTeachings,
   type Teacher,
   type TeacherService,
+  type TeacherTeachingAssignment,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { Roles } from '../../common/auth/roles.decorator';
@@ -26,6 +29,15 @@ export class TeachersController {
     return this.teachers.list(yearId);
   }
 
+  /** Retrouve l'enseignant associé à un compte utilisateur pour une année donnée. */
+  @Get('years/:yearId/teachers/user/:userId')
+  byUser(
+    @Param('yearId', IdPipe) yearId: number,
+    @Param('userId', IdPipe) userId: number,
+  ): Promise<Teacher> {
+    return this.teachers.byUser(yearId, userId);
+  }
+
   /** Fait enseigner un utilisateur existant sur une année. */
   @Post('years/:yearId/teachers')
   @Roles('ADMIN')
@@ -39,6 +51,22 @@ export class TeachersController {
   @Get('teachers/:id')
   get(@Param('id', IdPipe) id: number): Promise<Teacher> {
     return this.teachers.get(id);
+  }
+
+  /** Liste des enseignements affectés à un enseignant avec leurs types de cours et heures. */
+  @Get('teachers/:id/teachings')
+  teachings(@Param('id', IdPipe) id: number): Promise<TeacherTeachingAssignment[]> {
+    return this.teachers.teachings(id);
+  }
+
+  /** Met à jour les enseignements affectés à un enseignant. */
+  @Put('teachers/:id/teachings')
+  @Roles('ADMIN')
+  setTeachings(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(setTeacherTeachingsSchema)) body: SetTeacherTeachings,
+  ): Promise<TeacherTeachingAssignment[]> {
+    return this.teachers.setTeachings(id, body.assignments);
   }
 
   @Delete('teachers/:id')

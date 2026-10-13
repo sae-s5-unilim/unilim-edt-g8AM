@@ -1,8 +1,9 @@
 import datetime
 import json
+import math
 import os
 from collections import defaultdict
-from typing import Any, Callable, DefaultDict, Dict, List, Set, Tuple
+from typing import Any, Callable, DefaultDict, Dict, List, Optional, Set, Tuple
 from ortools.sat.python import cp_model
 from models.cours import Cours
 from models.groupe import TypeGroupe
@@ -17,23 +18,38 @@ FILE_NAME = os.environ.get("SOLVER_DEBUG_FILE", "")
 # Gérer jours fériés contrainte et préferences
 # calcul des contraintes de base rapide: dispo inférieur a créneaux
 
-USE_CONSTRAINT_SATURDAY: bool = True
-USE_CONSTRAINT_ASSIGN_EACH_COURSE: bool = True
-USE_CONSTRAINT_ROOM_NO_OVERLAP: bool = True
-USE_CONSTRAINT_TEACHER_NO_OVERLAP: bool = True
-USE_CONSTRAINT_STUDENT_NO_OVERLAP: bool = True
-USE_CONSTRAINT_INDISPO_TEACHERS: bool = True
-USE_CONSTRAINT_INDISPO_ROOMS: bool = True
-USE_CONSTRAINT_ROOM_TOO_SMALL: bool = True
-USE_CONSTRAINT_ROOM_TOO_SMALL_PC: bool = True
-USE_CONSTRAINT_REQUIRED_ROOM: bool = True
+# Contraintes et préférences réglables depuis l'écran de génération.
+#
+# Les identifiants sont ceux de `packages/shared/src/generation.ts` (stockés tels quels dans les demandes
+# de génération) et les valeurs ci-dessous en sont les valeurs par défaut : un test vérifie qu'elles ne
+# divergent pas. Une clé absente d'une demande prend sa valeur par défaut.
+# Attention au sens de USE_CONSTRAINT_SATURDAY : activée, elle INTERDIT le samedi (« Pas de samedi »).
+DEFAULT_CONSTRAINTS: Dict[str, bool] = {
+    "USE_CONSTRAINT_SATURDAY": True,
+    "USE_CONSTRAINT_INDISPO_TEACHERS": True,
+    "USE_CONSTRAINT_INDISPO_ROOMS": True,
+    "USE_CONSTRAINT_ROOM_TOO_SMALL": True,
+    "USE_CONSTRAINT_ROOM_TOO_SMALL_PC": True,
+    "USE_CONSTRAINT_REQUIRED_ROOM": True,
+    "USE_CONSTRAINT_TEACHER_HOURS_LIMIT": True,
+    "USE_PREF_CM_MORNING": False,
+    "USE_PREF_17_19H": True,
+    "USE_PREF_GROUP_COURSES": False,
+    "USE_PREF_THURSDAY_AFTERNOON": True,
+    "USE_PREF_COURSES_MORNING": False,
+}
 
-USE_PREF: bool = True
-USE_PREF_CM_MORNING: bool = True
-USE_PREF_17_19H: bool = True
-USE_PREF_GROUP_COURSES: bool = True
-USE_PREF_THURSDAY_AFTERNOON: bool = True
-USE_PREF_COURSES_MORNING: bool = False
+
+def resolve_constraints(constraints: Optional[Dict[str, bool]]) -> Dict[str, bool]:
+    """Valeurs par défaut, complétées par celles de la demande ; une clé inconnue est ignorée."""
+    resolved = dict(DEFAULT_CONSTRAINTS)
+    for key, value in (constraints or {}).items():
+        if key in resolved:
+            resolved[key] = bool(value)
+        else:
+            print(f"Contrainte inconnue ignorée : {key}")
+    return resolved
+
 
 # ------------------------
 # Données générales
@@ -60,32 +76,72 @@ def normalize_time(time_str: str) -> str:
     return time_str
 
 
+def _minutes_depuis_ouverture(heure: str) -> int | None:
+    """« HH:MM » ou « HH:MM:SS » -> minutes écoulées depuis 08:00, ou None si illisible."""
+    try:
+        heures, minutes = normalize_time(heure).split(":")
+        return int(heures) * 60 + int(minutes) - 8 * 60
+    except (AttributeError, ValueError):
+        return None
+
+
+def _index_debut(heure: str) -> int | None:
+    """Premier créneau touché par une heure de début : une heure hors grille est arrondie vers le bas."""
+    minutes = _minutes_depuis_ouverture(heure)
+    if minutes is None or minutes < 0 or minutes >= CRANEAUX_COUNT * 30:
+        return None
+    return minutes // 30
+
+
+def _index_fin(heure: str) -> int | None:
+    """
+    Borne de fin **exclue** : « 19:30 » vaut CRANEAUX_COUNT, et une heure hors grille est arrondie
+    vers le haut, du côté prudent (ne jamais libérer un créneau que la plage touche).
+    """
+    minutes = _minutes_depuis_ouverture(heure)
+    if minutes is None or minutes <= 0:
+        return None
+    return min(-(-minutes // 30), CRANEAUX_COUNT)
+
+
 def _build_unavailability_map(
     indispos: List[Any],
     key_getter: Callable[[Any], str],
     label: str,
     jour_to_index: Dict[Jour, int],
 ) -> Dict[Tuple[str, int], List[bool]]:
-    """Return a map (entity_code, day_index) -> boolean slots marking unavailable times."""
+    """
+    Return a map (entity_code, day_index) -> boolean slots marking unavailable times.
+
+    Une plage « de 14:00 à 16:00 » bloque [14:00, 16:00[ : un cours peut commencer à 16:00.
+    """
     unavailability: Dict[Tuple[str, int], List[bool]] = {}
     for indispo in indispos:
         jour_idx = jour_to_index.get(indispo.jour)
         if jour_idx is None:
             continue
-        debut_idx = HORAIRE_TO_INDEX.get(indispo.creneau_debut)
-        fin_idx = HORAIRE_TO_INDEX.get(indispo.creneau_fin)
+        debut_idx = _index_debut(indispo.creneau_debut)
+        fin_idx = _index_fin(indispo.creneau_fin)
         if debut_idx is None or fin_idx is None:
             print(
-                f"Erreur: Créneau {indispo.creneau_debut} ou {indispo.creneau_fin} non trouvé dans creneaux pour {label}"
+                f"Erreur: plage {indispo.creneau_debut}-{indispo.creneau_fin} hors de la grille 08:00-19:30 pour {label}"
             )
             continue
         if fin_idx < debut_idx:
             debut_idx, fin_idx = fin_idx, debut_idx
         key = (key_getter(indispo), jour_idx)
         slots = unavailability.setdefault(key, [False] * CRANEAUX_COUNT)
-        for idx in range(debut_idx, min(fin_idx + 1, CRANEAUX_COUNT)):
+        for idx in range(debut_idx, fin_idx):
             slots[idx] = True
     return unavailability
+
+
+def _plage_touche(start: int, end: int, debut: str, fin: str) -> bool:
+    """Le cours [start, end[ (en créneaux) chevauche-t-il la plage [debut, fin[ ?"""
+    d_idx, f_idx = _index_debut(debut), _index_fin(fin)
+    if d_idx is None or f_idx is None:
+        return False
+    return start < f_idx and d_idx < end
 
 
 def _has_overlap(slots: List[bool], start: int, end: int) -> bool:
@@ -95,45 +151,53 @@ def _has_overlap(slots: List[bool], start: int, end: int) -> bool:
 pause_interdite = ["12:00", "12:30", "13:00"]
 
 def duree_en_creneaux(duree_heures: float) -> int:
-    """Convertit une durée en heures en nombre de créneaux de 30 min"""
-    return int(duree_heures * 2)
+    """
+    Nombre de créneaux de 30 min qu'occupe un cours, arrondi au créneau supérieur.
+
+    Une durée tronquée laisserait croire que l'enseignant, la salle ou le groupe est libre pendant
+    la fin du cours. Toute durée positive occupe au moins un créneau (durée minimale : 30 min) ;
+    une durée nulle ou négative n'en occupe aucun et le cours est refusé (INVALID_DURATION).
+    """
+    if duree_heures <= 0:
+        return 0
+    # Les durées arrivent en heures décimales (minutes / 60) : on retire le bruit flottant avant d'arrondir.
+    return max(1, math.ceil(round(duree_heures * 2, 6)))
+
+
+MOTIF_DUREE_INVALIDE = "Durée nulle ou négative : le cours ne peut pas être placé (durée minimale : 30 min)."
+
 
 # ------------------------
 # Liste des sous-groupes + effectifs par cours
 # Utilise la méthode récursive pour obtenir tous les sous-groupes (incluant les sous-groupes des sous-groupes)
 # ------------------------
-def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_enseignants: List[IndisponibiliteEnseignant], indisponibilites_salles: List[IndisponibiliteSalle], constraints: Dict[str, bool] = None) -> Dict[str, Any]:
+def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_enseignants: List[IndisponibiliteEnseignant], indisponibilites_salles: List[IndisponibiliteSalle], constraints: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
     tic = datetime.datetime.now()
     # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
     model = cp_model.CpModel()
     
-    # Apply constraints if provided, otherwise use defaults
-    if constraints is not None:
-        global USE_CONSTRAINT_SATURDAY, USE_CONSTRAINT_ASSIGN_EACH_COURSE, USE_CONSTRAINT_ROOM_NO_OVERLAP
-        global USE_CONSTRAINT_TEACHER_NO_OVERLAP, USE_CONSTRAINT_STUDENT_NO_OVERLAP, USE_CONSTRAINT_INDISPO_TEACHERS
-        global USE_CONSTRAINT_INDISPO_ROOMS, USE_CONSTRAINT_ROOM_TOO_SMALL, USE_CONSTRAINT_ROOM_TOO_SMALL_PC
-        global USE_CONSTRAINT_REQUIRED_ROOM, USE_PREF_CM_MORNING, USE_PREF_17_19H, USE_PREF_GROUP_COURSES
-        global USE_PREF_THURSDAY_AFTERNOON, USE_PREF_COURSES_MORNING, USE_PREF
-        
-        # Always enable overlap constraints (they are mandatory)
-        USE_CONSTRAINT_ASSIGN_EACH_COURSE = True
-        USE_CONSTRAINT_ROOM_NO_OVERLAP = True
-        USE_CONSTRAINT_TEACHER_NO_OVERLAP = True
-        USE_CONSTRAINT_STUDENT_NO_OVERLAP = True
-        USE_PREF = True
-        
-        # Apply optional constraints from the provided dictionary
-        USE_CONSTRAINT_SATURDAY = constraints.get('USE_CONSTRAINT_SATURDAY', False)
-        USE_CONSTRAINT_INDISPO_TEACHERS = constraints.get('USE_CONSTRAINT_INDISPO_TEACHERS', False)
-        USE_CONSTRAINT_INDISPO_ROOMS = constraints.get('USE_CONSTRAINT_INDISPO_ROOMS', False)
-        USE_CONSTRAINT_ROOM_TOO_SMALL = constraints.get('USE_CONSTRAINT_ROOM_TOO_SMALL', False)
-        USE_CONSTRAINT_ROOM_TOO_SMALL_PC = constraints.get('USE_CONSTRAINT_ROOM_TOO_SMALL_PC', False)
-        USE_CONSTRAINT_REQUIRED_ROOM = constraints.get('USE_CONSTRAINT_REQUIRED_ROOM', False)
-        USE_PREF_CM_MORNING = constraints.get('USE_PREF_CM_MORNING', False)
-        USE_PREF_17_19H = constraints.get('USE_PREF_17_19H', False)
-        USE_PREF_GROUP_COURSES = constraints.get('USE_PREF_GROUP_COURSES', False)
-        USE_PREF_THURSDAY_AFTERNOON = constraints.get('USE_PREF_THURSDAY_AFTERNOON', False)
-        USE_PREF_COURSES_MORNING = constraints.get('USE_PREF_COURSES_MORNING', False)
+    # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
+    options = resolve_constraints(constraints)
+    # Toujours appliquées : une seule affectation par cours, pas de chevauchement de salle,
+    # d'enseignant ou de groupe.
+    USE_CONSTRAINT_ASSIGN_EACH_COURSE = True
+    USE_CONSTRAINT_ROOM_NO_OVERLAP = True
+    USE_CONSTRAINT_TEACHER_NO_OVERLAP = True
+    USE_CONSTRAINT_STUDENT_NO_OVERLAP = True
+    USE_PREF = True
+
+    USE_CONSTRAINT_SATURDAY = options["USE_CONSTRAINT_SATURDAY"]
+    USE_CONSTRAINT_INDISPO_TEACHERS = options["USE_CONSTRAINT_INDISPO_TEACHERS"]
+    USE_CONSTRAINT_INDISPO_ROOMS = options["USE_CONSTRAINT_INDISPO_ROOMS"]
+    USE_CONSTRAINT_ROOM_TOO_SMALL = options["USE_CONSTRAINT_ROOM_TOO_SMALL"]
+    USE_CONSTRAINT_ROOM_TOO_SMALL_PC = options["USE_CONSTRAINT_ROOM_TOO_SMALL_PC"]
+    USE_CONSTRAINT_REQUIRED_ROOM = options["USE_CONSTRAINT_REQUIRED_ROOM"]
+    USE_CONSTRAINT_TEACHER_HOURS_LIMIT = options["USE_CONSTRAINT_TEACHER_HOURS_LIMIT"]
+    USE_PREF_CM_MORNING = options["USE_PREF_CM_MORNING"]
+    USE_PREF_17_19H = options["USE_PREF_17_19H"]
+    USE_PREF_GROUP_COURSES = options["USE_PREF_GROUP_COURSES"]
+    USE_PREF_THURSDAY_AFTERNOON = options["USE_PREF_THURSDAY_AFTERNOON"]
+    USE_PREF_COURSES_MORNING = options["USE_PREF_COURSES_MORNING"]
 
     cours_sous_groupes: List[List[str]] = []
     cours_sous_groupes_sets: List[Set[str]] = []
@@ -395,6 +459,39 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                 if len(vars_in_slot) > 1:
                     model.Add(sum(vars_in_slot) <= 1)
 
+    if USE_CONSTRAINT_TEACHER_HOURS_LIMIT:
+        STATUS_LIMITS = {
+            "RESEARCHER": 15 * 60,
+            "CONTRACTOR": 20 * 60,
+            "STAFF": 35 * 60,
+            "OTHER": 35 * 60,
+        }
+        
+        teacher_by_id = {}
+        for c in cours:
+            for e in c.enseignants:
+                teacher_by_id[e.id] = e
+                
+        for e in teacher_by_id.values():
+            limit = STATUS_LIMITS.get(e.status, 35 * 60)
+            
+            fixed_duration = 0
+            for fixed in fixed_courses:
+                fc = fixed["cours"]
+                if e.id in [te.id for te in fc.enseignants]:
+                    fixed_duration += int(fc.duree * 60)
+                    
+            var_duration_expr = []
+            for id_cours, vars_list in enumerate(course_assignments):
+                if id_cours in fixed_course_ids:
+                    continue
+                c = cours[id_cours]
+                if len(vars_list) > 0 and e.id in [te.id for te in c.enseignants]:
+                    var_duration_expr.append(int(c.duree * 60) * sum(vars_list))
+                    
+            if var_duration_expr:
+                model.Add(fixed_duration + sum(var_duration_expr) <= limit)
+
     # ------------------------
     # Préférences
     # 
@@ -572,7 +669,6 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                 "isFixed": True,
             })
     else:
-        time_map: Dict[str, int] = {t: i for i, t in enumerate(creneaux)}
         
         # Ensemble des IDs de cours déjà placés (fixés) - les marquer comme placés
         fixed_course_ids = {fixed["id_cours"] for fixed in fixed_courses}
@@ -598,6 +694,12 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
             }
 
             duree_c = duree_en_creneaux(c.duree)
+            if duree_c <= 0:
+                error_data["code"] = "INVALID_DURATION"
+                error_data["reason"] = f"{c.id} ({c.nom_groupe}) : {MOTIF_DUREE_INVALIDE}"
+                errors.append(error_data)
+                cours_places.add(id_cours)
+                continue
 
             candidats: List[Tuple[int, int, Salle]] = []
             for id_j, j in enumerate(jours):
@@ -667,9 +769,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                     is_blocked = False
                     for ind in indisponibilites_salles:
                         if ind.salle_numero == s.numero and ind.jour == jours[id_j]:
-                            d_idx = time_map.get(ind.creneau_debut, -1)
-                            f_idx = time_map.get(ind.creneau_fin, -1)
-                            if not (start + duree_c <= d_idx or start > f_idx):
+                            if _plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
                                 is_blocked = True
                                 break
                     if not is_blocked:
@@ -690,9 +790,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                     is_blocked = False
                     for ind in indisponibilites_enseignants:
                         if ind.enseignant_code in (c.code_enseignants or []) and ind.jour == jours[id_j]:
-                            d_idx = time_map.get(ind.creneau_debut, -1)
-                            f_idx = time_map.get(ind.creneau_fin, -1)
-                            if not (start + duree_c <= d_idx or start > f_idx):
+                            if _plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
                                 is_blocked = True
                                 break
                     if not is_blocked:
@@ -728,14 +826,15 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
     for id_cours, c in enumerate(cours):
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
+            duree_invalide = duree_en_creneaux(c.duree) <= 0
             errors.append({
                 "slotId": c.id,
                 "courseCode": c.code,
                 "group": c.nom_groupe,
                 "teacherIds": [e.id for e in c.enseignants],
                 "status": "UNSCHEDULED",
-                "code": "NOT_SCHEDULED",
-                "reason": "Cours non placé par le solveur"
+                "code": "INVALID_DURATION" if duree_invalide else "NOT_SCHEDULED",
+                "reason": MOTIF_DUREE_INVALIDE if duree_invalide else "Cours non placé par le solveur",
             })
     
     if FILE_NAME:

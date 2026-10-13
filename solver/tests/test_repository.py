@@ -21,28 +21,28 @@ def test_une_plage_indisponible_est_reprise_telle_quelle() -> None:
 
 def test_une_plage_disponible_rend_indisponible_tout_le_reste_du_jour() -> None:
     result = _to_unavailable_ranges([row("JL", "tuesday", "available", "08:00", "12:00")])
-    assert result == {("JL", "tuesday"): [("12:00", "19:00")]}
+    assert result == {("JL", "tuesday"): [("12:00", "19:30")]}
 
 
 def test_deux_plages_disponibles_laissent_le_trou_du_milieu() -> None:
     result = _to_unavailable_ranges(
         [
             row("JL", "wednesday", "available", "08:00", "10:00"),
-            row("JL", "wednesday", "available", "14:00", "19:00"),
+            row("JL", "wednesday", "available", "14:00", "19:30"),
         ]
     )
     assert result == {("JL", "wednesday"): [("10:00", "14:00")]}
 
 
 def test_une_disponibilite_qui_ne_couvre_pas_le_debut_de_journee() -> None:
-    result = _to_unavailable_ranges([row("JL", "thursday", "available", "10:00", "19:00")])
+    result = _to_unavailable_ranges([row("JL", "thursday", "available", "10:00", "19:30")])
     assert result == {("JL", "thursday"): [("08:00", "10:00")]}
 
 
 def test_les_deux_natures_se_cumulent() -> None:
     result = _to_unavailable_ranges(
         [
-            row("JL", "friday", "available", "08:00", "19:00"),
+            row("JL", "friday", "available", "08:00", "19:30"),
             row("JL", "friday", "unavailable", "12:00", "13:00"),
         ]
     )
@@ -57,7 +57,7 @@ def test_chaque_personne_et_chaque_jour_sont_traites_separement() -> None:
             row("CO", "monday", "unavailable", "08:00", "09:00"),
         ]
     )
-    assert result[("JL", "monday")] == [("12:00", "19:00")]
+    assert result[("JL", "monday")] == [("12:00", "19:30")]
     assert result[("CO", "monday")] == [("08:00", "09:00")]
 
 

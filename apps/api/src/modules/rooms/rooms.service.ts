@@ -43,7 +43,7 @@ export class RoomsService {
     await this.prisma.room.delete({ where: { id } });
   }
 
-  /** Règles saisies pour une salle et une année (sans semaine = toutes les semaines). */
+  /** Disponibilités matérialisées pour une salle et une année. */
   async availabilities(roomId: number, yearId: number): Promise<Availability[]> {
     await this.prisma.room.findUniqueOrThrow({ where: { id: roomId }, select: { id: true } });
     const rows = await this.prisma.roomAvailability.findMany({
@@ -79,14 +79,15 @@ export class RoomsService {
       data: {
         roomId,
         yearId: input.yearId,
-        weekId: input.weekId,
+        weekId: { in: weekIds },
         kind: input.kind,
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),
       },
+      orderBy: { weekId: 'asc' },
     });
-    return toAvailability(row);
+    return rows.map(toAvailability);
   }
 
   async removeAvailability(id: number): Promise<void> {

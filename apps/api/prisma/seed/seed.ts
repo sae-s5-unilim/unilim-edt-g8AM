@@ -417,6 +417,35 @@ async function main(): Promise<void> {
             },
           });
         }
+
+        // Affectations enseignants-enseignements (cours complet : CM, TD, TP)
+        const teacherTeachingPairs = new Map<string, { teachingId: number; teacherId: number }>();
+        for (const [, code, , , , acronyms] of data.slots.slots) {
+          const teachingId = lookup(teachingIds, `${slotYear}|${code}`, 'Enseignement');
+          for (const a of acronyms) {
+            const teacherId = lookup(teacherIds, `${slotYear}|${a}`, 'Enseignant');
+            teacherTeachingPairs.set(`${teachingId}|${teacherId}`, { teachingId, teacherId });
+          }
+        }
+        for (const [, , code, , , , , , , acronyms] of data.timetableEntries.entries) {
+          const teachingId = lookup(teachingIds, `${slotYear}|${code}`, 'Enseignement');
+          for (const a of acronyms) {
+            const teacherId = lookup(teacherIds, `${slotYear}|${a}`, 'Enseignant');
+            teacherTeachingPairs.set(`${teachingId}|${teacherId}`, { teachingId, teacherId });
+          }
+        }
+
+        const completeCourseTypes = [CourseType.CM, CourseType.TD, CourseType.TP];
+        await tx.teacherTeaching.createMany({
+          data: Array.from(teacherTeachingPairs.values()).flatMap(({ teachingId, teacherId }) =>
+            completeCourseTypes.map((courseType) => ({
+              teachingId,
+              teacherId,
+              courseType,
+              hours: null,
+            })),
+          ),
+        });
       },
       { timeout: 120_000 },
     );
@@ -425,6 +454,7 @@ async function main(): Promise<void> {
       utilisateurs: await prisma.user.count(),
       enseignants: await prisma.teacher.count(),
       enseignements: await prisma.teaching.count(),
+      'affectations enseignants': await prisma.teacherTeaching.count(),
       salles: await prisma.room.count(),
       'créneaux prévisionnels': await prisma.slot.count(),
       'cours placés': await prisma.timetableEntry.count(),

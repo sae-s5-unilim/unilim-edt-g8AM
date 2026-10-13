@@ -2,10 +2,10 @@ import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type {
   ApiError,
+  Availability,
   Group,
   Promotion,
   Room,
-  Teacher,
   Teaching,
   Week,
   Year,
@@ -102,7 +102,7 @@ describe('Salles', () => {
     const year = (
       await request(server)
         .post('/api/years')
-        .send({ name: `test-${tag}`, periodicity: 'SEMESTER' })
+        .send({ name: `test-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
     ).body as Year;
     created.yearIds.push(year.id);
 
@@ -125,13 +125,21 @@ describe('Salles', () => {
     const list = await request(server)
       .get(`/api/rooms/${room.id}/availabilities?yearId=${year.id}`)
       .expect(200);
-    expect(list.body).toEqual([
+    const availabilities = bodyOf<Availability[]>(list);
+    expect(availabilities).toHaveLength(2);
+    expect(availabilities.every(({ weekId }) => typeof weekId === 'number')).toBe(true);
+    expect(availabilities).toEqual([
       expect.objectContaining({
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
         kind: 'AVAILABLE',
-        weekId: null,
+      }),
+      expect.objectContaining({
+        weekday: 'TUESDAY',
+        startTime: '17:30',
+        endTime: '19:30',
+        kind: 'AVAILABLE',
       }),
     ]);
 
@@ -304,6 +312,55 @@ describe('Année, promotions, groupes, enseignements', () => {
       .expect(200);
     expect(bodyOf<Teaching>(patched).tp).toEqual({ initial: 12, continued: null });
     expect(bodyOf<Teaching>(patched).cm).toEqual({ initial: 10.5, continued: null });
+
+    const adminUser = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
+    const teacherRes = await request(server)
+      .post(`/api/years/${year.id}/teachers`)
+      .send({ userId: adminUser.id })
+      .expect(201);
+    const teacher = bodyOf<{ id: number; userId: number }>(teacherRes);
+
+    const foundTeacher = await request(server)
+      .get(`/api/years/${year.id}/teachers/user/${adminUser.id}`)
+      .expect(200);
+    expect(bodyOf<{ id: number }>(foundTeacher).id).toBe(teacher.id);
+
+    const updatedTeachings = await request(server)
+      .put(`/api/teachers/${teacher.id}/teachings`)
+      .send({
+        assignments: [
+          { teachingId: teaching.id, courseType: 'CM', hours: 10.5 },
+          { teachingId: teaching.id, courseType: 'TD', hours: null },
+        ],
+      })
+      .expect(200);
+    expect(updatedTeachings.body).toHaveLength(2);
+    expect(updatedTeachings.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ teachingId: teaching.id, courseType: 'CM', hours: 10.5 }),
+        expect.objectContaining({ teachingId: teaching.id, courseType: 'TD', hours: null }),
+      ]),
+    );
+
+    const getTeachings = await request(server)
+      .get(`/api/teachers/${teacher.id}/teachings`)
+      .expect(200);
+    expect(getTeachings.body).toHaveLength(2);
+
+    const teachingTeachers = await request(server)
+      .get(`/api/teachings/${teaching.id}/teachers`)
+      .expect(200);
+    const assignedTeachers =
+      bodyOf<Array<{ teacherId: number; courseType: string; teacher?: { userId: number } }>>(
+        teachingTeachers,
+      );
+    expect(assignedTeachers).toHaveLength(2);
+    expect(
+      assignedTeachers.some(
+        (t) =>
+          t.teacherId === teacher.id && t.courseType === 'CM' && t.teacher?.userId === adminUser.id,
+      ),
+    ).toBe(true);
   });
 });
 
