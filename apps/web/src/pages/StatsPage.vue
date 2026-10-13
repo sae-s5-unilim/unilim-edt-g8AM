@@ -261,6 +261,7 @@ async function exportCsv() {
         td: number;
         tp: number;
         total: number;
+        totalEqTD: number;
       }
     > = {};
 
@@ -276,11 +277,20 @@ async function exportCsv() {
         td: 0,
         tp: 0,
         total: 0,
+        totalEqTD: 0,
       };
 
-      if (ligne.courseType === 'CM') summary[key].cm += hours;
-      else if (ligne.courseType === 'TD') summary[key].td += hours;
-      else summary[key].tp += hours;
+      if (ligne.courseType === 'CM') {
+        summary[key].cm += hours;
+        summary[key].totalEqTD += hours * 1.5;
+      } else if (ligne.courseType === 'TD') {
+        summary[key].td += hours;
+        summary[key].totalEqTD += hours * 1;
+      } else {
+        // On part du principe que le reste correspond aux TP
+        summary[key].tp += hours;
+        summary[key].totalEqTD += hours * (2 / 3);
+      }
 
       summary[key].total += hours;
     }
