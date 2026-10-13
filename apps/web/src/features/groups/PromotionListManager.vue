@@ -37,7 +37,7 @@ onMounted(() => {
 watch(
   () => props.yearId,
   () => {
-    promotions.value = undefined; 
+    promotions.value = undefined;
     fetchPromotions(true);
   },
 );
