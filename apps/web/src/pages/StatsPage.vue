@@ -4,7 +4,6 @@ import type {
   StatLine,
   TeacherHoursRow,
   Week as ApiWeek,
-  Year,
   YearStats,
 } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
@@ -20,6 +19,9 @@ import {
   ArcElement,
 } from 'chart.js';
 import { Bar, Doughnut, Pie } from 'vue-chartjs';
+import Popup from '@/ui/popup/Popup.vue';
+import { useYearsStore } from '@/stores/yearsStore';
+import { buildTeacherHoursCsv, type TeacherHoursDataByYear } from './statsExport';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
 
@@ -64,13 +66,18 @@ const props = reactive<StatsData>({
   promotions: [],
 });
 const { weeks, promotions } = toRefs(props);
+const yearsStore = useYearsStore();
+const years = computed(() => yearsStore.years);
 const yearId = ref<number | null>(null);
 const loadError = ref('');
 
 async function loadStats() {
   try {
+    if (!yearsStore.isLoaded || yearsStore.years.length === 0) {
+      await yearsStore.fetchYears();
+    }
     if (yearId.value === null) {
-      yearId.value = (await api.get<Year[]>('/years')).data[0]?.id ?? null;
+      yearId.value = yearsStore.selectedYearId ?? yearsStore.years[0]?.id ?? null;
     }
     if (yearId.value === null) return;
     /** Les graphiques lisent `total_hours`, l'API renvoie `totalHours`. */
@@ -103,10 +110,52 @@ async function loadStats() {
 }
 onMounted(loadStats);
 
+async function handleYearChange() {
+  if (yearId.value === null) return;
+  yearsStore.selectYear(yearId.value);
+  selectedWeekIds.value = [];
+  promotionId.value = '';
+  await loadStats();
+}
+
 const selectedWeekIds = ref<number[]>(props.selectedWeeks || []);
 const promotionId = ref(props.selectedPromotion || '');
 const showWeekDropdown = ref(false);
+
+// État de l'export CSV
+const showExportPopup = ref(false);
+const exportYearIds = ref<number[]>([]);
+const exportWeeksScope = ref<'filtered' | 'all'>('filtered');
 const exporting = ref(false);
+
+function openExportPopup() {
+  if (yearId.value !== null) {
+    exportYearIds.value = [yearId.value];
+  } else if (years.value.length > 0) {
+    exportYearIds.value = [years.value[0].id];
+  } else {
+    exportYearIds.value = [];
+  }
+  exportWeeksScope.value = selectedWeekIds.value.length > 0 ? 'filtered' : 'all';
+  showExportPopup.value = true;
+}
+
+function toggleExportYear(id: number) {
+  const index = exportYearIds.value.indexOf(id);
+  if (index === -1) {
+    exportYearIds.value.push(id);
+  } else {
+    exportYearIds.value.splice(index, 1);
+  }
+}
+
+function selectAllExportYears() {
+  exportYearIds.value = years.value.map((y) => y.id);
+}
+
+function clearAllExportYears() {
+  exportYearIds.value = [];
+}
 
 const toggleWeek = (weekId: number) => {
   const index = selectedWeekIds.value.indexOf(weekId);
@@ -233,99 +282,76 @@ const evalData = computed(() => ({
 }));
 
 async function exportCsv() {
+  if (exportYearIds.value.length === 0) {
+    alert('Veuillez sélectionner au moins une année à exporter.');
+    return;
+  }
+
   exporting.value = true;
 
   try {
-    // Si aucune semaine n'est cochée, on prend toutes les semaines disponibles
-    const targetWeekIds =
-      selectedWeekIds.value.length > 0 ? selectedWeekIds.value : props.weeks.map((w) => w.id);
+    const yearMap = new Map(years.value.map((y) => [y.id, y.name]));
+    const dataByYear: TeacherHoursDataByYear[] = [];
 
-    // Une ligne par cours et par enseignant, renvoyée par l'API.
-    const response = await api.get<TeacherHoursRow[]>(`/years/${yearId.value}/teacher-hours`, {
-      params: { weekIds: targetWeekIds },
-    });
-    const lignes = Array.isArray(response.data) ? response.data : [];
+    for (const yId of exportYearIds.value) {
+      const yearName = yearMap.get(yId) ?? `Année ${yId}`;
 
-    if (lignes.length === 0) {
+      let targetWeekIds: number[] = [];
+
+      if (
+        yId === yearId.value &&
+        exportWeeksScope.value === 'filtered' &&
+        selectedWeekIds.value.length > 0
+      ) {
+        targetWeekIds = [...selectedWeekIds.value];
+      } else if (yId === yearId.value && props.weeks.length > 0) {
+        targetWeekIds = props.weeks.map((w) => w.id);
+      } else {
+        const weeksRes = await api.get<ApiWeek[]>(`/years/${yId}/weeks`);
+        targetWeekIds = (weeksRes.data || []).map((w) => w.id);
+      }
+
+      if (targetWeekIds.length === 0) continue;
+
+      const response = await api.get<TeacherHoursRow[]>(`/years/${yId}/teacher-hours`, {
+        params: { weekIds: targetWeekIds },
+      });
+      const rows = Array.isArray(response.data) ? response.data : [];
+
+      dataByYear.push({
+        yearId: yId,
+        yearName,
+        rows,
+      });
+    }
+
+    const filteredWeekNumbers =
+      exportYearIds.value.length === 1 &&
+      exportYearIds.value[0] === yearId.value &&
+      exportWeeksScope.value === 'filtered' &&
+      selectedWeekIds.value.length > 0
+        ? props.weeks.filter((w) => selectedWeekIds.value.includes(w.id)).map((w) => w.week_number)
+        : undefined;
+
+    const result = buildTeacherHoursCsv(dataByYear, { filteredWeekNumbers });
+
+    if (result.totalHoursRows === 0 || result.rows.length === 0) {
       alert('Aucun cours trouvé pour la sélection actuelle.');
       return;
     }
 
-    // Cumul par enseignant et par semaine.
-    const summary: Record<
-      string,
-      {
-        teacher: string;
-        week: string | number;
-        cm: number;
-        td: number;
-        tp: number;
-        total: number;
-      }
-    > = {};
-
-    for (const ligne of lignes) {
-      const hours = ligne.durationMinutes / 60;
-      if (hours <= 0) continue;
-
-      const key = `${ligne.acronym}__W${ligne.weekNumber}`;
-      summary[key] ??= {
-        teacher: ligne.acronym,
-        week: `S${ligne.weekNumber}`,
-        cm: 0,
-        td: 0,
-        tp: 0,
-        total: 0,
-      };
-
-      if (ligne.courseType === 'CM') summary[key].cm += hours;
-      else if (ligne.courseType === 'TD') summary[key].td += hours;
-      else summary[key].tp += hours;
-
-      summary[key].total += hours;
-    }
-
-    // Génération des lignes CSV (point-virgule et virgule décimale pour Excel FR)
-    const headers = [
-      'Enseignant',
-      'Semaine',
-      'Heures CM',
-      'Heures TD',
-      'Heures TP',
-      'Total Heures Dues',
-    ];
-    const rows = Object.values(summary).map((item) => [
-      `"${item.teacher.replace(/"/g, '""')}"`,
-      `"${item.week}"`,
-      item.cm.toFixed(2).replace('.', ','),
-      item.td.toFixed(2).replace('.', ','),
-      item.tp.toFixed(2).replace('.', ','),
-      item.total.toFixed(2).replace('.', ','),
-    ]);
-
-    const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
-
-    // Téléchargement du fichier
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([result.csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    // Crée un élément HTML <a> invisible en mémoire : <a></a>
     const link = document.createElement('a');
 
-    const weekNumberMap = new Map(props.weeks.map((w) => [w.id, w.week_number]));
-    let weeksStr = '';
-    for (const id of targetWeekIds) {
-      const weekNum = weekNumberMap.get(id);
-      if (weekNum !== undefined) {
-        weeksStr += `_S${weekNum}`;
-      }
-    }
-
     link.href = url;
-    link.download = `heures_enseignants_${weeksStr}.csv`;
+    link.download = result.filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+
+    showExportPopup.value = false;
   } catch (error) {
     console.error("Erreur lors de l'exportation CSV:", error);
     alert("Une erreur est survenue lors de l'export des données.");
@@ -344,6 +370,21 @@ async function exportCsv() {
       <div class="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">Statistiques Globales</h2>
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div class="flex items-center gap-2">
+            <label for="year-select" class="text-sm font-medium text-gray-700 whitespace-nowrap"
+              >Année :</label
+            >
+            <select
+              id="year-select"
+              v-model="yearId"
+              class="block w-full md:w-36 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+              @change="handleYearChange"
+            >
+              <option v-for="year in years" :key="year.id" :value="year.id">
+                {{ year.name }}
+              </option>
+            </select>
+          </div>
           <div class="flex items-center gap-2 relative">
             <label class="text-sm font-medium text-gray-700 whitespace-nowrap">Semaines :</label>
             <div class="relative">
@@ -428,9 +469,8 @@ async function exportCsv() {
               </option>
             </select>
           </div>
-          <button type="button" class="export-button" :disabled="exporting" @click="exportCsv">
-            <span v-if="!exporting">Exporter en CSV</span>
-            <span v-else>Export en cours…</span>
+          <button type="button" class="export-button" @click="openExportPopup">
+            <span>Exporter en CSV</span>
           </button>
         </div>
       </div>
@@ -487,6 +527,135 @@ async function exportCsv() {
         </div>
       </div>
     </div>
+
+    <!-- Popup de sélection des années pour l'export CSV -->
+    <Popup
+      :show="showExportPopup"
+      title="Exporter les heures"
+      custom-class="w-[480px] max-w-[95vw]"
+      @close="showExportPopup = false"
+    >
+      <div class="flex flex-col gap-4">
+        <!-- Sélection des années -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-sm font-semibold text-gray-700">Années à exporter :</label>
+            <div v-if="years.length > 1" class="flex items-center gap-1.5 text-xs text-indigo-600">
+              <button
+                type="button"
+                class="hover:underline hover:text-indigo-800"
+                @click="selectAllExportYears"
+              >
+                Tout cocher
+              </button>
+              <span class="text-gray-300">|</span>
+              <button
+                type="button"
+                class="hover:underline hover:text-indigo-800"
+                @click="clearAllExportYears"
+              >
+                Tout décocher
+              </button>
+            </div>
+          </div>
+
+          <div
+            v-if="years.length === 0"
+            class="text-sm text-gray-500 py-3 text-center border rounded-lg bg-gray-50"
+          >
+            Aucune année disponible
+          </div>
+          <div
+            v-else
+            class="border border-gray-200 rounded-lg p-2 max-h-48 overflow-y-auto space-y-1 divide-y divide-gray-100"
+          >
+            <label
+              v-for="year in years"
+              :key="year.id"
+              class="flex items-center gap-3 px-2 py-1.5 hover:bg-gray-50 rounded cursor-pointer select-none"
+            >
+              <input
+                type="checkbox"
+                :value="year.id"
+                :checked="exportYearIds.includes(year.id)"
+                class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                @change="toggleExportYear(year.id)"
+              />
+              <span class="text-sm font-medium text-gray-800">{{ year.name }}</span>
+              <span
+                v-if="year.id === yearId"
+                class="ml-auto text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-normal"
+              >
+                Année active
+              </span>
+            </label>
+          </div>
+          <p v-if="exportYearIds.length === 0" class="mt-1 text-xs text-red-600">
+            Veuillez sélectionner au moins une année.
+          </p>
+        </div>
+
+        <!-- Périmètre des semaines si seule l'année active est cochée et qu'il y a un filtre actif -->
+        <div
+          v-if="
+            exportYearIds.length === 1 &&
+            exportYearIds[0] === yearId &&
+            selectedWeekIds.length > 0 &&
+            selectedWeekIds.length < props.weeks.length
+          "
+          class="bg-gray-50 border border-gray-200 rounded-lg p-3"
+        >
+          <label class="block text-xs font-semibold text-gray-700 mb-2"
+            >Semaines à exporter :</label
+          >
+          <div class="space-y-1.5 text-xs text-gray-700">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input
+                v-model="exportWeeksScope"
+                type="radio"
+                value="filtered"
+                class="text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Semaines filtrées sur la page ({{ selectedWeekIds.length }} semaine(s))</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input
+                v-model="exportWeeksScope"
+                type="radio"
+                value="all"
+                class="text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Toutes les semaines de l'année</span>
+            </label>
+          </div>
+        </div>
+
+        <p v-else-if="exportYearIds.length > 1" class="text-xs text-gray-500 italic">
+          Toutes les semaines des années sélectionnées seront incluses dans l'export CSV.
+        </p>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-3 pt-2 border-t border-gray-100">
+          <button
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+            @click="showExportPopup = false"
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            :disabled="exportYearIds.length === 0 || exporting"
+            @click="exportCsv"
+          >
+            <span v-if="exporting">Export en cours…</span>
+            <span v-else>Exporter le CSV</span>
+          </button>
+        </div>
+      </template>
+    </Popup>
   </MainLayout>
 </template>
 <style>
