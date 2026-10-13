@@ -138,6 +138,13 @@ const saveEdit = () => {
   backupAvailability.value = null;
 };
 
+const setPreset = (from: string, to: string) => {
+  if (editingIndex.value !== null && localAvailabilities.value[editingIndex.value]) {
+    localAvailabilities.value[editingIndex.value].available_from = from;
+    localAvailabilities.value[editingIndex.value].available_to = to;
+  }
+};
+
 const removeAvailability = (index: number) => {
   localAvailabilities.value.splice(index, 1);
   if (editingIndex.value === index) {
@@ -372,7 +379,32 @@ const submitAvailability = (isRecurring: boolean) => {
           />
 
           <div class="flex flex-col gap-2">
-            <label class="text-sm font-medium text-gray-700">Horaires</label>
+            <div class="flex items-center justify-between">
+              <label class="text-sm font-medium text-gray-700">Horaires</label>
+              <div class="flex flex-wrap gap-1.5 text-xs">
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('08:00', '12:00')"
+                >
+                  Matin
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('13:30', '17:30')"
+                >
+                  Après-midi
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('08:00', '19:30')"
+                >
+                  Journée
+                </button>
+              </div>
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <FormField
                 id="startTime"

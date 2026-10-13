@@ -230,4 +230,3 @@ describe('Vérification des conflits de disponibilités', () => {
     expect(validateAvailabilitiesList(list)).toBeNull();
   });
 });
-

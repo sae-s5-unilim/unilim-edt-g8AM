@@ -231,7 +231,7 @@ const submitAvailability = (isRecurring: boolean) => {
           localAvailabilities.value.push({
             day_id_enum: d,
             available_from: '08:00',
-            available_to: d === '5' ? '12:00' : '19:00',
+            available_to: d === '5' ? '12:00' : '19:30',
             week_id: current.is_recurring ? null : current.week_id,
             is_recurring: current.is_recurring,
             kind: 'UNAVAILABLE',
@@ -528,7 +528,7 @@ const submitAvailability = (isRecurring: boolean) => {
                 <button
                   type="button"
                   class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
-                  @click="setPreset('08:00', '19:00')"
+                  @click="setPreset('08:00', '19:30')"
                 >
                   Journée
                 </button>
