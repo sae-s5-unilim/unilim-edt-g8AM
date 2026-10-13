@@ -56,37 +56,54 @@ export class RoomsService {
   async addAvailability(
     roomId: number,
     input: z.output<typeof createRoomAvailabilitySchema>,
-  ): Promise<Availability> {
+  ): Promise<Availability[]> {
     await this.prisma.room.findUniqueOrThrow({ where: { id: roomId }, select: { id: true } });
+    const weekIds =
+      input.weekId === null
+        ? (
+            await this.prisma.week.findMany({
+              where: { yearId: input.yearId },
+              select: { id: true },
+              orderBy: { number: 'asc' },
+            })
+          ).map(({ id }) => id)
+        : [input.weekId];
+
     const existing = await this.prisma.roomAvailability.findMany({
       where: { roomId, yearId: input.yearId },
     });
-    const conflict = findAvailabilityConflict(
-      {
-        weekId: input.weekId,
-        kind: input.kind,
-        weekday: input.weekday,
-        startTime: input.startTime,
-        endTime: input.endTime,
-      },
-      existing.map(toAvailability),
-    );
-    if (conflict) {
-      throw new ConflictException(conflict.reason);
+    const existingAvailabilities = existing.map(toAvailability);
+    for (const weekId of weekIds) {
+      const conflict = findAvailabilityConflict(
+        {
+          weekId,
+          kind: input.kind,
+          weekday: input.weekday,
+          startTime: input.startTime,
+          endTime: input.endTime,
+        },
+        existingAvailabilities,
+      );
+      if (conflict) {
+        throw new ConflictException(conflict.reason);
+      }
     }
 
-    const row = await this.prisma.roomAvailability.create({
-      data: {
-        roomId,
-        yearId: input.yearId,
-        weekId: { in: weekIds },
-        kind: input.kind,
-        weekday: input.weekday,
-        startTime: fromTimeOfDay(input.startTime),
-        endTime: fromTimeOfDay(input.endTime),
-      },
-      orderBy: { weekId: 'asc' },
-    });
+    const rows = await this.prisma.$transaction(
+      weekIds.map((weekId) =>
+        this.prisma.roomAvailability.create({
+          data: {
+            roomId,
+            yearId: input.yearId,
+            weekId,
+            kind: input.kind,
+            weekday: input.weekday,
+            startTime: fromTimeOfDay(input.startTime),
+            endTime: fromTimeOfDay(input.endTime),
+          },
+        }),
+      ),
+    );
     return rows.map(toAvailability);
   }
 

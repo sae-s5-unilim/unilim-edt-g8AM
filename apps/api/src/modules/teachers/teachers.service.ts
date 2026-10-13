@@ -1,13 +1,14 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  Availability,
-  CreateTeacher,
-  Teacher,
-  TeacherStatus,
-  UpdateTeacher,
-  TeacherTeachingAssignment,
-  TeacherTeachingItem,
-  createAvailabilitySchema,
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  findAvailabilityConflict,
+  type Availability,
+  type CreateTeacher,
+  type Teacher,
+  type TeacherStatus,
+  type UpdateTeacher,
+  type TeacherTeachingAssignment,
+  type TeacherTeachingItem,
+  type createAvailabilitySchema,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toAvailability, toHourVolume } from '../../common/mappers';
