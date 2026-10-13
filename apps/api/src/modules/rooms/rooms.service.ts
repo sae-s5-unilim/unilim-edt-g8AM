@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import type {
-  Availability,
-  CreateRoom,
-  createRoomAvailabilitySchema,
-  Room,
-  UpdateRoom,
+import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  type Availability,
+  type CreateRoom,
+  type createRoomAvailabilitySchema,
+  findAvailabilityConflict,
+  type Room,
+  type UpdateRoom,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toAvailability } from '../../common/mappers';
@@ -56,6 +57,24 @@ export class RoomsService {
     roomId: number,
     input: z.output<typeof createRoomAvailabilitySchema>,
   ): Promise<Availability> {
+    await this.prisma.room.findUniqueOrThrow({ where: { id: roomId }, select: { id: true } });
+    const existing = await this.prisma.roomAvailability.findMany({
+      where: { roomId, yearId: input.yearId },
+    });
+    const conflict = findAvailabilityConflict(
+      {
+        weekId: input.weekId,
+        kind: input.kind,
+        weekday: input.weekday,
+        startTime: input.startTime,
+        endTime: input.endTime,
+      },
+      existing.map(toAvailability),
+    );
+    if (conflict) {
+      throw new ConflictException(conflict.reason);
+    }
+
     const row = await this.prisma.roomAvailability.create({
       data: {
         roomId,

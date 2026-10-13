@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { TeacherAvailabilityInput } from '@/types/models/teachers';
 import FormField from '@/ui/form/FormField.vue';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import FormButton from '@/ui/FormButton.vue';
+import { findAvailabilityConflict, validateAvailabilitiesList } from '@unilim-edt/shared';
+import { fromLegacyAvailability } from '@/services/adapters';
 
 const props = defineProps<{
   availabilities: TeacherAvailabilityInput[];
@@ -26,6 +28,14 @@ const toMinutes = (time: string) => {
   return hours * 60 + minutes;
 };
 
+const tableConflict = computed(() => {
+  const itemsToCheck =
+    isEditing.value && isNewAvailability.value && editingIndex.value !== null
+      ? localAvailabilities.value.filter((_, idx) => idx !== editingIndex.value)
+      : localAvailabilities.value;
+  return validateAvailabilitiesList(itemsToCheck.map(fromLegacyAvailability));
+});
+
 const emitUpdate = () => {
   let timeError: boolean = false;
   localAvailabilities.value.forEach((availability) => {
@@ -39,10 +49,20 @@ const emitUpdate = () => {
   if (timeError) {
     hasErrorAvailability.value = true;
     errorAvailability.value = 'Il y a une erreur dans les heures données';
-  } else {
-    emit('update:availabilities', localAvailabilities.value);
-    emit('edited');
+    return;
   }
+  const conflict = validateAvailabilitiesList(
+    localAvailabilities.value.map(fromLegacyAvailability),
+  );
+  if (conflict) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = conflict.reason;
+    return;
+  }
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
+  emit('update:availabilities', localAvailabilities.value);
+  emit('edited');
 };
 
 watch(
@@ -66,6 +86,8 @@ const daysOfWeek: SelectOption[] = [
 ];
 
 const addAvailability = () => {
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   const newAvailability: TeacherAvailabilityInput = {
     day_id_enum: '0',
     available_from: '08:00',
@@ -83,6 +105,8 @@ const addAvailability = () => {
 };
 
 const editAvailability = (index: number) => {
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   editingIndex.value = index;
   isEditing.value = true;
   isNewAvailability.value = false;
@@ -99,6 +123,8 @@ const cancelEdit = () => {
       localAvailabilities.value[editingIndex.value] = { ...backupAvailability.value };
     }
   }
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   editingIndex.value = null;
   isEditing.value = false;
   isNewAvailability.value = false;
@@ -108,6 +134,9 @@ const cancelEdit = () => {
 
 const saveEdit = () => {
   emitUpdate();
+  if (hasErrorAvailability.value) {
+    return;
+  }
   editingIndex.value = null;
   isEditing.value = false;
   isNewAvailability.value = false;
@@ -174,6 +203,19 @@ const submitAvailability = (isRecurring: boolean) => {
     return;
   }
 
+  // Vérification de conflits avec les autres règles existantes
+  const currentInterval = fromLegacyAvailability(current);
+  const otherIntervals = localAvailabilities.value
+    .filter((_, idx) => idx !== editingIndex.value)
+    .map(fromLegacyAvailability);
+
+  const conflict = findAvailabilityConflict(currentInterval, otherIntervals);
+  if (conflict) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = conflict.reason;
+    return;
+  }
+
   // Si on crée une plage "Disponible uniquement" et qu'on a coché le blocage des autres jours
   if (isNewAvailability.value && current.kind === 'AVAILABLE' && blockOtherDays.value) {
     const allDays: Array<'0' | '1' | '2' | '3' | '4' | '5'> = ['0', '1', '2', '3', '4', '5'];
@@ -215,6 +257,15 @@ const submitAvailability = (isRecurring: boolean) => {
       <FormButton class="bg-blue-500 text-white text-sm px-3 py-1" @click="addAvailability">
         + Ajouter
       </FormButton>
+    </div>
+
+    <!-- Alerte en cas de conflit détecté dans la liste -->
+    <div
+      v-if="tableConflict"
+      class="bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 rounded-lg text-xs flex items-center gap-2"
+    >
+      <span class="font-semibold">⚠️ Attention :</span>
+      <span>{{ tableConflict.reason }}</span>
     </div>
 
     <div

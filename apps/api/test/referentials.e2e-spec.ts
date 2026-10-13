@@ -1,6 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { ApiError, Group, Promotion, Room, Teaching, Week, Year } from '@unilim-edt/shared';
+import type {
+  ApiError,
+  Group,
+  Promotion,
+  Room,
+  Teacher,
+  Teaching,
+  Week,
+  Year,
+} from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -125,6 +134,89 @@ describe('Salles', () => {
         weekId: null,
       }),
     ]);
+
+    // Conflit : règle opposée (UNAVAILABLE) sur la même plage
+    const conflictRes = await request(server)
+      .post(`/api/rooms/${room.id}/availabilities`)
+      .send({
+        yearId: year.id,
+        weekday: 'TUESDAY',
+        startTime: '18:00',
+        endTime: '20:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(409);
+    expect(bodyOf<ApiError>(conflictRes).message).toContain('Conflit de disponibilité');
+  });
+
+  it('gère les disponibilités d’un enseignant et rejette les conflits', async () => {
+    const server = asAdmin.getHttpServer();
+    const year = (
+      await request(server)
+        .post('/api/years')
+        .send({ name: `teacher-year-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(year.id);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
+    const teacher = (
+      await request(server)
+        .post(`/api/years/${year.id}/teachers`)
+        .send({ userId: user.id })
+        .expect(201)
+    ).body as Teacher;
+
+    // Règle récurrente : indisponible le mardi de 08:00 à 18:00
+    await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'TUESDAY',
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(201);
+
+    const weeksRes = await request(server).get(`/api/years/${year.id}/weeks`).expect(200);
+    const weeks = bodyOf<Week[]>(weeksRes);
+
+    // Conflit direct : disponible le mardi semaine 1 de 08:00 à 18:00 (cas signalé par l'utilisateur)
+    const conflict = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekId: weeks[0]!.id,
+        weekday: 'TUESDAY',
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'AVAILABLE',
+      })
+      .expect(409);
+    expect(bodyOf<ApiError>(conflict).message).toContain('Conflit de disponibilité');
+    expect(bodyOf<ApiError>(conflict).message).toContain('indisponible');
+
+    // Conflit de chevauchement même type : indisponible le mardi de 10:00 à 12:00
+    const overlap = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'TUESDAY',
+        startTime: '10:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(409);
+    expect(bodyOf<ApiError>(overlap).message).toContain('Conflit de plage horaire');
+
+    // Plage valide non en conflit : mercredi de 08:00 à 12:00
+    await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'WEDNESDAY',
+        startTime: '08:00',
+        endTime: '12:00',
+        kind: 'AVAILABLE',
+      })
+      .expect(201);
   });
 
   it('valide les données reçues avec des messages en français', async () => {

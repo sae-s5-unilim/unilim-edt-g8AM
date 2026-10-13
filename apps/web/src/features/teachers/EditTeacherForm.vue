@@ -16,6 +16,8 @@ import {
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
 import { useErrorMessage } from '@/composables/useErrorMessage';
+import { validateAvailabilitiesList } from '@unilim-edt/shared';
+import { fromLegacyAvailability } from '@/services/adapters';
 
 const props = defineProps<{
   teacher: Teacher;
@@ -125,6 +127,12 @@ watch(selectedUserId, (value) => {
 const handleEdit = async () => {
   resetError();
   try {
+    const conflict = validateAvailabilitiesList(availabilities.value.map(fromLegacyAvailability));
+    if (conflict) {
+      setError(new Error(conflict.reason));
+      return;
+    }
+
     const cleanedAvailabilities = availabilities.value.map(
       ({ day_id_enum, available_from, available_to, week_id, kind }) => ({
         day_id_enum,

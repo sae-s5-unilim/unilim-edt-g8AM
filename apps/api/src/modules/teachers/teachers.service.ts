@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import type {
-  Availability,
-  CreateTeacher,
-  createAvailabilitySchema,
-  Teacher,
+import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  type Availability,
+  type CreateTeacher,
+  type createAvailabilitySchema,
+  findAvailabilityConflict,
+  type Teacher,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toAvailability } from '../../common/mappers';
@@ -76,6 +77,24 @@ export class TeachersService {
     teacherId: number,
     input: z.output<typeof createAvailabilitySchema>,
   ): Promise<Availability> {
+    await this.prisma.teacher.findUniqueOrThrow({ where: { id: teacherId }, select: { id: true } });
+    const existing = await this.prisma.teacherAvailability.findMany({
+      where: { teacherId },
+    });
+    const conflict = findAvailabilityConflict(
+      {
+        weekId: input.weekId,
+        kind: input.kind,
+        weekday: input.weekday,
+        startTime: input.startTime,
+        endTime: input.endTime,
+      },
+      existing.map(toAvailability),
+    );
+    if (conflict) {
+      throw new ConflictException(conflict.reason);
+    }
+
     const row = await this.prisma.teacherAvailability.create({
       data: {
         teacherId,
