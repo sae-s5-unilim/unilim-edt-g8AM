@@ -379,6 +379,7 @@ model RoomAvailability {
   yearId    Int              @map("year_id")
   weekId    Int?             @map("week_id")
   recurrent Boolean          @default(false)
+  seriesId  String?          @map("series_id")
   kind      AvailabilityKind @default(UNAVAILABLE)
   weekday   Weekday
   /// Ex. 08:00.
@@ -391,6 +392,7 @@ model RoomAvailability {
   week Week? @relation(fields: [weekId], references: [id], onDelete: Cascade)
 
   @@index([roomId, yearId])
+  @@index([seriesId])
   @@map("room_availabilities")
 }
 
@@ -399,6 +401,8 @@ model TeacherAvailability {
   id        Int              @id @default(autoincrement())
   teacherId Int              @map("teacher_id")
   weekId    Int?             @map("week_id")
+  recurrent Boolean          @default(false)
+  seriesId  String?          @map("series_id")
   kind      AvailabilityKind @default(UNAVAILABLE)
   weekday   Weekday
   /// Ex. 17:30.
@@ -410,6 +414,7 @@ model TeacherAvailability {
   week    Week?   @relation(fields: [weekId], references: [id], onDelete: Cascade)
 
   @@index([teacherId])
+  @@index([seriesId])
   @@map("teacher_availabilities")
 }
 

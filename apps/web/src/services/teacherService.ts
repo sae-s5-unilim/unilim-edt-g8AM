@@ -1,7 +1,12 @@
 import type { Availability, Teacher as ApiTeacher } from '@unilim-edt/shared';
 import { api, rejectWithMessage } from '@/api/client';
 import type { Teacher, TeacherInput, TeacherUpdateInput, User } from '@/types/models/teachers';
-import { fromLegacyAvailability, toLegacyAvailability, toLegacyTeacher } from '@/services/adapters';
+import {
+  fromLegacyAvailability,
+  groupAvailabilitiesToLegacy,
+  toLegacyAvailability,
+  toLegacyTeacher,
+} from '@/services/adapters';
 
 export const useTeacherService = () => {
   /** Enseignants d'une année : `GET /api/years/:yearId/teachers`. */
@@ -22,11 +27,10 @@ export const useTeacherService = () => {
       return {
         ...legacy,
         user: users.find((u) => u.id === teacher.data.userId) ?? legacy.user,
-        availabilities: availabilities.data.map((a) => ({
-          ...toLegacyAvailability(a),
+        availabilities: groupAvailabilitiesToLegacy(availabilities.data).map((a) => ({
+          ...a,
           name: '',
           teacher_id: teacherId,
-          week_id: a.weekId,
         })),
       };
     } catch (error) {

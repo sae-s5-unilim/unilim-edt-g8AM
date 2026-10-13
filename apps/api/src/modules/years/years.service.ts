@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Alert, Week, Year } from '@unilim-edt/shared';
 import type { createYearSchema } from '@unilim-edt/shared';
@@ -153,6 +154,17 @@ export class YearsService {
           id === null ? null : newId(map, id);
         const mapWeek = (weekId: number | null): number | null => mapOptional(weekMap, weekId);
 
+        const seriesMap = new Map<string, string>();
+        const mapSeries = (oldSeriesId: string | null): string | null => {
+          if (!oldSeriesId) return null;
+          let mapped = seriesMap.get(oldSeriesId);
+          if (!mapped) {
+            mapped = randomUUID();
+            seriesMap.set(oldSeriesId, mapped);
+          }
+          return mapped;
+        };
+
         const teacherMap = new Map<number, number>();
         for (const teacher of source.teachers) {
           const newTeacher = await tx.teacher.create({
@@ -162,6 +174,8 @@ export class YearsService {
               availabilities: {
                 create: teacher.availabilities.map((a) => ({
                   weekId: mapWeek(a.weekId),
+                  recurrent: a.recurrent,
+                  seriesId: mapSeries(a.seriesId),
                   kind: a.kind,
                   weekday: a.weekday,
                   startTime: a.startTime,
@@ -178,6 +192,8 @@ export class YearsService {
             roomId: a.roomId,
             yearId: year.id,
             weekId: mapWeek(a.weekId),
+            recurrent: a.recurrent,
+            seriesId: mapSeries(a.seriesId),
             kind: a.kind,
             weekday: a.weekday,
             startTime: a.startTime,
@@ -271,5 +287,84 @@ export class YearsService {
       message: a.message,
       createdAt: a.createdAt.toISOString(),
     }));
+  }
+
+  async applyRecurringRulesToWeek(weekId: number, yearId: number): Promise<void> {
+    return applyRecurringRulesToWeek(this.prisma, weekId, yearId);
+  }
+}
+
+/**
+ * Applique toutes les règles récurrentes actives (salles et enseignants) à une nouvelle semaine ajoutée à une année.
+ */
+export async function applyRecurringRulesToWeek(
+  prisma: {
+    roomAvailability: {
+      findMany: (args: any) => Promise<any[]>;
+      findFirst: (args: any) => Promise<any>;
+      create: (args: any) => Promise<any>;
+    };
+    teacherAvailability: {
+      findMany: (args: any) => Promise<any[]>;
+      findFirst: (args: any) => Promise<any>;
+      create: (args: any) => Promise<any>;
+    };
+  },
+  weekId: number,
+  yearId: number,
+): Promise<void> {
+  // Salles : trouver les séries récurrentes pour cette année
+  const roomSeries = await prisma.roomAvailability.findMany({
+    where: { yearId, recurrent: true, seriesId: { not: null } },
+    distinct: ['seriesId'],
+  });
+
+  for (const series of roomSeries) {
+    if (!series.seriesId) continue;
+    const exists = await prisma.roomAvailability.findFirst({
+      where: { roomId: series.roomId, yearId, weekId, seriesId: series.seriesId },
+    });
+    if (!exists) {
+      await prisma.roomAvailability.create({
+        data: {
+          roomId: series.roomId,
+          yearId,
+          weekId,
+          recurrent: true,
+          seriesId: series.seriesId,
+          kind: series.kind,
+          weekday: series.weekday,
+          startTime: series.startTime,
+          endTime: series.endTime,
+        },
+      });
+    }
+  }
+
+  // Enseignants : trouver les séries récurrentes pour les enseignants de cette année
+  const teacherSeries = await prisma.teacherAvailability.findMany({
+    where: { teacher: { yearId }, recurrent: true, seriesId: { not: null } },
+    distinct: ['seriesId'],
+  });
+
+  for (const series of teacherSeries) {
+    if (!series.seriesId) continue;
+    const exists = await prisma.teacherAvailability.findFirst({
+      where: { teacherId: series.teacherId, weekId, seriesId: series.seriesId },
+    });
+    if (!exists) {
+      await prisma.teacherAvailability.create({
+        data: {
+          teacherId: series.teacherId,
+          weekId,
+          recurrent: true,
+          seriesId: series.seriesId,
+          kind: series.kind,
+          weekday: series.weekday,
+          startTime: series.startTime,
+          endTime: series.endTime,
+        },
+      });
+    }
   }
 }

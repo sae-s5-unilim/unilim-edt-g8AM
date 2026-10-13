@@ -13,6 +13,7 @@ import type {
 import { fromTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { applyRecurringRulesToWeek } from '../years/years.service';
 
 /** Heure stockée en `time` : Prisma la rend au 1er janvier 1970 en UTC, d'où les `getUTC…`. */
 const toMinutes = (value: Date): number => value.getUTCHours() * 60 + value.getUTCMinutes();
@@ -637,6 +638,7 @@ export class CalendarService {
         });
 
         weekId = newWeek.id;
+        await applyRecurringRulesToWeek(this.prisma, weekId, yearId);
 
         // On l'ajoute au dictionnaire pour que les prochaines lignes du CSV
         // utilisent directement l'ID en mémoire sans refaire d'appel à la BDD

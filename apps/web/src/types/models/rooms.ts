@@ -7,6 +7,7 @@ export type RoomAvailability = Item & {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  series_id?: string | null;
 };
 
 export type RoomAvailabilityInput = {
@@ -16,6 +17,7 @@ export type RoomAvailabilityInput = {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  series_id?: string | null;
 };
 
 export type Room = Item & {
