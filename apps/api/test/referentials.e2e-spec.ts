@@ -1,6 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { ApiError, Group, Promotion, Room, Teaching, Week, Year } from '@unilim-edt/shared';
+import type {
+  ApiError,
+  Availability,
+  Group,
+  Promotion,
+  Room,
+  Teaching,
+  Week,
+  Year,
+} from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -93,7 +102,7 @@ describe('Salles', () => {
     const year = (
       await request(server)
         .post('/api/years')
-        .send({ name: `test-${tag}`, periodicity: 'SEMESTER' })
+        .send({ name: `test-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
     ).body as Year;
     created.yearIds.push(year.id);
 
@@ -116,13 +125,21 @@ describe('Salles', () => {
     const list = await request(server)
       .get(`/api/rooms/${room.id}/availabilities?yearId=${year.id}`)
       .expect(200);
-    expect(list.body).toEqual([
+    const availabilities = bodyOf<Availability[]>(list);
+    expect(availabilities).toHaveLength(2);
+    expect(availabilities.every(({ weekId }) => typeof weekId === 'number')).toBe(true);
+    expect(availabilities).toEqual([
       expect.objectContaining({
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
         kind: 'AVAILABLE',
-        weekId: null,
+      }),
+      expect.objectContaining({
+        weekday: 'TUESDAY',
+        startTime: '17:30',
+        endTime: '19:30',
+        kind: 'AVAILABLE',
       }),
     ]);
   });

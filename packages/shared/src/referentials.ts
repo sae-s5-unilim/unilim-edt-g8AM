@@ -178,7 +178,7 @@ export type UpdateRoom = z.infer<typeof updateRoomSchema>;
 
 export interface Availability {
   id: number;
-  /** Semaine concernée ; absente = toutes les semaines de l'année. */
+  /** Semaine concernée ; les disponibilités récurrentes de salle sont matérialisées par semaine. */
   weekId: number | null;
   kind: AvailabilityKind;
   weekday: Weekday;
@@ -208,6 +208,7 @@ export type CreateAvailability = z.input<typeof createAvailabilitySchema>;
 export const createRoomAvailabilitySchema = availabilityFields
   .extend({ yearId: idSchema })
   .refine(endAfterStart.check, endAfterStart.params);
+/** Une salle récurrente (`weekId: null`) est enregistrée pour chaque semaine de l'année. */
 export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema>;
 
 // ---------------------------------------------------------------------------
