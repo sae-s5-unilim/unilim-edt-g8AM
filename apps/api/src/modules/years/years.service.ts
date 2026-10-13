@@ -202,6 +202,8 @@ export class YearsService {
               teachers: {
                 create: teaching.teachers.map((t) => ({
                   teacherId: newId(teacherMap, t.teacherId),
+                  courseType: t.courseType,
+                  hours: t.hours,
                 })),
               },
               rooms: {
