@@ -4,6 +4,7 @@ import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
 import type { EdtEvent } from '@/types/models/edt';
+import { teacherFullNames } from './teacherNames';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import type { CalendarContent } from '@/types/models/calendars';
@@ -963,14 +964,13 @@ const hasEvents = computed(() => props.events.length > 0);
       <p class="font-bold text-sm mb-1 text-slate-900">
         {{ hoveredEventInfo.event.teaching?.title ?? 'Sans titre' }}
       </p>
-      <p class="text-xs text-slate-600 mb-1">
-        {{ hoveredEventInfo.event.teaching?.apogee_code || 'N/A' }} ·
-        {{ hoveredEventInfo.event.type }}
-      </p>
+      <p class="text-xs text-slate-600 mb-1">{{ hoveredEventInfo.event.type }}</p>
       <p class="text-xs text-slate-600 mb-1">
         {{ hoveredEventInfo.startTime }} - {{ hoveredEventInfo.endTime }}
       </p>
-      <p class="text-xs text-slate-800 mb-0.5 font-medium">{{ hoveredEventInfo.professorNames }}</p>
+      <p class="text-xs text-slate-800 mb-0.5 font-medium">
+        {{ teacherFullNames(hoveredEventInfo.event) }}
+      </p>
       <p class="text-xs text-slate-800 mb-0.5">{{ hoveredEventInfo.event.salle }}</p>
       <p
         v-if="hoveredEventInfo.event.cible && hoveredEventInfo.event.cible.length > 0"

@@ -119,7 +119,7 @@ onMounted(() => {
         <!-- Code et type -->
         <div class="flex-1 p-2">
           <div class="flex justify-between items-center">
-            <div>{{ selectedTeaching.apogee_code }} - {{ selectedTeaching.name }}</div>
+            <div>{{ selectedTeaching.name }}</div>
             <div class="text-purple-700 bg-purple-100 px-2 rounded">CM</div>
           </div>
         </div>
@@ -174,7 +174,7 @@ onMounted(() => {
             class="p-2 hover:bg-gray-100 cursor-pointer"
             @click="selectTeaching(teaching)"
           >
-            {{ teaching.apogee_code }} {{ teaching.name }}
+            {{ teaching.name }}
           </div>
         </div>
       </div>
