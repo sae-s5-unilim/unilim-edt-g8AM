@@ -166,8 +166,11 @@ onMounted(async () => {
 
       <!-- Contenu : disposition en 2 rangées sur écrans xl+, plein écran par onglet sur < xl -->
       <div class="flex flex-col gap-4 sm:gap-6">
-        <!-- Rangée du haut : Enseignants + Salles -->
-        <div class="flex gap-4 sm:gap-6 min-h-[500px] h-[60vh] flex-shrink-0">
+        <!-- Rangée du haut : Enseignants + Salles (masquée sous xl quand l'onglet Enseignements est actif) -->
+        <div
+          class="gap-4 sm:gap-6 min-h-[500px] h-[60vh] flex-shrink-0"
+          :class="activeTab === 'teachings' ? 'hidden xl:flex' : 'flex'"
+        >
           <TeachersListManager
             class="h-full order-1"
             :class="[
