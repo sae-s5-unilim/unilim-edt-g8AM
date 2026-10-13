@@ -235,7 +235,7 @@ async function saveApogeeCodes() {
           </div>
         </div>
       </div>
-      <div class="content w-full flex-1 min-h-0 overflow-y-auto">
+      <div class="content w-full flex-1 min-h-0 overflow-y-auto pb-6">
         <slot />
       </div>
     </div>
