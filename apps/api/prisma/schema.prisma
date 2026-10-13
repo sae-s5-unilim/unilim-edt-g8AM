@@ -378,6 +378,7 @@ model RoomAvailability {
   roomId    Int              @map("room_id")
   yearId    Int              @map("year_id")
   weekId    Int?             @map("week_id")
+  recurrent Boolean          @default(false)
   kind      AvailabilityKind @default(UNAVAILABLE)
   weekday   Weekday
   /// Ex. 08:00.

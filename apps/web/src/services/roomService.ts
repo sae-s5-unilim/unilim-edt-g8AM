@@ -13,7 +13,6 @@ const toLegacyRoom = (room: ApiRoom, availabilities: Availability[] = []): Room 
     ...toLegacyAvailability(a),
     name: '',
     room_id: room.id,
-    week_id: a.weekId,
   })),
 });
 
@@ -45,7 +44,11 @@ async function replaceAvailabilities(
     await api.delete(`/room-availabilities/${a.id}`);
   }
   for (const a of availabilities) {
-    await api.post(`/rooms/${roomId}/availabilities`, { ...fromLegacyAvailability(a), yearId });
+    await api.post(`/rooms/${roomId}/availabilities`, {
+      ...fromLegacyAvailability(a),
+      yearId,
+      recurrent: a.is_recurring ?? false,
+    });
   }
 }
 

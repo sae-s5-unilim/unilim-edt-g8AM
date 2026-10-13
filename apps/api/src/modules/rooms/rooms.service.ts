@@ -74,6 +74,7 @@ export class RoomsService {
         roomId,
         yearId: input.yearId,
         weekId,
+        recurrent: input.recurrent ?? false,
         kind: input.kind,
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),

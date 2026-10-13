@@ -41,7 +41,8 @@ export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id
   day_id_enum: String(WEEKDAYS.indexOf(a.weekday)) as DayIdEnum,
   available_from: a.startTime,
   available_to: a.endTime,
-  is_recurring: a.weekId === null,
+  // Priorité au champ `recurrent` persisté en BDD ; fallback sur weekId === null pour rétrocompat.
+  is_recurring: a.recurrent ?? a.weekId === null,
 });
 
 export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailability => ({

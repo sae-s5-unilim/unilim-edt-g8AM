@@ -180,6 +180,8 @@ export interface Availability {
   id: number;
   /** Semaine concernée ; les disponibilités récurrentes de salle sont matérialisées par semaine. */
   weekId: number | null;
+  /** Vrai si l'indisponibilité a été saisie comme récurrente (s'applique à toutes les semaines). */
+  recurrent?: boolean;
   kind: AvailabilityKind;
   weekday: Weekday;
   startTime: TimeOfDay;
@@ -206,9 +208,9 @@ export type CreateAvailability = z.input<typeof createAvailabilitySchema>;
 
 /** Pour une salle, l'année est précisée (les salles sont communes à toutes les années). */
 export const createRoomAvailabilitySchema = availabilityFields
-  .extend({ yearId: idSchema })
+  .extend({ yearId: idSchema, recurrent: z.boolean().default(false) })
   .refine(endAfterStart.check, endAfterStart.params);
-/** Une salle récurrente (`weekId: null`) est enregistrée pour chaque semaine de l'année. */
+/** Une salle récurrente (`weekId: null` ou `recurrent: true`) est enregistrée pour chaque semaine de l'année. */
 export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema>;
 
 // ---------------------------------------------------------------------------
