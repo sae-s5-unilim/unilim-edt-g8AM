@@ -117,9 +117,21 @@ model Year {
   teachings          Teaching[]
   alerts             Alert[]
   roomAvailabilities RoomAvailability[]
+  hoursOwed          HoursOwed?
 
   @@unique([name, periodicity])
   @@map("years")
+}
+
+model HoursOwed {
+  id                Int    @id @default(autoincrement())
+  referenceHourType String @default("TD")
+  cmCoefficient     Float  @default(1.0)
+  tdCoefficient     Float  @default(1.0)
+  tpCoefficient     Float  @default(1.0)
+
+  yearId            Int    @unique
+  year              Year   @relation(fields: [yearId], references: [id], onDelete: Cascade)
 }
 
 /// Semestre ou trimestre, selon la périodicité de l'année.

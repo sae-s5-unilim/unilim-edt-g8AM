@@ -18,6 +18,7 @@ import { TimetableModule } from './modules/timetable/timetable.module';
 import { UsersModule } from './modules/users/users.module';
 import { YearsModule } from './modules/years/years.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { HoursOwedModule } from './modules/hours-owed/hours-owed.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { PrismaModule } from './prisma/prisma.module';
     StatsModule,
     // Axe « Solveur »
     GenerationsModule,
+    HoursOwedModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },

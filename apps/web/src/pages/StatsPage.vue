@@ -263,7 +263,15 @@ async function exportCsv() {
         total: number;
       }
     > = {};
+  /***
+    const yearConfig = await this.prisma.hoursOwed.findUnique({
+      where: { yearId },
+    });
 
+    const cmCoef = yearConfig?.cmCoefficient;
+    const tdCoef = yearConfig?.tdCoefficient;
+    const tpCoef = yearConfig?.tpCoefficient;
+  ***/
     for (const ligne of lignes) {
       const hours = ligne.durationMinutes / 60;
       if (hours <= 0) continue;
@@ -278,11 +286,16 @@ async function exportCsv() {
         total: 0,
       };
 
-      if (ligne.courseType === 'CM') summary[key].cm += hours;
-      else if (ligne.courseType === 'TD') summary[key].td += hours;
-      else summary[key].tp += hours;
-
-      summary[key].total += hours;
+      if (ligne.courseType === 'CM') {
+        summary[key].cm += hours;
+        summary[key].total += hours * cmCoef;
+      } else if (ligne.courseType === 'TD') {
+        summary[key].td += hours;
+        summary[key].total += hours * tdCoef;
+      } else {
+        summary[key].tp += hours;
+        summary[key].total += hours * tpCoef;
+      }
     }
 
     // Génération des lignes CSV (point-virgule et virgule décimale pour Excel FR)

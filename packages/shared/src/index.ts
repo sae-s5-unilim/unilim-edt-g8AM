@@ -6,3 +6,4 @@ export * from './generation.js';
 export * from './referentials.js';
 export * from './stats.js';
 export * from './timetable.js';
+export * from './hours-owed.js';
