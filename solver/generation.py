@@ -3,7 +3,7 @@ import json
 import math
 import os
 from collections import defaultdict
-from typing import Any, Callable, DefaultDict, Dict, List, Set, Tuple
+from typing import Any, Callable, DefaultDict, Dict, List, Optional, Set, Tuple
 from ortools.sat.python import cp_model
 from models.cours import Cours
 from models.groupe import TypeGroupe
@@ -18,24 +18,38 @@ FILE_NAME = os.environ.get("SOLVER_DEBUG_FILE", "")
 # Gérer jours fériés contrainte et préferences
 # calcul des contraintes de base rapide: dispo inférieur a créneaux
 
-USE_CONSTRAINT_SATURDAY: bool = True
-USE_CONSTRAINT_ASSIGN_EACH_COURSE: bool = True
-USE_CONSTRAINT_ROOM_NO_OVERLAP: bool = True
-USE_CONSTRAINT_TEACHER_NO_OVERLAP: bool = True
-USE_CONSTRAINT_STUDENT_NO_OVERLAP: bool = True
-USE_CONSTRAINT_INDISPO_TEACHERS: bool = True
-USE_CONSTRAINT_INDISPO_ROOMS: bool = True
-USE_CONSTRAINT_ROOM_TOO_SMALL: bool = True
-USE_CONSTRAINT_ROOM_TOO_SMALL_PC: bool = True
-USE_CONSTRAINT_REQUIRED_ROOM: bool = True
-USE_CONSTRAINT_TEACHER_HOURS_LIMIT: bool = True
+# Contraintes et préférences réglables depuis l'écran de génération.
+#
+# Les identifiants sont ceux de `packages/shared/src/generation.ts` (stockés tels quels dans les demandes
+# de génération) et les valeurs ci-dessous en sont les valeurs par défaut : un test vérifie qu'elles ne
+# divergent pas. Une clé absente d'une demande prend sa valeur par défaut.
+# Attention au sens de USE_CONSTRAINT_SATURDAY : activée, elle INTERDIT le samedi (« Pas de samedi »).
+DEFAULT_CONSTRAINTS: Dict[str, bool] = {
+    "USE_CONSTRAINT_SATURDAY": True,
+    "USE_CONSTRAINT_INDISPO_TEACHERS": True,
+    "USE_CONSTRAINT_INDISPO_ROOMS": True,
+    "USE_CONSTRAINT_ROOM_TOO_SMALL": True,
+    "USE_CONSTRAINT_ROOM_TOO_SMALL_PC": True,
+    "USE_CONSTRAINT_REQUIRED_ROOM": True,
+    "USE_CONSTRAINT_TEACHER_HOURS_LIMIT": True,
+    "USE_PREF_CM_MORNING": False,
+    "USE_PREF_17_19H": True,
+    "USE_PREF_GROUP_COURSES": False,
+    "USE_PREF_THURSDAY_AFTERNOON": True,
+    "USE_PREF_COURSES_MORNING": False,
+}
 
-USE_PREF: bool = True
-USE_PREF_CM_MORNING: bool = True
-USE_PREF_17_19H: bool = True
-USE_PREF_GROUP_COURSES: bool = True
-USE_PREF_THURSDAY_AFTERNOON: bool = True
-USE_PREF_COURSES_MORNING: bool = False
+
+def resolve_constraints(constraints: Optional[Dict[str, bool]]) -> Dict[str, bool]:
+    """Valeurs par défaut, complétées par celles de la demande ; une clé inconnue est ignorée."""
+    resolved = dict(DEFAULT_CONSTRAINTS)
+    for key, value in (constraints or {}).items():
+        if key in resolved:
+            resolved[key] = bool(value)
+        else:
+            print(f"Contrainte inconnue ignorée : {key}")
+    return resolved
+
 
 # ------------------------
 # Données générales
@@ -117,39 +131,33 @@ MOTIF_DUREE_INVALIDE = "Durée nulle ou négative : le cours ne peut pas être p
 # Liste des sous-groupes + effectifs par cours
 # Utilise la méthode récursive pour obtenir tous les sous-groupes (incluant les sous-groupes des sous-groupes)
 # ------------------------
-def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_enseignants: List[IndisponibiliteEnseignant], indisponibilites_salles: List[IndisponibiliteSalle], constraints: Dict[str, bool] = None) -> Dict[str, Any]:
+def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_enseignants: List[IndisponibiliteEnseignant], indisponibilites_salles: List[IndisponibiliteSalle], constraints: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
     tic = datetime.datetime.now()
     # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
     model = cp_model.CpModel()
     
-    # Apply constraints if provided, otherwise use defaults
-    if constraints is not None:
-        global USE_CONSTRAINT_SATURDAY, USE_CONSTRAINT_ASSIGN_EACH_COURSE, USE_CONSTRAINT_ROOM_NO_OVERLAP
-        global USE_CONSTRAINT_TEACHER_NO_OVERLAP, USE_CONSTRAINT_STUDENT_NO_OVERLAP, USE_CONSTRAINT_INDISPO_TEACHERS
-        global USE_CONSTRAINT_INDISPO_ROOMS, USE_CONSTRAINT_ROOM_TOO_SMALL, USE_CONSTRAINT_ROOM_TOO_SMALL_PC
-        global USE_CONSTRAINT_REQUIRED_ROOM, USE_CONSTRAINT_TEACHER_HOURS_LIMIT, USE_PREF_CM_MORNING, USE_PREF_17_19H, USE_PREF_GROUP_COURSES
-        global USE_PREF_THURSDAY_AFTERNOON, USE_PREF_COURSES_MORNING, USE_PREF
-        
-        # Always enable overlap constraints (they are mandatory)
-        USE_CONSTRAINT_ASSIGN_EACH_COURSE = True
-        USE_CONSTRAINT_ROOM_NO_OVERLAP = True
-        USE_CONSTRAINT_TEACHER_NO_OVERLAP = True
-        USE_CONSTRAINT_STUDENT_NO_OVERLAP = True
-        USE_PREF = True
-        
-        # Apply optional constraints from the provided dictionary
-        USE_CONSTRAINT_SATURDAY = constraints.get('USE_CONSTRAINT_SATURDAY', False)
-        USE_CONSTRAINT_INDISPO_TEACHERS = constraints.get('USE_CONSTRAINT_INDISPO_TEACHERS', False)
-        USE_CONSTRAINT_INDISPO_ROOMS = constraints.get('USE_CONSTRAINT_INDISPO_ROOMS', False)
-        USE_CONSTRAINT_ROOM_TOO_SMALL = constraints.get('USE_CONSTRAINT_ROOM_TOO_SMALL', False)
-        USE_CONSTRAINT_ROOM_TOO_SMALL_PC = constraints.get('USE_CONSTRAINT_ROOM_TOO_SMALL_PC', False)
-        USE_CONSTRAINT_REQUIRED_ROOM = constraints.get('USE_CONSTRAINT_REQUIRED_ROOM', False)
-        USE_CONSTRAINT_TEACHER_HOURS_LIMIT = constraints.get('USE_CONSTRAINT_TEACHER_HOURS_LIMIT', False)
-        USE_PREF_CM_MORNING = constraints.get('USE_PREF_CM_MORNING', False)
-        USE_PREF_17_19H = constraints.get('USE_PREF_17_19H', False)
-        USE_PREF_GROUP_COURSES = constraints.get('USE_PREF_GROUP_COURSES', False)
-        USE_PREF_THURSDAY_AFTERNOON = constraints.get('USE_PREF_THURSDAY_AFTERNOON', False)
-        USE_PREF_COURSES_MORNING = constraints.get('USE_PREF_COURSES_MORNING', False)
+    # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
+    options = resolve_constraints(constraints)
+    # Toujours appliquées : une seule affectation par cours, pas de chevauchement de salle,
+    # d'enseignant ou de groupe.
+    USE_CONSTRAINT_ASSIGN_EACH_COURSE = True
+    USE_CONSTRAINT_ROOM_NO_OVERLAP = True
+    USE_CONSTRAINT_TEACHER_NO_OVERLAP = True
+    USE_CONSTRAINT_STUDENT_NO_OVERLAP = True
+    USE_PREF = True
+
+    USE_CONSTRAINT_SATURDAY = options["USE_CONSTRAINT_SATURDAY"]
+    USE_CONSTRAINT_INDISPO_TEACHERS = options["USE_CONSTRAINT_INDISPO_TEACHERS"]
+    USE_CONSTRAINT_INDISPO_ROOMS = options["USE_CONSTRAINT_INDISPO_ROOMS"]
+    USE_CONSTRAINT_ROOM_TOO_SMALL = options["USE_CONSTRAINT_ROOM_TOO_SMALL"]
+    USE_CONSTRAINT_ROOM_TOO_SMALL_PC = options["USE_CONSTRAINT_ROOM_TOO_SMALL_PC"]
+    USE_CONSTRAINT_REQUIRED_ROOM = options["USE_CONSTRAINT_REQUIRED_ROOM"]
+    USE_CONSTRAINT_TEACHER_HOURS_LIMIT = options["USE_CONSTRAINT_TEACHER_HOURS_LIMIT"]
+    USE_PREF_CM_MORNING = options["USE_PREF_CM_MORNING"]
+    USE_PREF_17_19H = options["USE_PREF_17_19H"]
+    USE_PREF_GROUP_COURSES = options["USE_PREF_GROUP_COURSES"]
+    USE_PREF_THURSDAY_AFTERNOON = options["USE_PREF_THURSDAY_AFTERNOON"]
+    USE_PREF_COURSES_MORNING = options["USE_PREF_COURSES_MORNING"]
 
     cours_sous_groupes: List[List[str]] = []
     cours_sous_groupes_sets: List[Set[str]] = []
