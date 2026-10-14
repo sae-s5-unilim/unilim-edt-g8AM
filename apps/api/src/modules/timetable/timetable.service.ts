@@ -163,6 +163,7 @@ export class TimetableService {
           : null;
 
     if (
+      ('weekday' in input || 'startTime' in input) &&
       targetWeekday !== null &&
       targetWeekday !== undefined &&
       targetStartTime !== null &&
