@@ -56,11 +56,7 @@ l'arrête une fois la demande en cours terminée.
 | `writer.py`     | Écriture des cours placés, limitée à la promotion demandée            |
 | `generation.py` | Le cœur OR-Tools, repris de l'ancien solveur                          |
 | `models/`       | Les objets manipulés par le cœur (cours, groupes, salles...)          |
-
-`generation.py` et `models/` viennent de `legacy/scripts/timetable-generator/`. Ils n'ont pas
-été réécrits : les contraintes, les préférences et la façon de placer les cours sont les mêmes.
-La seule modification est le fichier de trace, qui n'est plus écrit systématiquement mais
-seulement quand `SOLVER_DEBUG_FILE` le demande.
+| `salles/`       | Contraintes spécifiques aux salles (ex: jumelage multi-salles)        |
 
 ## Contraintes
 
@@ -70,6 +66,10 @@ que `generation.py` attend : les renommer d'un côté demande de le faire des de
 
 Trois contraintes ne se désactivent pas, parce qu'un emploi du temps qui les enfreint n'a pas
 de sens : une salle, un enseignant et un groupe ne peuvent pas être à deux endroits à la fois.
+
+Le jumelage de plusieurs salles pour un même cours (`Cours.nb_salles > 1`) est pris en charge
+dans `salles/jumelage.py` et garantit que toutes les salles sont réservées sur le même créneau,
+avec une capacité cumulée suffisante.
 
 ## Tests
 
@@ -90,5 +90,4 @@ tournent.
 - Les préférences (`USE_PREF_*`) sont reprises telles quelles : leur pondération n'a pas été
   revue, et certaines se contredisent (« tous les cours le matin » et « éviter le jeudi
   après-midi »).
-- Le solveur place un cours dans une seule salle, alors que le modèle en accepte plusieurs.
 - Une demande annulée en cours de route n'est pas prévue : il faut attendre la fin.

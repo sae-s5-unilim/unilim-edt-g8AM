@@ -278,6 +278,7 @@ model Teacher {
 /// Ressource ou SAÉ du programme, avec son volume horaire prévu.
 /// Heures « initiales » : formation initiale ; « continues » : formation continue (facultatif).
 /// CHECK : volumes horaires >= 0
+/// CHECK : nombres de salles (cm/td/tp/sae_rooms_count) >= 1
 model Teaching {
   id               Int      @id @default(autoincrement())
   yearId           Int      @map("year_id")
@@ -291,6 +292,12 @@ model Teaching {
   tdHoursContinued Decimal? @map("td_hours_continued") @db.Decimal(5, 2)
   tpHoursInitial   Decimal  @map("tp_hours_initial") @db.Decimal(5, 2)
   tpHoursContinued Decimal? @map("tp_hours_continued") @db.Decimal(5, 2)
+  /// Nombre de salles occupées en même temps par un cours de ce type (jumelage : un grand
+  /// groupe réparti sur plusieurs salles). 1 = une seule salle. Lu par le solveur.
+  cmRoomsCount     Int      @default(1) @map("cm_rooms_count")
+  tdRoomsCount     Int      @default(1) @map("td_rooms_count")
+  tpRoomsCount     Int      @default(1) @map("tp_rooms_count")
+  saeRoomsCount    Int      @default(1) @map("sae_rooms_count")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
