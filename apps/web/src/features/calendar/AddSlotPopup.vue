@@ -38,11 +38,13 @@ const roomOptions = ref<Array<{ id: number; name: string }>>([]);
 const roomsLoading = ref(false);
 const roomsError = ref<string | null>(null);
 const roomIdToAdd = ref<number | ''>('');
-
+  
 const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
 const teachersLoading = ref(false);
 const teachersError = ref<string | null>(null);
 const teacherIdToAdd = ref<number | ''>('');
+      
+const timeError = ref<string | null>(null);
 
 const slotTypes = ['CM', 'TD', 'TP', 'SAE'];
 
@@ -220,7 +222,15 @@ const canSubmit = computed(() => {
 });
 
 const createSlot = async () => {
+  timeError.value = null;
+
   if (!popupData.value || !canSubmit.value) return;
+
+  if (duration.value % 30) {
+    console.error('Durée invalide du cours');
+    timeError.value = 'La durée du cours doit être une tranche de 30 minutes';
+    return
+  }
 
   try {
     const payload = {
@@ -398,11 +408,12 @@ const createSlot = async () => {
             v-model.number="duration"
             type="number"
             name="duration"
-            min="15"
-            step="15"
+            min="30"
+            step="30"
             placeholder="ex : 60"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
+          <p v-if="timeError" class="text-xs text-rose-600">{{ timeError }}</p>
         </div>
 
         <!-- Évaluation -->
