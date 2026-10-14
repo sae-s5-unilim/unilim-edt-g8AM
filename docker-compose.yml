@@ -77,6 +77,8 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-edt}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-unilim_edt}
       SOLVER_POLL_SECONDS: ${SOLVER_POLL_SECONDS:-2}
+    volumes:
+      - ./solver:/solver
     restart: unless-stopped
     depends_on:
       migrate:
