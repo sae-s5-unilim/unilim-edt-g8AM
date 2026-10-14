@@ -1,0 +1,253 @@
+"""
+Variables de décision : pour chaque cours à placer, un booléen par départ possible (jour, créneau,
+salle). Un départ que les contraintes strictes interdisent n'a pas de variable du tout.
+"""
+
+from __future__ import annotations
+
+from typing import Iterator, List, Set, Tuple
+
+from models.cours import Cours
+from models.jours import Jour
+from models.salle import Salle
+from orchestration.grid import CRANEAUX_COUNT, HORAIRE_TO_INDEX, PAUSE_INDICES, creneaux, duree_en_creneaux, jours, normalize_time
+from orchestration.model import CoursFixe, ModeleEdt
+from orchestration.options import Options
+from orchestration.preferences import collecter_penalites
+from orchestration.unavailabilities import Indisponibilites
+from salles.jumelage import (
+    contraindre_jumelage,
+    creneau_jumelable,
+    motif_aucun_creneau_commun,
+    motif_jumelage_impossible,
+    nb_salles_demandees,
+    salles_eligibles,
+)
+from salles.optimisation import est_un_amphi, salle_autorisee_pour_cours, surplus_capacite_salle
+
+
+def creer_variables(modele: ModeleEdt, salles: List[Salle], indispos: Indisponibilites, options: Options) -> None:
+    """Met de côté les cours déjà placés et crée les départs possibles des autres."""
+    print("Création des variables...")
+    for id_cours, cours_item in enumerate(modele.cours):
+        # Si le cours a déjà un jour et une heure de début, il est déjà placé
+        if cours_item.id_jour is not None and cours_item.heure_debut is not None:
+            # Normaliser le format de l'heure (enlever les secondes si présentes)
+            heure_debut = normalize_time(cours_item.heure_debut)
+            modele.fixed_courses.append(CoursFixe(id_cours, cours_item, cours_item.id_jour, heure_debut))
+            print(f"Cours déjà placé: {cours_item.code} - {cours_item.nom_groupe} -> Jour {cours_item.id_jour}, {heure_debut}")
+            continue
+        _creer_variables_du_cours(modele, id_cours, cours_item, salles, indispos, options)
+
+
+def _departs_possibles(
+    cours_item: Cours, duree_creneaux: int, indispos: Indisponibilites, options: Options
+) -> Iterator[Tuple[int, Jour, int, int]]:
+    """(jour, créneau de début, créneau de fin exclu) compatibles avec le samedi, la pause et les enseignants."""
+    teacher_codes = cours_item.code_enseignants or []
+    for id_jour, jour in enumerate(jours):
+        if jour == Jour.SAMEDI and options.constraint_saturday:
+            continue
+
+        for start_idx in range(0, CRANEAUX_COUNT - duree_creneaux + 1):
+            end_idx = start_idx + duree_creneaux
+            if any(slot in PAUSE_INDICES for slot in range(start_idx, end_idx)):
+                continue
+            if indispos.enseignant_bloque(teacher_codes, id_jour, start_idx, end_idx):
+                continue
+            yield id_jour, jour, start_idx, end_idx
+
+
+def _creer_variables_du_cours(
+    modele: ModeleEdt,
+    id_cours: int,
+    cours_item: Cours,
+    salles: List[Salle],
+    indispos: Indisponibilites,
+    options: Options,
+) -> None:
+    duree_creneaux = duree_en_creneaux(cours_item.duree)
+    if duree_creneaux <= 0:
+        return
+
+    nb_salles = nb_salles_demandees(cours_item)
+    salles_jumelables: List[Salle] = []
+    # Au moins un créneau compatible avec l'enseignant et la pause : sert à distinguer un échec
+    # dû au jumelage d'un échec dû à autre chose (laissé aux diagnostics habituels).
+    creneau_ouvert = False
+    if nb_salles > 1:
+        salles_jumelables = salles_eligibles(cours_item, salles, options.constraint_required_room)
+        motif = motif_jumelage_impossible(
+            cours_item,
+            salles_jumelables,
+            options.constraint_room_too_small,
+            options.constraint_room_too_small_pc,
+        )
+        if motif:
+            modele.jumelage_motifs[id_cours] = motif
+            return
+
+    for id_jour, jour, start_idx, end_idx in _departs_possibles(cours_item, duree_creneaux, indispos, options):
+        slot_range = range(start_idx, end_idx)
+        if nb_salles > 1:
+            creneau_ouvert = True
+            if not _variables_jumelage(
+                modele, id_cours, cours_item, salles_jumelables, id_jour, jour, start_idx, slot_range, indispos, options
+            ):
+                # Pas assez de salles libres ensemble : ce départ n'est pas proposé, même en une salle.
+                continue
+        # Option mono-salle (1 seule salle) :
+        # Toujours proposée si une salle seule disponible suffit à elle-même pour accueillir
+        # l'effectif. Elle n'a aucune pénalité de jumelage, donc CP-SAT la choisira en priorité
+        # absolue face au jumelage si elle est libre.
+        _variables_une_salle(modele, id_cours, cours_item, salles, id_jour, jour, start_idx, slot_range, indispos, options)
+
+    if nb_salles > 1 and creneau_ouvert and not modele.course_assignments[id_cours]:
+        # Des créneaux convenaient à l'enseignant, mais jamais avec N salles libres ensemble.
+        modele.jumelage_motifs[id_cours] = motif_aucun_creneau_commun(cours_item)
+
+
+def _enregistrer_occupation(
+    modele: ModeleEdt, var: object, cours_item: Cours, id_cours: int, id_jour: int, start_idx: int, slot_range: range, options: Options
+) -> None:
+    """Enseignants, public et préférences d'un départ possible : tout sauf la ou les salles."""
+    modele.occuper_enseignants(var, id_jour, cours_item.code_enseignants or [], slot_range)
+    modele.occuper_groupes(var, id_jour, modele.publics[id_cours], slot_range)
+    collecter_penalites(modele.penalites, var, cours_item, id_jour, start_idx, slot_range, options)
+
+
+def _variables_jumelage(
+    modele: ModeleEdt,
+    id_cours: int,
+    cours_item: Cours,
+    salles_jumelables: List[Salle],
+    id_jour: int,
+    jour: Jour,
+    start_idx: int,
+    slot_range: range,
+    indispos: Indisponibilites,
+    options: Options,
+) -> bool:
+    """
+    Cours jumelé : un départ, puis N salles choisies parmi celles libres à ce créneau.
+    Renvoie False quand les salles libres ne suffisent pas : le départ est alors abandonné.
+    """
+    end_idx = slot_range.stop
+    salles_libres = [
+        s for s in salles_jumelables
+        if salle_autorisee_pour_cours(cours_item, s)
+        and not indispos.salle_indisponible(s.numero, id_jour, start_idx, end_idx)
+    ]
+    if not creneau_jumelable(
+        cours_item, salles_libres, options.constraint_room_too_small, options.constraint_room_too_small_pc
+    ):
+        return False
+
+    model = modele.model
+    horaire = creneaux[start_idx]
+    depart = model.NewBoolVar(f"{cours_item.code}_{cours_item.nom_groupe}_{jour}_{horaire}_jumele")
+    salles_choisies = [
+        (s, model.NewBoolVar(f"{cours_item.code}_{cours_item.nom_groupe}_{jour}_{horaire}_{s.numero}"))
+        for s in salles_libres
+    ]
+    contraindre_jumelage(
+        model,
+        depart,
+        salles_choisies,
+        cours_item,
+        options.constraint_room_too_small,
+        options.constraint_room_too_small_pc,
+    )
+    modele.jumelage_vars[(id_cours, id_jour, start_idx)] = (depart, salles_choisies)
+    modele.ajouter_depart(id_cours, id_jour, start_idx, depart)
+    modele.penalites.jumelage.append(depart)
+    # Minimiser le surplus de capacité cumulée des salles jumelées
+    modele.penalites.surplus_capacite.append(
+        sum(s.capacite * var_salle for s, var_salle in salles_choisies) - cours_item.effectif * depart
+    )
+    for s, var_salle in salles_choisies:
+        if est_un_amphi(s):
+            modele.penalites.amphi.append(var_salle)
+
+    for s, var_salle in salles_choisies:
+        modele.occuper_salle(var_salle, id_jour, s.numero, slot_range)
+
+    _enregistrer_occupation(modele, depart, cours_item, id_cours, id_jour, start_idx, slot_range, options)
+    return True
+
+
+def _salle_convient(cours_item: Cours, salle: Salle, options: Options) -> bool:
+    """Contraintes strictes sur la salle d'un cours en une seule salle (hors indisponibilités)."""
+    effectif = cours_item.effectif
+    required_rooms = set(cours_item.salles_requises_str or [])
+    # Contrainte stricte : les amphis sont strictement réservés aux promotions complètes
+    if not salle_autorisee_pour_cours(cours_item, salle):
+        return False
+    if options.constraint_room_too_small and effectif > salle.capacite:
+        return False
+    if options.constraint_required_room and required_rooms and salle.numero not in required_rooms:
+        return False
+    if options.constraint_room_too_small_pc and cours_item.ordinateurs_requis and salle.ordinateurs < effectif / 2:
+        return False
+    return True
+
+
+def _variables_une_salle(
+    modele: ModeleEdt,
+    id_cours: int,
+    cours_item: Cours,
+    salles: List[Salle],
+    id_jour: int,
+    jour: Jour,
+    start_idx: int,
+    slot_range: range,
+    indispos: Indisponibilites,
+    options: Options,
+) -> None:
+    horaire = creneaux[start_idx]
+    for salle in salles:
+        if not _salle_convient(cours_item, salle, options):
+            continue
+        if indispos.salle_indisponible(salle.numero, id_jour, start_idx, slot_range.stop):
+            continue
+
+        var = modele.model.NewBoolVar(f"{cours_item.code}_{cours_item.nom_groupe}_{jour}_{horaire}_{salle.numero}")
+        modele.start_vars[(id_cours, id_jour, start_idx, salle.numero)] = var
+        modele.ajouter_depart(id_cours, id_jour, start_idx, var)
+
+        # Optimisation de la taille : pénaliser le surplus de places pour loger les petits
+        # groupes dans les plus petites salles adaptées selon le nombre de places
+        surplus = surplus_capacite_salle(cours_item, salle)
+        if surplus > 0:
+            modele.penalites.surplus_capacite.append(surplus * var)
+
+        # Prioriser avant tout les salles non-amphis : pénaliser l'utilisation d'un amphi
+        if est_un_amphi(salle):
+            modele.penalites.amphi.append(var)
+
+        modele.occuper_salle(var, id_jour, salle.numero, slot_range)
+        _enregistrer_occupation(modele, var, cours_item, id_cours, id_jour, start_idx, slot_range, options)
+
+
+def bloquer_cours_fixes(modele: ModeleEdt) -> None:
+    """Les cours déjà placés occupent leurs enseignants, leur public et leurs salles."""
+    for fixed in modele.fixed_courses:
+        c = fixed.cours
+        start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
+        if start_idx is None:
+            print(f"Erreur: Créneau {fixed.heure_debut} non trouvé pour cours fixé {c.code}")
+            continue
+
+        end_idx = start_idx + duree_en_creneaux(c.duree)
+        slot_range = range(start_idx, min(end_idx, CRANEAUX_COUNT))
+        # Une constante à 1 par créneau : la place est prise, aucun autre cours ne peut la réclamer.
+        for teacher_code in c.code_enseignants or []:
+            for slot in slot_range:
+                modele.teacher_time_usage[(teacher_code, fixed.id_jour)][slot].append(modele.model.NewConstant(1))
+        groupes: Set[str] = modele.publics[fixed.id_cours]
+        for groupe in groupes:
+            for slot in slot_range:
+                modele.group_time_usage[(groupe, fixed.id_jour)][slot].append(modele.model.NewConstant(1))
+        for salle in c.salles_requises or []:
+            for slot in slot_range:
+                modele.room_time_usage[(fixed.id_jour, salle.numero)][slot].append(modele.model.NewConstant(1))
