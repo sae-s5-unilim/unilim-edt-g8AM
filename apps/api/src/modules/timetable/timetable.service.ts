@@ -48,6 +48,7 @@ function toEntry(row: EntryRow): TimetableEntry {
     durationMinutes: row.durationMinutes,
     isNeutralized: row.isNeutralized,
     isEvaluation: row.isEvaluation,
+    isAutonomous: row.isAutonomous,
     isReplaced: row.isReplaced,
     rooms: row.rooms.map((link) => link.room),
     teachers: row.teachers.map((link) => ({
@@ -139,6 +140,7 @@ export class TimetableService {
         startTime: input.startTime == null ? null : fromTimeOfDay(input.startTime),
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
+        isAutonomous: input.isAutonomous,
         isReplaced: input.isReplaced,
         rooms: { create: input.roomIds.map((roomId) => ({ roomId })) },
         teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },

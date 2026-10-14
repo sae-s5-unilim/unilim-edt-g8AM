@@ -301,6 +301,41 @@ describe('Ajouter un cours à la main', () => {
       })
       .expect(400);
   });
+
+  it('autorise un cours en autonomie', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        isAutonomous: true,
+      })
+      .expect(201);
+
+    const created = bodyOf<TimetableEntry>(res);
+    expect(created.isAutonomous).toBe(true);
+    expect(created.isEvaluation).toBe(false);
+
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${created.id}`)
+      .expect(204);
+  });
+
+  it('refuse un cours à la fois évaluation et en autonomie', async () => {
+    await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        isEvaluation: true,
+        isAutonomous: true,
+      })
+      .expect(400);
+  });
 });
 
 describe('Déplacer un cours', () => {

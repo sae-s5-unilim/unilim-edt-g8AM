@@ -17,6 +17,7 @@ export interface EdtEvent {
   teaching_id?: number;
   is_neutralized?: boolean;
   is_evaluation?: boolean;
+  is_autonomous?: boolean;
   is_replaced?: boolean;
   type?: EdtEventType;
   rooms: Room[];

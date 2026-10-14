@@ -25,8 +25,15 @@ const selectedRoomIds = ref<number[]>([]);
 const selectedTeacherIds = ref<number[]>([]);
 const duration = ref<number>(60);
 const isEvaluation = ref(false);
+const isAutonomous = ref(false);
 const selectedType = ref<string>('CM');
 const showConfirmation = ref(false);
+
+watch(isEvaluation, (newVal) => {
+  if (newVal) {
+    isAutonomous.value = false;
+  }
+});
 
 // Data loading
 const teachings = ref<Teaching[]>([]);
@@ -51,6 +58,7 @@ const initialState = {
   selectedTeacherIds: [] as number[],
   duration: 60,
   isEvaluation: false,
+  isAutonomous: false,
   selectedType: 'CM',
 };
 
@@ -61,6 +69,7 @@ const hasChanges = computed(() => {
     selectedTeacherIds.value.length !== initialState.selectedTeacherIds.length ||
     duration.value !== initialState.duration ||
     isEvaluation.value !== initialState.isEvaluation ||
+    isAutonomous.value !== initialState.isAutonomous ||
     selectedType.value !== initialState.selectedType
   );
 });
@@ -71,6 +80,7 @@ const resetForm = () => {
   selectedTeacherIds.value = [];
   duration.value = 60;
   isEvaluation.value = false;
+  isAutonomous.value = false;
   selectedType.value = 'CM';
   roomIdToAdd.value = '';
   teacherIdToAdd.value = '';
@@ -230,6 +240,7 @@ const createSlot = async () => {
       durationMinutes: duration.value,
       courseType: selectedType.value,
       isEvaluation: isEvaluation.value,
+      isAutonomous: isAutonomous.value,
       isNeutralized: false,
       isReplaced: false,
       roomIds: selectedRoomIds.value,
@@ -424,6 +435,27 @@ const createSlot = async () => {
           <label for="isEvaluationAdd" class="text-sm font-medium text-gray-700 select-none"
             >Est une évaluation</label
           >
+        </div>
+
+        <!-- Autonomie -->
+        <div class="flex items-center gap-2">
+          <input
+            id="isAutonomousAdd"
+            v-model="isAutonomous"
+            type="checkbox"
+            name="is_autonomous"
+            :disabled="isEvaluation"
+            class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          />
+          <label
+            for="isAutonomousAdd"
+            :class="[
+              'text-sm font-medium select-none',
+              isEvaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
+            ]"
+          >
+            Autoriser un cours en autonomie
+          </label>
         </div>
 
         <!-- Info zone d'attente -->

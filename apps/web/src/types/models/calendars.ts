@@ -52,6 +52,10 @@ export interface CalendarContent {
    */
   isEvaluation?: boolean;
   /**
+   * Indique si le cours est en autonomie.
+   */
+  isAutonomous?: boolean;
+  /**
    * Indique si le slot est remplacé.
    */
   isReplaced?: boolean;

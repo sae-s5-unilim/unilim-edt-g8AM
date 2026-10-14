@@ -35,6 +35,7 @@ export interface Slot {
   substituteTeacherId: number | null;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  isAutonomous: boolean;
   isReplaced: boolean;
   /** Salles déclarées possibles pour cet enseignement et ce type de cours. */
   possibleRoomIds: number[];
@@ -81,6 +82,7 @@ export const createSlotSchema = z
     substituteTeacherId: idSchema.nullish(),
     isNeutralized: z.boolean().default(false),
     isEvaluation: z.boolean().default(false),
+    isAutonomous: z.boolean().default(false),
     isReplaced: z.boolean().default(false),
   })
   .refine(
@@ -88,18 +90,28 @@ export const createSlotSchema = z
       [value.promotionId, value.groupId, value.subgroupId].filter((id) => id != null).length === 1,
     { message: 'Un créneau vise un seul public.', path: ['promotionId'] },
   )
-  .refine(audienceMatchesCourseType, { message: AUDIENCE_MESSAGE, path: ['courseType'] });
+  .refine(audienceMatchesCourseType, { message: AUDIENCE_MESSAGE, path: ['courseType'] })
+  .refine((value) => !(value.isEvaluation && value.isAutonomous), {
+    message: 'Un cours en autonomie ne peut pas être une évaluation.',
+    path: ['isAutonomous'],
+  });
 export type CreateSlot = z.infer<typeof createSlotSchema>;
 
 /** Modification d'un créneau : le public et la semaine ne changent pas. */
-export const updateSlotSchema = z.object({
-  durationMinutes: durationMinutesSchema.optional(),
-  teacherIds: z.array(idSchema).optional(),
-  substituteTeacherId: idSchema.nullish(),
-  isNeutralized: z.boolean().optional(),
-  isEvaluation: z.boolean().optional(),
-  isReplaced: z.boolean().optional(),
-});
+export const updateSlotSchema = z
+  .object({
+    durationMinutes: durationMinutesSchema.optional(),
+    teacherIds: z.array(idSchema).optional(),
+    substituteTeacherId: idSchema.nullish(),
+    isNeutralized: z.boolean().optional(),
+    isEvaluation: z.boolean().optional(),
+    isAutonomous: z.boolean().optional(),
+    isReplaced: z.boolean().optional(),
+  })
+  .refine((value) => !(value.isEvaluation && value.isAutonomous), {
+    message: 'Un cours en autonomie ne peut pas être une évaluation.',
+    path: ['isAutonomous'],
+  });
 export type UpdateSlot = z.infer<typeof updateSlotSchema>;
 
 // ---------------------------------------------------------------------------
@@ -134,6 +146,7 @@ export interface PlanningContent {
   substituteId: number | null;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  isAutonomous: boolean;
   isReplaced: boolean;
   weekId: number;
   teachingId: number;
