@@ -182,7 +182,7 @@ async function saveApogeeCodes() {
       <div
         class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 sm:px-2 pt-0 flex-shrink-0"
       >
-        <div class="flex-1 min-w-0 max-w-full overflow-x-auto">
+        <div class="flex-1 min-w-0 max-w-full overflow-x-auto md:overflow-visible">
           <HeaderMenu
             v-if="!isReaderOrExtended && getCurrentSubmenu()"
             :items="getCurrentSubmenu()!"
@@ -235,7 +235,7 @@ async function saveApogeeCodes() {
           </div>
         </div>
       </div>
-      <div class="content w-full flex-1 min-h-0 overflow-y-auto">
+      <div class="content w-full flex-1 min-h-0 overflow-y-auto pb-6">
         <slot />
       </div>
     </div>
