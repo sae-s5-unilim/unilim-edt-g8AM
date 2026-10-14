@@ -1,0 +1,65 @@
+"""
+Contraintes et préférences réglables depuis l'écran de génération.
+
+Les identifiants sont ceux de `packages/shared/src/generation.ts` (stockés tels quels dans les demandes
+de génération) et les valeurs ci-dessous en sont les valeurs par défaut : un test vérifie qu'elles ne
+divergent pas. Une clé absente d'une demande prend sa valeur par défaut.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, Optional
+
+# Attention au sens de USE_CONSTRAINT_SATURDAY : activée, elle INTERDIT le samedi (« Pas de samedi »).
+DEFAULT_CONSTRAINTS: Dict[str, bool] = {
+    "USE_CONSTRAINT_SATURDAY": True,
+    "USE_CONSTRAINT_INDISPO_TEACHERS": True,
+    "USE_CONSTRAINT_INDISPO_ROOMS": True,
+    "USE_CONSTRAINT_ROOM_TOO_SMALL": True,
+    "USE_CONSTRAINT_ROOM_TOO_SMALL_PC": True,
+    "USE_CONSTRAINT_REQUIRED_ROOM": True,
+    "USE_CONSTRAINT_TEACHER_HOURS_LIMIT": True,
+    "USE_PREF_CM_MORNING": False,
+    "USE_PREF_17_19H": True,
+    "USE_PREF_GROUP_COURSES": False,
+    "USE_PREF_THURSDAY_AFTERNOON": True,
+    "USE_PREF_COURSES_MORNING": False,
+}
+
+
+def resolve_constraints(constraints: Optional[Dict[str, bool]]) -> Dict[str, bool]:
+    """Valeurs par défaut, complétées par celles de la demande ; une clé inconnue est ignorée."""
+    resolved = dict(DEFAULT_CONSTRAINTS)
+    for key, value in (constraints or {}).items():
+        if key in resolved:
+            resolved[key] = bool(value)
+        else:
+            print(f"Contrainte inconnue ignorée : {key}")
+    return resolved
+
+
+@dataclass(frozen=True)
+class Options:
+    """
+    Les réglages d'une génération. Un champ par identifiant : `USE_CONSTRAINT_SATURDAY` devient
+    `constraint_saturday`. Une faute de frappe sur un nom est une erreur, pas un `False` silencieux.
+    """
+
+    constraint_saturday: bool
+    constraint_indispo_teachers: bool
+    constraint_indispo_rooms: bool
+    constraint_room_too_small: bool
+    constraint_room_too_small_pc: bool
+    constraint_required_room: bool
+    constraint_teacher_hours_limit: bool
+    pref_cm_morning: bool
+    pref_17_19h: bool
+    pref_group_courses: bool
+    pref_thursday_afternoon: bool
+    pref_courses_morning: bool
+
+    @classmethod
+    def depuis_demande(cls, constraints: Optional[Dict[str, bool]]) -> "Options":
+        resolved = resolve_constraints(constraints)
+        return cls(**{key.removeprefix("USE_").lower(): value for key, value in resolved.items()})
