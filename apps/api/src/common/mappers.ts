@@ -25,6 +25,7 @@ export function toAvailability(row: {
   id: number;
   weekId: number | null;
   kind: Availability['kind'];
+  nature: Availability['nature'];
   weekday: Availability['weekday'];
   startTime: Date;
   endTime: Date;
@@ -33,6 +34,7 @@ export function toAvailability(row: {
     id: row.id,
     weekId: row.weekId,
     kind: row.kind,
+    nature: row.nature,
     weekday: row.weekday,
     startTime: toTimeOfDay(row.startTime),
     endTime: toTimeOfDay(row.endTime),

@@ -260,36 +260,42 @@ def load_courses(
     return courses
 
 
-def _to_unavailable_ranges(rows: List[Dict[str, Any]]) -> Dict[Tuple[str, str], List[Tuple[str, str]]]:
+def _to_unavailable_ranges(
+    rows: List[Dict[str, Any]],
+) -> Dict[Tuple[str, str], List[Tuple[str, str, str]]]:
     """
     Plages saisies -> plages d'indisponibilité, par (clé, jour).
 
     La base conserve la saisie telle quelle : « disponible de 8 h à 12 h » ou « indisponible
     de 14 h à 16 h ». Le solveur ne connaît que l'indisponibilité, donc une journée décrite en
     « disponible » devient tout ce qui reste en dehors des plages déclarées.
+    Chaque plage porte sa nature ('STRICT' ou 'FLEXIBLE').
     """
-    available: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
-    unavailable: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
+    available: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
+    unavailable: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
 
     for row in rows:
         key = (row["key"], row["weekday"])
-        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]))
+        nature = (row.get("nature") or "STRICT").upper()
+        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
         target = available if row["kind"] == "available" else unavailable
         target.setdefault(key, []).append(span)
 
-    result: Dict[Tuple[str, str], List[Tuple[str, str]]] = {
+    result: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {
         key: list(spans) for key, spans in unavailable.items()
     }
 
     for key, spans in available.items():
-        gaps: List[Tuple[str, str]] = []
+        gaps: List[Tuple[str, str, str]] = []
         cursor = DAY_START
-        for start, end in sorted(spans):
+        sorted_spans = sorted(spans, key=lambda s: s[0])
+        for start, end, nature in sorted_spans:
             if start > cursor:
-                gaps.append((cursor, start))
+                gaps.append((cursor, start, nature))
             cursor = max(cursor, end)
         if cursor < DAY_END:
-            gaps.append((cursor, DAY_END))
+            last_nature = sorted_spans[-1][2] if sorted_spans else "STRICT"
+            gaps.append((cursor, DAY_END, last_nature))
         result.setdefault(key, []).extend(gaps)
 
     return result
@@ -308,7 +314,7 @@ def load_teacher_unavailabilities(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT u.acronym AS key, ta.weekday, ta.kind, ta.start_time, ta.end_time
+            SELECT u.acronym AS key, ta.weekday, ta.kind, ta.nature, ta.start_time, ta.end_time
               FROM teacher_availabilities ta
               JOIN teachers te ON te.id = ta.teacher_id
               JOIN users u ON u.id = te.user_id
@@ -324,6 +330,7 @@ def load_teacher_unavailabilities(
             SELECT u.acronym AS key,
                    te.weekday,
                    'unavailable' AS kind,
+                   'strict' AS nature,
                    te.start_time,
                    (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
               FROM timetable_entries te
@@ -344,8 +351,8 @@ def load_teacher_unavailabilities(
         jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
         if jour is None:
             continue
-        for start, end in spans:
-            result.append(IndisponibiliteEnseignant(0, acronym, jour, start, end))
+        for start, end, nature in spans:
+            result.append(IndisponibiliteEnseignant(0, acronym, jour, start, end, nature=nature))
     return result
 
 
@@ -358,7 +365,7 @@ def load_room_unavailabilities(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT r.name AS key, ra.weekday, ra.kind, ra.start_time, ra.end_time
+            SELECT r.name AS key, ra.weekday, ra.kind, ra.nature, ra.start_time, ra.end_time
               FROM room_availabilities ra
               JOIN rooms r ON r.id = ra.room_id
              WHERE ra.year_id = %s
@@ -373,6 +380,7 @@ def load_room_unavailabilities(
             SELECT r.name AS key,
                    te.weekday,
                    'unavailable' AS kind,
+                   'strict' AS nature,
                    te.start_time,
                    (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
               FROM timetable_entries te
@@ -392,8 +400,8 @@ def load_room_unavailabilities(
         jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
         if jour is None:
             continue
-        for start, end in spans:
-            result.append(IndisponibiliteSalle(0, room_name, jour, start, end))
+        for start, end, nature in spans:
+            result.append(IndisponibiliteSalle(0, room_name, jour, start, end, nature=nature))
     return result
 
 

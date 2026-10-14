@@ -221,15 +221,29 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
     jour_to_index = {jour: idx for idx, jour in enumerate(jours)}
     pause_indices = {HORAIRE_TO_INDEX[p] for p in pause_interdite if p in HORAIRE_TO_INDEX}
 
-    teacher_unavailability = _build_unavailability_map(
-        indisponibilites_enseignants,
+    teacher_unavailability_strict = _build_unavailability_map(
+        [i for i in indisponibilites_enseignants if getattr(i, "nature", "STRICT") == "STRICT"],
         lambda indispo: indispo.enseignant_code,
         "enseignant",
         jour_to_index,
     ) if USE_CONSTRAINT_INDISPO_TEACHERS else {}
 
-    room_unavailability = _build_unavailability_map(
-        indisponibilites_salles,
+    teacher_unavailability_flexible = _build_unavailability_map(
+        [i for i in indisponibilites_enseignants if getattr(i, "nature", "STRICT") == "FLEXIBLE"],
+        lambda indispo: indispo.enseignant_code,
+        "enseignant",
+        jour_to_index,
+    ) if USE_CONSTRAINT_INDISPO_TEACHERS else {}
+
+    room_unavailability_strict = _build_unavailability_map(
+        [i for i in indisponibilites_salles if getattr(i, "nature", "STRICT") == "STRICT"],
+        lambda indispo: indispo.salle_numero,
+        "salle",
+        jour_to_index,
+    ) if USE_CONSTRAINT_INDISPO_ROOMS else {}
+
+    room_unavailability_flexible = _build_unavailability_map(
+        [i for i in indisponibilites_salles if getattr(i, "nature", "STRICT") == "FLEXIBLE"],
         lambda indispo: indispo.salle_numero,
         "salle",
         jour_to_index,
@@ -258,6 +272,7 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
     penalite_trous: List[cp_model.IntVar] = []
     penalite_jeudi_aprem: List[cp_model.IntVar] = []
     penalite_cm_matin: List[cp_model.IntVar] = []
+    penalite_indispo_flexible: List[cp_model.IntVar] = []
 
     indices_debut = {i for i, h in enumerate(creneaux) if h < "10:30"}
     indices_tardifs = {i for i, h in enumerate(creneaux) if "17:30" <= h <= "19:30"}

@@ -51,12 +51,20 @@ enum CourseType {
   @@map("course_type")
 }
 
-/// Nature d'une plage saisie pour une salle ou un enseignant.
+/// Type d'une plage saisie pour une salle ou un enseignant (disponible ou indisponible).
 enum AvailabilityKind {
   AVAILABLE   @map("available")
   UNAVAILABLE @map("unavailable")
 
   @@map("availability_kind")
+}
+
+/// Nature d'une plage saisie : stricte (infranchissable) ou flexible (souhaitée).
+enum AvailabilityNature {
+  STRICT   @map("strict")
+  FLEXIBLE @map("flexible")
+
+  @@map("availability_nature")
 }
 
 enum Weekday {
@@ -374,16 +382,17 @@ model TeachingRoom {
 // ---------------------------------------------------------------------------
 
 model RoomAvailability {
-  id        Int              @id @default(autoincrement())
-  roomId    Int              @map("room_id")
-  yearId    Int              @map("year_id")
-  weekId    Int?             @map("week_id")
-  kind      AvailabilityKind @default(UNAVAILABLE)
+  id        Int                @id @default(autoincrement())
+  roomId    Int                @map("room_id")
+  yearId    Int                @map("year_id")
+  weekId    Int?               @map("week_id")
+  kind      AvailabilityKind   @default(UNAVAILABLE)
+  nature    AvailabilityNature @default(STRICT)
   weekday   Weekday
   /// Ex. 08:00.
-  startTime DateTime         @map("start_time") @db.Time(0)
+  startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 12:30.
-  endTime   DateTime         @map("end_time") @db.Time(0)
+  endTime   DateTime           @map("end_time") @db.Time(0)
 
   room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
   year Year  @relation(fields: [yearId], references: [id], onDelete: Cascade)
@@ -395,15 +404,16 @@ model RoomAvailability {
 
 /// Même principe que pour les salles ; l'année est celle de l'enseignant.
 model TeacherAvailability {
-  id        Int              @id @default(autoincrement())
-  teacherId Int              @map("teacher_id")
-  weekId    Int?             @map("week_id")
-  kind      AvailabilityKind @default(UNAVAILABLE)
+  id        Int                @id @default(autoincrement())
+  teacherId Int                @map("teacher_id")
+  weekId    Int?               @map("week_id")
+  kind      AvailabilityKind   @default(UNAVAILABLE)
+  nature    AvailabilityNature @default(STRICT)
   weekday   Weekday
   /// Ex. 17:30.
-  startTime DateTime         @map("start_time") @db.Time(0)
+  startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 19:30.
-  endTime   DateTime         @map("end_time") @db.Time(0)
+  endTime   DateTime           @map("end_time") @db.Time(0)
 
   teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   week    Week?   @relation(fields: [weekId], references: [id], onDelete: Cascade)

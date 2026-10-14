@@ -434,7 +434,7 @@ export class TimetableService {
           let hasTeacherUnavailability = false;
           for (const teacherId of targetTeacherIds) {
             const rules = teacherAvailabilities.filter(
-              (r) => r.teacherId === teacherId && r.weekday === weekday,
+              (r) => r.teacherId === teacherId && r.weekday === weekday && r.nature === 'STRICT',
             );
             const unavailableRules = rules.filter((r) => r.kind === 'UNAVAILABLE');
             for (const rule of unavailableRules) {
@@ -471,7 +471,7 @@ export class TimetableService {
           if (targetRoomIds.length > 0) {
             for (const roomId of targetRoomIds) {
               const rules = roomAvailabilities.filter(
-                (r) => r.roomId === roomId && r.weekday === weekday,
+                (r) => r.roomId === roomId && r.weekday === weekday && r.nature === 'STRICT',
               );
               for (const rule of rules.filter((r) => r.kind === 'UNAVAILABLE')) {
                 const ruleStart =

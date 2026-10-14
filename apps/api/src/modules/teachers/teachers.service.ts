@@ -233,6 +233,7 @@ export class TeachersService {
         teacherId,
         weekId: input.weekId,
         kind: input.kind,
+        nature: input.nature ?? 'STRICT',
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),

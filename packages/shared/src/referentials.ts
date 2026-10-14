@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import {
   availabilityKindSchema,
+  availabilityNatureSchema,
   courseTypeSchema,
   idSchema,
   periodicitySchema,
@@ -17,6 +18,7 @@ import {
   timeOfDaySchema,
   weekdaySchema,
   type AvailabilityKind,
+  type AvailabilityNature,
   type CourseType,
   type Periodicity,
   type Role,
@@ -181,6 +183,7 @@ export interface Availability {
   /** Semaine concernée ; les disponibilités récurrentes de salle sont matérialisées par semaine. */
   weekId: number | null;
   kind: AvailabilityKind;
+  nature: AvailabilityNature;
   weekday: Weekday;
   startTime: TimeOfDay;
   endTime: TimeOfDay;
@@ -189,6 +192,7 @@ export interface Availability {
 const availabilityFields = z.object({
   weekId: idSchema.nullable().default(null),
   kind: availabilityKindSchema.default('UNAVAILABLE'),
+  nature: availabilityNatureSchema.default('STRICT'),
   weekday: weekdaySchema,
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,

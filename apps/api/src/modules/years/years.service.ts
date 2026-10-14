@@ -163,6 +163,7 @@ export class YearsService {
                 create: teacher.availabilities.map((a) => ({
                   weekId: mapWeek(a.weekId),
                   kind: a.kind,
+                  nature: a.nature,
                   weekday: a.weekday,
                   startTime: a.startTime,
                   endTime: a.endTime,
@@ -179,6 +180,7 @@ export class YearsService {
             yearId: year.id,
             weekId: mapWeek(a.weekId),
             kind: a.kind,
+            nature: a.nature,
             weekday: a.weekday,
             startTime: a.startTime,
             endTime: a.endTime,
