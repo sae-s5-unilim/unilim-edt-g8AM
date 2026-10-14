@@ -38,6 +38,7 @@ export function buildTeacherHoursCsv(
       td: number;
       tp: number;
       total: number;
+      totalEqTD: number;
     }
   > = {};
 
@@ -62,11 +63,20 @@ export function buildTeacherHoursCsv(
         td: 0,
         tp: 0,
         total: 0,
+        totalEqTD: 0,
       };
 
-      if (ligne.courseType === 'CM') summary[key].cm += hours;
-      else if (ligne.courseType === 'TD') summary[key].td += hours;
-      else summary[key].tp += hours;
+      // Équivalent TD : CM × 1,5, TD × 1, le reste (TP, SAÉ) × 2/3. Calculé, pas encore écrit dans le CSV.
+      if (ligne.courseType === 'CM') {
+        summary[key].cm += hours;
+        summary[key].totalEqTD += hours * 1.5;
+      } else if (ligne.courseType === 'TD') {
+        summary[key].td += hours;
+        summary[key].totalEqTD += hours;
+      } else {
+        summary[key].tp += hours;
+        summary[key].totalEqTD += hours * (2 / 3);
+      }
 
       summary[key].total += hours;
     }
@@ -120,4 +130,3 @@ export function buildTeacherHoursCsv(
     totalHoursRows,
   };
 }
-

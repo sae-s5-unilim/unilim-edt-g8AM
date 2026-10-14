@@ -51,6 +51,22 @@ def _hhmm(value: Any) -> str:
     return str(value)[:5]
 
 
+# Colonne de `teachings` qui donne le nombre de salles, selon le type du créneau.
+ROOMS_COUNT_COLUMN: Dict[str, str] = {
+    "CM": "cm_rooms_count",
+    "TD": "td_rooms_count",
+    "TP": "tp_rooms_count",
+    "SAE": "sae_rooms_count",
+}
+
+
+def _rooms_count(row: Dict[str, Any]) -> int:
+    """Nombre de salles voulu pour ce créneau (jumelage) ; 1 si absent ou incohérent."""
+    column = ROOMS_COUNT_COLUMN.get(row["course_type"])
+    value = row.get(column) if column else None
+    return value if isinstance(value, int) and value >= 1 else 1
+
+
 def load_rooms(conn: Connection) -> List[Salle]:
     with conn.cursor() as cur:
         cur.execute(
@@ -168,6 +184,10 @@ def load_courses(
                    t.id   AS teaching_id,
                    t.apogee_code,
                    t.title,
+                   t.cm_rooms_count,
+                   t.td_rooms_count,
+                   t.tp_rooms_count,
+                   t.sae_rooms_count,
                    te.weekday,
                    te.start_time
               FROM slots s
@@ -252,7 +272,7 @@ def load_courses(
                 row["duration_minutes"] / 60,
                 required_rooms,
                 False,
-                1,
+                _rooms_count(row),
                 day_index,
                 start_time,
             )

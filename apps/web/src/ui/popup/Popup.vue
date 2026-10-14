@@ -13,11 +13,11 @@ const emit = defineEmits(['close']);
 <template>
   <div
     v-if="show"
-    class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+    class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 py-5"
   >
     <div
       :class="[
-        'rounded-2xl p-6 bg-white flex flex-col gap-4 w-full',
+        'max-h-full rounded-2xl p-6 bg-white flex flex-col gap-4 w-full',
         customClass || 'max-w-[400px]',
       ]"
     >
@@ -34,7 +34,7 @@ const emit = defineEmits(['close']);
       </div>
 
       <!-- Content -->
-      <div class="flex-1">
+      <div class="flex-1 overflow-y-auto px-2">
         <slot name="content">
           <slot />
         </slot>

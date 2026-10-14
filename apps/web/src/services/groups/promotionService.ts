@@ -2,6 +2,8 @@ import type { Promotion as ApiPromotion, Year } from '@unilim-edt/shared';
 import { api, rejectWithMessage } from '@/api/client';
 import type { Promotion } from '@/types/models/groups';
 import { toLegacyPromotion } from '@/services/groups/legacy';
+import { toPeriods } from '@/services/adapters';
+import type { Period } from '@/types/models/periods';
 
 type PromotionPayload = {
   name: string;
@@ -25,6 +27,19 @@ export const usePromotionService = () => {
         periodNumbers(yearId),
       ]);
       return promotions.data.map((p) => toLegacyPromotion(p, numbers));
+    } catch (error) {
+      return rejectWithMessage(error);
+    }
+  };
+
+  /** Périodes suivies par une promotion, nommées selon la périodicité de son année. */
+  const getPeriods = async (promotionId: number, forceRefresh = false): Promise<Period[]> => {
+    try {
+      const cache = forceRefresh ? false : undefined;
+      const promotion = (await api.get<ApiPromotion>(`/promotions/${promotionId}`, { cache })).data;
+      const year = (await api.get<Year>(`/years/${promotion.yearId}`, { cache })).data;
+      const periodIds = new Set(promotion.periodIds);
+      return toPeriods(year).filter((p) => periodIds.has(p.id));
     } catch (error) {
       return rejectWithMessage(error);
     }
@@ -71,5 +86,12 @@ export const usePromotionService = () => {
       .then(() => undefined)
       .catch(rejectWithMessage);
 
-  return { getPromotions, getPromotion, addPromotion, updatePromotion, deletePromotion };
+  return {
+    getPromotions,
+    getPeriods,
+    getPromotion,
+    addPromotion,
+    updatePromotion,
+    deletePromotion,
+  };
 };

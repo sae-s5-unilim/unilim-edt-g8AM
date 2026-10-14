@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, toRefs } from 'vue';
-import type {
-  StatLine,
-  TeacherHoursRow,
-  Week as ApiWeek,
-  YearStats,
-} from '@unilim-edt/shared';
+import type { StatLine, TeacherHoursRow, Week as ApiWeek, YearStats } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import MainLayout from '@/layouts/MainLayout.vue';
 import {
