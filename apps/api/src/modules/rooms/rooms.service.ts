@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type {
   Availability,
   CreateRoom,
   createRoomAvailabilitySchema,
   Room,
+  updateAvailabilitySeriesSchema,
   UpdateRoom,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
@@ -58,22 +60,27 @@ export class RoomsService {
   ): Promise<Availability[]> {
     await this.prisma.room.findUniqueOrThrow({ where: { id: roomId }, select: { id: true } });
     await this.prisma.year.findUniqueOrThrow({ where: { id: input.yearId }, select: { id: true } });
-    const weekIds =
-      input.weekId === null
-        ? (
-            await this.prisma.week.findMany({
-              where: { yearId: input.yearId },
-              select: { id: true },
-              orderBy: { number: 'asc' },
-            })
-          ).map((week) => week.id)
-        : [input.weekId];
+
+    const isRecurring = input.weekId === null || input.recurrent;
+    const seriesId = isRecurring ? (input.seriesId ?? randomUUID()) : null;
+
+    const weekIds = isRecurring
+      ? (
+          await this.prisma.week.findMany({
+            where: { yearId: input.yearId },
+            select: { id: true },
+            orderBy: { number: 'asc' },
+          })
+        ).map((week) => week.id)
+      : [input.weekId as number];
 
     await this.prisma.roomAvailability.createMany({
       data: weekIds.map((weekId) => ({
         roomId,
         yearId: input.yearId,
         weekId,
+        recurrent: isRecurring,
+        seriesId,
         kind: input.kind,
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
@@ -90,6 +97,7 @@ export class RoomsService {
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),
+        ...(seriesId ? { seriesId } : {}),
       },
       orderBy: { weekId: 'asc' },
     });
@@ -98,5 +106,29 @@ export class RoomsService {
 
   async removeAvailability(id: number): Promise<void> {
     await this.prisma.roomAvailability.delete({ where: { id } });
+  }
+
+  async removeSeries(seriesId: string): Promise<void> {
+    await this.prisma.roomAvailability.deleteMany({ where: { seriesId } });
+  }
+
+  async updateSeries(
+    seriesId: string,
+    input: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability[]> {
+    await this.prisma.roomAvailability.updateMany({
+      where: { seriesId },
+      data: {
+        kind: input.kind,
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+      },
+    });
+    const rows = await this.prisma.roomAvailability.findMany({
+      where: { seriesId },
+      orderBy: { weekId: 'asc' },
+    });
+    return rows.map(toAvailability);
   }
 }

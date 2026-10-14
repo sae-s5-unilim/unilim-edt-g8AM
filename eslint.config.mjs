@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/coverage/**',
       'apps/api/src/generated/**',
       '**/.agents/**',
+      '**/.venv/**',
     ],
   },
   js.configs.recommended,

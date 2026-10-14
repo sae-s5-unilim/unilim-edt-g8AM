@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import type { Availability } from '@unilim-edt/shared';
+import { fromLegacyAvailability, groupAvailabilitiesToLegacy } from './adapters';
+
+describe('adapters - availabilities', () => {
+  it('regroupe les lignes d’une même série récurrente en une seule disponibilité pour l’affichage', () => {
+    const rows: Availability[] = [
+      {
+        id: 101,
+        weekId: 1,
+        recurrent: true,
+        seriesId: 'serie-uuid-1',
+        kind: 'UNAVAILABLE',
+        weekday: 'TUESDAY',
+        startTime: '17:30',
+        endTime: '19:30',
+      },
+      {
+        id: 102,
+        weekId: 2,
+        recurrent: true,
+        seriesId: 'serie-uuid-1',
+        kind: 'UNAVAILABLE',
+        weekday: 'TUESDAY',
+        startTime: '17:30',
+        endTime: '19:30',
+      },
+      {
+        id: 103,
+        weekId: 3,
+        recurrent: true,
+        seriesId: 'serie-uuid-1',
+        kind: 'UNAVAILABLE',
+        weekday: 'TUESDAY',
+        startTime: '17:30',
+        endTime: '19:30',
+      },
+    ];
+
+    const grouped = groupAvailabilitiesToLegacy(rows);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toEqual({
+      id: 101,
+      week_id: null,
+      day_id_enum: '1', // Mardi
+      available_from: '17:30',
+      available_to: '19:30',
+      is_recurring: true,
+      series_id: 'serie-uuid-1',
+    });
+  });
+
+  it('préserve les disponibilités exceptionnelles par semaine', () => {
+    const rows: Availability[] = [
+      {
+        id: 201,
+        weekId: 4,
+        recurrent: false,
+        seriesId: null,
+        kind: 'UNAVAILABLE',
+        weekday: 'THURSDAY',
+        startTime: '08:00',
+        endTime: '12:00',
+      },
+    ];
+
+    const grouped = groupAvailabilitiesToLegacy(rows);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toEqual({
+      id: 201,
+      week_id: 4,
+      day_id_enum: '3', // Jeudi
+      available_from: '08:00',
+      available_to: '12:00',
+      is_recurring: false,
+      series_id: null,
+    });
+  });
+
+  it('gère un mélange de règles récurrentes et d’exceptions ponctuelles', () => {
+    const rows: Availability[] = [
+      {
+        id: 1,
+        weekId: 1,
+        recurrent: true,
+        seriesId: 's1',
+        kind: 'UNAVAILABLE',
+        weekday: 'MONDAY',
+        startTime: '08:00',
+        endTime: '10:00',
+      },
+      {
+        id: 2,
+        weekId: 2,
+        recurrent: true,
+        seriesId: 's1',
+        kind: 'UNAVAILABLE',
+        weekday: 'MONDAY',
+        startTime: '08:00',
+        endTime: '10:00',
+      },
+      {
+        id: 3,
+        weekId: 1,
+        recurrent: false,
+        seriesId: null,
+        kind: 'UNAVAILABLE',
+        weekday: 'FRIDAY',
+        startTime: '14:00',
+        endTime: '18:00',
+      },
+    ];
+
+    const grouped = groupAvailabilitiesToLegacy(rows);
+    expect(grouped).toHaveLength(2);
+    expect(grouped.find((g) => g.is_recurring)?.series_id).toBe('s1');
+    expect(grouped.find((g) => !g.is_recurring)?.week_id).toBe(1);
+  });
+
+  it('fromLegacyAvailability transmet recurrent et seriesId au format attendu par l’API', () => {
+    const payload = fromLegacyAvailability({
+      day_id_enum: '0',
+      available_from: '08:00:00',
+      available_to: '10:00:00',
+      is_recurring: true,
+      series_id: 's-abc',
+      week_id: null,
+    });
+
+    expect(payload).toEqual({
+      weekId: null,
+      recurrent: true,
+      seriesId: 's-abc',
+      kind: 'UNAVAILABLE',
+      weekday: 'MONDAY',
+      startTime: '08:00',
+      endTime: '10:00',
+    });
+  });
+});
