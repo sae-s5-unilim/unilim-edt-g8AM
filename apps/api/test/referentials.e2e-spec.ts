@@ -330,6 +330,7 @@ describe('Année, promotions, groupes, enseignements', () => {
     expect(teacherAvailList.every((a) => a.recurrent === true)).toBe(true);
     const teacherSeriesId = teacherAvailList[0]!.seriesId;
     expect(teacherSeriesId).toBeDefined();
+    expect(teacherAvailList.every((a) => a.seriesId === teacherSeriesId)).toBe(true);
 
     // Modification de la série enseignant
     const updatedTeacherSeries = await request(server)
