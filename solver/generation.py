@@ -316,12 +316,20 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                 if USE_CONSTRAINT_INDISPO_TEACHERS:
                     teacher_blocked = False
                     for teacher_code in teacher_codes:
-                        slots = teacher_unavailability.get((teacher_code, id_jour))
+                        slots = teacher_unavailability_strict.get((teacher_code, id_jour))
                         if slots and _has_overlap(slots, start_idx, end_idx):
                             teacher_blocked = True
                             break
                     if teacher_blocked:
                         continue
+
+                teacher_flexible = False
+                if USE_CONSTRAINT_INDISPO_TEACHERS:
+                    for teacher_code in teacher_codes:
+                        slots = teacher_unavailability_flexible.get((teacher_code, id_jour))
+                        if slots and _has_overlap(slots, start_idx, end_idx):
+                            teacher_flexible = True
+                            break
 
                 horaire = creneaux[start_idx]
                 for salle in salles:
@@ -332,9 +340,15 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                     if USE_CONSTRAINT_ROOM_TOO_SMALL_PC and ordinateurs_requis and salle.ordinateurs < effectif / 2:
                         continue
                     if USE_CONSTRAINT_INDISPO_ROOMS:
-                        salle_slots = room_unavailability.get((salle.numero, id_jour))
+                        salle_slots = room_unavailability_strict.get((salle.numero, id_jour))
                         if salle_slots and _has_overlap(salle_slots, start_idx, end_idx):
                             continue
+
+                    room_flexible = False
+                    if USE_CONSTRAINT_INDISPO_ROOMS:
+                        salle_slots = room_unavailability_flexible.get((salle.numero, id_jour))
+                        if salle_slots and _has_overlap(salle_slots, start_idx, end_idx):
+                            room_flexible = True
 
                     key = (id_cours, id_jour, start_idx, salle.numero)
                     var = model.NewBoolVar(
@@ -343,6 +357,9 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
                     start_vars[key] = var
                     course_assignments[id_cours].append(var)
                     course_day_start_map[(id_cours, id_jour, start_idx)].append(var)
+
+                    if teacher_flexible or room_flexible:
+                        penalite_indispo_flexible.append(var)
 
                     if USE_CONSTRAINT_ROOM_NO_OVERLAP:
                         room_slots = room_time_usage[(id_jour, salle.numero)]
@@ -529,6 +546,8 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
             print("- Pas de cours le jeudi après-midi")
         if USE_PREF_CM_MORNING:
             print("- Favoriser les CM le matin")
+        if penalite_indispo_flexible:
+            print("- Éviter les plages souhaitées / flexibles")
 
         model.Minimize(
             10 * sum(penalite_tardifs)
@@ -536,7 +555,10 @@ def do_generation(cours: List[Cours], salles: List[Salle], indisponibilites_ense
             + 3 * sum(penalite_trous)
             + 8 * sum(penalite_jeudi_aprem)
             - 10 * sum(penalite_cm_matin)
+            + 50 * sum(penalite_indispo_flexible)
         )
+    elif penalite_indispo_flexible:
+        model.Minimize(50 * sum(penalite_indispo_flexible))
 
 
 

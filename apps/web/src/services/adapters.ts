@@ -8,6 +8,7 @@
  */
 import type {
   Availability,
+  AvailabilityNature,
   CreateAvailability,
   Teacher as ApiTeacher,
   Teaching as ApiTeaching,
@@ -33,6 +34,7 @@ export interface LegacyAvailability {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  nature?: AvailabilityNature;
 }
 
 export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id: number } => ({
@@ -42,11 +44,13 @@ export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id
   available_from: a.startTime,
   available_to: a.endTime,
   is_recurring: a.weekId === null,
+  nature: a.nature ?? 'STRICT',
 });
 
 export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailability => ({
   weekId: a.is_recurring ? null : a.week_id,
   kind: 'UNAVAILABLE',
+  nature: a.nature ?? 'STRICT',
   weekday: WEEKDAYS[Number(a.day_id_enum)] ?? 'MONDAY',
   startTime: a.available_from.slice(0, 5),
   endTime: a.available_to.slice(0, 5),
