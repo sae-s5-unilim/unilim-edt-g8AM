@@ -6,6 +6,7 @@ import type {
   TimetableEntry,
   UpdateTimetableEntry,
 } from '@unilim-edt/shared';
+import { toUnavailableRanges } from '../../common/availability';
 import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { Weekday } from '../../generated/prisma/enums';
@@ -236,6 +237,7 @@ export class TimetableService {
         teachers: { select: { teacherId: true } },
         rooms: { select: { roomId: true } },
         subgroup: { select: { id: true, groupId: true } },
+        teaching: { select: { yearId: true } },
       },
     });
 
@@ -295,6 +297,7 @@ export class TimetableService {
         ? await this.prisma.roomAvailability.findMany({
             where: {
               roomId: { in: targetRoomIds },
+              yearId: targetEntry.teaching.yearId,
               OR: [{ weekId: null }, { weekId }],
             },
           })
@@ -436,30 +439,13 @@ export class TimetableService {
             const rules = teacherAvailabilities.filter(
               (r) => r.teacherId === teacherId && r.weekday === weekday,
             );
-            const unavailableRules = rules.filter((r) => r.kind === 'UNAVAILABLE');
-            for (const rule of unavailableRules) {
-              const ruleStart = rule.startTime.getUTCHours() * 60 + rule.startTime.getUTCMinutes();
-              const ruleEnd = rule.endTime.getUTCHours() * 60 + rule.endTime.getUTCMinutes();
-              if (Math.max(startMinutes, ruleStart) < Math.min(endMinutes, ruleEnd)) {
+            for (const range of toUnavailableRanges(rules)) {
+              if (Math.max(startMinutes, range.start) < Math.min(endMinutes, range.end)) {
                 hasTeacherUnavailability = true;
                 break;
               }
             }
             if (hasTeacherUnavailability) break;
-
-            const availableRules = rules.filter((r) => r.kind === 'AVAILABLE');
-            if (availableRules.length > 0) {
-              const isWithinAvailableRule = availableRules.some((rule) => {
-                const ruleStart =
-                  rule.startTime.getUTCHours() * 60 + rule.startTime.getUTCMinutes();
-                const ruleEnd = rule.endTime.getUTCHours() * 60 + rule.endTime.getUTCMinutes();
-                return ruleStart <= startMinutes && endMinutes <= ruleEnd;
-              });
-              if (!isWithinAvailableRule) {
-                hasTeacherUnavailability = true;
-                break;
-              }
-            }
           }
           if (hasTeacherUnavailability) {
             dayAvailability[timeStr] = false;
@@ -473,11 +459,8 @@ export class TimetableService {
               const rules = roomAvailabilities.filter(
                 (r) => r.roomId === roomId && r.weekday === weekday,
               );
-              for (const rule of rules.filter((r) => r.kind === 'UNAVAILABLE')) {
-                const ruleStart =
-                  rule.startTime.getUTCHours() * 60 + rule.startTime.getUTCMinutes();
-                const ruleEnd = rule.endTime.getUTCHours() * 60 + rule.endTime.getUTCMinutes();
-                if (Math.max(startMinutes, ruleStart) < Math.min(endMinutes, ruleEnd)) {
+              for (const range of toUnavailableRanges(rules)) {
+                if (Math.max(startMinutes, range.start) < Math.min(endMinutes, range.end)) {
                   hasRoomUnavailability = true;
                   break;
                 }
