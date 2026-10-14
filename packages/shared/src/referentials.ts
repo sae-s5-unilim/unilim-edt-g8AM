@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import {
   availabilityKindSchema,
+  availabilityNatureSchema,
   courseTypeSchema,
   idSchema,
   periodicitySchema,
@@ -17,6 +18,7 @@ import {
   timeOfDaySchema,
   weekdaySchema,
   type AvailabilityKind,
+  type AvailabilityNature,
   type CourseType,
   type Periodicity,
   type Role,
@@ -185,6 +187,7 @@ export interface Availability {
   /** Identifiant de la série regroupant les lignes d'une même règle récurrente. */
   seriesId?: string | null;
   kind: AvailabilityKind;
+  nature: AvailabilityNature;
   weekday: Weekday;
   startTime: TimeOfDay;
   endTime: TimeOfDay;
@@ -195,6 +198,7 @@ const availabilityFields = z.object({
   recurrent: z.boolean().default(false),
   seriesId: z.string().nullable().optional(),
   kind: availabilityKindSchema.default('UNAVAILABLE'),
+  nature: availabilityNatureSchema.default('STRICT'),
   weekday: weekdaySchema,
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,
@@ -220,6 +224,7 @@ export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema
 export const updateAvailabilitySeriesSchema = z
   .object({
     kind: availabilityKindSchema.default('UNAVAILABLE'),
+    nature: availabilityNatureSchema.optional(),
     weekday: weekdaySchema,
     startTime: timeOfDaySchema,
     endTime: timeOfDaySchema,

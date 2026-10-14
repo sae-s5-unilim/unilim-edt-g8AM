@@ -8,6 +8,7 @@
  */
 import type {
   Availability,
+  AvailabilityNature,
   CreateAvailability,
   Teacher as ApiTeacher,
   Teaching as ApiTeaching,
@@ -33,6 +34,7 @@ export interface LegacyAvailability {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  nature?: AvailabilityNature;
   series_id?: string | null;
 }
 
@@ -45,6 +47,7 @@ export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id
   // Priorité au champ `recurrent` persisté en BDD ; fallback sur weekId === null pour rétrocompat.
   is_recurring: a.recurrent ?? a.weekId === null,
   series_id: a.seriesId ?? null,
+  nature: a.nature ?? 'STRICT',
 });
 
 /**
@@ -72,6 +75,7 @@ export function groupAvailabilitiesToLegacy(
           available_to: a.endTime,
           is_recurring: true,
           series_id: a.seriesId ?? null,
+          nature: a.nature ?? 'STRICT',
         });
       }
     } else {
@@ -87,6 +91,7 @@ export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailabilit
   recurrent: a.is_recurring ?? false,
   seriesId: a.series_id ?? null,
   kind: 'UNAVAILABLE',
+  nature: a.nature ?? 'STRICT',
   weekday: WEEKDAYS[Number(a.day_id_enum)] ?? 'MONDAY',
   startTime: a.available_from.slice(0, 5),
   endTime: a.available_to.slice(0, 5),

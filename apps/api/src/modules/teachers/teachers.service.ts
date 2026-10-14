@@ -255,6 +255,7 @@ export class TeachersService {
         recurrent: isRecurring,
         seriesId,
         kind: input.kind,
+        nature: input.nature ?? 'STRICT',
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),
@@ -297,6 +298,7 @@ export class TeachersService {
       where: { seriesId },
       data: {
         kind: input.kind,
+        ...(input.nature ? { nature: input.nature } : {}),
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),

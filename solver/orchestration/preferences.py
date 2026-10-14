@@ -24,6 +24,8 @@ POIDS_DEBUT = -5
 POIDS_TROUS = 3
 POIDS_JEUDI_APREM = 8
 POIDS_CM_MATIN = -10
+# Plage souhaitée (indisponibilité de nature FLEXIBLE) : évitée si possible. Poids fixe, non réglable.
+POIDS_INDISPO_SOUHAITEE = 50
 
 
 def collecter_penalites(
@@ -68,6 +70,9 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
     if options.pref_cm_morning:
         print("- Favoriser les CM le matin")
 
+    if modele.penalites.indispo_souhaitee:
+        print("- Éviter les plages souhaitées (indisponibilités flexibles)")
+
     p = modele.penalites
     modele.model.Minimize(
         POIDS_JUMELAGE * sum(p.jumelage)
@@ -78,4 +83,5 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_TROUS * sum(p.trous)
         + POIDS_JEUDI_APREM * sum(p.jeudi_aprem)
         + POIDS_CM_MATIN * sum(p.cm_matin)
+        + POIDS_INDISPO_SOUHAITEE * sum(p.indispo_souhaitee)
     )

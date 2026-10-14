@@ -108,10 +108,20 @@ def _creer_variables_du_cours(
 
 
 def _enregistrer_occupation(
-    modele: ModeleEdt, var: object, cours_item: Cours, id_cours: int, id_jour: int, start_idx: int, slot_range: range, options: Options
+    modele: ModeleEdt,
+    var: object,
+    cours_item: Cours,
+    id_cours: int,
+    id_jour: int,
+    start_idx: int,
+    slot_range: range,
+    indispos: Indisponibilites,
+    options: Options,
 ) -> None:
     """Enseignants, public et préférences d'un départ possible : tout sauf la ou les salles."""
     modele.occuper_enseignants(var, id_jour, cours_item.code_enseignants or [], slot_range)
+    if indispos.enseignant_evite(cours_item.code_enseignants or [], id_jour, start_idx, slot_range.stop):
+        modele.penalites.indispo_souhaitee.append(var)
     modele.occuper_groupes(var, id_jour, modele.publics[id_cours], slot_range)
     collecter_penalites(modele.penalites, var, cours_item, id_jour, start_idx, slot_range, options)
 
@@ -171,8 +181,10 @@ def _variables_jumelage(
 
     for s, var_salle in salles_choisies:
         modele.occuper_salle(var_salle, id_jour, s.numero, slot_range)
+        if indispos.salle_evitee(s.numero, id_jour, start_idx, end_idx):
+            modele.penalites.indispo_souhaitee.append(var_salle)
 
-    _enregistrer_occupation(modele, depart, cours_item, id_cours, id_jour, start_idx, slot_range, options)
+    _enregistrer_occupation(modele, depart, cours_item, id_cours, id_jour, start_idx, slot_range, indispos, options)
     return True
 
 
@@ -226,7 +238,9 @@ def _variables_une_salle(
             modele.penalites.amphi.append(var)
 
         modele.occuper_salle(var, id_jour, salle.numero, slot_range)
-        _enregistrer_occupation(modele, var, cours_item, id_cours, id_jour, start_idx, slot_range, options)
+        if indispos.salle_evitee(salle.numero, id_jour, start_idx, slot_range.stop):
+            modele.penalites.indispo_souhaitee.append(var)
+        _enregistrer_occupation(modele, var, cours_item, id_cours, id_jour, start_idx, slot_range, indispos, options)
 
 
 def bloquer_cours_fixes(modele: ModeleEdt) -> None:

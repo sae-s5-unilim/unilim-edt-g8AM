@@ -53,10 +53,19 @@ def has_overlap(slots: List[bool], start: int, end: int) -> bool:
     return any(slots[idx] for idx in range(start, end))
 
 
+def _est_souhaitee(indispo: Any) -> bool:
+    """Une plage « souhaitée » (nature FLEXIBLE) est évitée si possible, jamais imposée."""
+    return str(getattr(indispo, "nature", "STRICT") or "STRICT").upper() == "FLEXIBLE"
+
+
 class Indisponibilites:
     """
-    Les indisponibilités d'une génération. Une contrainte désactivée ne bloque rien ; les listes
-    brutes restent lisibles pour le diagnostic des cours non placés.
+    Les indisponibilités d'une génération. Une contrainte désactivée ne bloque rien.
+
+    - Les plages strictes bloquent : `enseignants` et `salles` ne gardent qu'elles, ce sont les
+      seules que le diagnostic des cours non placés peut invoquer.
+    - Les plages souhaitées (nature FLEXIBLE) ne bloquent jamais : un départ qui les touche est
+      seulement pénalisé dans l'objectif.
     """
 
     def __init__(
@@ -65,21 +74,30 @@ class Indisponibilites:
         salles: Sequence[IndisponibiliteSalle],
         options: Options,
     ) -> None:
-        self.enseignants = list(enseignants)
-        self.salles = list(salles)
+        self.enseignants = [i for i in enseignants if not _est_souhaitee(i)]
+        self.salles = [i for i in salles if not _est_souhaitee(i)]
+        souhaitees_enseignants = [i for i in enseignants if _est_souhaitee(i)]
+        souhaitees_salles = [i for i in salles if _est_souhaitee(i)]
         self._salles_actives = options.constraint_indispo_rooms
-        self._par_enseignant = build_unavailability_map(
-            self.enseignants,
-            lambda indispo: indispo.enseignant_code,
-            "enseignant",
-            JOUR_TO_INDEX,
-        ) if options.constraint_indispo_teachers else {}
-        self._par_salle = build_unavailability_map(
-            self.salles,
-            lambda indispo: indispo.salle_numero,
-            "salle",
-            JOUR_TO_INDEX,
-        ) if self._salles_actives else {}
+
+        def par_enseignant(indispos: List[Any]) -> Dict[Tuple[str, int], List[bool]]:
+            if not options.constraint_indispo_teachers:
+                return {}
+            return build_unavailability_map(
+                indispos, lambda indispo: indispo.enseignant_code, "enseignant", JOUR_TO_INDEX
+            )
+
+        def par_salle(indispos: List[Any]) -> Dict[Tuple[str, int], List[bool]]:
+            if not self._salles_actives:
+                return {}
+            return build_unavailability_map(
+                indispos, lambda indispo: indispo.salle_numero, "salle", JOUR_TO_INDEX
+            )
+
+        self._par_enseignant = par_enseignant(self.enseignants)
+        self._par_salle = par_salle(self.salles)
+        self._souhaitees_par_enseignant = par_enseignant(souhaitees_enseignants)
+        self._souhaitees_par_salle = par_salle(souhaitees_salles)
 
     def enseignant_bloque(self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int) -> bool:
         """Un des enseignants est-il indisponible sur [start_idx, end_idx[ ce jour-là ?"""
@@ -88,6 +106,19 @@ class Indisponibilites:
             if slots and has_overlap(slots, start_idx, end_idx):
                 return True
         return False
+
+    def enseignant_evite(self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int) -> bool:
+        """Un des enseignants a-t-il une plage souhaitée sur [start_idx, end_idx[ ce jour-là ?"""
+        for teacher_code in teacher_codes:
+            slots = self._souhaitees_par_enseignant.get((teacher_code, id_jour))
+            if slots and has_overlap(slots, start_idx, end_idx):
+                return True
+        return False
+
+    def salle_evitee(self, numero: str, id_jour: int, start_idx: int, end_idx: int) -> bool:
+        """La salle a-t-elle une plage souhaitée sur [start_idx, end_idx[ ce jour-là ?"""
+        slots = self._souhaitees_par_salle.get((numero, id_jour))
+        return bool(slots) and has_overlap(slots, start_idx, end_idx)
 
     def salle_indisponible(self, numero: str, id_jour: int, start_idx: int, end_idx: int) -> bool:
         if not self._salles_actives:

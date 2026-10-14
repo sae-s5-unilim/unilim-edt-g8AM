@@ -27,6 +27,7 @@ export function toAvailability(row: {
   recurrent?: boolean;
   seriesId?: string | null;
   kind: Availability['kind'];
+  nature: Availability['nature'];
   weekday: Availability['weekday'];
   startTime: Date;
   endTime: Date;
@@ -37,6 +38,7 @@ export function toAvailability(row: {
     recurrent: row.recurrent,
     seriesId: row.seriesId ?? null,
     kind: row.kind,
+    nature: row.nature,
     weekday: row.weekday,
     startTime: toTimeOfDay(row.startTime),
     endTime: toTimeOfDay(row.endTime),

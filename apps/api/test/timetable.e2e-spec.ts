@@ -448,10 +448,30 @@ describe('Déplacer un cours', () => {
         .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
         .expect(200);
       data = bodyOf<PlacementOptionsResponse>(res);
-      // Vendredi (index 4) à 14:00 est bloqué par l'indisponibilité
+      // Vendredi (index 4) à 14:00 est bloqué par l'indisponibilité stricte
       expect(data.availability[4]?.['14:00']).toBe(false);
       // Mais vendredi matin à 09:00 est libre
       expect(data.availability[4]?.['09:00']).toBe(true);
+
+      // 3. Indisponibilité prof souhaitée (flexible) : ne bloque pas le placement manuel
+      await prisma.teacherAvailability.create({
+        data: {
+          teacherId: teacher.id,
+          weekId,
+          weekday: 'THURSDAY',
+          startTime: new Date('1970-01-01T14:00:00Z'),
+          endTime: new Date('1970-01-01T18:00:00Z'),
+          kind: 'UNAVAILABLE',
+          nature: 'FLEXIBLE',
+        },
+      });
+
+      res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
+        .expect(200);
+      data = bodyOf<PlacementOptionsResponse>(res);
+      // Jeudi (index 3) à 14:00 reste disponible au placement manuel malgré la plage souhaitée
+      expect(data.availability[3]?.['14:00']).toBe(true);
     });
 
     it('applique strictement la pause déjeuner (12h-13h après un cours jusqu’à 12h, ou max 12h30 avant un cours à 13h30)', async () => {

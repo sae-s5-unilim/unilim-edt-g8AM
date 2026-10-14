@@ -11,6 +11,7 @@ describe('adapters - availabilities', () => {
         recurrent: true,
         seriesId: 'serie-uuid-1',
         kind: 'UNAVAILABLE',
+        nature: 'STRICT',
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
@@ -21,6 +22,7 @@ describe('adapters - availabilities', () => {
         recurrent: true,
         seriesId: 'serie-uuid-1',
         kind: 'UNAVAILABLE',
+        nature: 'STRICT',
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
@@ -31,6 +33,7 @@ describe('adapters - availabilities', () => {
         recurrent: true,
         seriesId: 'serie-uuid-1',
         kind: 'UNAVAILABLE',
+        nature: 'STRICT',
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
@@ -47,6 +50,7 @@ describe('adapters - availabilities', () => {
       available_to: '19:30',
       is_recurring: true,
       series_id: 'serie-uuid-1',
+      nature: 'STRICT',
     });
   });
 
@@ -58,6 +62,7 @@ describe('adapters - availabilities', () => {
         recurrent: false,
         seriesId: null,
         kind: 'UNAVAILABLE',
+        nature: 'STRICT',
         weekday: 'THURSDAY',
         startTime: '08:00',
         endTime: '12:00',
@@ -74,6 +79,7 @@ describe('adapters - availabilities', () => {
       available_to: '12:00',
       is_recurring: false,
       series_id: null,
+      nature: 'STRICT',
     });
   });
 
@@ -85,6 +91,7 @@ describe('adapters - availabilities', () => {
         recurrent: true,
         seriesId: 's1',
         kind: 'UNAVAILABLE',
+        nature: 'STRICT',
         weekday: 'MONDAY',
         startTime: '08:00',
         endTime: '10:00',
@@ -95,6 +102,7 @@ describe('adapters - availabilities', () => {
         recurrent: true,
         seriesId: 's1',
         kind: 'UNAVAILABLE',
+        nature: 'STRICT',
         weekday: 'MONDAY',
         startTime: '08:00',
         endTime: '10:00',
@@ -105,6 +113,7 @@ describe('adapters - availabilities', () => {
         recurrent: false,
         seriesId: null,
         kind: 'UNAVAILABLE',
+        nature: 'STRICT',
         weekday: 'FRIDAY',
         startTime: '14:00',
         endTime: '18:00',
@@ -132,6 +141,7 @@ describe('adapters - availabilities', () => {
       recurrent: true,
       seriesId: 's-abc',
       kind: 'UNAVAILABLE',
+      nature: 'STRICT',
       weekday: 'MONDAY',
       startTime: '08:00',
       endTime: '10:00',

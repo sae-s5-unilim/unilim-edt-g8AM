@@ -50,6 +50,7 @@ class Penalites:
     jumelage: List[cp_model.IntVar] = field(default_factory=list)
     surplus_capacite: List[Any] = field(default_factory=list)
     amphi: List[cp_model.IntVar] = field(default_factory=list)
+    indispo_souhaitee: List[cp_model.IntVar] = field(default_factory=list)
 
 
 @dataclass
