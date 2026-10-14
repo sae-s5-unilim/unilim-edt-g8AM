@@ -142,4 +142,3 @@ describe('adapters - availabilities', () => {
     });
   });
 });
-
