@@ -28,6 +28,14 @@ const emit = defineEmits<{
 const slotDuration = ref('');
 const initialDuration = ref('');
 const isEvaluation = ref(false);
+const isAutonomous = ref(false);
+const initialIsAutonomous = ref(false);
+
+watch(isEvaluation, (newVal) => {
+  if (newVal) {
+    isAutonomous.value = false;
+  }
+});
 const showConfirmation = ref(false);
 const showDeleteConfirmation = ref(false);
 const conflictWarnings = ref<string[]>([]);
@@ -76,7 +84,8 @@ const hasChanges = computed(() => {
     slotDuration.value !== initialDuration.value ||
     teachersSelectionChanged.value ||
     roomsSelectionChanged.value ||
-    isEvaluation.value !== initialIsEvaluation
+    isEvaluation.value !== initialIsEvaluation ||
+    isAutonomous.value !== initialIsAutonomous.value
   );
 });
 
@@ -314,6 +323,12 @@ watch(
   (data) => {
     if (data?.slot) {
       isEvaluation.value = !!(data.slot.isEvaluation ?? false);
+      initialIsAutonomous.value = !!(
+        data.slot.isAutonomous ??
+        (data.slot as any).is_autonomous ??
+        false
+      );
+      isAutonomous.value = initialIsAutonomous.value;
       initialDuration.value = data.slot.hours.toString();
       slotDuration.value = initialDuration.value;
 
@@ -334,6 +349,8 @@ watch(
       }
     } else {
       isEvaluation.value = false;
+      initialIsAutonomous.value = false;
+      isAutonomous.value = false;
       initialDuration.value = '';
       slotDuration.value = '';
       syncTeacherSelection([]);
@@ -470,6 +487,7 @@ const updateSlot = async () => {
       await api.patch(`/timetable-entries/${popupData.value.slot.timetableId}`, {
         durationMinutes: Math.round(parsedDuration * 60),
         isEvaluation: isEvaluation.value,
+        isAutonomous: isAutonomous.value,
         teacherIds: selectedTeacherIds.value,
         roomIds: selectedRoomIds.value,
       });
@@ -479,6 +497,7 @@ const updateSlot = async () => {
       await api.patch(`/slots/${popupData.value.slot.id}`, {
         durationMinutes: Math.round(parsedDuration * 60),
         isEvaluation: isEvaluation.value,
+        isAutonomous: isAutonomous.value,
         teacherIds: selectedTeacherIds.value,
       });
     }
@@ -751,6 +770,26 @@ const slotTypeLabel = computed(() => {
           <label for="isEvaluation" class="text-sm font-medium text-gray-700 select-none"
             >Est une évaluation</label
           >
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input
+            id="isAutonomous"
+            v-model="isAutonomous"
+            type="checkbox"
+            name="is_autonomous"
+            :disabled="isEvaluation"
+            class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          />
+          <label
+            for="isAutonomous"
+            :class="[
+              'text-sm font-medium select-none',
+              isEvaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
+            ]"
+          >
+            Autoriser un cours en autonomie
+          </label>
         </div>
       </form>
     </template>

@@ -458,6 +458,7 @@ model Slot {
   isNeutralized       Boolean    @default(false) @map("is_neutralized")
   isEvaluation        Boolean    @default(false) @map("is_evaluation")
   isReplaced          Boolean    @default(false) @map("is_replaced")
+  isAutonomous        Boolean    @default(false) @map("is_autonomous")
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
@@ -513,6 +514,7 @@ model TimetableEntry {
   isNeutralized   Boolean    @default(false) @map("is_neutralized")
   isEvaluation    Boolean    @default(false) @map("is_evaluation")
   isReplaced      Boolean    @default(false) @map("is_replaced")
+  isAutonomous    Boolean    @default(false) @map("is_autonomous")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
 
