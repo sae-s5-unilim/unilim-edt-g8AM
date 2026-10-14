@@ -17,6 +17,10 @@ import AddSlotPopup from '@/features/calendar/AddSlotPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import { useAuthStore } from '@/stores/authStore';
+import { useDragAutoScroll } from '@/composables/useDragAutoScroll';
+
+// La page défile quand on glisse un cours près du haut ou du bas de la fenêtre.
+useDragAutoScroll();
 
 const auth = useAuthStore();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
