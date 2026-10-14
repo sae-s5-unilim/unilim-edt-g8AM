@@ -180,8 +180,12 @@ export type UpdateRoom = z.infer<typeof updateRoomSchema>;
 
 export interface Availability {
   id: number;
-  /** Semaine concernée ; les disponibilités récurrentes de salle sont matérialisées par semaine. */
+  /** Semaine concernée ; les disponibilités récurrentes de salle et d'enseignant sont matérialisées par semaine. */
   weekId: number | null;
+  /** Vrai si l'indisponibilité a été saisie comme récurrente (s'applique à toutes les semaines). */
+  recurrent?: boolean;
+  /** Identifiant de la série regroupant les lignes d'une même règle récurrente. */
+  seriesId?: string | null;
   kind: AvailabilityKind;
   nature: AvailabilityNature;
   weekday: Weekday;
@@ -191,6 +195,8 @@ export interface Availability {
 
 const availabilityFields = z.object({
   weekId: idSchema.nullable().default(null),
+  recurrent: z.boolean().default(false),
+  seriesId: z.string().nullable().optional(),
   kind: availabilityKindSchema.default('UNAVAILABLE'),
   nature: availabilityNatureSchema.default('STRICT'),
   weekday: weekdaySchema,
@@ -212,8 +218,19 @@ export type CreateAvailability = z.input<typeof createAvailabilitySchema>;
 export const createRoomAvailabilitySchema = availabilityFields
   .extend({ yearId: idSchema })
   .refine(endAfterStart.check, endAfterStart.params);
-/** Une salle récurrente (`weekId: null`) est enregistrée pour chaque semaine de l'année. */
+/** Une salle récurrente (`weekId: null` ou `recurrent: true`) est enregistrée pour chaque semaine de l'année. */
 export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema>;
+
+export const updateAvailabilitySeriesSchema = z
+  .object({
+    kind: availabilityKindSchema.default('UNAVAILABLE'),
+    nature: availabilityNatureSchema.optional(),
+    weekday: weekdaySchema,
+    startTime: timeOfDaySchema,
+    endTime: timeOfDaySchema,
+  })
+  .refine(endAfterStart.check, endAfterStart.params);
+export type UpdateAvailabilitySeries = z.input<typeof updateAvailabilitySeriesSchema>;
 
 // ---------------------------------------------------------------------------
 // Enseignants

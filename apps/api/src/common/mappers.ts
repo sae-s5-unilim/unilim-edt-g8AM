@@ -24,6 +24,8 @@ export const toHourVolume = (
 export function toAvailability(row: {
   id: number;
   weekId: number | null;
+  recurrent?: boolean;
+  seriesId?: string | null;
   kind: Availability['kind'];
   nature: Availability['nature'];
   weekday: Availability['weekday'];
@@ -33,6 +35,8 @@ export function toAvailability(row: {
   return {
     id: row.id,
     weekId: row.weekId,
+    recurrent: row.recurrent,
+    seriesId: row.seriesId ?? null,
     kind: row.kind,
     nature: row.nature,
     weekday: row.weekday,

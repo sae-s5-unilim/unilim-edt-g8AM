@@ -49,27 +49,42 @@ l'arrête une fois la demande en cours terminée.
 
 ## Les fichiers
 
-| Fichier         | Rôle                                                                  |
-| --------------- | --------------------------------------------------------------------- |
-| `worker.py`     | La boucle : prendre une demande, résoudre, écrire, recommencer        |
-| `repository.py` | Lecture des données dans PostgreSQL (remplace l'ancien `data/api.py`) |
-| `writer.py`     | Écriture des cours placés, limitée à la promotion demandée            |
-| `generation.py` | Le cœur OR-Tools, repris de l'ancien solveur                          |
-| `models/`       | Les objets manipulés par le cœur (cours, groupes, salles...)          |
+| Fichier          | Rôle                                                                  |
+| ---------------- | --------------------------------------------------------------------- |
+| `worker.py`      | La boucle : prendre une demande, résoudre, écrire, recommencer        |
+| `repository.py`  | Lecture des données dans PostgreSQL (remplace l'ancien `data/api.py`) |
+| `writer.py`      | Écriture des cours placés, limitée à la promotion demandée            |
+| `generation.py`  | Point d'entrée du cœur OR-Tools : `do_generation` enchaîne les étapes |
+| `orchestration/` | Les étapes de la génération, une par fichier (voir ci-dessous)        |
+| `models/`        | Les objets manipulés par le cœur (cours, groupes, salles...)          |
+| `salles/`        | Contraintes spécifiques aux salles (ex: jumelage multi-salles)        |
 
-`generation.py` et `models/` viennent de `legacy/scripts/timetable-generator/`. Ils n'ont pas
-été réécrits : les contraintes, les préférences et la façon de placer les cours sont les mêmes.
-La seule modification est le fichier de trace, qui n'est plus écrit systématiquement mais
-seulement quand `SOLVER_DEBUG_FILE` le demande.
+Les étapes de `orchestration/`, dans l'ordre où `do_generation` les appelle :
+
+| Fichier               | Rôle                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `options.py`          | Contraintes et préférences de la demande, complétées par les défauts   |
+| `unavailabilities.py` | Indisponibilités des enseignants et des salles, par créneau            |
+| `model.py`            | L'état du modèle CP-SAT : variables, occupations, pénalités            |
+| `variables.py`        | Les départs possibles de chaque cours ; les cours déjà placés          |
+| `preferences.py`      | Les pénalités des préférences et l'objectif (poids réunis en tête)     |
+| `constraints.py`      | Les règles strictes : un placement par cours, pas de chevauchement...  |
+| `results.py`          | La solution traduite en événements et en erreurs                       |
+| `diagnostics.py`      | Pourquoi un cours n'a pas pu être placé                                |
+| `grid.py`             | La grille horaire (jours, créneaux de 30 min, pause), utilisée partout |
 
 ## Contraintes
 
 La liste proposée à l'utilisateur vit côté API (`packages/shared/src/generation.ts`) et voyage
 avec la demande. Les identifiants (`USE_CONSTRAINT_SATURDAY`, `USE_PREF_17_19H`...) sont ceux
-que `generation.py` attend : les renommer d'un côté demande de le faire des deux.
+que `orchestration/options.py` attend : les renommer d'un côté demande de le faire des deux.
 
 Trois contraintes ne se désactivent pas, parce qu'un emploi du temps qui les enfreint n'a pas
 de sens : une salle, un enseignant et un groupe ne peuvent pas être à deux endroits à la fois.
+
+Le jumelage de plusieurs salles pour un même cours (`Cours.nb_salles > 1`) est pris en charge
+dans `salles/jumelage.py` et garantit que toutes les salles sont réservées sur le même créneau,
+avec une capacité cumulée suffisante.
 
 ## Tests
 
@@ -90,5 +105,4 @@ tournent.
 - Les préférences (`USE_PREF_*`) sont reprises telles quelles : leur pondération n'a pas été
   revue, et certaines se contredisent (« tous les cours le matin » et « éviter le jeudi
   après-midi »).
-- Le solveur place un cours dans une seule salle, alors que le modèle en accepte plusieurs.
 - Une demande annulée en cours de route n'est pas prévue : il faut attendre la fin.

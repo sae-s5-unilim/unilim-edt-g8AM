@@ -15,7 +15,7 @@ if (existsSync(envFile)) {
 export default defineConfig({
   plugins: [swc.vite({ module: { type: 'es6' } })],
   test: {
-    include: ['src/**/*.spec.ts', 'test/**/*.e2e-spec.ts'],
+    include: ['src/**/*.spec.ts', 'test/**/*.e2e-spec.ts', 'prisma/seed/**/*.spec.ts'],
     environment: 'node',
     // Les tests de bout en bout partagent la même base : les faire tourner en parallèle
     // provoque des échecs qui n'ont rien à voir avec le code (attentes, contention).

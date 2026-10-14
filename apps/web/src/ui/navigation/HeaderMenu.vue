@@ -28,7 +28,7 @@ function navigateTo(itemRoute: string) {
 <template>
   <nav
     :class="[
-      'header-menu bg-white rounded-xl shadow-md p-2 sm:p-3 relative max-w-full overflow-x-auto transition-all duration-300 z-10',
+      'header-menu bg-white rounded-xl shadow-md p-2 sm:p-3 relative max-w-full overflow-x-auto md:overflow-visible transition-all duration-300 z-10',
       { closed },
     ]"
     aria-label="Sous-menu"

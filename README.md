@@ -46,8 +46,9 @@ pnpm dev
 
 `pnpm dev` lance tout : la base et le solveur en conteneurs, puis l'API et le front sur la
 machine. L'application est sur <http://localhost:5173>, l'API sur
-<http://localhost:3000/api/health>. La base contient le jeu de démo : l'année 2024-2025, les
-promotions BUT1 à BUT3 et tout le calendrier prévisionnel (voir
+<http://localhost:3000/api/health>. La base contient le jeu de démo : l'année 2024-2025 (38
+semaines), les promotions BUT1 à BUT3 et un calendrier prévisionnel de 4 046 créneaux. Aucun
+emploi du temps n'est placé : c'est la génération qui le produit (voir
 [`apps/api/prisma/seed`](apps/api/prisma/seed/README.md)).
 
 Le solveur tourne en conteneur, lancé par `pnpm dev` en même temps que la base. Sans lui, une

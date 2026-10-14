@@ -286,6 +286,7 @@ model Teacher {
 /// Ressource ou SAÉ du programme, avec son volume horaire prévu.
 /// Heures « initiales » : formation initiale ; « continues » : formation continue (facultatif).
 /// CHECK : volumes horaires >= 0
+/// CHECK : nombres de salles (cm/td/tp/sae_rooms_count) >= 1
 model Teaching {
   id               Int      @id @default(autoincrement())
   yearId           Int      @map("year_id")
@@ -299,6 +300,12 @@ model Teaching {
   tdHoursContinued Decimal? @map("td_hours_continued") @db.Decimal(5, 2)
   tpHoursInitial   Decimal  @map("tp_hours_initial") @db.Decimal(5, 2)
   tpHoursContinued Decimal? @map("tp_hours_continued") @db.Decimal(5, 2)
+  /// Nombre de salles occupées en même temps par un cours de ce type (jumelage : un grand
+  /// groupe réparti sur plusieurs salles). 1 = une seule salle. Lu par le solveur.
+  cmRoomsCount     Int      @default(1) @map("cm_rooms_count")
+  tdRoomsCount     Int      @default(1) @map("td_rooms_count")
+  tpRoomsCount     Int      @default(1) @map("tp_rooms_count")
+  saeRoomsCount    Int      @default(1) @map("sae_rooms_count")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
@@ -386,6 +393,8 @@ model RoomAvailability {
   roomId    Int                @map("room_id")
   yearId    Int                @map("year_id")
   weekId    Int?               @map("week_id")
+  recurrent Boolean            @default(false)
+  seriesId  String?            @map("series_id")
   kind      AvailabilityKind   @default(UNAVAILABLE)
   nature    AvailabilityNature @default(STRICT)
   weekday   Weekday
@@ -399,6 +408,7 @@ model RoomAvailability {
   week Week? @relation(fields: [weekId], references: [id], onDelete: Cascade)
 
   @@index([roomId, yearId])
+  @@index([seriesId])
   @@map("room_availabilities")
 }
 
@@ -407,6 +417,8 @@ model TeacherAvailability {
   id        Int                @id @default(autoincrement())
   teacherId Int                @map("teacher_id")
   weekId    Int?               @map("week_id")
+  recurrent Boolean            @default(false)
+  seriesId  String?            @map("series_id")
   kind      AvailabilityKind   @default(UNAVAILABLE)
   nature    AvailabilityNature @default(STRICT)
   weekday   Weekday
@@ -419,6 +431,7 @@ model TeacherAvailability {
   week    Week?   @relation(fields: [weekId], references: [id], onDelete: Cascade)
 
   @@index([teacherId])
+  @@index([seriesId])
   @@map("teacher_availabilities")
 }
 
@@ -444,8 +457,8 @@ model Slot {
   substituteTeacherId Int?       @map("substitute_teacher_id")
   isNeutralized       Boolean    @default(false) @map("is_neutralized")
   isEvaluation        Boolean    @default(false) @map("is_evaluation")
-  isAutonomous        Boolean    @default(false) @map("is_autonomous")
   isReplaced          Boolean    @default(false) @map("is_replaced")
+  isAutonomous        Boolean    @default(false) @map("is_autonomous")
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
@@ -500,8 +513,8 @@ model TimetableEntry {
   durationMinutes Int        @map("duration_minutes")
   isNeutralized   Boolean    @default(false) @map("is_neutralized")
   isEvaluation    Boolean    @default(false) @map("is_evaluation")
-  isAutonomous    Boolean    @default(false) @map("is_autonomous")
   isReplaced      Boolean    @default(false) @map("is_replaced")
+  isAutonomous    Boolean    @default(false) @map("is_autonomous")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
 

@@ -41,6 +41,16 @@ def test_deux_plages_disponibles_laissent_le_trou_du_milieu() -> None:
     assert result == {("JL", "wednesday"): [("10:00", "14:00", "STRICT")]}
 
 
+def test_deux_plages_disponibles_adjacentes_sont_une_seule_plage() -> None:
+    result = _to_unavailable_ranges(
+        [
+            row("JL", "wednesday", "available", "08:00", "10:00"),
+            row("JL", "wednesday", "available", "10:00", "12:00"),
+        ]
+    )
+    assert result == {("JL", "wednesday"): [("12:00", "19:30", "STRICT")]}
+
+
 def test_une_disponibilite_qui_ne_couvre_pas_le_debut_de_journee() -> None:
     result = _to_unavailable_ranges([row("JL", "thursday", "available", "10:00", "19:30")])
     assert result == {("JL", "thursday"): [("08:00", "10:00", "STRICT")]}
