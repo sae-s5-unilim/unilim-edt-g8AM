@@ -182,7 +182,7 @@ async function saveApogeeCodes() {
       <div
         class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 sm:px-2 pt-0 flex-shrink-0"
       >
-        <div class="flex-1 min-w-0 max-w-full overflow-x-auto">
+        <div class="flex-1 min-w-0 max-w-full overflow-x-auto md:overflow-visible">
           <HeaderMenu
             v-if="!isReaderOrExtended && getCurrentSubmenu()"
             :items="getCurrentSubmenu()!"
@@ -235,7 +235,7 @@ async function saveApogeeCodes() {
           </div>
         </div>
       </div>
-      <div class="content w-full flex-1 min-h-0 overflow-y-auto">
+      <div class="content w-full flex-1 min-h-0 overflow-y-auto pb-6">
         <slot />
       </div>
     </div>
@@ -276,8 +276,8 @@ async function saveApogeeCodes() {
             <td class="p-2 font-medium">{{ teaching.title }}</td>
             <td class="p-2">
               <input
-                type="text"
                 v-model="teaching.apogeeCode"
+                type="text"
                 class="w-full border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-blue-300 transition-colors"
                 :class="{
                   'border-red-500 bg-red-50': teaching.apogeeCode.startsWith('XXX'),
@@ -291,8 +291,8 @@ async function saveApogeeCodes() {
 
       <div class="flex justify-end">
         <button
-          @click="saveApogeeCodes"
           class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded transition-colors"
+          @click="saveApogeeCodes"
         >
           Enregistrer les codes
         </button>

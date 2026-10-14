@@ -161,7 +161,7 @@ function buildSubgroupValue(subgroupId: number) {
 const isExpanded = ref(!props.modelValue);
 
 const selectedGroupDisplay = computed(() => {
-  if (!props.modelValue) return 'Sélectionner un groupe';
+  if (!props.modelValue) return 'Sélectionné un groupe';
   if (isPromoSelection(props.modelValue)) {
     return `Promo ${extractYearLabel(props.modelValue)}`;
   }
@@ -170,7 +170,7 @@ const selectedGroupDisplay = computed(() => {
     const found = year.groups.find((g) => g.id.toString() === id || g.name === props.modelValue);
     if (found) return `${year.label} · ${found.name}`;
   }
-  return props.modelValue;
+  return 'Sélectionner un groupe';
 });
 
 function handleSelectGroup(group: string) {

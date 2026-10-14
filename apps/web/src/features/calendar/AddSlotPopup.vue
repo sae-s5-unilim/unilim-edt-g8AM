@@ -7,13 +7,20 @@ import { api, errorMessage } from '@/api/client';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
+
+import { usePromotionService } from '@/services/groups/promotionService';
 import { Teaching } from '@/types/models/teachings';
+import { Period } from '@/types/models/periods';
+import TeachingSearchSelect from './TeachingSearchSelect.vue';
 
 const calendarStore = useCalendarStore();
+const promotionService = usePromotionService();
 const showPopup = computed(() => calendarStore.showingAddSlotPopup);
 
 const formId = useId();
 const popupData = computed(() => calendarStore.addSlotPopupData);
+
+const periods = ref<Array<Period>>([]);
 
 const emit = defineEmits<{
   (event: 'slot-created'): void;
@@ -132,6 +139,17 @@ const fetchTeacherOptions = async () => {
   }
 };
 
+const fetchPeriods = (promotionId: number, forceRefresh = false) => {
+  void promotionService
+    .getPeriods(promotionId, forceRefresh)
+    .then((returnedPeriods: Period[]) => {
+      periods.value = returnedPeriods;
+    })
+    .catch((error: unknown) => {
+      console.error('Impossible de charger les périodes', error);
+    });
+};
+
 const selectedRoomsDetails = computed(() => {
   return selectedRoomIds.value.map((id) => {
     const option = roomOptions.value.find((room) => room.id === id);
@@ -184,6 +202,16 @@ const removeTeacher = (teacherId: number) => {
   selectedTeacherIds.value = selectedTeacherIds.value.filter((id) => id !== teacherId);
 };
 
+/** Enseignements des périodes suivies par la promotion (ceux sans période restent proposés). */
+const promotionTeachings = computed(() => {
+  const periodIds = new Set(periods.value.map((period) => period.id));
+  return teachings.value.filter((teaching) => {
+    // Sans liste de périodes, toLegacyTeaching range l'id de période dans `semester`
+    const periodId = teaching.period?.id ?? teaching.semester ?? teaching.trimester;
+    return periodId === null || periodIds.has(periodId);
+  });
+});
+
 watch(
   showPopup,
   (visible) => {
@@ -193,6 +221,15 @@ watch(
       void fetchRoomOptions();
       void fetchTeacherOptions();
     }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => popupData.value?.promotionId,
+  (promotionId) => {
+    periods.value = [];
+    if (promotionId) fetchPeriods(promotionId);
   },
   { immediate: true },
 );
@@ -256,19 +293,11 @@ const createSlot = async () => {
         <!-- Sélecteur de ressource -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>
-          <select
+          <TeachingSearchSelect
             v-model="selectedTeachingId"
-            name="teaching_id"
-            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
-            :disabled="teachingsLoading"
-          >
-            <option value="" disabled>
-              {{ teachingsLoading ? 'Chargement...' : 'Sélectionner une ressource' }}
-            </option>
-            <option v-for="teaching in teachings" :key="teaching.id" :value="teaching.id">
-              {{ teaching.name }}
-            </option>
-          </select>
+            :teachings="promotionTeachings"
+            :loading="teachingsLoading"
+          />
           <p v-if="teachingsError" class="text-xs text-rose-600 mt-1">{{ teachingsError }}</p>
         </div>
 

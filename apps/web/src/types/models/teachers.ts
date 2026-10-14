@@ -14,6 +14,7 @@ export type TeacherAvailability = Item & {
   available_to: string; // Format HH:MM
   is_recurring?: boolean;
   nature?: AvailabilityNature;
+  series_id?: string | null;
 };
 
 export type TeacherAvailabilityInput = {
@@ -24,6 +25,7 @@ export type TeacherAvailabilityInput = {
   available_to: string;
   is_recurring?: boolean;
   nature?: AvailabilityNature;
+  series_id?: string | null;
 };
 
 export type TeacherStatus = 'RESEARCHER' | 'CONTRACTOR' | 'STAFF' | 'OTHER';

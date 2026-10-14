@@ -717,16 +717,6 @@ const slotTypeLabel = computed(() => {
                   {{ room.name }}
                 </option>
               </optgroup>
-              <optgroup label="Indisponibles/Occupées">
-                <option
-                  v-for="room in groupedRoomOptions.busy"
-                  :key="room.id"
-                  :value="room.id"
-                  class="text-gray-400"
-                >
-                  {{ room.name }} (Occupée)
-                </option>
-              </optgroup>
             </select>
             <button
               type="button"
