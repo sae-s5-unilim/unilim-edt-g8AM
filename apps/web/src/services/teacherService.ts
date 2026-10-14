@@ -4,7 +4,6 @@ import type { Teacher, TeacherInput, TeacherUpdateInput, User } from '@/types/mo
 import {
   fromLegacyAvailability,
   groupAvailabilitiesToLegacy,
-  toLegacyAvailability,
   toLegacyTeacher,
 } from '@/services/adapters';
 

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Availability } from '@unilim-edt/shared';
-import {
-  fromLegacyAvailability,
-  groupAvailabilitiesToLegacy,
-  toLegacyAvailability,
-} from './adapters';
+import { fromLegacyAvailability, groupAvailabilitiesToLegacy } from './adapters';
 
 describe('adapters - availabilities', () => {
   it('regroupe les lignes d’une même série récurrente en une seule disponibilité pour l’affichage', () => {

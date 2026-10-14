@@ -298,18 +298,7 @@ export class YearsService {
  * Applique toutes les règles récurrentes actives (salles et enseignants) à une nouvelle semaine ajoutée à une année.
  */
 export async function applyRecurringRulesToWeek(
-  prisma: {
-    roomAvailability: {
-      findMany: (args: any) => Promise<any[]>;
-      findFirst: (args: any) => Promise<any>;
-      create: (args: any) => Promise<any>;
-    };
-    teacherAvailability: {
-      findMany: (args: any) => Promise<any[]>;
-      findFirst: (args: any) => Promise<any>;
-      create: (args: any) => Promise<any>;
-    };
-  },
+  prisma: Pick<PrismaService, 'roomAvailability' | 'teacherAvailability'>,
   weekId: number,
   yearId: number,
 ): Promise<void> {
