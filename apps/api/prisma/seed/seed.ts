@@ -3,9 +3,10 @@
  *
  *   pnpm --filter @unilim-edt/api prisma:seed
  *
- * Les fichiers de `data/` viennent des seeders de l'ancienne application (legacy/) : même
- * année, mêmes promotions, même calendrier prévisionnel. Chaque élément y est désigné par son
- * nom (salle « R50 », public « BUT1/G1/G1A », enseignant « JL »), jamais par un identifiant.
+ * Les fichiers de `data/` sont issus d'un prévisionnel au format CSV, converti par
+ * `convertir-previsionnel.ts` (voir le README) ; les promotions, les salles et les libellés
+ * viennent des seeders de l'ancienne application (legacy/). Chaque élément y est désigné par
+ * son nom (salle « R50 », public « BUT1/G1/G1A », enseignant « JL »), jamais par un identifiant.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -14,7 +15,13 @@ import { z } from 'zod';
 import { loadEnv } from '../../src/config/env';
 import { hashPassword } from '../../src/modules/auth/password';
 import { PrismaClient } from '../../src/generated/prisma/client';
-import { CourseType, Periodicity, Role, Weekday } from '../../src/generated/prisma/enums';
+import {
+  CourseType,
+  Periodicity,
+  Role,
+  TeacherStatus,
+  Weekday,
+} from '../../src/generated/prisma/enums';
 
 // ---------------------------------------------------------------------------
 // Format des fichiers de données
@@ -45,7 +52,10 @@ const schemas = {
       role: z.enum(Role),
     }),
   ),
-  teachers: z.record(z.string(), z.array(z.string())),
+  teachers: z.record(
+    z.string(),
+    z.array(z.object({ acronym: z.string(), status: z.enum(TeacherStatus).optional() })),
+  ),
   promotions: z.array(
     z.object({
       year: z.string(),
@@ -260,7 +270,11 @@ async function main(): Promise<void> {
         for (const [yearKey, acronyms] of Object.entries(data.teachers)) {
           const yearId = lookup(yearIds, yearKey, 'Année');
           const teachers = await tx.teacher.createManyAndReturn({
-            data: acronyms.map((a) => ({ yearId, userId: lookup(userIds, a, 'Utilisateur') })),
+            data: acronyms.map(({ acronym, status }) => ({
+              yearId,
+              userId: lookup(userIds, acronym, 'Utilisateur'),
+              status: status ?? null,
+            })),
             include: { user: true },
           });
           for (const t of teachers) teacherIds.set(`${yearKey}|${t.user.acronym}`, t.id);

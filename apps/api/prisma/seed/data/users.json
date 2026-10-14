@@ -24,19 +24,123 @@
     "role": "SUPERVISOR"
   },
   {
-    "username": "tm",
-    "email": "tm@example.com",
-    "firstName": "Thierry",
-    "lastName": "Monedière",
-    "acronym": "TM",
+    "username": "wa",
+    "email": "wa@example.com",
+    "firstName": "Walid",
+    "lastName": "Abed",
+    "acronym": "WA",
     "role": "VIEWER"
   },
   {
-    "username": "th",
-    "email": "th@example.com",
-    "firstName": "Thomas",
-    "lastName": "Huguel",
-    "acronym": "TH",
+    "username": "vb",
+    "email": "vb@example.com",
+    "firstName": "Veronique",
+    "lastName": "Baulant",
+    "acronym": "VB",
+    "role": "VIEWER"
+  },
+  {
+    "username": "ab",
+    "email": "ab@example.com",
+    "firstName": "Anne",
+    "lastName": "Berjon",
+    "acronym": "AB",
+    "role": "VIEWER"
+  },
+  {
+    "username": "tb",
+    "email": "tb@example.com",
+    "firstName": "Thierry",
+    "lastName": "Berthier",
+    "acronym": "TB",
+    "role": "VIEWER"
+  },
+  {
+    "username": "ib",
+    "email": "ib@example.com",
+    "firstName": "Isabelle",
+    "lastName": "Blasquez",
+    "acronym": "IB",
+    "role": "VIEWER"
+  },
+  {
+    "username": "mb",
+    "email": "mb@example.com",
+    "firstName": "Manon",
+    "lastName": "Blazy",
+    "acronym": "MB",
+    "role": "VIEWER"
+  },
+  {
+    "username": "cb",
+    "email": "cb@example.com",
+    "firstName": "Claire",
+    "lastName": "Bombeaux",
+    "acronym": "CB",
+    "role": "VIEWER"
+  },
+  {
+    "username": "cbo",
+    "email": "cbo@example.com",
+    "firstName": "Claude",
+    "lastName": "Bouby",
+    "acronym": "CBO",
+    "role": "VIEWER"
+  },
+  {
+    "username": "fb",
+    "email": "fb@example.com",
+    "firstName": "Fabienne",
+    "lastName": "Bouleisteix",
+    "acronym": "FB",
+    "role": "VIEWER"
+  },
+  {
+    "username": "gc",
+    "email": "gc@example.com",
+    "firstName": "Gabriel",
+    "lastName": "Cadilhac",
+    "acronym": "GC",
+    "role": "VIEWER"
+  },
+  {
+    "username": "oc",
+    "email": "oc@example.com",
+    "firstName": "Olivier",
+    "lastName": "Carles",
+    "acronym": "OC",
+    "role": "VIEWER"
+  },
+  {
+    "username": "cc",
+    "email": "cc@example.com",
+    "firstName": "Cédric",
+    "lastName": "Chevalier",
+    "acronym": "CC",
+    "role": "VIEWER"
+  },
+  {
+    "username": "bc",
+    "email": "bc@example.com",
+    "firstName": "Benoît",
+    "lastName": "Crespin",
+    "acronym": "BC",
+    "role": "VIEWER"
+  },
+  {
+    "username": "jd",
+    "email": "jd@example.com",
+    "firstName": "Jerome",
+    "lastName": "Depaifve",
+    "acronym": "JD",
+    "role": "VIEWER"
+  },
+  {
+    "username": "yd",
+    "email": "yd@example.com",
+    "firstName": "Yohan",
+    "lastName": "Derenne",
+    "acronym": "YD",
     "role": "VIEWER"
   },
   {
@@ -45,6 +149,126 @@
     "firstName": "Laurent",
     "lastName": "Dubreuil",
     "acronym": "LD",
+    "role": "VIEWER"
+  },
+  {
+    "username": "dd",
+    "email": "dd@example.com",
+    "firstName": "Denis",
+    "lastName": "Dupont",
+    "acronym": "DD",
+    "role": "VIEWER"
+  },
+  {
+    "username": "kd",
+    "email": "kd@example.com",
+    "firstName": "Kévin",
+    "lastName": "Duverger",
+    "acronym": "KD",
+    "role": "VIEWER"
+  },
+  {
+    "username": "ce",
+    "email": "ce@example.com",
+    "firstName": "Clément",
+    "lastName": "Estrade",
+    "acronym": "CE",
+    "role": "VIEWER"
+  },
+  {
+    "username": "jf",
+    "email": "jf@example.com",
+    "firstName": "Julien",
+    "lastName": "Fredon",
+    "acronym": "JF",
+    "role": "VIEWER"
+  },
+  {
+    "username": "kg",
+    "email": "kg@example.com",
+    "firstName": "Karim",
+    "lastName": "Gasmi",
+    "acronym": "KG",
+    "role": "VIEWER"
+  },
+  {
+    "username": "jg",
+    "email": "jg@example.com",
+    "firstName": "Jérôme",
+    "lastName": "Grasset",
+    "acronym": "JG",
+    "role": "VIEWER"
+  },
+  {
+    "username": "gh",
+    "email": "gh@example.com",
+    "firstName": "Guillaume",
+    "lastName": "Hilaire",
+    "acronym": "GH",
+    "role": "VIEWER"
+  },
+  {
+    "username": "th",
+    "email": "th@example.com",
+    "firstName": "Thomas",
+    "lastName": "Hügel",
+    "acronym": "TH",
+    "role": "VIEWER"
+  },
+  {
+    "username": "ej",
+    "email": "ej@example.com",
+    "firstName": "Elise",
+    "lastName": "Joffre",
+    "acronym": "EJ",
+    "role": "VIEWER"
+  },
+  {
+    "username": "pk",
+    "email": "pk@example.com",
+    "firstName": "Philippe",
+    "lastName": "Krejci",
+    "acronym": "PK",
+    "role": "VIEWER"
+  },
+  {
+    "username": "jl",
+    "email": "jl@example.com",
+    "firstName": "Julie",
+    "lastName": "Lairesse",
+    "acronym": "JL",
+    "role": "VIEWER"
+  },
+  {
+    "username": "fl",
+    "email": "fl@example.com",
+    "firstName": "Freddy",
+    "lastName": "Larivière",
+    "acronym": "FL",
+    "role": "VIEWER"
+  },
+  {
+    "username": "al",
+    "email": "al@example.com",
+    "firstName": "Amaury",
+    "lastName": "Laurent",
+    "acronym": "AL",
+    "role": "VIEWER"
+  },
+  {
+    "username": "fle",
+    "email": "fle@example.com",
+    "firstName": "François",
+    "lastName": "Leygonie",
+    "acronym": "FLE",
+    "role": "VIEWER"
+  },
+  {
+    "username": "am",
+    "email": "am@example.com",
+    "firstName": "Arnaud",
+    "lastName": "Maugis",
+    "acronym": "AM",
     "role": "VIEWER"
   },
   {
@@ -64,46 +288,6 @@
     "role": "VIEWER"
   },
   {
-    "username": "co",
-    "email": "co@example.com",
-    "firstName": "Cristina",
-    "lastName": "Onete",
-    "acronym": "CO",
-    "role": "VIEWER"
-  },
-  {
-    "username": "ap",
-    "email": "ap@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "AP",
-    "role": "VIEWER"
-  },
-  {
-    "username": "ib",
-    "email": "ib@example.com",
-    "firstName": "Isabelle",
-    "lastName": "Blasquez",
-    "acronym": "IB",
-    "role": "VIEWER"
-  },
-  {
-    "username": "tb",
-    "email": "tb@example.com",
-    "firstName": "Thierry",
-    "lastName": "Berthier",
-    "acronym": "TB",
-    "role": "VIEWER"
-  },
-  {
-    "username": "vb",
-    "email": "vb@example.com",
-    "firstName": "Véronique",
-    "lastName": "Bauland",
-    "acronym": "VB",
-    "role": "VIEWER"
-  },
-  {
     "username": "dm",
     "email": "dm@example.com",
     "firstName": "David",
@@ -112,11 +296,115 @@
     "role": "VIEWER"
   },
   {
-    "username": "cb",
-    "email": "cb@example.com",
-    "firstName": "Claire",
-    "lastName": "Bombeaux",
-    "acronym": "CB",
+    "username": "tm",
+    "email": "tm@example.com",
+    "firstName": "Thierry",
+    "lastName": "Monedière",
+    "acronym": "TM",
+    "role": "VIEWER"
+  },
+  {
+    "username": "vn",
+    "email": "vn@example.com",
+    "firstName": "Vegard",
+    "lastName": "Nossum",
+    "acronym": "VN",
+    "role": "VIEWER"
+  },
+  {
+    "username": "co",
+    "email": "co@example.com",
+    "firstName": "Cristina",
+    "lastName": "Onete",
+    "acronym": "CO",
+    "role": "VIEWER"
+  },
+  {
+    "username": "jp",
+    "email": "jp@example.com",
+    "firstName": "Jonathan",
+    "lastName": "Paris",
+    "acronym": "JP",
+    "role": "VIEWER"
+  },
+  {
+    "username": "wp",
+    "email": "wp@example.com",
+    "firstName": "William",
+    "lastName": "Pascaud",
+    "acronym": "WP",
+    "role": "VIEWER"
+  },
+  {
+    "username": "mp",
+    "email": "mp@example.com",
+    "firstName": "Maxime",
+    "lastName": "Pichon",
+    "acronym": "MP",
+    "role": "VIEWER"
+  },
+  {
+    "username": "dp",
+    "email": "dp@example.com",
+    "firstName": "Delphine",
+    "lastName": "Poingt",
+    "acronym": "DP",
+    "role": "VIEWER"
+  },
+  {
+    "username": "rp",
+    "email": "rp@example.com",
+    "firstName": "Régis",
+    "lastName": "Pouiller",
+    "acronym": "RP",
+    "role": "VIEWER"
+  },
+  {
+    "username": "hp",
+    "email": "hp@example.com",
+    "firstName": "Anais",
+    "lastName": "Poursat",
+    "acronym": "HP",
+    "role": "VIEWER"
+  },
+  {
+    "username": "hpo",
+    "email": "hpo@example.com",
+    "firstName": "Hadrien",
+    "lastName": "Pouzol",
+    "acronym": "HPO",
+    "role": "VIEWER"
+  },
+  {
+    "username": "jpr",
+    "email": "jpr@example.com",
+    "firstName": "Jessy",
+    "lastName": "Proquin",
+    "acronym": "JPR",
+    "role": "VIEWER"
+  },
+  {
+    "username": "cp",
+    "email": "cp@example.com",
+    "firstName": "Christian",
+    "lastName": "Pupille",
+    "acronym": "CP",
+    "role": "VIEWER"
+  },
+  {
+    "username": "fs",
+    "email": "fs@example.com",
+    "firstName": "Francois",
+    "lastName": "Saule",
+    "acronym": "FS",
+    "role": "VIEWER"
+  },
+  {
+    "username": "gs",
+    "email": "gs@example.com",
+    "firstName": "Grégory",
+    "lastName": "Simonne",
+    "acronym": "GS",
     "role": "VIEWER"
   },
   {
@@ -128,227 +416,19 @@
     "role": "VIEWER"
   },
   {
-    "username": "ab",
-    "email": "ab@example.com",
-    "firstName": "Anne",
-    "lastName": "Berjon",
-    "acronym": "AB",
+    "username": "sv",
+    "email": "sv@example.com",
+    "firstName": "Synetta",
+    "lastName": "Var",
+    "acronym": "SV",
     "role": "VIEWER"
   },
   {
-    "username": "mp",
-    "email": "mp@example.com",
-    "firstName": "M.",
-    "lastName": "Pichon",
-    "acronym": "MP",
-    "role": "VIEWER"
-  },
-  {
-    "username": "pk",
-    "email": "pk@example.com",
-    "firstName": "P",
-    "lastName": "K",
-    "acronym": "PK",
-    "role": "VIEWER"
-  },
-  {
-    "username": "jl",
-    "email": "jl@example.com",
-    "firstName": "J.",
-    "lastName": "Lairesse",
-    "acronym": "JL",
-    "role": "VIEWER"
-  },
-  {
-    "username": "gs",
-    "email": "gs@example.com",
-    "firstName": "G.",
-    "lastName": "Simonne",
-    "acronym": "GS",
-    "role": "VIEWER"
-  },
-  {
-    "username": "fle",
-    "email": "fle@example.com",
-    "firstName": "F. L",
-    "lastName": "E",
-    "acronym": "FLE",
-    "role": "VIEWER"
-  },
-  {
-    "username": "jde",
-    "email": "jde@example.com",
-    "firstName": "J. D",
-    "lastName": "E",
-    "acronym": "JDE",
-    "role": "VIEWER"
-  },
-  {
-    "username": "jp",
-    "email": "jp@example.com",
-    "firstName": "J",
-    "lastName": "P",
-    "acronym": "JP",
-    "role": "VIEWER"
-  },
-  {
-    "username": "al",
-    "email": "al@example.com",
-    "firstName": "A",
-    "lastName": "L",
-    "acronym": "AL",
-    "role": "VIEWER"
-  },
-  {
-    "username": "gc",
-    "email": "gc@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "GC",
-    "role": "VIEWER"
-  },
-  {
-    "username": "kd",
-    "email": "kd@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "KD",
-    "role": "VIEWER"
-  },
-  {
-    "username": "dp",
-    "email": "dp@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "DP",
-    "role": "VIEWER"
-  },
-  {
-    "username": "dd",
-    "email": "dd@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "DD",
-    "role": "VIEWER"
-  },
-  {
-    "username": "ce",
-    "email": "ce@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "CE",
-    "role": "VIEWER"
-  },
-  {
-    "username": "cp",
-    "email": "cp@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "CP",
-    "role": "VIEWER"
-  },
-  {
-    "username": "gh",
-    "email": "gh@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "GH",
-    "role": "VIEWER"
-  },
-  {
-    "username": "jf",
-    "email": "jf@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "JF",
-    "role": "VIEWER"
-  },
-  {
-    "username": "jpn",
-    "email": "jpn@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "JPN",
-    "role": "VIEWER"
-  },
-  {
-    "username": "ma",
-    "email": "ma@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "MA",
-    "role": "VIEWER"
-  },
-  {
-    "username": "cc",
-    "email": "cc@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "CC",
-    "role": "VIEWER"
-  },
-  {
-    "username": "mby",
-    "email": "mby@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "MBY",
-    "role": "VIEWER"
-  },
-  {
-    "username": "wa",
-    "email": "wa@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "WA",
-    "role": "VIEWER"
-  },
-  {
-    "username": "oc",
-    "email": "oc@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "OC",
-    "role": "VIEWER"
-  },
-  {
-    "username": "jd",
-    "email": "jd@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "JD",
-    "role": "VIEWER"
-  },
-  {
-    "username": "bx",
-    "email": "bx@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "BX",
-    "role": "VIEWER"
-  },
-  {
-    "username": "vn",
-    "email": "vn@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "VN",
-    "role": "VIEWER"
-  },
-  {
-    "username": "bc",
-    "email": "bc@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "BC",
-    "role": "VIEWER"
-  },
-  {
-    "username": "hp",
-    "email": "hp@example.com",
-    "firstName": "Anais",
-    "lastName": "Poursat",
-    "acronym": "HP",
+    "username": "rv",
+    "email": "rv@example.com",
+    "firstName": "Romain",
+    "lastName": "Villeneuve",
+    "acronym": "RV",
     "role": "VIEWER"
   }
 ]
