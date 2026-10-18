@@ -64,14 +64,14 @@ Les étapes de `orchestration/`, dans l'ordre où `do_generation` les appelle :
 | Fichier               | Rôle                                                                   |
 | --------------------- | ---------------------------------------------------------------------- |
 | `options.py`          | Contraintes et préférences de la demande, complétées par les défauts   |
-| `unavailabilities.py` | Indisponibilités des enseignants et des salles, par créneau            |
-| `model.py`            | L'état du modèle CP-SAT : variables, occupations, pénalités            |
+| `indisponibilites.py` | Indisponibilités des enseignants et des salles, par créneau            |
+| `modele.py`           | L'état du modèle CP-SAT : variables, occupations, pénalités            |
 | `variables.py`        | Les départs possibles de chaque cours ; les cours déjà placés          |
 | `preferences.py`      | Les pénalités des préférences et l'objectif (poids réunis en tête)     |
-| `constraints.py`      | Les règles strictes : un placement par cours, pas de chevauchement...  |
-| `results.py`          | La solution traduite en événements et en erreurs                       |
+| `contraintes.py`      | Les règles strictes : un placement par cours, pas de chevauchement...  |
+| `resultats.py`        | La solution traduite en événements et en erreurs                       |
 | `diagnostics.py`      | Pourquoi un cours n'a pas pu être placé                                |
-| `grid.py`             | La grille horaire (jours, créneaux de 30 min, pause), utilisée partout |
+| `grille.py`           | La grille horaire (jours, créneaux de 30 min, pause), utilisée partout |
 
 ## Contraintes
 

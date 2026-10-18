@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 
 from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
-from orchestration.grid import CRANEAUX_COUNT, JOUR_TO_INDEX, index_debut, index_fin
+from orchestration.grille import CRANEAUX_COUNT, JOUR_TO_INDEX, index_debut, index_fin
 from orchestration.options import Options
 
 

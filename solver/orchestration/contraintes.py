@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-from orchestration.model import ModeleEdt, Occupation
+from orchestration.modele import ModeleEdt, Occupation
 from orchestration.options import Options
 
 # Volume horaire hebdomadaire maximum (en minutes) selon le statut de l'enseignant

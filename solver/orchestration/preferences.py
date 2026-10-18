@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from models.cours import Cours
-from orchestration.grid import (
+from orchestration.grille import (
     CRANEAUX_COUNT,
     ID_JEUDI,
     INDICES_APREM,
@@ -13,7 +13,7 @@ from orchestration.grid import (
     INDICES_MATIN,
     INDICES_TARDIFS,
 )
-from orchestration.model import ModeleEdt, Penalites
+from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
 
