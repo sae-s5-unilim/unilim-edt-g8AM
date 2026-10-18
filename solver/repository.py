@@ -296,7 +296,8 @@ def _to_unavailable_ranges(
 
     for row in rows:
         key = (row["key"], row["weekday"])
-        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]))
+        nature = (row.get("nature") or "STRICT").upper()
+        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
         target = available if str(row["kind"]).lower() == "available" else unavailable
         target.setdefault(key, []).append(span)
 

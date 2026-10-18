@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable } from '@nestjs/common';
 import {
   type Availability,
@@ -5,6 +6,7 @@ import {
   type createRoomAvailabilitySchema,
   findAvailabilityConflict,
   type Room,
+  type updateAvailabilitySeriesSchema,
   type UpdateRoom,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
@@ -58,16 +60,20 @@ export class RoomsService {
     input: z.output<typeof createRoomAvailabilitySchema>,
   ): Promise<Availability[]> {
     await this.prisma.room.findUniqueOrThrow({ where: { id: roomId }, select: { id: true } });
-    const weekIds =
-      input.weekId === null
-        ? (
-            await this.prisma.week.findMany({
-              where: { yearId: input.yearId },
-              select: { id: true },
-              orderBy: { number: 'asc' },
-            })
-          ).map(({ id }) => id)
-        : [input.weekId];
+    await this.prisma.year.findUniqueOrThrow({ where: { id: input.yearId }, select: { id: true } });
+
+    const isRecurring = input.weekId === null || input.recurrent;
+    const seriesId = isRecurring ? (input.seriesId ?? randomUUID()) : null;
+
+    const weekIds = isRecurring
+      ? (
+          await this.prisma.week.findMany({
+            where: { yearId: input.yearId },
+            select: { id: true },
+            orderBy: { number: 'asc' },
+          })
+        ).map((week) => week.id)
+      : [input.weekId as number];
 
     const existing = await this.prisma.roomAvailability.findMany({
       where: { roomId, yearId: input.yearId },
@@ -89,21 +95,35 @@ export class RoomsService {
       }
     }
 
-    const rows = await this.prisma.$transaction(
-      weekIds.map((weekId) =>
-        this.prisma.roomAvailability.create({
-          data: {
-            roomId,
-            yearId: input.yearId,
-            weekId,
-            kind: input.kind,
-            weekday: input.weekday,
-            startTime: fromTimeOfDay(input.startTime),
-            endTime: fromTimeOfDay(input.endTime),
-          },
-        }),
-      ),
-    );
+    await this.prisma.roomAvailability.createMany({
+      data: weekIds.map((weekId) => ({
+        roomId,
+        yearId: input.yearId,
+        weekId,
+        recurrent: isRecurring,
+        seriesId,
+        kind: input.kind,
+        nature: input.nature ?? 'STRICT',
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+      })),
+    });
+
+    const rows = await this.prisma.roomAvailability.findMany({
+      where: {
+        roomId,
+        yearId: input.yearId,
+        weekId: { in: weekIds },
+        kind: input.kind,
+        nature: input.nature ?? 'STRICT',
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+        ...(seriesId ? { seriesId } : {}),
+      },
+      orderBy: { weekId: 'asc' },
+    });
     return rows.map(toAvailability);
   }
 

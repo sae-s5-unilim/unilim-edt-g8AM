@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   findAvailabilityConflict,
@@ -9,6 +10,7 @@ import {
   type TeacherTeachingAssignment,
   type TeacherTeachingItem,
   type createAvailabilitySchema,
+  type updateAvailabilitySeriesSchema,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toAvailability, toHourVolume } from '../../common/mappers';
@@ -228,27 +230,47 @@ export class TeachersService {
   async addAvailability(
     teacherId: number,
     input: z.output<typeof createAvailabilitySchema>,
-  ): Promise<Availability> {
-    await this.prisma.teacher.findUniqueOrThrow({ where: { id: teacherId }, select: { id: true } });
+  ): Promise<Availability[]> {
+    const teacher = await this.prisma.teacher.findUniqueOrThrow({
+      where: { id: teacherId },
+      select: { id: true, yearId: true },
+    });
+
+    const isRecurring = input.weekId === null || input.recurrent;
+    const seriesId = isRecurring ? (input.seriesId ?? randomUUID()) : null;
+
+    const weekIds = isRecurring
+      ? (
+          await this.prisma.week.findMany({
+            where: { yearId: teacher.yearId },
+            select: { id: true },
+            orderBy: { number: 'asc' },
+          })
+        ).map((week) => week.id)
+      : [input.weekId as number];
+
     const existing = await this.prisma.teacherAvailability.findMany({
       where: { teacherId },
     });
-    const conflict = findAvailabilityConflict(
-      {
-        weekId: input.weekId,
-        kind: input.kind,
-        weekday: input.weekday,
-        startTime: input.startTime,
-        endTime: input.endTime,
-      },
-      existing.map(toAvailability),
-    );
-    if (conflict) {
-      throw new ConflictException(conflict.reason);
+    const existingAvailabilities = existing.map(toAvailability);
+    for (const weekId of weekIds) {
+      const conflict = findAvailabilityConflict(
+        {
+          weekId,
+          kind: input.kind,
+          weekday: input.weekday,
+          startTime: input.startTime,
+          endTime: input.endTime,
+        },
+        existingAvailabilities,
+      );
+      if (conflict) {
+        throw new ConflictException(conflict.reason);
+      }
     }
 
-    const row = await this.prisma.teacherAvailability.create({
-      data: {
+    await this.prisma.teacherAvailability.createMany({
+      data: weekIds.map((weekId) => ({
         teacherId,
         weekId,
         recurrent: isRecurring,

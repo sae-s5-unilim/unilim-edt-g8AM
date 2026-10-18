@@ -6,6 +6,7 @@ import type {
   Group,
   Promotion,
   Room,
+  Teacher,
   Teaching,
   Week,
   Year,
