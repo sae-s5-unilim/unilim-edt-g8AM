@@ -10,18 +10,25 @@ from __future__ import annotations
 from repository import _to_unavailable_ranges
 
 
-def row(key: str, weekday: str, kind: str, start: str, end: str) -> dict:
-    return {"key": key, "weekday": weekday, "kind": kind, "start_time": start, "end_time": end}
+def row(key: str, weekday: str, kind: str, start: str, end: str, nature: str = "STRICT") -> dict:
+    return {
+        "key": key,
+        "weekday": weekday,
+        "kind": kind,
+        "start_time": start,
+        "end_time": end,
+        "nature": nature,
+    }
 
 
 def test_une_plage_indisponible_est_reprise_telle_quelle() -> None:
     result = _to_unavailable_ranges([row("JL", "monday", "unavailable", "14:00", "16:00")])
-    assert result == {("JL", "monday"): [("14:00", "16:00")]}
+    assert result == {("JL", "monday"): [("14:00", "16:00", "STRICT")]}
 
 
 def test_une_plage_disponible_rend_indisponible_tout_le_reste_du_jour() -> None:
     result = _to_unavailable_ranges([row("JL", "tuesday", "available", "08:00", "12:00")])
-    assert result == {("JL", "tuesday"): [("12:00", "19:30")]}
+    assert result == {("JL", "tuesday"): [("12:00", "19:30", "STRICT")]}
 
 
 def test_deux_plages_disponibles_laissent_le_trou_du_milieu() -> None:
@@ -31,12 +38,22 @@ def test_deux_plages_disponibles_laissent_le_trou_du_milieu() -> None:
             row("JL", "wednesday", "available", "14:00", "19:30"),
         ]
     )
-    assert result == {("JL", "wednesday"): [("10:00", "14:00")]}
+    assert result == {("JL", "wednesday"): [("10:00", "14:00", "STRICT")]}
+
+
+def test_deux_plages_disponibles_adjacentes_sont_une_seule_plage() -> None:
+    result = _to_unavailable_ranges(
+        [
+            row("JL", "wednesday", "available", "08:00", "10:00"),
+            row("JL", "wednesday", "available", "10:00", "12:00"),
+        ]
+    )
+    assert result == {("JL", "wednesday"): [("12:00", "19:30", "STRICT")]}
 
 
 def test_une_disponibilite_qui_ne_couvre_pas_le_debut_de_journee() -> None:
     result = _to_unavailable_ranges([row("JL", "thursday", "available", "10:00", "19:30")])
-    assert result == {("JL", "thursday"): [("08:00", "10:00")]}
+    assert result == {("JL", "thursday"): [("08:00", "10:00", "STRICT")]}
 
 
 def test_les_deux_natures_se_cumulent() -> None:
@@ -47,7 +64,7 @@ def test_les_deux_natures_se_cumulent() -> None:
         ]
     )
     # Disponible toute la journée : aucun trou à ajouter, seule l'indisponibilité compte.
-    assert result == {("JL", "friday"): [("12:00", "13:00")]}
+    assert result == {("JL", "friday"): [("12:00", "13:00", "STRICT")]}
 
 
 def test_chaque_personne_et_chaque_jour_sont_traites_separement() -> None:
@@ -57,10 +74,21 @@ def test_chaque_personne_et_chaque_jour_sont_traites_separement() -> None:
             row("CO", "monday", "unavailable", "08:00", "09:00"),
         ]
     )
-    assert result[("JL", "monday")] == [("12:00", "19:30")]
-    assert result[("CO", "monday")] == [("08:00", "09:00")]
+    assert result[("JL", "monday")] == [("12:00", "19:30", "STRICT")]
+    assert result[("CO", "monday")] == [("08:00", "09:00", "STRICT")]
 
 
 def test_les_secondes_des_colonnes_time_sont_retirees() -> None:
     result = _to_unavailable_ranges([row("JL", "monday", "unavailable", "14:00:00", "16:00:00")])
-    assert result == {("JL", "monday"): [("14:00", "16:00")]}
+    assert result == {("JL", "monday"): [("14:00", "16:00", "STRICT")]}
+
+
+def test_la_nature_flexible_est_preservee() -> None:
+    result = _to_unavailable_ranges(
+        [
+            row("JL", "monday", "unavailable", "14:00", "16:00", nature="flexible"),
+            row("JL", "tuesday", "available", "08:00", "12:00", nature="flexible"),
+        ]
+    )
+    assert result[("JL", "monday")] == [("14:00", "16:00", "FLEXIBLE")]
+    assert result[("JL", "tuesday")] == [("12:00", "19:30", "FLEXIBLE")]

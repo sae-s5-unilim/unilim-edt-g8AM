@@ -38,6 +38,7 @@ def _slots_by_id(conn: Connection, slot_ids: List[int]) -> Dict[int, Dict[str, A
                    s.duration_minutes,
                    s.is_neutralized,
                    s.is_evaluation,
+                   s.is_autonomous,
                    s.is_replaced,
                    s.group_id,
                    s.subgroup_id,
@@ -96,9 +97,9 @@ def write_timetable(
                 INSERT INTO timetable_entries (
                     week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
                     subgroup_id, weekday, start_time, duration_minutes,
-                    is_neutralized, is_evaluation, is_replaced, created_at, updated_at
+                    is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
                 ) VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
                     now(), now()
                 )
                 ON CONFLICT (slot_id) DO UPDATE SET
@@ -121,6 +122,7 @@ def write_timetable(
                     slot["duration_minutes"],
                     slot["is_neutralized"],
                     slot["is_evaluation"],
+                    slot["is_autonomous"],
                     slot["is_replaced"],
                 ),
             )

@@ -1,45 +1,208 @@
 {
   "2024-2025-S": [
-    "TM",
-    "TH",
-    "LD",
-    "NM",
-    "SM",
-    "CO",
-    "AP",
-    "IB",
-    "TB",
-    "VB",
-    "DM",
-    "CB",
-    "AT",
-    "AB",
-    "MP",
-    "PK",
-    "JL",
-    "GS",
-    "FLE",
-    "JDE",
-    "JP",
-    "AL",
-    "GC",
-    "KD",
-    "DP",
-    "DD",
-    "CE",
-    "CP",
-    "GH",
-    "JF",
-    "JPN",
-    "MA",
-    "CC",
-    "MBY",
-    "WA",
-    "OC",
-    "JD",
-    "BX",
-    "VN",
-    "BC",
-    "HP"
+    {
+      "acronym": "WA",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "VB",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "AB",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "TB",
+      "status": "RESEARCHER"
+    },
+    {
+      "acronym": "IB",
+      "status": "RESEARCHER"
+    },
+    {
+      "acronym": "MB",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "CB",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "CBO",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "FB",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "GC",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "OC",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "CC",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "BC",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "JD",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "YD",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "LD",
+      "status": "STAFF"
+    },
+    {
+      "acronym": "DD",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "KD",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "CE",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "JF",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "KG",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "JG",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "GH",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "TH",
+      "status": "STAFF"
+    },
+    {
+      "acronym": "EJ",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "PK",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "JL",
+      "status": "STAFF"
+    },
+    {
+      "acronym": "FL",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "AL",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "FLE",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "AM",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "NM",
+      "status": "RESEARCHER"
+    },
+    {
+      "acronym": "SM",
+      "status": "RESEARCHER"
+    },
+    {
+      "acronym": "DM",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "TM",
+      "status": "RESEARCHER"
+    },
+    {
+      "acronym": "VN",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "CO",
+      "status": "RESEARCHER"
+    },
+    {
+      "acronym": "JP",
+      "status": "STAFF"
+    },
+    {
+      "acronym": "WP",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "MP",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "DP",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "RP",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "HP",
+      "status": "STAFF"
+    },
+    {
+      "acronym": "HPO",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "JPR",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "CP",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "FS",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "GS",
+      "status": "STAFF"
+    },
+    {
+      "acronym": "AT",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "SV",
+      "status": "CONTRACTOR"
+    },
+    {
+      "acronym": "RV",
+      "status": "CONTRACTOR"
+    }
   ]
 }

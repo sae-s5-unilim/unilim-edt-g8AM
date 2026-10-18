@@ -108,9 +108,45 @@ def regle(kind: str, debut: str, fin: str):
 
 def test_disponible_jusqu_a_19h30_ne_laisse_rien_apres():
     resultat = _to_unavailable_ranges([regle("available", "17:30", "19:30")])
-    assert resultat[("ABC", "monday")] == [("08:00", "17:30")]
+    assert resultat[("ABC", "monday")] == [("08:00", "17:30", "STRICT")]
 
 
 def test_disponible_jusqu_a_19h_bloque_le_dernier_creneau():
     resultat = _to_unavailable_ranges([regle("available", "08:00", "19:00")])
-    assert resultat[("ABC", "monday")] == [("19:00", "19:30")]
+    assert resultat[("ABC", "monday")] == [("19:00", "19:30", "STRICT")]
+
+
+# --- nature flexible / souhaitée (#257) ---------------------------------------------------
+
+
+def indispo_flexible(jour: Jour, debut: str, fin: str) -> IndisponibiliteEnseignant:
+    return IndisponibiliteEnseignant(0, "ABC", jour, debut, fin, nature="FLEXIBLE")
+
+
+def test_indisponibilite_flexible_est_evitee_quand_une_alternative_existe():
+    # Lundi 08:00-10:00 disponible, 10:00-12:00 souhaitée/flexible, autres jours bloqués
+    plages = [indispo_flexible(Jour.LUNDI, "10:00", "12:00")] + [
+        indispo(jour, "08:00", "19:00") for jour in SEMAINE[1:]
+    ]
+    # Le cours de 2h a le choix entre 08:00-10:00 (libre) et 10:00-12:00 (flexible).
+    # Le solveur doit préférer le créneau libre (08:00).
+    resultat = generer(2.0, plages)
+
+    assert [e["startTime"] for e in resultat["events"]] == ["08:00"]
+    assert resultat["events"][0]["dayIndex"] == 0
+
+
+def test_indisponibilite_flexible_accepte_le_placement_si_aucun_autre_choix():
+    # Tout est bloqué strictement sauf lundi 08:00-10:00 qui est souhaitée (flexible)
+    plages = [indispo_flexible(Jour.LUNDI, "08:00", "10:00")] + [
+        indispo(Jour.LUNDI, "10:00", "19:30")
+    ] + [
+        indispo(jour, "08:00", "19:30") for jour in SEMAINE[1:]
+    ]
+    # Si la plage était stricte, generer échouerait avec NOT_SCHEDULED.
+    # Comme elle est flexible, le cours est quand même placé dessus !
+    resultat = generer(2.0, plages)
+
+    assert len(resultat["events"]) == 1
+    assert resultat["events"][0]["startTime"] == "08:00"
+    assert resultat["events"][0]["dayIndex"] == 0

@@ -50,6 +50,7 @@ export interface TimetableEntry {
   durationMinutes: number;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  isAutonomous: boolean;
   isReplaced: boolean;
   rooms: TimetableRoom[];
   teachers: TimetableTeacher[];
@@ -100,6 +101,7 @@ export const createTimetableEntrySchema = z
     durationMinutes: durationMinutesSchema,
     isNeutralized: z.boolean().default(false),
     isEvaluation: z.boolean().default(false),
+    isAutonomous: z.boolean().default(false),
     isReplaced: z.boolean().default(false),
     roomIds: z.array(idSchema).default([]),
     teacherIds: z.array(idSchema).default([]),
@@ -109,6 +111,10 @@ export const createTimetableEntrySchema = z
   .refine((value) => value.groupId == null || value.subgroupId == null, {
     message: 'Un cours vise un groupe ou un sous-groupe, pas les deux.',
     path: ['subgroupId'],
+  })
+  .refine((value) => !(value.isEvaluation && value.isAutonomous), {
+    message: 'Un cours en autonomie ne peut pas être une évaluation.',
+    path: ['isAutonomous'],
   });
 export type CreateTimetableEntry = z.infer<typeof createTimetableEntrySchema>;
 
@@ -118,6 +124,7 @@ export const updateTimetableEntrySchema = z
     durationMinutes: durationMinutesSchema.optional(),
     isNeutralized: z.boolean().optional(),
     isEvaluation: z.boolean().optional(),
+    isAutonomous: z.boolean().optional(),
     isReplaced: z.boolean().optional(),
     roomIds: z.array(idSchema).optional(),
     teacherIds: z.array(idSchema).optional(),
@@ -128,7 +135,11 @@ export const updateTimetableEntrySchema = z
       !('weekday' in value || 'startTime' in value) ||
       placementIsConsistent(value as { weekday?: Weekday | null; startTime?: TimeOfDay | null }),
     { message: PLACEMENT_MESSAGE, path: ['startTime'] },
-  );
+  )
+  .refine((value) => !(value.isEvaluation && value.isAutonomous), {
+    message: 'Un cours en autonomie ne peut pas être une évaluation.',
+    path: ['isAutonomous'],
+  });
 export type UpdateTimetableEntry = z.infer<typeof updateTimetableEntrySchema>;
 
 /**

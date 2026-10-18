@@ -301,6 +301,41 @@ describe('Ajouter un cours à la main', () => {
       })
       .expect(400);
   });
+
+  it('autorise un cours en autonomie', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        isAutonomous: true,
+      })
+      .expect(201);
+
+    const created = bodyOf<TimetableEntry>(res);
+    expect(created.isAutonomous).toBe(true);
+    expect(created.isEvaluation).toBe(false);
+
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${created.id}`)
+      .expect(204);
+  });
+
+  it('refuse un cours à la fois évaluation et en autonomie', async () => {
+    await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        isEvaluation: true,
+        isAutonomous: true,
+      })
+      .expect(400);
+  });
 });
 
 describe('Déplacer un cours', () => {
@@ -448,10 +483,30 @@ describe('Déplacer un cours', () => {
         .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
         .expect(200);
       data = bodyOf<PlacementOptionsResponse>(res);
-      // Vendredi (index 4) à 14:00 est bloqué par l'indisponibilité
+      // Vendredi (index 4) à 14:00 est bloqué par l'indisponibilité stricte
       expect(data.availability[4]?.['14:00']).toBe(false);
       // Mais vendredi matin à 09:00 est libre
       expect(data.availability[4]?.['09:00']).toBe(true);
+
+      // 3. Indisponibilité prof souhaitée (flexible) : ne bloque pas le placement manuel
+      await prisma.teacherAvailability.create({
+        data: {
+          teacherId: teacher.id,
+          weekId,
+          weekday: 'THURSDAY',
+          startTime: new Date('1970-01-01T14:00:00Z'),
+          endTime: new Date('1970-01-01T18:00:00Z'),
+          kind: 'UNAVAILABLE',
+          nature: 'FLEXIBLE',
+        },
+      });
+
+      res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
+        .expect(200);
+      data = bodyOf<PlacementOptionsResponse>(res);
+      // Jeudi (index 3) à 14:00 reste disponible au placement manuel malgré la plage souhaitée
+      expect(data.availability[3]?.['14:00']).toBe(true);
     });
 
     it('applique strictement la pause déjeuner (12h-13h après un cours jusqu’à 12h, ou max 12h30 avant un cours à 13h30)', async () => {

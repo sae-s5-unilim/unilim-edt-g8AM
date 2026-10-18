@@ -250,20 +250,64 @@ export class TeachersService {
     const row = await this.prisma.teacherAvailability.create({
       data: {
         teacherId,
-        weekId: input.weekId,
+        weekId,
+        recurrent: isRecurring,
+        seriesId,
         kind: input.kind,
+        nature: input.nature ?? 'STRICT',
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),
-      },
+      })),
     });
 
-    return toAvailability(row);
+    const rows = await this.prisma.teacherAvailability.findMany({
+      where: {
+        teacherId,
+        weekId: { in: weekIds },
+        kind: input.kind,
+        nature: input.nature ?? 'STRICT',
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+        ...(seriesId ? { seriesId } : {}),
+      },
+      orderBy: { weekId: 'asc' },
+    });
+
+    return rows.map(toAvailability);
   }
 
   async removeAvailability(id: number): Promise<void> {
     await this.prisma.teacherAvailability.delete({
       where: { id },
     });
+  }
+
+  async removeSeries(seriesId: string): Promise<void> {
+    await this.prisma.teacherAvailability.deleteMany({
+      where: { seriesId },
+    });
+  }
+
+  async updateSeries(
+    seriesId: string,
+    input: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability[]> {
+    await this.prisma.teacherAvailability.updateMany({
+      where: { seriesId },
+      data: {
+        kind: input.kind,
+        ...(input.nature ? { nature: input.nature } : {}),
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+      },
+    });
+    const rows = await this.prisma.teacherAvailability.findMany({
+      where: { seriesId },
+      orderBy: { weekId: 'asc' },
+    });
+    return rows.map(toAvailability);
   }
 }

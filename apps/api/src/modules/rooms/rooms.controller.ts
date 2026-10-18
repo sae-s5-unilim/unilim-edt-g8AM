@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } fr
 import {
   createRoomAvailabilitySchema,
   createRoomSchema,
+  updateAvailabilitySeriesSchema,
   updateRoomSchema,
   type Availability,
   type CreateRoom,
@@ -74,5 +75,22 @@ export class RoomsController {
   @HttpCode(204)
   removeAvailability(@Param('id', IdPipe) id: number): Promise<void> {
     return this.rooms.removeAvailability(id);
+  }
+
+  @Delete('room-availabilities/series/:seriesId')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  removeSeries(@Param('seriesId') seriesId: string): Promise<void> {
+    return this.rooms.removeSeries(seriesId);
+  }
+
+  @Patch('room-availabilities/series/:seriesId')
+  @Roles('ADMIN')
+  updateSeries(
+    @Param('seriesId') seriesId: string,
+    @Body(new ZodValidationPipe(updateAvailabilitySeriesSchema))
+    body: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability[]> {
+    return this.rooms.updateSeries(seriesId, body);
   }
 }

@@ -32,6 +32,13 @@ export const useYearsStore = defineStore('years', () => {
     }
   }
 
+  function selectYear(id: number): void {
+    const index = years.value.findIndex((y) => y.id === id);
+    if (index !== -1) {
+      selectedYearIndex.value = index;
+    }
+  }
+
   async function fetchYears(force = false): Promise<void> {
     if (isLoaded.value && !force && years.value.length > 0) {
       return;
@@ -58,6 +65,7 @@ export const useYearsStore = defineStore('years', () => {
     isLoaded,
     selectPrevious,
     selectNext,
+    selectYear,
     fetchYears,
   };
 });

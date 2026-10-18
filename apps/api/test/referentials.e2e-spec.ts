@@ -128,18 +128,26 @@ describe('Salles', () => {
     const availabilities = bodyOf<Availability[]>(list);
     expect(availabilities).toHaveLength(2);
     expect(availabilities.every(({ weekId }) => typeof weekId === 'number')).toBe(true);
+    expect(availabilities.every(({ recurrent }) => recurrent === true)).toBe(true);
+    const seriesId = availabilities[0]?.seriesId;
+    expect(seriesId).toBeDefined();
+    expect(availabilities.every((a) => a.seriesId === seriesId)).toBe(true);
     expect(availabilities).toEqual([
       expect.objectContaining({
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
         kind: 'AVAILABLE',
+        recurrent: true,
+        seriesId,
       }),
       expect.objectContaining({
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
         kind: 'AVAILABLE',
+        recurrent: true,
+        seriesId,
       }),
     ]);
 
@@ -361,6 +369,46 @@ describe('Année, promotions, groupes, enseignements', () => {
           t.teacherId === teacher.id && t.courseType === 'CM' && t.teacher?.userId === adminUser.id,
       ),
     ).toBe(true);
+
+    // Enseignant : création d'une règle récurrente (matérialisée par semaine avec seriesId)
+    const teacherAvails = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'THURSDAY',
+        startTime: '09:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+        recurrent: true,
+      })
+      .expect(201);
+    const teacherAvailList = bodyOf<Availability[]>(teacherAvails);
+    expect(teacherAvailList).toHaveLength(2);
+    expect(teacherAvailList.every((a) => a.recurrent === true)).toBe(true);
+    const teacherSeriesId = teacherAvailList[0]!.seriesId;
+    expect(teacherSeriesId).toBeDefined();
+    expect(teacherAvailList.every((a) => a.seriesId === teacherSeriesId)).toBe(true);
+
+    // Modification de la série enseignant
+    const updatedTeacherSeries = await request(server)
+      .patch(`/api/teacher-availabilities/series/${teacherSeriesId}`)
+      .send({ weekday: 'FRIDAY', startTime: '10:00', endTime: '12:00', kind: 'UNAVAILABLE' })
+      .expect(200);
+    expect(bodyOf<Availability[]>(updatedTeacherSeries)).toHaveLength(2);
+    expect(
+      bodyOf<Availability[]>(updatedTeacherSeries).every(
+        (a) => a.weekday === 'FRIDAY' && a.startTime === '10:00',
+      ),
+    ).toBe(true);
+
+    // Suppression d'une seule semaine d'enseignant (exception ponctuelle)
+    await request(server)
+      .delete(`/api/teacher-availabilities/${teacherAvailList[0]!.id}`)
+      .expect(204);
+
+    // Suppression de la série restante
+    await request(server)
+      .delete(`/api/teacher-availabilities/series/${teacherSeriesId}`)
+      .expect(204);
   });
 });
 

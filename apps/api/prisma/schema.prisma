@@ -51,12 +51,20 @@ enum CourseType {
   @@map("course_type")
 }
 
-/// Nature d'une plage saisie pour une salle ou un enseignant.
+/// Type d'une plage saisie pour une salle ou un enseignant (disponible ou indisponible).
 enum AvailabilityKind {
   AVAILABLE   @map("available")
   UNAVAILABLE @map("unavailable")
 
   @@map("availability_kind")
+}
+
+/// Nature d'une plage saisie : stricte (infranchissable) ou flexible (souhaitée).
+enum AvailabilityNature {
+  STRICT   @map("strict")
+  FLEXIBLE @map("flexible")
+
+  @@map("availability_nature")
 }
 
 enum Weekday {
@@ -278,6 +286,7 @@ model Teacher {
 /// Ressource ou SAÉ du programme, avec son volume horaire prévu.
 /// Heures « initiales » : formation initiale ; « continues » : formation continue (facultatif).
 /// CHECK : volumes horaires >= 0
+/// CHECK : nombres de salles (cm/td/tp/sae_rooms_count) >= 1
 model Teaching {
   id               Int      @id @default(autoincrement())
   yearId           Int      @map("year_id")
@@ -291,6 +300,12 @@ model Teaching {
   tdHoursContinued Decimal? @map("td_hours_continued") @db.Decimal(5, 2)
   tpHoursInitial   Decimal  @map("tp_hours_initial") @db.Decimal(5, 2)
   tpHoursContinued Decimal? @map("tp_hours_continued") @db.Decimal(5, 2)
+  /// Nombre de salles occupées en même temps par un cours de ce type (jumelage : un grand
+  /// groupe réparti sur plusieurs salles). 1 = une seule salle. Lu par le solveur.
+  cmRoomsCount     Int      @default(1) @map("cm_rooms_count")
+  tdRoomsCount     Int      @default(1) @map("td_rooms_count")
+  tpRoomsCount     Int      @default(1) @map("tp_rooms_count")
+  saeRoomsCount    Int      @default(1) @map("sae_rooms_count")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
@@ -374,41 +389,49 @@ model TeachingRoom {
 // ---------------------------------------------------------------------------
 
 model RoomAvailability {
-  id        Int              @id @default(autoincrement())
-  roomId    Int              @map("room_id")
-  yearId    Int              @map("year_id")
-  weekId    Int?             @map("week_id")
-  kind      AvailabilityKind @default(UNAVAILABLE)
+  id        Int                @id @default(autoincrement())
+  roomId    Int                @map("room_id")
+  yearId    Int                @map("year_id")
+  weekId    Int?               @map("week_id")
+  recurrent Boolean            @default(false)
+  seriesId  String?            @map("series_id")
+  kind      AvailabilityKind   @default(UNAVAILABLE)
+  nature    AvailabilityNature @default(STRICT)
   weekday   Weekday
   /// Ex. 08:00.
-  startTime DateTime         @map("start_time") @db.Time(0)
+  startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 12:30.
-  endTime   DateTime         @map("end_time") @db.Time(0)
+  endTime   DateTime           @map("end_time") @db.Time(0)
 
   room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
   year Year  @relation(fields: [yearId], references: [id], onDelete: Cascade)
   week Week? @relation(fields: [weekId], references: [id], onDelete: Cascade)
 
   @@index([roomId, yearId])
+  @@index([seriesId])
   @@map("room_availabilities")
 }
 
 /// Même principe que pour les salles ; l'année est celle de l'enseignant.
 model TeacherAvailability {
-  id        Int              @id @default(autoincrement())
-  teacherId Int              @map("teacher_id")
-  weekId    Int?             @map("week_id")
-  kind      AvailabilityKind @default(UNAVAILABLE)
+  id        Int                @id @default(autoincrement())
+  teacherId Int                @map("teacher_id")
+  weekId    Int?               @map("week_id")
+  recurrent Boolean            @default(false)
+  seriesId  String?            @map("series_id")
+  kind      AvailabilityKind   @default(UNAVAILABLE)
+  nature    AvailabilityNature @default(STRICT)
   weekday   Weekday
   /// Ex. 17:30.
-  startTime DateTime         @map("start_time") @db.Time(0)
+  startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 19:30.
-  endTime   DateTime         @map("end_time") @db.Time(0)
+  endTime   DateTime           @map("end_time") @db.Time(0)
 
   teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   week    Week?   @relation(fields: [weekId], references: [id], onDelete: Cascade)
 
   @@index([teacherId])
+  @@index([seriesId])
   @@map("teacher_availabilities")
 }
 
@@ -435,6 +458,7 @@ model Slot {
   isNeutralized       Boolean    @default(false) @map("is_neutralized")
   isEvaluation        Boolean    @default(false) @map("is_evaluation")
   isReplaced          Boolean    @default(false) @map("is_replaced")
+  isAutonomous        Boolean    @default(false) @map("is_autonomous")
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
@@ -490,6 +514,7 @@ model TimetableEntry {
   isNeutralized   Boolean    @default(false) @map("is_neutralized")
   isEvaluation    Boolean    @default(false) @map("is_evaluation")
   isReplaced      Boolean    @default(false) @map("is_replaced")
+  isAutonomous    Boolean    @default(false) @map("is_autonomous")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
 

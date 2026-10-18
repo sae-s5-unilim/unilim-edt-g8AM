@@ -179,6 +179,34 @@ describe('Saisir un créneau prévisionnel', () => {
     );
   });
 
+  it('autorise un cours en autonomie', async () => {
+    const slot = await createSlot({
+      weekId,
+      teachingId,
+      courseType: 'CM',
+      durationMinutes: 60,
+      promotionId,
+      isAutonomous: true,
+    });
+    expect(slot.isAutonomous).toBe(true);
+    expect(slot.isEvaluation).toBe(false);
+  });
+
+  it('refuse un créneau à la fois évaluation et en autonomie', async () => {
+    await createSlot(
+      {
+        weekId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        promotionId,
+        isEvaluation: true,
+        isAutonomous: true,
+      },
+      400,
+    );
+  });
+
   it('accepte un TD pour un groupe et un TP pour un sous-groupe', async () => {
     const td = await createSlot({
       weekId,

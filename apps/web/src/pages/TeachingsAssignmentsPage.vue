@@ -500,11 +500,6 @@ function getPeriodLabel(periodId: number | null): string {
           <!-- Section En-tête de la carte -->
           <div class="p-5 pb-3">
             <div class="flex items-start gap-3">
-              <span
-                class="px-2.5 py-1 bg-slate-100 text-slate-800 font-mono font-bold text-xs rounded-lg border border-slate-200 flex-shrink-0"
-              >
-                {{ teaching.apogeeCode }}
-              </span>
               <div class="flex-1 min-w-0 pr-24">
                 <h2 class="text-base font-bold text-slate-900 leading-snug line-clamp-2">
                   {{ teaching.title }}

@@ -110,4 +110,29 @@ export class RoomsService {
   async removeAvailability(id: number): Promise<void> {
     await this.prisma.roomAvailability.delete({ where: { id } });
   }
+
+  async removeSeries(seriesId: string): Promise<void> {
+    await this.prisma.roomAvailability.deleteMany({ where: { seriesId } });
+  }
+
+  async updateSeries(
+    seriesId: string,
+    input: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability[]> {
+    await this.prisma.roomAvailability.updateMany({
+      where: { seriesId },
+      data: {
+        kind: input.kind,
+        ...(input.nature ? { nature: input.nature } : {}),
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+      },
+    });
+    const rows = await this.prisma.roomAvailability.findMany({
+      where: { seriesId },
+      orderBy: { weekId: 'asc' },
+    });
+    return rows.map(toAvailability);
+  }
 }

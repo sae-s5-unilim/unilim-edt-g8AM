@@ -84,6 +84,11 @@ const daysOfWeek: SelectOption[] = [
   { label: 'Samedi', value: '5' },
 ];
 
+const natureOptions: SelectOption[] = [
+  { label: 'Stricte (bloquante)', value: 'STRICT' },
+  { label: 'Souhaitée (flexible)', value: 'FLEXIBLE' },
+];
+
 const addAvailability = () => {
   hasErrorAvailability.value = false;
   errorAvailability.value = '';
@@ -93,6 +98,7 @@ const addAvailability = () => {
     available_to: '18:00',
     week_id: null, // par défaut récurrente
     is_recurring: true,
+    nature: 'STRICT',
   };
   localAvailabilities.value.push(newAvailability);
   editingIndex.value = localAvailabilities.value.length - 1;
@@ -107,6 +113,9 @@ const editAvailability = (index: number) => {
   editingIndex.value = index;
   isEditing.value = true;
   isNewAvailability.value = false;
+  if (!localAvailabilities.value[index].nature) {
+    localAvailabilities.value[index].nature = 'STRICT';
+  }
   backupAvailability.value = { ...localAvailabilities.value[index] };
 };
 
@@ -239,6 +248,7 @@ const submitAvailability = (isRecurring: boolean) => {
         <thead class="bg-gray-100 sticky top-0">
           <tr>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Type</th>
+            <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Nature</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Jour</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Semaine</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Horaire</th>
@@ -260,6 +270,17 @@ const submitAvailability = (isRecurring: boolean) => {
                 "
               >
                 {{ availability.is_recurring ? 'Récurrent' : 'Exceptionnel' }}
+              </span>
+            </td>
+            <td class="border-b border-gray-200 px-3 py-2 text-xs">
+              <span
+                :class="
+                  availability.nature === 'FLEXIBLE'
+                    ? 'text-purple-700 bg-purple-50 border border-purple-200 rounded px-2 py-0.5 font-medium'
+                    : 'text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5 font-medium'
+                "
+              >
+                {{ availability.nature === 'FLEXIBLE' ? 'Souhaitée' : 'Stricte' }}
               </span>
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-xs">
@@ -357,6 +378,16 @@ const submitAvailability = (isRecurring: boolean) => {
         </div>
 
         <div class="flex flex-col gap-4">
+          <FormField
+            id="nature"
+            v-model="localAvailabilities[editingIndex].nature"
+            name="nature"
+            label="Nature de la plage"
+            :type="FormInputType.SELECT"
+            :options="natureOptions"
+            :required="true"
+          />
+
           <FormField
             id="day"
             v-model="localAvailabilities[editingIndex].day_id_enum"

@@ -8,6 +8,7 @@ class IndisponibiliteEnseignant:
     jour: Jour
     creneau_debut: str
     creneau_fin: str
+    nature: str = "STRICT"
 
 @dataclass
 class IndisponibiliteSalle:
@@ -16,3 +17,4 @@ class IndisponibiliteSalle:
     jour: Jour
     creneau_debut: str
     creneau_fin: str
+    nature: str = "STRICT"

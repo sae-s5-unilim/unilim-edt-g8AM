@@ -3,7 +3,7 @@ import { Teacher } from '@/types/models/teachers';
 import { Teaching } from '@/types/models/teachings';
 import type { Group, Subgroup, Promotion } from '@/types/models/groups';
 
-export type EdtEventType = 'CM' | 'TD' | 'TP' | 'SAE' | string;
+export type EdtEventType = 'CM' | 'TD' | 'TP' | 'SAE' | (string & {});
 
 export interface EdtEvent {
   id: number;
@@ -17,6 +17,7 @@ export interface EdtEvent {
   teaching_id?: number;
   is_neutralized?: boolean;
   is_evaluation?: boolean;
+  is_autonomous?: boolean;
   is_replaced?: boolean;
   type?: EdtEventType;
   rooms: Room[];

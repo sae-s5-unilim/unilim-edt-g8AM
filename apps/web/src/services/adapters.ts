@@ -47,6 +47,42 @@ export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id
   kind: a.kind,
 });
 
+/**
+ * Regroupe les indisponibilités reçues de l'API :
+ * Les lignes appartenant à une même série récurrente sont fusionnées en une seule règle pour l'écran.
+ * Les règles exceptionnelles (liées à une semaine spécifique) sont conservées individuellement.
+ */
+export function groupAvailabilitiesToLegacy(
+  availabilities: Availability[],
+): (LegacyAvailability & { id: number })[] {
+  const result: (LegacyAvailability & { id: number })[] = [];
+  const seenSeries = new Set<string>();
+
+  for (const a of availabilities) {
+    const isRecurrent = a.recurrent ?? a.weekId === null;
+    if (isRecurrent) {
+      const groupKey = a.seriesId ?? `${a.weekday}-${a.startTime}-${a.endTime}`;
+      if (!seenSeries.has(groupKey)) {
+        seenSeries.add(groupKey);
+        result.push({
+          id: a.id,
+          week_id: null,
+          day_id_enum: String(WEEKDAYS.indexOf(a.weekday)) as DayIdEnum,
+          available_from: a.startTime,
+          available_to: a.endTime,
+          is_recurring: true,
+          series_id: a.seriesId ?? null,
+          nature: a.nature ?? 'STRICT',
+        });
+      }
+    } else {
+      result.push(toLegacyAvailability(a));
+    }
+  }
+
+  return result;
+}
+
 export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailability => ({
   weekId: a.is_recurring ? null : a.week_id,
   kind: a.kind ?? 'UNAVAILABLE',
@@ -187,6 +223,7 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
     is_neutralized: entry.isNeutralized,
     is_evaluation: entry.isEvaluation,
     is_replaced: entry.isReplaced,
+    is_autonomous: entry.isAutonomous,
     type: entry.courseType,
     rooms,
     teachers,
