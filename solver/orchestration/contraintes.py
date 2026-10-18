@@ -46,14 +46,17 @@ def afficher_variables_par_cours(modele: ModeleEdt) -> None:
 
 
 def un_placement_par_cours(modele: ModeleEdt) -> None:
-    """Chaque cours à placer prend exactement un de ses départs possibles."""
+    """
+    Chaque cours à placer prend au plus un de ses départs possibles. Ne pas le placer est permis,
+    mais coûte cher dans l'objectif (#220) : un cours impossible n'empêche plus de placer les autres.
+    """
     fixed_course_ids = modele.fixed_course_ids
     for id_cours, vars_list in enumerate(modele.course_assignments):
         # Ignorer les cours déjà placés (leur liste est vide)
         if id_cours in fixed_course_ids:
             continue
         if len(vars_list) > 0:
-            modele.model.Add(sum(vars_list) == 1)
+            modele.model.Add(sum(vars_list) <= 1)
         else:
             # Cours sans variables = impossible à placer, on le signale
             c = modele.cours[id_cours]
