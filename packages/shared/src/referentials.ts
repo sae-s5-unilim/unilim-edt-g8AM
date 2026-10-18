@@ -221,6 +221,17 @@ export const createRoomAvailabilitySchema = availabilityFields
 /** Une salle récurrente (`weekId: null` ou `recurrent: true`) est enregistrée pour chaque semaine de l'année. */
 export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema>;
 
+export const updateAvailabilitySeriesSchema = z
+  .object({
+    kind: availabilityKindSchema.default('UNAVAILABLE'),
+    nature: availabilityNatureSchema.default('STRICT'),
+    weekday: weekdaySchema,
+    startTime: timeOfDaySchema,
+    endTime: timeOfDaySchema,
+  })
+  .refine(endAfterStart.check, endAfterStart.params);
+export type UpdateAvailabilitySeries = z.input<typeof updateAvailabilitySeriesSchema>;
+
 export interface AvailabilityConflictCheckItem {
   id?: number;
   weekId?: number | null;
