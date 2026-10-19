@@ -1,6 +1,6 @@
 # Git, pull requests et relectures
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-19 (`main` à 07a74d9). Mettre à jour cette ligne à chaque relecture.
 
 Cycle : `issue → branche → commits → pull request → relecture → squash → main → tag`.
 
@@ -65,6 +65,9 @@ modifie jamais, une Release GitHub par étiquette.
     -f 'reviewers[]=login1' -f 'reviewers[]=login2'
   ```
 
+- La CI peut ajouter un commit `chore(ci): corrige la mise en forme avec prettier` sur ta branche de
+  PR (voir `qualite-ci-deploiement.md`). Avant le push suivant : `git pull --rebase`, sinon il est
+  refusé. Ne pas pousser en force.
 - Si plusieurs personnes (ou plusieurs Claude) travaillent dans le même dossier : relire la branche
   courante et `git status` juste avant chaque commit.
 - Commit déjà poussé sur `main` par erreur : prévenir le groupe, ne pas réécrire l'historique seul.

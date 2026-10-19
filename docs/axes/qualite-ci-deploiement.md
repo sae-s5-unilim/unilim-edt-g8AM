@@ -1,6 +1,6 @@
 # Axe Qualité, CI et déploiement
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-19 (`main` à 07a74d9). Mettre à jour cette ligne à chaque relecture.
 
 ## Avant de dire « terminé »
 
@@ -10,10 +10,31 @@ tests du solveur (pytest) sont à part : voir `solveur.md`.
 
 ## CI (`.github/workflows/ci.yml`, à chaque pull request)
 
-Trois jobs : **mise en forme, lint et types** ; **tests et build** (audit des dépendances
-`pnpm audit --audit-level high`, migrations sur une base de test, tests de l'API avec couverture,
-tests des autres paquets, build) ; **tests du solveur** (pytest avec couverture). La couverture est
-publiée par périmètre dans le résumé du run (`.github/scripts/couverture.mjs`).
+Quatre jobs : **correction de la mise en forme** (PR uniquement, voir ci-dessous) ; **mise en forme,
+lint et types** ; **tests et build** (audit des dépendances `pnpm audit --audit-level high`,
+migrations sur une base de test, tests de l'API avec couverture, tests des autres paquets, build) ;
+**tests du solveur** (pytest avec couverture). La couverture est publiée par périmètre dans le
+résumé du run (`.github/scripts/couverture.mjs`).
+
+### Correction automatique de la mise en forme
+
+Sur une PR dont la branche est dans le dépôt, le job « Correction de la mise en forme » lance
+`pnpm format` (`prettier --write .`). S'il y a un écart, il ajoute à la branche un commit
+`chore(ci): corrige la mise en forme avec prettier` (auteur `github-actions[bot]`), puis relance la
+CI sur la branche par `workflow_dispatch` : un push fait avec `GITHUB_TOKEN` ne déclenche aucun
+workflow, la relance est donc nécessaire pour tester le commit de correction.
+
+- **Conséquence pour chacun** : après ce commit, la branche distante a un commit de plus que la
+  branche locale. Faire `git pull --rebase` avant le push suivant.
+- Le job ne vise **jamais `main`** : sur un push vers `main` (ou `pivot`), seul le job « mise en
+  forme, lint et types » vérifie (`pnpm format:check`) et échoue si la mise en forme est mauvaise.
+- Course avec un push de la personne : le push du job n'est jamais forcé, il est refusé si la
+  branche a avancé ; le nouveau push relance de toute façon la CI.
+- Limites : pas de correction pour une PR qui modifie `.github/workflows` (`GITHUB_TOKEN` ne peut pas
+  pousser ces fichiers) ; si la branche est partie d'un `main` d'avant l'ajout de
+  `workflow_dispatch`, la relance échoue (avertissement dans le run) : mettre la branche à jour.
+- Que la relance par `workflow_dispatch` apparaisse bien dans les vérifications de la PR : non
+  vérifié au moment de l'écriture (à confirmer sur une vraie PR).
 
 ## Couverture
 
