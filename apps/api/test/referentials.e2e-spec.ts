@@ -261,6 +261,26 @@ describe('Année, promotions, groupes, enseignements', () => {
     expect(teaching.tdRequiresComputers).toBe(false);
     expect(teaching.tpRequiresComputers).toBe(true);
 
+    // Test avec valeurs explicitement null / non renseignées pour s'assurer du fallback automatique
+    const teachingWithNulls = (
+      await request(server)
+        .post(`/api/years/${year.id}/teachings`)
+        .send({
+          apogeeCode: `TN${tag}`,
+          title: 'Enseignement avec champs non renseignés',
+          cm: { initial: 5 },
+          td: { initial: 5 },
+          tp: { initial: 5 },
+          cmRequiresComputers: null,
+          tdRequiresComputers: null,
+          tpRequiresComputers: null,
+        })
+        .expect(201)
+    ).body as Teaching;
+    expect(teachingWithNulls.cmRequiresComputers).toBe(false);
+    expect(teachingWithNulls.tdRequiresComputers).toBe(false);
+    expect(teachingWithNulls.tpRequiresComputers).toBe(true);
+
     const patched = await request(server)
       .patch(`/api/teachings/${teaching.id}`)
       .send({ tp: { initial: 12 }, tpRequiresComputers: false, tdRequiresComputers: true })

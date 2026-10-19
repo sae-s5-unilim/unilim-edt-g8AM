@@ -298,9 +298,9 @@ export const createTeachingSchema = z.object({
   cm: hourVolumeSchema,
   td: hourVolumeSchema,
   tp: hourVolumeSchema,
-  cmRequiresComputers: z.boolean().default(false),
-  tdRequiresComputers: z.boolean().default(false),
-  tpRequiresComputers: z.boolean().default(true),
+  cmRequiresComputers: z.boolean().nullish().transform((v) => v ?? false),
+  tdRequiresComputers: z.boolean().nullish().transform((v) => v ?? false),
+  tpRequiresComputers: z.boolean().nullish().transform((v) => v ?? true),
 });
 export type CreateTeaching = z.input<typeof createTeachingSchema>;
 export const updateTeachingSchema = z.object({

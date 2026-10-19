@@ -88,9 +88,9 @@ export class TeachingsService {
         tdHoursContinued: input.td.continued,
         tpHoursInitial: input.tp.initial,
         tpHoursContinued: input.tp.continued,
-        cmRequiresComputers: input.cmRequiresComputers,
-        tdRequiresComputers: input.tdRequiresComputers,
-        tpRequiresComputers: input.tpRequiresComputers,
+        cmRequiresComputers: input.cmRequiresComputers ?? false,
+        tdRequiresComputers: input.tdRequiresComputers ?? false,
+        tpRequiresComputers: input.tpRequiresComputers ?? true,
       },
     });
     return toTeaching(row);
