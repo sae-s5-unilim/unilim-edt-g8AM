@@ -1,0 +1,120 @@
+"""
+L'état du modèle CP-SAT pendant une génération.
+
+Avant le découpage, ces structures étaient une quinzaine de variables locales de `do_generation`,
+modifiées par des fonctions imbriquées. Les regrouper permet de les passer d'une étape à l'autre.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any, DefaultDict, Dict, Iterable, List, Set, Tuple
+
+from ortools.sat.python import cp_model
+
+from models.cours import Cours
+from models.salle import Salle
+from orchestration.grille import CRANEAUX_COUNT
+
+# Occupations : (jour, salle), (enseignant, jour) ou (groupe, jour) -> une liste de variables par créneau.
+Occupation = DefaultDict[Tuple[Any, Any], List[List[cp_model.IntVar]]]
+
+
+def _occupation() -> Occupation:
+    return defaultdict(lambda: [[] for _ in range(CRANEAUX_COUNT)])
+
+
+def publics_des_cours(cours: List[Cours]) -> List[Set[str]]:
+    """Pour chaque cours, ses groupes et tous leurs sous-groupes (récursivement) : qui est occupé."""
+    publics: List[Set[str]] = []
+    for c in cours:
+        groupes_set: Set[str] = set()
+        for g in c.groupes:
+            groupes_set.add(g.nom)
+            for sous_groupe in g.get_all_sous_groupes():
+                groupes_set.add(sous_groupe.nom)
+        publics.append(groupes_set)
+    return publics
+
+
+@dataclass
+class Penalites:
+    """Les variables pénalisées (ou récompensées) dans l'objectif, par préférence."""
+
+    debut: List[cp_model.IntVar] = field(default_factory=list)
+    tardifs: List[cp_model.IntVar] = field(default_factory=list)
+    trous: List[cp_model.IntVar] = field(default_factory=list)
+    jeudi_aprem: List[cp_model.IntVar] = field(default_factory=list)
+    cm_matin: List[cp_model.IntVar] = field(default_factory=list)
+    jumelage: List[cp_model.IntVar] = field(default_factory=list)
+    surplus_capacite: List[Any] = field(default_factory=list)
+    amphi: List[cp_model.IntVar] = field(default_factory=list)
+    indispo_souhaitee: List[cp_model.IntVar] = field(default_factory=list)
+
+
+@dataclass
+class CoursFixe:
+    """Un cours déjà placé (génération en complétant) : il n'a pas de variable, il occupe sa place."""
+
+    id_cours: int
+    cours: Cours
+    id_jour: int
+    heure_debut: str
+
+
+class ModeleEdt:
+    def __init__(self, cours: List[Cours]) -> None:
+        # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
+        self.model = cp_model.CpModel()
+        self.cours = cours
+        self.publics = publics_des_cours(cours)
+
+        # Départ avec une seule salle : (cours, jour, créneau, salle) -> variable
+        self.start_vars: Dict[Tuple[int, int, int, str], cp_model.IntVar] = {}
+        # Jumelage (salles/jumelage.py) : un départ possible -> (variable de départ, [(salle, variable)])
+        self.jumelage_vars: Dict[Tuple[int, int, int], Tuple[cp_model.IntVar, List[Tuple[Salle, cp_model.IntVar]]]] = {}
+        # Cours jumelés impossibles à placer, avec leur motif (remontés en ROOM_PAIRING)
+        self.jumelage_motifs: Dict[int, str] = {}
+        self.fixed_courses: List[CoursFixe] = []
+
+        # Toutes les variables de départ d'un cours (une seule doit valoir 1)
+        self.course_assignments: List[List[cp_model.IntVar]] = [[] for _ in cours]
+        self.course_day_start_map: DefaultDict[Tuple[int, int, int], List[cp_model.IntVar]] = defaultdict(list)
+        self.room_time_usage: Occupation = _occupation()
+        self.teacher_time_usage: Occupation = _occupation()
+        self.group_time_usage: Occupation = _occupation()
+        self.penalites = Penalites()
+
+    @property
+    def fixed_course_ids(self) -> Set[int]:
+        return {fixed.id_cours for fixed in self.fixed_courses}
+
+    def ajouter_depart(self, id_cours: int, id_jour: int, start_idx: int, var: cp_model.IntVar) -> None:
+        """Enregistre une variable de départ possible du cours."""
+        self.course_assignments[id_cours].append(var)
+        self.course_day_start_map[(id_cours, id_jour, start_idx)].append(var)
+
+    def occuper_salle(self, var: Any, id_jour: int, numero: str, slot_range: Iterable[int]) -> None:
+        room_slots = self.room_time_usage[(id_jour, numero)]
+        for slot in slot_range:
+            room_slots[slot].append(var)
+
+    def occuper_enseignants(self, var: Any, id_jour: int, teacher_codes: Iterable[str], slot_range: range) -> None:
+        for teacher_code in teacher_codes:
+            teacher_slots = self.teacher_time_usage[(teacher_code, id_jour)]
+            for slot in slot_range:
+                teacher_slots[slot].append(var)
+
+    def occuper_groupes(self, var: Any, id_jour: int, groupes: Iterable[str], slot_range: range) -> None:
+        for groupe in groupes:
+            groupe_slots = self.group_time_usage[(groupe, id_jour)]
+            for slot in slot_range:
+                groupe_slots[slot].append(var)
+
+    def resoudre(self) -> Tuple[cp_model.CpSolver, Any]:
+        print("Résolution...")
+        solver = cp_model.CpSolver()
+        solver.parameters.max_time_in_seconds = 30.0  # Laisse le temps au solveur de trouver une solution complète
+        status = solver.Solve(self.model)
+        return solver, status

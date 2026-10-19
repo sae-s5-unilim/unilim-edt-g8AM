@@ -1,0 +1,210 @@
+"""La solution de CP-SAT traduite en événements (cours placés) et en erreurs (cours non placés)."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any, Dict, List, Set
+
+from ortools.sat.python import cp_model
+
+from models.cours import Cours
+from models.groupe import TypeGroupe
+from models.salle import Salle
+from orchestration.diagnostics import diagnostiquer_cours
+from orchestration.grille import HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, heure_fin, heure_fin_bornee, jours
+from orchestration.indisponibilites import Indisponibilites
+from orchestration.modele import CoursFixe, ModeleEdt
+from orchestration.options import Options
+from salles.jumelage import CODE_JUMELAGE
+
+# Trace de mise au point : un fichier n'est écrit que si SOLVER_DEBUG_FILE le demande.
+# L'ancien solveur écrivait « edt.json » à chaque résolution, dans son dossier courant.
+FILE_NAME = os.environ.get("SOLVER_DEBUG_FILE", "")
+
+
+def evenement(c: Cours, id_jour: int, debut: str, fin: str, salle_ids: List[int]) -> Dict[str, Any]:
+    """Cours placé, au format attendu par `writer.py`."""
+    promotion_id = None
+    group_id = None
+    subgroup_id = None
+
+    # Déterminer la hiérarchie groupe/sous-groupe depuis les groupes du cours
+    if c.groupes:
+        # Prendre le premier groupe (normalement il ne devrait y en avoir qu'un)
+        groupe = c.groupes[0]
+
+        if groupe.type == TypeGroupe.SOUS_GROUPE:
+            subgroup_id = groupe.id
+            group_id = groupe.group_id
+            promotion_id = groupe.promotion_id
+        elif groupe.type == TypeGroupe.GROUPE:
+            group_id = groupe.id
+            promotion_id = groupe.promotion_id
+        elif groupe.type == TypeGroupe.PROMOTION:
+            promotion_id = groupe.id
+
+    return {
+        "slotId": c.id,  # Gardé pour compatibilité/debug
+        "teacherIds": [ens.id for ens in c.enseignants],
+        "roomIds": salle_ids,
+        "startTime": debut,
+        "endTime": fin,
+        "dayIndex": id_jour,
+        # Nouvelles informations complètes
+        "promotionId": promotion_id,
+        "groupId": group_id,
+        "subgroupId": subgroup_id,
+        "teachingId": c.matiere.id if hasattr(c.matiere, 'id') else None,
+        "duration": c.duree,
+        "type": c.type,
+        "isNeutralized": getattr(c, 'is_neutralized', False),
+        "isEvaluation": getattr(c, 'is_evaluation', False),
+        "isReplaced": getattr(c, 'is_replaced', False),
+    }
+
+
+def erreur(c: Cours, code: str, reason: str, **champs_vides: None) -> Dict[str, Any]:
+    """Cours non placé. `champs_vides` : champs d'un événement renvoyés à None (roomIds…)."""
+    return {
+        "slotId": c.id,
+        "courseCode": c.code,
+        "group": c.nom_groupe,
+        "teacherIds": [e.id for e in c.enseignants],
+        **champs_vides,
+        "status": "UNSCHEDULED",
+        "code": code,
+        "reason": reason,
+    }
+
+
+def lire_resultat(
+    modele: ModeleEdt,
+    solver: cp_model.CpSolver,
+    status: Any,
+    salles: List[Salle],
+    indispos: Indisponibilites,
+    options: Options,
+) -> Dict[str, Any]:
+    edt_json: List[Dict[str, Any]] = []
+    errors: List[Dict[str, Any]] = []
+    cours_places: Set[int] = set()  # Pour tracker les cours qui ont été placés
+    cours = modele.cours
+
+    if status in [cp_model.OPTIMAL, cp_model.FEASIBLE]:
+        edt_json.extend(_evenements_une_salle(modele, solver, salles, cours_places))
+        edt_json.extend(_evenements_jumeles(modele, solver, cours_places))
+        edt_json.extend(_evenements_fixes(modele, cours_places))
+    else:
+        # Aucune solution : chaque cours à placer reçoit son diagnostic
+        fixed_course_ids = modele.fixed_course_ids
+        cours_places.update(fixed_course_ids)
+
+        for id_cours, c in enumerate(cours):
+            # Ignorer les cours déjà placés (fixés)
+            if id_cours in fixed_course_ids:
+                continue
+            # Déjà expliqués par le jumelage (ajoutés plus bas)
+            if id_cours in modele.jumelage_motifs:
+                continue
+
+            code, reason = diagnostiquer_cours(c, salles, indispos, options)
+            errors.append(erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None))
+            cours_places.add(id_cours)
+
+    # Cours jumelés impossibles à placer : motif connu avant même la résolution
+    for id_cours, motif in modele.jumelage_motifs.items():
+        c = cours[id_cours]
+        cours_places.add(id_cours)
+        print(f"Cours non placé (jumelage) : {c.id} - {c.code} ({c.nom_groupe}) : {motif}")
+        errors.append(erreur(c, CODE_JUMELAGE, f"{c.id} ({c.nom_groupe}) : {motif}"))
+
+    # Ajouter les cours non placés avec diagnostic précis
+    for id_cours, c in enumerate(cours):
+        if id_cours not in cours_places:
+            print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
+            code, reason = diagnostiquer_cours(c, salles, indispos, options)
+            errors.append(erreur(c, code, reason))
+
+    return {"events": edt_json, "errors": errors}
+
+
+def _evenements_une_salle(
+    modele: ModeleEdt, solver: cp_model.CpSolver, salles: List[Salle], cours_places: Set[int]
+) -> List[Dict[str, Any]]:
+    evenements: List[Dict[str, Any]] = []
+    for (id_cours, id_jour, start, salle_numero), var in modele.start_vars.items():
+        if solver.Value(var) != 1:
+            continue
+        c: Cours = modele.cours[id_cours]
+        cours_places.add(id_cours)
+
+        debut = creneaux[start]
+        fin = heure_fin(start, duree_en_creneaux(c.duree))
+        print(f"({c.code} - {c.nom_groupe}, "
+            f"{c.effectif} pers) avec {c.nom_enseignants} -> "
+            f"{jours[id_jour].value} {debut}-{fin} ({salle_numero})")
+
+        # Trouver l'ID de la salle à partir de son numéro
+        salle_obj = next((s for s in salles if s.numero == salle_numero), None)
+        salle_id = salle_obj.id if salle_obj else None
+
+        evenements.append(evenement(c, id_jour, debut, fin, [salle_id] if salle_id else []))
+    return evenements
+
+
+def _evenements_jumeles(
+    modele: ModeleEdt, solver: cp_model.CpSolver, cours_places: Set[int]
+) -> List[Dict[str, Any]]:
+    """Cours jumelés : un seul événement, qui porte toutes ses salles."""
+    evenements: List[Dict[str, Any]] = []
+    for (id_cours, id_jour, start), (depart, salles_choisies) in modele.jumelage_vars.items():
+        if solver.Value(depart) != 1:
+            continue
+        c = modele.cours[id_cours]
+        cours_places.add(id_cours)
+        salles_prises = [s for s, var_salle in salles_choisies if solver.Value(var_salle) == 1]
+
+        debut = creneaux[start]
+        fin = heure_fin(start, duree_en_creneaux(c.duree))
+        print(f"({c.code} - {c.nom_groupe}, "
+            f"{c.effectif} pers) avec {c.nom_enseignants} -> "
+            f"{jours[id_jour].value} {debut}-{fin} (jumelé : {', '.join(s.numero for s in salles_prises)})")
+
+        evenements.append(evenement(c, id_jour, debut, fin, [s.id for s in salles_prises]))
+    return evenements
+
+
+def _evenements_fixes(modele: ModeleEdt, cours_places: Set[int]) -> List[Dict[str, Any]]:
+    """Les cours déjà placés sont rendus tels quels, marqués `isFixed`."""
+    evenements: List[Dict[str, Any]] = []
+    for fixed in modele.fixed_courses:
+        cours_places.add(fixed.id_cours)
+        evenement_fixe = _evenement_fixe(fixed)
+        if evenement_fixe is not None:
+            evenements.append(evenement_fixe)
+    return evenements
+
+
+def _evenement_fixe(fixed: CoursFixe) -> Dict[str, Any] | None:
+    c = fixed.cours
+    start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
+    if start_idx is None:
+        return None
+
+    fin = heure_fin_bornee(start_idx, duree_en_creneaux(c.duree))
+    print(f"(Cours fixé: {c.code} - {c.nom_groupe}, "
+        f"{c.effectif} pers) avec {c.nom_enseignants} -> "
+        f"{jours[fixed.id_jour].value} {fixed.heure_debut}-{fin}")
+
+    # Les salles déjà assignées au cours
+    salle_ids = [s.id for s in c.salles_requises] if c.salles_requises else []
+    return {**evenement(c, fixed.id_jour, fixed.heure_debut, fin, salle_ids), "isFixed": True}
+
+
+def ecrire_trace(resultat: Dict[str, Any]) -> None:
+    """Écrit le résultat dans SOLVER_DEBUG_FILE, quand la variable d'environnement est renseignée."""
+    if FILE_NAME:
+        with open(FILE_NAME, "w", encoding="utf-8") as f:
+            json.dump(resultat, f, ensure_ascii=False, indent=4)
+        print(f"Résultats sauvegardés dans {FILE_NAME}")

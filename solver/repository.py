@@ -67,6 +67,23 @@ def _rooms_count(row: Dict[str, Any]) -> int:
     return value if isinstance(value, int) and value >= 1 else 1
 
 
+# Colonne de `teachings` qui indique si des ordinateurs sont requis, selon le type du créneau.
+REQUIRES_COMPUTERS_COLUMN: Dict[str, str] = {
+    "CM": "cm_requires_computers",
+    "TD": "td_requires_computers",
+    "TP": "tp_requires_computers",
+}
+
+
+def _requires_computers(row: Dict[str, Any]) -> bool:
+    """Indique si le créneau requiert des ordinateurs en salle ; par défaut True pour les TP."""
+    course_type = row.get("course_type")
+    column = REQUIRES_COMPUTERS_COLUMN.get(course_type) if course_type else None
+    if column and column in row and row[column] is not None:
+        return bool(row[column])
+    return course_type == "TP"
+
+
 def load_rooms(conn: Connection) -> List[Salle]:
     with conn.cursor() as cur:
         cur.execute(
@@ -188,6 +205,9 @@ def load_courses(
                    t.td_rooms_count,
                    t.tp_rooms_count,
                    t.sae_rooms_count,
+                   t.cm_requires_computers,
+                   t.td_requires_computers,
+                   t.tp_requires_computers,
                    te.weekday,
                    te.start_time
               FROM slots s
@@ -271,7 +291,7 @@ def load_courses(
                 teachers_by_slot.get(row["id"], []),
                 row["duration_minutes"] / 60,
                 required_rooms,
-                False,
+                _requires_computers(row),
                 _rooms_count(row),
                 day_index,
                 start_time,

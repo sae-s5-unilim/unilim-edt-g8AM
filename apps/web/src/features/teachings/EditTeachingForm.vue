@@ -35,6 +35,9 @@ type SlotTypeSelection = {
 const cloneTeaching = (teaching: Teaching): Teaching => ({
   ...teaching,
   period: teaching.period ? { ...teaching.period } : undefined,
+  cm_requires_computers: teaching.cm_requires_computers ?? false,
+  td_requires_computers: teaching.td_requires_computers ?? false,
+  tp_requires_computers: teaching.tp_requires_computers ?? true,
 });
 
 const editedTeaching = reactive<Teaching>(cloneTeaching(props.teaching));
@@ -364,6 +367,73 @@ onMounted(async () => {
         }"
         @update-m-c-c-c-form-input="updateMCCCFormInput"
       />
+    </FormSection>
+    <FormSection
+      title="Besoins en ordinateurs"
+      description="Indiquez pour quels types de cours des ordinateurs en salle sont requis (au moins 1 PC pour 2 élèves)."
+      bordered
+    >
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <label
+          class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition select-none"
+          :class="
+            editedTeaching.cm_requires_computers
+              ? 'bg-yellow-50 border-yellow-400 text-yellow-950 shadow-xs'
+              : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'
+          "
+        >
+          <input
+            v-model="editedTeaching.cm_requires_computers"
+            type="checkbox"
+            class="rounded border-gray-300 text-yellow-600 focus:ring-yellow-400 w-4 h-4 cursor-pointer"
+            @change="$emit('edited')"
+          />
+          <div class="flex flex-col">
+            <span class="font-bold text-sm">CM</span>
+            <span class="text-xs text-gray-500">Ordinateurs requis</span>
+          </div>
+        </label>
+
+        <label
+          class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition select-none"
+          :class="
+            editedTeaching.td_requires_computers
+              ? 'bg-red-50 border-red-300 text-red-950 shadow-xs'
+              : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'
+          "
+        >
+          <input
+            v-model="editedTeaching.td_requires_computers"
+            type="checkbox"
+            class="rounded border-gray-300 text-red-600 focus:ring-red-400 w-4 h-4 cursor-pointer"
+            @change="$emit('edited')"
+          />
+          <div class="flex flex-col">
+            <span class="font-bold text-sm">TD</span>
+            <span class="text-xs text-gray-500">Ordinateurs requis</span>
+          </div>
+        </label>
+
+        <label
+          class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition select-none"
+          :class="
+            editedTeaching.tp_requires_computers
+              ? 'bg-cyan-50 border-cyan-400 text-cyan-950 shadow-xs'
+              : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'
+          "
+        >
+          <input
+            v-model="editedTeaching.tp_requires_computers"
+            type="checkbox"
+            class="rounded border-gray-300 text-cyan-600 focus:ring-cyan-400 w-4 h-4 cursor-pointer"
+            @change="$emit('edited')"
+          />
+          <div class="flex flex-col">
+            <span class="font-bold text-sm">TP</span>
+            <span class="text-xs text-gray-500">Ordinateurs requis (défaut)</span>
+          </div>
+        </label>
+      </div>
     </FormSection>
     <FormSection
       title="Salles assignées par type de cours"

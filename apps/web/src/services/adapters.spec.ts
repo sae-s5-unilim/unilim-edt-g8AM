@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Availability } from '@unilim-edt/shared';
-import { fromLegacyAvailability, groupAvailabilitiesToLegacy } from './adapters';
+import {
+  fromLegacyAvailability,
+  fromLegacyTeaching,
+  groupAvailabilitiesToLegacy,
+  toLegacyTeaching,
+} from './adapters';
 
 describe('adapters - availabilities', () => {
   it('regroupe les lignes d’une même série récurrente en une seule disponibilité pour l’affichage', () => {
@@ -147,5 +152,31 @@ describe('adapters - availabilities', () => {
       startTime: '08:00',
       endTime: '10:00',
     });
+  });
+
+  it('toLegacyTeaching et fromLegacyTeaching préservent les besoins en ordinateurs', () => {
+    const apiTeaching = {
+      id: 1,
+      yearId: 1,
+      periodId: 1,
+      apogeeCode: 'R101',
+      title: 'Dev',
+      cm: { initial: 10, continued: null },
+      td: { initial: 20, continued: null },
+      tp: { initial: 30, continued: null },
+      cmRequiresComputers: false,
+      tdRequiresComputers: true,
+      tpRequiresComputers: false,
+    };
+
+    const legacy = toLegacyTeaching(apiTeaching);
+    expect(legacy.cm_requires_computers).toBe(false);
+    expect(legacy.td_requires_computers).toBe(true);
+    expect(legacy.tp_requires_computers).toBe(false);
+
+    const backToApi = fromLegacyTeaching(legacy);
+    expect(backToApi.cmRequiresComputers).toBe(false);
+    expect(backToApi.tdRequiresComputers).toBe(true);
+    expect(backToApi.tpRequiresComputers).toBe(false);
   });
 });

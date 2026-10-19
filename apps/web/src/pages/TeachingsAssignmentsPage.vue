@@ -8,7 +8,6 @@ import type {
 } from '@unilim-edt/shared';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import Icon from '@/ui/Icon.vue';
-import IconButton from '@/ui/IconButton.vue';
 import { api, errorMessage } from '@/api/client';
 import { useYearsStore } from '@/stores/yearsStore';
 import { usePromotionService } from '@/services/groups/promotionService';
@@ -31,7 +30,7 @@ const selectedPromotionId = ref<number | 'all'>('all');
 const selectedPeriodId = ref<number | 'all'>('all');
 const searchQuery = ref('');
 
-// Suivi des sauvegardes par enseignement
+// Suivi des sauvegardes (besoins en PC)
 const savingTeachingIds = ref<Set<number>>(new Set());
 const savedNoticeTeachingIds = ref<Set<number>>(new Set());
 
@@ -174,143 +173,36 @@ function getTeachersForTeaching(
   );
 }
 
-// Enseignants encore disponibles pour être ajoutés à un enseignement
-function getAvailableTeachersForTeaching(teachingId: number): ApiTeacher[] {
-  const teachingMap = assignmentsByTeaching.value.get(teachingId);
-  if (!teachingMap) return teachers.value;
-  return teachers.value.filter((t) => !teachingMap.has(t.id));
-}
+// Basculer le besoin en ordinateurs pour un enseignement et un type de cours
+async function toggleComputersRequirement(teaching: ApiTeaching, type: 'CM' | 'TD' | 'TP') {
+  savingTeachingIds.value.add(teaching.id);
+  const field =
+    type === 'CM'
+      ? 'cmRequiresComputers'
+      : type === 'TD'
+        ? 'tdRequiresComputers'
+        : 'tpRequiresComputers';
+  const newValue = !teaching[field];
 
-// Sauvegarde des affectations d'un enseignement auprès de l'API
-async function saveTeachingAssignments(
-  teachingId: number,
-  newAssignmentsMap: Map<number, Set<CourseType>>,
-) {
-  savingTeachingIds.value.add(teachingId);
   try {
-    const payload = Array.from(newAssignmentsMap.entries()).flatMap(([teacherId, types]) =>
-      Array.from(types).map((courseType) => ({
-        teacherId,
-        courseType,
-        hours: null,
-      })),
-    );
-
-    const res = await api.put<TeacherTeachingAssignment[]>(`/teachings/${teachingId}/teachers`, {
-      assignments: payload,
+    const res = await api.patch<ApiTeaching>(`/teachings/${teaching.id}`, {
+      [field]: newValue,
     });
 
-    // Mettre à jour les affectations locales pour cet enseignement
-    assignments.value = assignments.value
-      .filter((a) => a.teachingId !== teachingId)
-      .concat(res.data);
+    const index = teachings.value.findIndex((t) => t.id === teaching.id);
+    if (index !== -1) {
+      teachings.value[index] = res.data;
+    }
 
-    // Déclencher le feedback visuel temporaire
-    savedNoticeTeachingIds.value.add(teachingId);
+    savedNoticeTeachingIds.value.add(teaching.id);
     setTimeout(() => {
-      savedNoticeTeachingIds.value.delete(teachingId);
+      savedNoticeTeachingIds.value.delete(teaching.id);
     }, 2000);
   } catch (err) {
-    alert(`Erreur lors de la sauvegarde : ${errorMessage(err)}`);
-    // Recharger pour resynchroniser
-    void loadData();
+    alert(`Erreur lors de la mise à jour des besoins informatiques : ${errorMessage(err)}`);
   } finally {
-    savingTeachingIds.value.delete(teachingId);
+    savingTeachingIds.value.delete(teaching.id);
   }
-}
-
-// Basculer un type de cours (CM, TD, TP) pour un enseignant sur un enseignement
-function toggleCourseType(teachingId: number, teacherId: number, courseType: CourseType) {
-  const currentTeachingMap = assignmentsByTeaching.value.get(teachingId);
-  const newMap = new Map<number, Set<CourseType>>();
-
-  if (currentTeachingMap) {
-    for (const [tId, data] of currentTeachingMap.entries()) {
-      newMap.set(tId, new Set(data.types));
-    }
-  }
-
-  let teacherTypes = newMap.get(teacherId);
-  if (!teacherTypes) {
-    teacherTypes = new Set();
-    newMap.set(teacherId, teacherTypes);
-  }
-
-  if (teacherTypes.has(courseType)) {
-    teacherTypes.delete(courseType);
-    if (teacherTypes.size === 0) {
-      newMap.delete(teacherId);
-    }
-  } else {
-    teacherTypes.add(courseType);
-  }
-
-  void saveTeachingAssignments(teachingId, newMap);
-}
-
-// Basculer « Cours complet » (CM + TD + TP)
-function toggleFullCourse(teaching: ApiTeaching, teacherId: number) {
-  const currentTeachingMap = assignmentsByTeaching.value.get(teaching.id);
-  const newMap = new Map<number, Set<CourseType>>();
-
-  if (currentTeachingMap) {
-    for (const [tId, data] of currentTeachingMap.entries()) {
-      newMap.set(tId, new Set(data.types));
-    }
-  }
-
-  const teacherTypes = newMap.get(teacherId) ?? new Set<CourseType>();
-  const allTypes: CourseType[] = ['CM', 'TD', 'TP'];
-  const hasAll = allTypes.every((t) => teacherTypes.has(t));
-
-  if (hasAll) {
-    // Tout décocher -> retirer l'enseignant
-    newMap.delete(teacherId);
-  } else {
-    // Tout cocher
-    newMap.set(teacherId, new Set(allTypes));
-  }
-
-  void saveTeachingAssignments(teaching.id, newMap);
-}
-
-// Retirer complètement un enseignant d'un enseignement
-function removeTeacherFromTeaching(teachingId: number, teacherId: number) {
-  const currentTeachingMap = assignmentsByTeaching.value.get(teachingId);
-  if (!currentTeachingMap) return;
-
-  const newMap = new Map<number, Set<CourseType>>();
-  for (const [tId, data] of currentTeachingMap.entries()) {
-    if (tId !== teacherId) {
-      newMap.set(tId, new Set(data.types));
-    }
-  }
-
-  void saveTeachingAssignments(teachingId, newMap);
-}
-
-// Ajouter un enseignant à un enseignement (par défaut cours complet CM, TD, TP)
-function addTeacherToTeaching(teaching: ApiTeaching, event: Event) {
-  const select = event.target as HTMLSelectElement;
-  const teacherId = Number(select.value);
-  if (!teacherId || isNaN(teacherId)) return;
-
-  const currentTeachingMap = assignmentsByTeaching.value.get(teaching.id);
-  const newMap = new Map<number, Set<CourseType>>();
-
-  if (currentTeachingMap) {
-    for (const [tId, data] of currentTeachingMap.entries()) {
-      newMap.set(tId, new Set(data.types));
-    }
-  }
-
-  // Affectation par défaut au cours complet (CM, TD, TP)
-  newMap.set(teacherId, new Set<CourseType>(['CM', 'TD', 'TP']));
-
-  // Réinitialiser le select
-  select.value = '';
-
-  void saveTeachingAssignments(teaching.id, newMap);
 }
 
 // Libellé de période
@@ -331,8 +223,8 @@ function getPeriodLabel(periodId: number | null): string {
             Affectations des Enseignements
           </h1>
           <p class="text-sm text-slate-500 mt-1">
-            Associez un ou plusieurs enseignants aux ressources pédagogiques par type d'enseignement
-            (CM, TD, TP).
+            Visualisation des enseignants et de leurs types d'intervention (CM, TD, TP) par
+            ressource, extraits de l'emploi du temps prévisionnel.
           </p>
         </div>
 
@@ -538,15 +430,101 @@ function getPeriodLabel(periodId: number | null): string {
                 TP : {{ teaching.tp.initial }}h
               </span>
             </div>
+
+            <!-- Besoins en ordinateurs (≥ 1 PC / 2 étudiants) -->
+            <div
+              class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <Icon name="Laptop" :size="15" class="text-slate-400" />
+                <span>Besoins en PC (≥ 1 PC / 2 étud.) :</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <!-- Toggle CM -->
+                <button
+                  type="button"
+                  class="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                  :class="
+                    teaching.cmRequiresComputers
+                      ? 'border-yellow-400 text-slate-800 shadow-xs'
+                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                  "
+                  :style="teaching.cmRequiresComputers ? { backgroundColor: '#FFFF0C' } : {}"
+                  :title="
+                    teaching.cmRequiresComputers
+                      ? 'Ordinateurs requis en CM (cliquer pour désactiver)'
+                      : 'Aucun ordinateur requis en CM (cliquer pour activer)'
+                  "
+                  @click="toggleComputersRequirement(teaching, 'CM')"
+                >
+                  <Icon
+                    :name="teaching.cmRequiresComputers ? 'Check' : 'X'"
+                    :size="11"
+                    :stroke-width="2.5"
+                  />
+                  <span>CM</span>
+                </button>
+
+                <!-- Toggle TD -->
+                <button
+                  type="button"
+                  class="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                  :class="
+                    teaching.tdRequiresComputers
+                      ? 'border-red-300 text-slate-800 shadow-xs'
+                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                  "
+                  :style="teaching.tdRequiresComputers ? { backgroundColor: '#FFBBB4' } : {}"
+                  :title="
+                    teaching.tdRequiresComputers
+                      ? 'Ordinateurs requis en TD (cliquer pour désactiver)'
+                      : 'Aucun ordinateur requis en TD (cliquer pour activer)'
+                  "
+                  @click="toggleComputersRequirement(teaching, 'TD')"
+                >
+                  <Icon
+                    :name="teaching.tdRequiresComputers ? 'Check' : 'X'"
+                    :size="11"
+                    :stroke-width="2.5"
+                  />
+                  <span>TD</span>
+                </button>
+
+                <!-- Toggle TP (actif par défaut) -->
+                <button
+                  type="button"
+                  class="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                  :class="
+                    teaching.tpRequiresComputers
+                      ? 'border-cyan-300 text-slate-800 shadow-xs'
+                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                  "
+                  :style="teaching.tpRequiresComputers ? { backgroundColor: '#B4FFFF' } : {}"
+                  :title="
+                    teaching.tpRequiresComputers
+                      ? 'Ordinateurs requis en TP (cliquer pour désactiver)'
+                      : 'Aucun ordinateur requis en TP (cliquer pour activer)'
+                  "
+                  @click="toggleComputersRequirement(teaching, 'TP')"
+                >
+                  <Icon
+                    :name="teaching.tpRequiresComputers ? 'Check' : 'X'"
+                    :size="11"
+                    :stroke-width="2.5"
+                  />
+                  <span>TP</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <!-- Section Enseignants associés & Configuration des types -->
+          <!-- Section Enseignants associés issus du prévisionnel -->
           <div
-            class="px-5 py-3 bg-slate-50/60 border-t border-slate-100 flex-1 flex flex-col gap-2.5"
+            class="px-5 py-3.5 bg-slate-50/60 border-t border-slate-100 flex-1 flex flex-col gap-2.5"
           >
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Enseignants associés ({{ getTeachersForTeaching(teaching.id).length }}) :
+                Enseignants prévus ({{ getTeachersForTeaching(teaching.id).length }}) :
               </span>
             </div>
 
@@ -555,15 +533,15 @@ function getPeriodLabel(periodId: number | null): string {
               v-if="getTeachersForTeaching(teaching.id).length === 0"
               class="py-4 text-center text-xs text-slate-400 italic bg-white/70 rounded-xl border border-dashed border-slate-200"
             >
-              Aucun enseignant associé. Sélectionnez un enseignant ci-dessous.
+              Aucun enseignant associé dans l'emploi du temps prévisionnel.
             </div>
 
-            <!-- Liste des enseignants affectés -->
-            <div v-else class="flex flex-col gap-2.5">
+            <!-- Liste des enseignants et leurs badges -->
+            <div v-else class="flex flex-col gap-2">
               <div
                 v-for="entry in getTeachersForTeaching(teaching.id)"
                 :key="entry.teacher.id"
-                class="bg-white rounded-xl p-3 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3"
+                class="bg-white rounded-xl p-3 border border-slate-200 shadow-xs flex items-center justify-between gap-3"
               >
                 <!-- Infos prof -->
                 <div class="flex items-center gap-2.5 min-w-0">
@@ -579,149 +557,40 @@ function getPeriodLabel(periodId: number | null): string {
                   </div>
                 </div>
 
-                <!-- Boutons de sélection CM, TD, TP selon les couleurs de la DA -->
-                <div class="flex items-center gap-2 flex-wrap self-end md:self-auto">
-                  <!-- Bouton CM (Jaune pastel #FFFF0C) -->
-                  <button
-                    type="button"
-                    class="group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
-                    :class="
-                      entry.types.has('CM')
-                        ? 'border-yellow-400 text-slate-800 shadow-xs'
-                        : 'bg-gray-100 border-gray-200 text-gray-500 hover:bg-gray-200/70 hover:border-gray-300'
-                    "
-                    :style="entry.types.has('CM') ? { backgroundColor: '#FFFF0C' } : {}"
-                    title="Associer au Cours Magistral (CM)"
-                    @click="toggleCourseType(teaching.id, entry.teacher.id, 'CM')"
+                <!-- Badges des types de cours (CM, TD, TP) -->
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    v-if="entry.types.has('CM')"
+                    class="px-2.5 py-1 text-xs font-bold rounded-lg border border-yellow-400 text-slate-900 shadow-2xs select-none"
+                    style="background-color: #ffff0c"
+                    title="Cours Magistral (CM)"
                   >
-                    <div
-                      class="w-3.5 h-3.5 rounded border flex items-center justify-center transition-colors"
-                      :class="
-                        entry.types.has('CM')
-                          ? 'border-slate-500 bg-white text-slate-800'
-                          : 'border-gray-300 bg-white group-hover:border-gray-400'
-                      "
-                    >
-                      <Icon
-                        v-if="entry.types.has('CM')"
-                        name="Check"
-                        :size="10"
-                        :stroke-width="3"
-                      />
-                    </div>
-                    <span>CM</span>
-                  </button>
-
-                  <!-- Bouton TD (Rose saumon pastel #FFBBB4) -->
-                  <button
-                    type="button"
-                    class="group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
-                    :class="
-                      entry.types.has('TD')
-                        ? 'border-red-300 text-slate-800 shadow-xs'
-                        : 'bg-gray-100 border-gray-200 text-gray-500 hover:bg-gray-200/70 hover:border-gray-300'
-                    "
-                    :style="entry.types.has('TD') ? { backgroundColor: '#FFBBB4' } : {}"
-                    title="Associer aux Travaux Dirigés (TD)"
-                    @click="toggleCourseType(teaching.id, entry.teacher.id, 'TD')"
+                    CM
+                  </span>
+                  <span
+                    v-if="entry.types.has('TD')"
+                    class="px-2.5 py-1 text-xs font-bold rounded-lg border border-red-300 text-slate-900 shadow-2xs select-none"
+                    style="background-color: #ffbbb4"
+                    title="Travaux Dirigés (TD)"
                   >
-                    <div
-                      class="w-3.5 h-3.5 rounded border flex items-center justify-center transition-colors"
-                      :class="
-                        entry.types.has('TD')
-                          ? 'border-slate-500 bg-white text-slate-800'
-                          : 'border-gray-300 bg-white group-hover:border-gray-400'
-                      "
-                    >
-                      <Icon
-                        v-if="entry.types.has('TD')"
-                        name="Check"
-                        :size="10"
-                        :stroke-width="3"
-                      />
-                    </div>
-                    <span>TD</span>
-                  </button>
-
-                  <!-- Bouton TP (Cyan pastel #B4FFFF) -->
-                  <button
-                    type="button"
-                    class="group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
-                    :class="
-                      entry.types.has('TP')
-                        ? 'border-cyan-300 text-slate-800 shadow-xs'
-                        : 'bg-gray-100 border-gray-200 text-gray-500 hover:bg-gray-200/70 hover:border-gray-300'
-                    "
-                    :style="entry.types.has('TP') ? { backgroundColor: '#B4FFFF' } : {}"
-                    title="Associer aux Travaux Pratiques (TP)"
-                    @click="toggleCourseType(teaching.id, entry.teacher.id, 'TP')"
+                    TD
+                  </span>
+                  <span
+                    v-if="entry.types.has('TP')"
+                    class="px-2.5 py-1 text-xs font-bold rounded-lg border border-cyan-300 text-slate-900 shadow-2xs select-none"
+                    style="background-color: #b4ffff"
+                    title="Travaux Pratiques (TP)"
                   >
-                    <div
-                      class="w-3.5 h-3.5 rounded border flex items-center justify-center transition-colors"
-                      :class="
-                        entry.types.has('TP')
-                          ? 'border-slate-500 bg-white text-slate-800'
-                          : 'border-gray-300 bg-white group-hover:border-gray-400'
-                      "
-                    >
-                      <Icon
-                        v-if="entry.types.has('TP')"
-                        name="Check"
-                        :size="10"
-                        :stroke-width="3"
-                      />
-                    </div>
-                    <span>TP</span>
-                  </button>
-
-                  <!-- Bouton Tout cocher / Tout décocher -->
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer border"
-                    :class="
-                      entry.types.has('CM') && entry.types.has('TD') && entry.types.has('TP')
-                        ? 'bg-slate-200 border-slate-300 text-slate-800 font-bold shadow-xs'
-                        : 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200/70 hover:border-gray-300'
-                    "
-                    title="Associer à l'ensemble du cours (CM + TD + TP)"
-                    @click="toggleFullCourse(teaching, entry.teacher.id)"
+                    TP
+                  </span>
+                  <span
+                    v-if="entry.types.size === 0"
+                    class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 border border-slate-200 text-slate-400 italic"
                   >
-                    <Icon name="CheckCheck" :size="13" />
-                    <span>Tout</span>
-                  </button>
-
-                  <!-- Bouton retirer via IconButton DA (#FF3B30) -->
-                  <IconButton
-                    icon-class="Trash"
-                    bg-color="#FF3B30"
-                    icon-color="white"
-                    small
-                    tooltip="Retirer de la matière"
-                    @click="removeTeacherFromTeaching(teaching.id, entry.teacher.id)"
-                  />
+                    Non renseigné
+                  </span>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <!-- Barre inférieure : Ajouter un enseignant -->
-          <div
-            class="p-3 bg-white border-t border-slate-100 flex items-center justify-between gap-3"
-          >
-            <div class="flex-1 min-w-0">
-              <select
-                class="w-full text-xs py-2 px-3 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-pink-300 focus:border-pink-400 transition cursor-pointer"
-                @change="addTeacherToTeaching(teaching, $event)"
-              >
-                <option value="">+ Ajouter un enseignant à cette matière…</option>
-                <option
-                  v-for="teacher in getAvailableTeachersForTeaching(teaching.id)"
-                  :key="teacher.id"
-                  :value="teacher.id"
-                >
-                  {{ teacher.lastName }} {{ teacher.firstName }} ({{ teacher.acronym }})
-                </option>
-              </select>
             </div>
           </div>
         </div>

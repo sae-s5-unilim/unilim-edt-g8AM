@@ -10,11 +10,11 @@ from typing import Iterator, List, Set, Tuple
 from models.cours import Cours
 from models.jours import Jour
 from models.salle import Salle
-from orchestration.grid import CRANEAUX_COUNT, HORAIRE_TO_INDEX, PAUSE_INDICES, creneaux, duree_en_creneaux, jours, normalize_time
-from orchestration.model import CoursFixe, ModeleEdt
+from orchestration.grille import CRANEAUX_COUNT, HORAIRE_TO_INDEX, PAUSE_INDICES, creneaux, duree_en_creneaux, jours, normalize_time
+from orchestration.indisponibilites import Indisponibilites
+from orchestration.modele import CoursFixe, ModeleEdt
 from orchestration.options import Options
 from orchestration.preferences import collecter_penalites
-from orchestration.unavailabilities import Indisponibilites
 from salles.jumelage import (
     contraindre_jumelage,
     creneau_jumelable,

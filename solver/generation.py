@@ -12,14 +12,14 @@ from typing import Any, Dict, List, Optional
 from models.cours import Cours
 from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
 from models.salle import Salle
-from orchestration.constraints import ajouter_contraintes
-from orchestration.grid import CRANEAUX_COUNT, HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, jours, normalize_time
-from orchestration.model import ModeleEdt
+from orchestration.contraintes import ajouter_contraintes
+from orchestration.grille import CRANEAUX_COUNT, HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, jours, normalize_time
+from orchestration.indisponibilites import Indisponibilites
+from orchestration.indisponibilites import build_unavailability_map as _build_unavailability_map
+from orchestration.modele import ModeleEdt
 from orchestration.options import DEFAULT_CONSTRAINTS, Options, resolve_constraints
 from orchestration.preferences import ajouter_penalites_trous, construire_objectif
-from orchestration.results import ecrire_trace, lire_resultat
-from orchestration.unavailabilities import Indisponibilites
-from orchestration.unavailabilities import build_unavailability_map as _build_unavailability_map
+from orchestration.resultats import ecrire_trace, lire_resultat
 from orchestration.variables import bloquer_cours_fixes, creer_variables
 
 __all__ = [

@@ -67,3 +67,49 @@ def test_une_demande_vide_respecte_quand_meme_les_indisponibilites_et_le_samedi(
     resultat = do_generation([cours], [Salle(1, "A101", 30, 0, 30)], indispos, [], constraints={})
 
     assert resultat["events"] == []
+
+
+def test_cours_avec_ordinateurs_requis_verifie_capacite_pc() -> None:
+    # Effectif de 20 : il faut au moins 10 postes PC (1 PC pour 2 élèves).
+    groupe = Groupe(1, "BUT1 G1", 20)
+    enseignant = Enseignant(1, "ABC", "Nom", "Prénom")
+    matiere = Matiere(1, "R101", "Dév")
+
+    # Salle A101 a 30 places mais seulement 8 ordinateurs (< 20/2).
+    # Salle B101 a 30 places et 12 ordinateurs (>= 20/2).
+    salle_sans_assez_pc = Salle(1, "A101", 30, 8, 30)
+    salle_avec_pc = Salle(2, "B101", 30, 12, 30)
+
+    cours_tp_pc = Cours(
+        1, matiere, [groupe], TypeCours.TP, [enseignant], 1.5, ordinateurs_requis=True
+    )
+
+    # 1. Avec seulement la salle à 8 PC, le cours avec PC requis ne peut pas être placé
+    res1 = do_generation([cours_tp_pc], [salle_sans_assez_pc], [], [])
+    assert len(res1["events"]) == 0
+    assert any(err.get("code") == "CONSTRAINT_PC_ROOM" for err in res1["errors"])
+
+    # 2. Avec la salle à 12 PC, le cours est placé dans B101 (id 2)
+    res2 = do_generation([cours_tp_pc], [salle_sans_assez_pc, salle_avec_pc], [], [])
+    assert len(res2["events"]) == 1
+    assert res2["events"][0]["roomIds"] == [2]
+
+    # 3. Si ordinateurs_requis=False, le cours peut être placé dans la salle A101 (id 1)
+    cours_tp_sans_pc = Cours(
+        2, matiere, [groupe], TypeCours.TP, [enseignant], 1.5, ordinateurs_requis=False
+    )
+    res3 = do_generation([cours_tp_sans_pc], [salle_sans_assez_pc], [], [])
+    assert len(res3["events"]) == 1
+    assert res3["events"][0]["roomIds"] == [1]
+
+    # 4. Si USE_CONSTRAINT_ROOM_TOO_SMALL_PC est désactivé, le cours peut être placé dans A101
+    res4 = do_generation(
+        [cours_tp_pc],
+        [salle_sans_assez_pc],
+        [],
+        [],
+        constraints={"USE_CONSTRAINT_ROOM_TOO_SMALL_PC": False},
+    )
+    assert len(res4["events"]) == 1
+    assert res4["events"][0]["roomIds"] == [1]
+

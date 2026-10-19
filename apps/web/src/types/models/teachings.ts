@@ -29,6 +29,12 @@ export type Teaching = Item &
     // TODO: Change
     semester: number | null;
     trimester: number | null;
+    cm_requires_computers?: boolean;
+    td_requires_computers?: boolean;
+    tp_requires_computers?: boolean;
+    cmRequiresComputers?: boolean;
+    tdRequiresComputers?: boolean;
+    tpRequiresComputers?: boolean;
   };
 
 export interface MCCCFormInput {

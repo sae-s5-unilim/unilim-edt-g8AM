@@ -8,5 +8,5 @@ coverage/
 apps/api/prisma/seed/data/
 # Documentation que la CLI Prisma dépose dans le projet (non versionnée).
 **/.agents/
-.claude/skills/
+**/.claude/skills
 .windsurf/skills/

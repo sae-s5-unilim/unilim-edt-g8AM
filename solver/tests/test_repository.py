@@ -92,3 +92,29 @@ def test_la_nature_flexible_est_preservee() -> None:
     )
     assert result[("JL", "monday")] == [("14:00", "16:00", "FLEXIBLE")]
     assert result[("JL", "tuesday")] == [("12:00", "19:30", "FLEXIBLE")]
+
+
+def test_tp_requiert_des_ordinateurs_par_defaut() -> None:
+    from repository import _requires_computers
+
+    assert _requires_computers({"course_type": "TP"}) is True
+    assert _requires_computers({"course_type": "TD"}) is False
+    assert _requires_computers({"course_type": "CM"}) is False
+
+
+def test_tp_peut_desactiver_besoin_ordinateurs() -> None:
+    from repository import _requires_computers
+
+    row = {"course_type": "TP", "tp_requires_computers": False}
+    assert _requires_computers(row) is False
+
+
+def test_cm_ou_td_peut_activer_besoin_ordinateurs() -> None:
+    from repository import _requires_computers
+
+    row_td = {"course_type": "TD", "td_requires_computers": True}
+    assert _requires_computers(row_td) is True
+
+    row_cm = {"course_type": "CM", "cm_requires_computers": True}
+    assert _requires_computers(row_cm) is True
+
