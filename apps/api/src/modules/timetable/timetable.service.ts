@@ -127,6 +127,12 @@ export class TimetableService {
   async create(weekId: number, input: CreateTimetableEntry): Promise<TimetableEntry> {
     await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
 
+    if (input.durationMinutes % 30) {
+      throw new BadRequestException(
+          'La durée du cours n\'est pas un multiple de 30.',
+        );
+    }
+
     const row = await this.prisma.timetableEntry.create({
       data: {
         weekId,
@@ -186,6 +192,11 @@ export class TimetableService {
       data.startTime = input.startTime == null ? null : fromTimeOfDay(input.startTime);
     }
     if (input.durationMinutes !== undefined) {
+      if (input.durationMinutes % 30) {
+        throw new BadRequestException(
+            'La durée du cours n\'est pas un multiple de 30.',
+          );
+      }
       data.durationMinutes = input.durationMinutes;
     }
     if (input.isNeutralized !== undefined) {
