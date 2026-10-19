@@ -768,7 +768,9 @@ const slotTypeLabel = computed(() => {
           />
           <p v-if="timeError" class="text-xs text-rose-600 mt-4">{{ timeError }}</p>
           <ul v-if="timeErrorDetails.length" class="text-xs text-rose-600">
-            <li v-for="detail in timeErrorDetails" :key="detail" class="list-disc ml-5">{{ detail }}</li>
+            <li v-for="detail in timeErrorDetails" :key="detail" class="list-disc ml-5">
+              {{ detail }}
+            </li>
           </ul>
         </div>
 

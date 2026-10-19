@@ -276,8 +276,8 @@ async function saveApogeeCodes() {
             <td class="p-2 font-medium">{{ teaching.title }}</td>
             <td class="p-2">
               <input
-                type="text"
                 v-model="teaching.apogeeCode"
+                type="text"
                 class="w-full border rounded px-3 py-2 outline-none focus:ring-2 focus:ring-blue-300 transition-colors"
                 :class="{
                   'border-red-500 bg-red-50': teaching.apogeeCode.startsWith('XXX'),
@@ -291,8 +291,8 @@ async function saveApogeeCodes() {
 
       <div class="flex justify-end">
         <button
-          @click="saveApogeeCodes"
           class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded transition-colors"
+          @click="saveApogeeCodes"
         >
           Enregistrer les codes
         </button>

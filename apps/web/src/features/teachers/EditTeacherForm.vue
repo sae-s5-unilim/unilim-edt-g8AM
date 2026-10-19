@@ -177,7 +177,7 @@ const handleDelete = async () => {
 
 <template>
   <div class="flex flex-col gap-6">
-    <form :id="formId" @submit.prevent="handleEdit" class="flex flex-col gap-4">
+    <form :id="formId" class="flex flex-col gap-4" @submit.prevent="handleEdit">
       <FormField
         v-model="selectedUserId"
         name="user_id"

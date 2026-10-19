@@ -38,12 +38,12 @@ const roomOptions = ref<Array<{ id: number; name: string }>>([]);
 const roomsLoading = ref(false);
 const roomsError = ref<string | null>(null);
 const roomIdToAdd = ref<number | ''>('');
-  
+
 const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
 const teachersLoading = ref(false);
 const teachersError = ref<string | null>(null);
 const teacherIdToAdd = ref<number | ''>('');
-      
+
 const timeError = ref<string | null>(null);
 
 const slotTypes = ['CM', 'TD', 'TP', 'SAE'];
@@ -229,7 +229,7 @@ const createSlot = async () => {
   if (duration.value % 30) {
     console.error('Durée invalide du cours');
     timeError.value = 'La durée du cours doit être une tranche de 30 minutes';
-    return
+    return;
   }
 
   try {
