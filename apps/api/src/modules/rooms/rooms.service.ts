@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
-import type {
-  Availability,
-  CreateRoom,
-  createRoomAvailabilitySchema,
-  Room,
-  updateAvailabilitySeriesSchema,
-  UpdateRoom,
+import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  type Availability,
+  type CreateRoom,
+  type createRoomAvailabilitySchema,
+  findAvailabilityConflict,
+  type Room,
+  type updateAvailabilitySeriesSchema,
+  type UpdateRoom,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toAvailability } from '../../common/mappers';
@@ -74,6 +75,26 @@ export class RoomsService {
         ).map((week) => week.id)
       : [input.weekId as number];
 
+    const existing = await this.prisma.roomAvailability.findMany({
+      where: { roomId, yearId: input.yearId },
+    });
+    const existingAvailabilities = existing.map(toAvailability);
+    for (const weekId of weekIds) {
+      const conflict = findAvailabilityConflict(
+        {
+          weekId,
+          kind: input.kind,
+          weekday: input.weekday,
+          startTime: input.startTime,
+          endTime: input.endTime,
+        },
+        existingAvailabilities,
+      );
+      if (conflict) {
+        throw new ConflictException(conflict.reason);
+      }
+    }
+
     await this.prisma.roomAvailability.createMany({
       data: weekIds.map((weekId) => ({
         roomId,
@@ -118,6 +139,34 @@ export class RoomsService {
     seriesId: string,
     input: z.output<typeof updateAvailabilitySeriesSchema>,
   ): Promise<Availability[]> {
+    // La nouvelle plage ne doit croiser aucune règle des autres séries (ni des règles isolées).
+    const seriesRows = await this.prisma.roomAvailability.findMany({ where: { seriesId } });
+    const first = seriesRows[0];
+    if (first) {
+      const others = (
+        await this.prisma.roomAvailability.findMany({
+          where: { roomId: first.roomId, yearId: first.yearId },
+        })
+      )
+        .filter((row) => row.seriesId !== seriesId)
+        .map(toAvailability);
+      for (const row of seriesRows) {
+        const conflict = findAvailabilityConflict(
+          {
+            weekId: row.weekId,
+            kind: input.kind,
+            weekday: input.weekday,
+            startTime: input.startTime,
+            endTime: input.endTime,
+          },
+          others,
+        );
+        if (conflict) {
+          throw new ConflictException(conflict.reason);
+        }
+      }
+    }
+
     await this.prisma.roomAvailability.updateMany({
       where: { seriesId },
       data: {

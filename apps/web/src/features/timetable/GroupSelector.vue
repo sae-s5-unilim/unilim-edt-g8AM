@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { EdtYearGroups } from '@/types/models/edt';
-
-const PROMO_PREFIX = 'PROMO::';
-const GROUP_PREFIX = 'GROUP::';
-const SUBGROUP_PREFIX = 'SUBGROUP::';
+import {
+  buildGroupValue,
+  buildPromoValue,
+  buildSubgroupValue,
+  extractYearLabel,
+  findMatchingYear,
+  formatSelectedGroupDisplay,
+  isPromoSelection,
+} from '@/features/timetable/selectedGroupDisplay';
 
 const props = defineProps<{
   years: EdtYearGroups[];
@@ -51,23 +56,7 @@ watch(
       return;
     }
 
-    const matchingYear = props.years.find((year) => {
-      if (year.groups.some((g) => g.name === selection)) {
-        return true;
-      }
-
-      if (isPromoSelection(selection)) {
-        return extractYearLabel(selection) === year.label;
-      }
-
-      if (isGroupSelection(selection) || isSubgroupSelection(selection)) {
-        const id = extractId(selection);
-        return year.groups.some((g) => g.id.toString() === id);
-      }
-
-      return false;
-    });
-
+    const matchingYear = findMatchingYear(selection, props.years);
     if (matchingYear) {
       activeYear.value = matchingYear.label;
     }
@@ -120,58 +109,11 @@ function selectGroup(group: string) {
   emit('update:modelValue', group);
 }
 
-function isPromoSelection(value: string | null): value is string {
-  return typeof value === 'string' && value.startsWith(PROMO_PREFIX);
-}
-
-function isGroupSelection(value: string | null): value is string {
-  return typeof value === 'string' && value.startsWith(GROUP_PREFIX);
-}
-
-function isSubgroupSelection(value: string | null): value is string {
-  return typeof value === 'string' && value.startsWith(SUBGROUP_PREFIX);
-}
-
-function extractYearLabel(value: string) {
-  return value.slice(PROMO_PREFIX.length);
-}
-
-function extractId(value: string) {
-  const groupMatch = value.match(new RegExp(`^${GROUP_PREFIX}(.+)$`));
-  if (groupMatch) return groupMatch[1];
-
-  const subgroupMatch = value.match(new RegExp(`^${SUBGROUP_PREFIX}(.+)$`));
-  if (subgroupMatch) return subgroupMatch[1];
-
-  return null;
-}
-
-function buildPromoValue(yearLabel: string) {
-  return `${PROMO_PREFIX}${yearLabel}`;
-}
-
-function buildGroupValue(groupId: number) {
-  return `${GROUP_PREFIX}${groupId}`;
-}
-
-function buildSubgroupValue(subgroupId: number) {
-  return `${SUBGROUP_PREFIX}${subgroupId}`;
-}
-
 const isExpanded = ref(!props.modelValue);
 
-const selectedGroupDisplay = computed(() => {
-  if (!props.modelValue) return 'Sélectionné un groupe';
-  if (isPromoSelection(props.modelValue)) {
-    return `Promo ${extractYearLabel(props.modelValue)}`;
-  }
-  const id = extractId(props.modelValue);
-  for (const year of props.years) {
-    const found = year.groups.find((g) => g.id.toString() === id || g.name === props.modelValue);
-    if (found) return `${year.label} · ${found.name}`;
-  }
-  return 'Sélectionner un groupe';
-});
+const selectedGroupDisplay = computed(() =>
+  formatSelectedGroupDisplay(props.modelValue, props.years),
+);
 
 function handleSelectGroup(group: string) {
   selectGroup(group);
@@ -297,7 +239,9 @@ function handleSelectGroup(group: string) {
                 class="group-selector__promo-button"
                 :class="{
                   'group-selector__promo-button--active':
-                    isPromoSelection(modelValue) && extractYearLabel(modelValue) === year.label,
+                    isPromoSelection(modelValue) &&
+                    (extractYearLabel(modelValue) === year.label ||
+                      extractYearLabel(modelValue) === year.id.toString()),
                 }"
                 @click="handleSelectGroup(buildPromoValue(year.label))"
               >
@@ -306,7 +250,7 @@ function handleSelectGroup(group: string) {
             </div>
 
             <div class="flex flex-wrap gap-2">
-              <template v-for="item in year.groupStructure" :key="item.id">
+              <template v-for="item in year.groupStructure" :key="`${item.type}-${item.id}`">
                 <button
                   v-if="item.type === 'group'"
                   type="button"
@@ -322,7 +266,7 @@ function handleSelectGroup(group: string) {
                 <template v-if="item.type === 'group' && item.subgroups?.length > 0">
                   <button
                     v-for="subgroup in item.subgroups"
-                    :key="subgroup.id"
+                    :key="`subgroup-${subgroup.id}`"
                     type="button"
                     class="group-selector__button group-selector__button--subgroup"
                     :class="{
@@ -402,13 +346,15 @@ function handleSelectGroup(group: string) {
 .group-selector__button--subgroup {
   font-size: 0.8125rem;
   padding: 0.4rem 0.875rem;
-  background: #f9fafb;
-  border-color: #d1d5db;
-  color: #6b7280;
+  background: white;
+  border-color: #e5e7eb;
+  color: #374151;
 }
 
 .group-selector__button--subgroup:hover {
-  background: rgb(228, 226, 226);
+  border-color: black;
+  background: rgb(197, 195, 195);
+  color: black;
 }
 
 .group-selector__button--active {

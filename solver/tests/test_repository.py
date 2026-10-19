@@ -118,3 +118,29 @@ def test_un_cours_place_non_verrouille_est_replace_en_repartant_de_zero(conn: An
 
     assert cours.id_jour is None
     assert cours.heure_debut is None
+
+
+def test_tp_requiert_des_ordinateurs_par_defaut() -> None:
+    from repository import _requires_computers
+
+    assert _requires_computers({"course_type": "TP"}) is True
+    assert _requires_computers({"course_type": "TD"}) is False
+    assert _requires_computers({"course_type": "CM"}) is False
+
+
+def test_tp_peut_desactiver_besoin_ordinateurs() -> None:
+    from repository import _requires_computers
+
+    row = {"course_type": "TP", "tp_requires_computers": False}
+    assert _requires_computers(row) is False
+
+
+def test_cm_ou_td_peut_activer_besoin_ordinateurs() -> None:
+    from repository import _requires_computers
+
+    row_td = {"course_type": "TD", "td_requires_computers": True}
+    assert _requires_computers(row_td) is True
+
+    row_cm = {"course_type": "CM", "cm_requires_computers": True}
+    assert _requires_computers(row_cm) is True
+

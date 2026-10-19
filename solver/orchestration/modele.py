@@ -14,6 +14,7 @@ from typing import Any, DefaultDict, Dict, Iterable, List, Set, Tuple
 from ortools.sat.python import cp_model
 
 from models.cours import Cours
+from models.enseignant import Enseignant
 from models.salle import Salle
 from orchestration.grille import CRANEAUX_COUNT
 
@@ -70,10 +71,10 @@ class ModeleEdt:
         self.cours = cours
         self.publics = publics_des_cours(cours)
 
-        # Départ avec une seule salle : (cours, jour, créneau, salle) -> variable
-        self.start_vars: Dict[Tuple[int, int, int, str], cp_model.IntVar] = {}
-        # Jumelage (salles/jumelage.py) : un départ possible -> (variable de départ, [(salle, variable)])
-        self.jumelage_vars: Dict[Tuple[int, int, int], Tuple[cp_model.IntVar, List[Tuple[Salle, cp_model.IntVar]]]] = {}
+        # Départ avec une seule salle : (cours, jour, créneau, salle, enseignants_tuple) -> variable
+        self.start_vars: Dict[Tuple[int, int, int, str, Tuple[Enseignant, ...]], cp_model.IntVar] = {}
+        # Jumelage (salles/jumelage.py) : (cours, jour, créneau, enseignants_tuple) -> (variable de départ, [(salle, variable)])
+        self.jumelage_vars: Dict[Tuple[int, int, int, Tuple[Enseignant, ...]], Tuple[cp_model.IntVar, List[Tuple[Salle, cp_model.IntVar]]]] = {}
         # Cours jumelés impossibles à placer, avec leur motif (remontés en ROOM_PAIRING)
         self.jumelage_motifs: Dict[int, str] = {}
         self.fixed_courses: List[CoursFixe] = []
@@ -85,6 +86,22 @@ class ModeleEdt:
         self.teacher_time_usage: Occupation = _occupation()
         self.group_time_usage: Occupation = _occupation()
         self.penalites = Penalites()
+
+        # Suivi des variables par enseignant pour les limites d'heures
+        self.teacher_course_vars: DefaultDict[Tuple[int, int], List[cp_model.IntVar]] = defaultdict(list)
+        self.all_teachers: Dict[int, Enseignant] = {}
+        self.teacher_teaching_limits: Dict[Tuple[int, int, str], int] = {}
+
+        for c in cours:
+            for e in c.enseignants:
+                self.all_teachers[e.id] = e
+            if getattr(c, "enseignants_possibles", None):
+                for e in c.enseignants_possibles:
+                    self.all_teachers[e.id] = e
+            if getattr(c, "heures_max_par_enseignant", None):
+                for teacher_id, max_hours in c.heures_max_par_enseignant.items():
+                    if max_hours is not None:
+                        self.teacher_teaching_limits[(teacher_id, c.matiere.id, c.type)] = int(max_hours * 60)
 
     @property
     def fixed_course_ids(self) -> Set[int]:
@@ -111,6 +128,10 @@ class ModeleEdt:
             groupe_slots = self.group_time_usage[(groupe, id_jour)]
             for slot in slot_range:
                 groupe_slots[slot].append(var)
+
+    def enregistrer_variable_enseignant(self, enseignant: Enseignant, id_cours: int, var: cp_model.IntVar) -> None:
+        self.all_teachers[enseignant.id] = enseignant
+        self.teacher_course_vars[(enseignant.id, id_cours)].append(var)
 
     def resoudre(self) -> Tuple[cp_model.CpSolver, Any]:
         print("Résolution...")

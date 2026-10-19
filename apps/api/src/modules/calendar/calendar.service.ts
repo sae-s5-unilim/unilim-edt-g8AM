@@ -578,6 +578,9 @@ export class CalendarService {
             cmHoursInitial: data.cm,
             tdHoursInitial: data.td,
             tpHoursInitial: data.tp,
+            cmRequiresComputers: false,
+            tdRequiresComputers: false,
+            tpRequiresComputers: true,
           },
         });
 

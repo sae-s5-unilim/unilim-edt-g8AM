@@ -9,7 +9,7 @@ apps/api/src/generated/
 
 # Documentation que la CLI Prisma dépose dans le projet à la génération
 **/.agents/
-.claude/skills/
+**/.claude/skills
 skills-lock.json
 
 # Environnement : seuls les .env.example sont versionnés

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from models.enseignant import Enseignant
 from models.groupe import Groupe
@@ -29,6 +29,14 @@ class Cours:
     nb_salles: int = 1
     id_jour: Optional[int] = None
     heure_debut: Optional[str] = None
+    is_autonomous: bool = False
+    enseignants_possibles: Optional[List[Enseignant]] = None
+    heures_max_par_enseignant: Optional[Dict[int, float]] = None
+
+    @property
+    def a_choisir_enseignant(self) -> bool:
+        """Vrai si le solveur doit choisir un enseignant pour ce cours."""
+        return not self.is_autonomous and not self.enseignants and bool(self.enseignants_possibles)
 
     @property
     def code(self) -> str:

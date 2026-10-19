@@ -4,19 +4,79 @@ on:
   pull_request:
   push:
     branches: [main, pivot]
+  # Lancement par le job « formatage » après son commit de correction (voir plus bas).
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Trois jobs en parallèle. Le temps d'attente est celui du plus long, pas leur somme.
+# Quatre jobs en parallèle. Le temps d'attente est celui du plus long, pas leur somme.
 #
+# - formatage : sur les PR uniquement, corrige la mise en forme (prettier --write) et pousse
+#   le commit sur la branche de la PR.
 # - statique : mise en forme, lint, types. Pas de base de données, donc pas les ~15 s de
 #   démarrage du conteneur PostgreSQL : il rend son verdict pendant que les tests tournent.
 # - tests : tests de l'API (avec couverture), du front et du paquet partagé, puis build.
 # - solveur : tests Python, sur une base au schéma à jour.
 
 jobs:
+  # Ne vise jamais main : sur un push direct vers main, seul « statique » vérifie la mise en
+  # forme et reste en échec si elle est mauvaise.
+  #
+  # Un push fait avec GITHUB_TOKEN ne déclenche aucun workflow (pas de boucle possible, mais
+  # pas de CI sur le commit de correction non plus). Seul workflow_dispatch fait exception :
+  # le job relance donc la CI sur la branche, une fois la correction poussée.
+  #
+  # Limites : pas de correction pour une PR venue d'un fork (le dépôt n'en accepte pas), ni
+  # pour une PR qui modifie .github/workflows (GITHUB_TOKEN ne peut pas pousser ces fichiers) :
+  # dans ces cas le job échoue et « statique » signale la mise en forme à corriger à la main.
+  formatage:
+    name: Correction de la mise en forme
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+
+    steps:
+      # On récupère le commit exact de la PR, pas le commit de fusion : si quelqu'un a poussé
+      # entre-temps, le push final est refusé au lieu d'écraser son travail.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Corriger la mise en forme
+        run: pnpm format
+
+      - name: Committer et pousser la correction
+        env:
+          BRANCHE: ${{ github.head_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "La mise en forme est déjà correcte."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --update
+          git commit -m 'chore(ci): corrige la mise en forme avec prettier'
+          git push origin "HEAD:refs/heads/${BRANCHE}"
+          # Si la branche est partie d'un main d'avant l'ajout de workflow_dispatch, la
+          # relance échoue : la correction est poussée, il reste à mettre la branche à jour.
+          gh workflow run ci.yml --ref "${BRANCHE}" \
+            || echo "::warning::Correction poussée, mais la CI n'a pas pu être relancée : mettre la branche à jour depuis main."
   statique:
     name: Mise en forme, lint et types
     runs-on: ubuntu-latest

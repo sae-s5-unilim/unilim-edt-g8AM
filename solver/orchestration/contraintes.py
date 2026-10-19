@@ -73,28 +73,46 @@ def pas_de_chevauchement(occupation: Occupation, modele: ModeleEdt) -> None:
 
 def limite_heures_enseignants(modele: ModeleEdt) -> None:
     """Les heures d'un enseignant dans la semaine (cours déjà placés compris) restent sous sa limite."""
-    teacher_by_id = {}
-    for c in modele.cours:
-        for e in c.enseignants:
-            teacher_by_id[e.id] = e
-
     fixed_course_ids = modele.fixed_course_ids
-    for e in teacher_by_id.values():
+    for teacher_id, e in modele.all_teachers.items():
         limit = STATUS_LIMITS.get(e.status, LIMITE_PAR_DEFAUT)
 
         fixed_duration = 0
         for fixed in modele.fixed_courses:
             fc = fixed.cours
-            if e.id in [te.id for te in fc.enseignants]:
+            if teacher_id in [te.id for te in fc.enseignants]:
                 fixed_duration += int(fc.duree * 60)
 
         var_duration_expr = []
-        for id_cours, vars_list in enumerate(modele.course_assignments):
+        for id_cours, c in enumerate(modele.cours):
             if id_cours in fixed_course_ids:
                 continue
-            c = modele.cours[id_cours]
-            if len(vars_list) > 0 and e.id in [te.id for te in c.enseignants]:
-                var_duration_expr.append(int(c.duree * 60) * sum(vars_list))
+            vars_for_teacher = modele.teacher_course_vars.get((teacher_id, id_cours), [])
+            if vars_for_teacher:
+                var_duration_expr.append(int(c.duree * 60) * sum(vars_for_teacher))
 
         if var_duration_expr:
             modele.model.Add(fixed_duration + sum(var_duration_expr) <= limit)
+
+    for (teacher_id, teaching_id, course_type), limit_minutes in modele.teacher_teaching_limits.items():
+        fixed_duration = 0
+        for fixed in modele.fixed_courses:
+            fc = fixed.cours
+            if (
+                teacher_id in [te.id for te in fc.enseignants]
+                and fc.matiere.id == teaching_id
+                and fc.type == course_type
+            ):
+                fixed_duration += int(fc.duree * 60)
+
+        var_duration_expr = []
+        for id_cours, c in enumerate(modele.cours):
+            if id_cours in fixed_course_ids:
+                continue
+            if c.matiere.id == teaching_id and c.type == course_type:
+                vars_for_teacher = modele.teacher_course_vars.get((teacher_id, id_cours), [])
+                if vars_for_teacher:
+                    var_duration_expr.append(int(c.duree * 60) * sum(vars_for_teacher))
+
+        if var_duration_expr:
+            modele.model.Add(fixed_duration + sum(var_duration_expr) <= limit_minutes)
