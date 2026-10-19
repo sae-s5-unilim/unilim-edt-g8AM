@@ -224,7 +224,8 @@ export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema
 export const updateAvailabilitySeriesSchema = z
   .object({
     kind: availabilityKindSchema.default('UNAVAILABLE'),
-    nature: availabilityNatureSchema.default('STRICT'),
+    // Sans valeur, la nature de la série ne change pas.
+    nature: availabilityNatureSchema.optional(),
     weekday: weekdaySchema,
     startTime: timeOfDaySchema,
     endTime: timeOfDaySchema,

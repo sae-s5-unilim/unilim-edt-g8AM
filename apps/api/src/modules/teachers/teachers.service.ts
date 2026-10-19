@@ -321,6 +321,32 @@ export class TeachersService {
     seriesId: string,
     input: z.output<typeof updateAvailabilitySeriesSchema>,
   ): Promise<Availability[]> {
+    // La nouvelle plage ne doit croiser aucune règle des autres séries (ni des règles isolées).
+    const seriesRows = await this.prisma.teacherAvailability.findMany({ where: { seriesId } });
+    const first = seriesRows[0];
+    if (first) {
+      const others = (
+        await this.prisma.teacherAvailability.findMany({ where: { teacherId: first.teacherId } })
+      )
+        .filter((row) => row.seriesId !== seriesId)
+        .map(toAvailability);
+      for (const row of seriesRows) {
+        const conflict = findAvailabilityConflict(
+          {
+            weekId: row.weekId,
+            kind: input.kind,
+            weekday: input.weekday,
+            startTime: input.startTime,
+            endTime: input.endTime,
+          },
+          others,
+        );
+        if (conflict) {
+          throw new ConflictException(conflict.reason);
+        }
+      }
+    }
+
     await this.prisma.teacherAvailability.updateMany({
       where: { seriesId },
       data: {
