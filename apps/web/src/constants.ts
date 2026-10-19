@@ -4,7 +4,6 @@ export const MESSAGES = {
   DEFAULT_ERROR_MESSAGE: 'Une erreur inattendue est survenue.',
   EMPTY_PROMOTION_NAME_ERROR_MESSAGE: 'Le nom de la promotion ne peut pas être vide',
   EMPTY_GROUP_NAME_ERROR_MESSAGE: 'Le nom du groupe ne peut pas être vide',
-  EMPTY_SUBGROUP_NAME_ERROR_MESSAGE: 'Le nom du sous-groupe ne peut pas être vide',
   INVALID_SUBGROUP_STUDENTS_COUNT_ERROR_MESSAGE:
     "Le nombre d'étudiants doit être un nombre positif",
   EMPTY_TEACHING_NAME_ERROR_MESSAGE: 'Le nom de la ressource ne peut pas être vide',
