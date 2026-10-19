@@ -19,8 +19,11 @@ import { ref } from 'vue';
 import AddSubgroupForm from '@/features/groups/AddSubgroupForm.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
+import { useSubgroupWords } from '@/features/groups/subgroupLabel';
 
 defineProps<{ groupId: number }>();
+
+const words = useSubgroupWords();
 
 const emit = defineEmits(['cancel', 'successfullyAdded']);
 
@@ -47,7 +50,7 @@ const handleHasBeenEdited = () => {
 </script>
 
 <template>
-  <Popup title="Ajouter un sous-groupe" :show="true" @close="handleCancel">
+  <Popup :title="`Ajouter un ${words.lower}`" :show="true" @close="handleCancel">
     <AddSubgroupForm
       :group-id
       @successfully-added="$emit('successfullyAdded', $event)"

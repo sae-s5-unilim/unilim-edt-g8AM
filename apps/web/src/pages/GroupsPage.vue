@@ -5,8 +5,10 @@ import SubgroupListManager from '@/features/groups/SubgroupListManager.vue';
 import { ref, computed } from 'vue';
 import PromotionListManager from '@/features/groups/PromotionListManager.vue';
 import { useYearsStore } from '@/stores/yearsStore';
+import { useSubgroupWords } from '@/features/groups/subgroupLabel';
 
 const yearsStore = useYearsStore();
+const words = useSubgroupWords();
 const yearId = computed(() => yearsStore.selectedYearId ?? 1);
 
 const selectedPromotionId = ref<number | undefined>();
@@ -60,7 +62,9 @@ const handleGroupAdded = () => {
         class="bg-blue-50 border border-blue-200 text-blue-900 rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm shadow-xs flex items-start gap-3"
       >
         <div class="flex flex-col gap-1.5 leading-relaxed w-full">
-          <p class="font-semibold text-blue-950">Guide d'ajout d'un groupe ou d'un sous-groupe :</p>
+          <p class="font-semibold text-blue-950">
+            Guide d'ajout d'un groupe ou d'un {{ words.lower }} :
+          </p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-slate-700">
             <div class="flex items-start gap-2 bg-white/70 p-2 rounded-xl border border-blue-100">
               <span
@@ -79,10 +83,11 @@ const handleGroupAdded = () => {
                 >2</span
               >
               <span>
-                <strong>Ajouter un sous-groupe :</strong> Cliquez d'abord sur un
+                <strong>Ajouter un {{ words.lower }} :</strong> Cliquez d'abord sur un
                 <em>groupe</em> dans la deuxième colonne pour le sélectionner, puis cliquez sur le
                 bouton <strong class="text-pink-600 font-bold">+</strong> dans la colonne
-                <em>Sous-groupes</em>.
+                <em>{{ words.title }}</em
+                >.
               </span>
             </div>
           </div>
@@ -128,7 +133,7 @@ const handleGroupAdded = () => {
             "
             @click="activeTab = 'subgroups'"
           >
-            3. Sous-groupes
+            3. {{ words.plural }}
           </button>
         </div>
       </div>
