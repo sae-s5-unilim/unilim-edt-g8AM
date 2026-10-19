@@ -313,6 +313,38 @@ function addTeacherToTeaching(teaching: ApiTeaching, event: Event) {
   void saveTeachingAssignments(teaching.id, newMap);
 }
 
+// Basculer le besoin en ordinateurs pour un enseignement et un type de cours
+async function toggleComputersRequirement(teaching: ApiTeaching, type: 'CM' | 'TD' | 'TP') {
+  savingTeachingIds.value.add(teaching.id);
+  const field =
+    type === 'CM'
+      ? 'cmRequiresComputers'
+      : type === 'TD'
+        ? 'tdRequiresComputers'
+        : 'tpRequiresComputers';
+  const newValue = !teaching[field];
+
+  try {
+    const res = await api.patch<ApiTeaching>(`/teachings/${teaching.id}`, {
+      [field]: newValue,
+    });
+
+    const index = teachings.value.findIndex((t) => t.id === teaching.id);
+    if (index !== -1) {
+      teachings.value[index] = res.data;
+    }
+
+    savedNoticeTeachingIds.value.add(teaching.id);
+    setTimeout(() => {
+      savedNoticeTeachingIds.value.delete(teaching.id);
+    }, 2000);
+  } catch (err) {
+    alert(`Erreur lors de la mise à jour des besoins informatiques : ${errorMessage(err)}`);
+  } finally {
+    savingTeachingIds.value.delete(teaching.id);
+  }
+}
+
 // Libellé de période
 function getPeriodLabel(periodId: number | null): string {
   if (periodId === null) return 'Annuel';
@@ -537,6 +569,92 @@ function getPeriodLabel(periodId: number | null): string {
               >
                 TP : {{ teaching.tp.initial }}h
               </span>
+            </div>
+
+            <!-- Besoins en ordinateurs (≥ 1 PC / 2 étudiants) -->
+            <div
+              class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <Icon name="Laptop" :size="15" class="text-slate-400" />
+                <span>Besoins en PC (≥ 1 PC / 2 étud.) :</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <!-- Toggle CM -->
+                <button
+                  type="button"
+                  class="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                  :class="
+                    teaching.cmRequiresComputers
+                      ? 'border-yellow-400 text-slate-800 shadow-xs'
+                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                  "
+                  :style="teaching.cmRequiresComputers ? { backgroundColor: '#FFFF0C' } : {}"
+                  :title="
+                    teaching.cmRequiresComputers
+                      ? 'Ordinateurs requis en CM (cliquer pour désactiver)'
+                      : 'Aucun ordinateur requis en CM (cliquer pour activer)'
+                  "
+                  @click="toggleComputersRequirement(teaching, 'CM')"
+                >
+                  <Icon
+                    :name="teaching.cmRequiresComputers ? 'Check' : 'X'"
+                    :size="11"
+                    :stroke-width="2.5"
+                  />
+                  <span>CM</span>
+                </button>
+
+                <!-- Toggle TD -->
+                <button
+                  type="button"
+                  class="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                  :class="
+                    teaching.tdRequiresComputers
+                      ? 'border-red-300 text-slate-800 shadow-xs'
+                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                  "
+                  :style="teaching.tdRequiresComputers ? { backgroundColor: '#FFBBB4' } : {}"
+                  :title="
+                    teaching.tdRequiresComputers
+                      ? 'Ordinateurs requis en TD (cliquer pour désactiver)'
+                      : 'Aucun ordinateur requis en TD (cliquer pour activer)'
+                  "
+                  @click="toggleComputersRequirement(teaching, 'TD')"
+                >
+                  <Icon
+                    :name="teaching.tdRequiresComputers ? 'Check' : 'X'"
+                    :size="11"
+                    :stroke-width="2.5"
+                  />
+                  <span>TD</span>
+                </button>
+
+                <!-- Toggle TP (actif par défaut) -->
+                <button
+                  type="button"
+                  class="group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                  :class="
+                    teaching.tpRequiresComputers
+                      ? 'border-cyan-300 text-slate-800 shadow-xs'
+                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                  "
+                  :style="teaching.tpRequiresComputers ? { backgroundColor: '#B4FFFF' } : {}"
+                  :title="
+                    teaching.tpRequiresComputers
+                      ? 'Ordinateurs requis en TP (cliquer pour désactiver)'
+                      : 'Aucun ordinateur requis en TP (cliquer pour activer)'
+                  "
+                  @click="toggleComputersRequirement(teaching, 'TP')"
+                >
+                  <Icon
+                    :name="teaching.tpRequiresComputers ? 'Check' : 'X'"
+                    :size="11"
+                    :stroke-width="2.5"
+                  />
+                  <span>TP</span>
+                </button>
+              </div>
             </div>
           </div>
 

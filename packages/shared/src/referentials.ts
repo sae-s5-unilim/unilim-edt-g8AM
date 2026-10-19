@@ -281,6 +281,9 @@ export interface Teaching {
   cm: HourVolume;
   td: HourVolume;
   tp: HourVolume;
+  cmRequiresComputers: boolean;
+  tdRequiresComputers: boolean;
+  tpRequiresComputers: boolean;
 }
 
 const hourVolumeSchema = z.object({
@@ -295,6 +298,9 @@ export const createTeachingSchema = z.object({
   cm: hourVolumeSchema,
   td: hourVolumeSchema,
   tp: hourVolumeSchema,
+  cmRequiresComputers: z.boolean().default(false),
+  tdRequiresComputers: z.boolean().default(false),
+  tpRequiresComputers: z.boolean().default(true),
 });
 export type CreateTeaching = z.input<typeof createTeachingSchema>;
 export const updateTeachingSchema = z.object({
@@ -304,6 +310,9 @@ export const updateTeachingSchema = z.object({
   cm: hourVolumeSchema.optional(),
   td: hourVolumeSchema.optional(),
   tp: hourVolumeSchema.optional(),
+  cmRequiresComputers: z.boolean().optional(),
+  tdRequiresComputers: z.boolean().optional(),
+  tpRequiresComputers: z.boolean().optional(),
 });
 export type UpdateTeaching = z.input<typeof updateTeachingSchema>;
 

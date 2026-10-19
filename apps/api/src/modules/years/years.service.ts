@@ -217,6 +217,13 @@ export class YearsService {
               tdHoursContinued: teaching.tdHoursContinued,
               tpHoursInitial: teaching.tpHoursInitial,
               tpHoursContinued: teaching.tpHoursContinued,
+              cmRoomsCount: teaching.cmRoomsCount,
+              tdRoomsCount: teaching.tdRoomsCount,
+              tpRoomsCount: teaching.tpRoomsCount,
+              saeRoomsCount: teaching.saeRoomsCount,
+              cmRequiresComputers: teaching.cmRequiresComputers,
+              tdRequiresComputers: teaching.tdRequiresComputers,
+              tpRequiresComputers: teaching.tpRequiresComputers,
               teachers: {
                 create: teaching.teachers.map((t) => ({
                   teacherId: newId(teacherMap, t.teacherId),

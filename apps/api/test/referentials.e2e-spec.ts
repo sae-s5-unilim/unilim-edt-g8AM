@@ -257,13 +257,19 @@ describe('Année, promotions, groupes, enseignements', () => {
     ).body as Teaching;
     expect(teaching.cm).toEqual({ initial: 10.5, continued: null });
     expect(teaching.td).toEqual({ initial: 20, continued: 15 });
+    expect(teaching.cmRequiresComputers).toBe(false);
+    expect(teaching.tdRequiresComputers).toBe(false);
+    expect(teaching.tpRequiresComputers).toBe(true);
 
     const patched = await request(server)
       .patch(`/api/teachings/${teaching.id}`)
-      .send({ tp: { initial: 12 } })
+      .send({ tp: { initial: 12 }, tpRequiresComputers: false, tdRequiresComputers: true })
       .expect(200);
     expect(bodyOf<Teaching>(patched).tp).toEqual({ initial: 12, continued: null });
     expect(bodyOf<Teaching>(patched).cm).toEqual({ initial: 10.5, continued: null });
+    expect(bodyOf<Teaching>(patched).tpRequiresComputers).toBe(false);
+    expect(bodyOf<Teaching>(patched).tdRequiresComputers).toBe(true);
+    expect(bodyOf<Teaching>(patched).cmRequiresComputers).toBe(false);
 
     const adminUser = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
     const teacherRes = await request(server)

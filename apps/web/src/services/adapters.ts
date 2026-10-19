@@ -153,6 +153,12 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
     continuing_tp: t.tp.continued ?? undefined,
     semester: period ? (period.type === PeriodType.SEMESTER ? t.periodId : null) : t.periodId,
     trimester: period?.type === PeriodType.TRIMESTER ? t.periodId : null,
+    cm_requires_computers: t.cmRequiresComputers,
+    td_requires_computers: t.tdRequiresComputers,
+    tp_requires_computers: t.tpRequiresComputers,
+    cmRequiresComputers: t.cmRequiresComputers,
+    tdRequiresComputers: t.tdRequiresComputers,
+    tpRequiresComputers: t.tpRequiresComputers,
   };
 };
 
@@ -166,6 +172,9 @@ export function fromLegacyTeaching(t: Partial<Teaching>) {
     cm: { initial: Number(t.initial_cm ?? 0), continued: t.continuing_cm ?? null },
     td: { initial: Number(t.initial_td ?? 0), continued: t.continuing_td ?? null },
     tp: { initial: Number(t.initial_tp ?? 0), continued: t.continuing_tp ?? null },
+    cmRequiresComputers: t.cmRequiresComputers ?? t.cm_requires_computers ?? false,
+    tdRequiresComputers: t.tdRequiresComputers ?? t.td_requires_computers ?? false,
+    tpRequiresComputers: t.tpRequiresComputers ?? t.tp_requires_computers ?? true,
   };
 }
 

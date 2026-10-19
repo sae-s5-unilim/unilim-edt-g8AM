@@ -25,6 +25,9 @@ const toTeaching = (t: TeachingRow): Teaching => ({
   cm: toHourVolume(t.cmHoursInitial, t.cmHoursContinued),
   td: toHourVolume(t.tdHoursInitial, t.tdHoursContinued),
   tp: toHourVolume(t.tpHoursInitial, t.tpHoursContinued),
+  cmRequiresComputers: t.cmRequiresComputers,
+  tdRequiresComputers: t.tdRequiresComputers,
+  tpRequiresComputers: t.tpRequiresComputers,
 });
 
 type HourFields = Pick<
@@ -85,6 +88,9 @@ export class TeachingsService {
         tdHoursContinued: input.td.continued,
         tpHoursInitial: input.tp.initial,
         tpHoursContinued: input.tp.continued,
+        cmRequiresComputers: input.cmRequiresComputers,
+        tdRequiresComputers: input.tdRequiresComputers,
+        tpRequiresComputers: input.tpRequiresComputers,
       },
     });
     return toTeaching(row);
@@ -98,6 +104,15 @@ export class TeachingsService {
         apogeeCode: input.apogeeCode,
         title: input.title,
         ...hourColumns(input),
+        ...(input.cmRequiresComputers !== undefined
+          ? { cmRequiresComputers: input.cmRequiresComputers }
+          : {}),
+        ...(input.tdRequiresComputers !== undefined
+          ? { tdRequiresComputers: input.tdRequiresComputers }
+          : {}),
+        ...(input.tpRequiresComputers !== undefined
+          ? { tpRequiresComputers: input.tpRequiresComputers }
+          : {}),
       },
     });
     return toTeaching(row);
