@@ -181,6 +181,7 @@ def load_courses(
                    s.promotion_id,
                    s.group_id,
                    s.subgroup_id,
+                   s.is_autonomous,
                    t.id   AS teaching_id,
                    t.apogee_code,
                    t.title,
@@ -205,6 +206,8 @@ def load_courses(
         slot_rows = cur.fetchall()
 
         slot_ids = [row["id"] for row in slot_rows]
+        teaching_ids = list({row["teaching_id"] for row in slot_rows})
+
         teachers_by_slot: Dict[int, List[Enseignant]] = {}
         if slot_ids:
             cur.execute(
@@ -221,6 +224,29 @@ def load_courses(
                 teachers_by_slot.setdefault(row["slot_id"], []).append(
                     Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
                 )
+
+        # Enseignants autorisés par enseignement et par type de cours (table teacher_teachings)
+        teachers_by_teaching_and_type: Dict[Tuple[int, str], List[Enseignant]] = {}
+        hours_by_teacher_teaching_type: Dict[Tuple[int, int, str], float] = {}
+        if teaching_ids:
+            cur.execute(
+                """
+                SELECT tt.teaching_id, tt.course_type, tt.hours,
+                       te.id, u.acronym, u.first_name, u.last_name, te.status
+                  FROM teacher_teachings tt
+                  JOIN teachers te ON te.id = tt.teacher_id
+                  JOIN users u ON u.id = te.user_id
+                 WHERE tt.teaching_id = ANY(%s)
+                 ORDER BY u.last_name, u.first_name
+                """,
+                (teaching_ids,),
+            )
+            for row in cur.fetchall():
+                key = (row["teaching_id"], row["course_type"])
+                ens = Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                teachers_by_teaching_and_type.setdefault(key, []).append(ens)
+                if row["hours"] is not None:
+                    hours_by_teacher_teaching_type[(row["id"], row["teaching_id"], row["course_type"])] = float(row["hours"])
 
         # Salles possibles par enseignement et par type de cours.
         cur.execute(
@@ -262,19 +288,35 @@ def load_courses(
             day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
             start_time = _hhmm(row["start_time"])
 
+        is_autonomous = bool(row.get("is_autonomous", False))
+        assigned_teachers = teachers_by_slot.get(row["id"], [])
+
+        possible_teachers: Optional[List[Enseignant]] = None
+        heures_max: Dict[int, float] = {}
+        if not assigned_teachers and not is_autonomous:
+            key = (row["teaching_id"], row["course_type"])
+            possible_teachers = list(teachers_by_teaching_and_type.get(key, []))
+            for ens in possible_teachers:
+                h_limit = hours_by_teacher_teaching_type.get((ens.id, row["teaching_id"], row["course_type"]))
+                if h_limit is not None:
+                    heures_max[ens.id] = h_limit
+
         courses.append(
             Cours(
                 row["id"],
                 Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
                 [audience],
                 TypeCours[row["course_type"]],
-                teachers_by_slot.get(row["id"], []),
+                assigned_teachers,
                 row["duration_minutes"] / 60,
                 required_rooms,
                 False,
                 _rooms_count(row),
                 day_index,
                 start_time,
+                is_autonomous=is_autonomous,
+                enseignants_possibles=possible_teachers,
+                heures_max_par_enseignant=heures_max if heures_max else None,
             )
         )
     return courses
