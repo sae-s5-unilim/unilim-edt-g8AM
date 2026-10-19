@@ -223,7 +223,8 @@ function getPeriodLabel(periodId: number | null): string {
             Affectations des Enseignements
           </h1>
           <p class="text-sm text-slate-500 mt-1">
-            Visualisation des enseignants et de leurs types d'intervention (CM, TD, TP) par ressource, extraits de l'emploi du temps prévisionnel.
+            Visualisation des enseignants et de leurs types d'intervention (CM, TD, TP) par
+            ressource, extraits de l'emploi du temps prévisionnel.
           </p>
         </div>
 
@@ -561,7 +562,7 @@ function getPeriodLabel(periodId: number | null): string {
                   <span
                     v-if="entry.types.has('CM')"
                     class="px-2.5 py-1 text-xs font-bold rounded-lg border border-yellow-400 text-slate-900 shadow-2xs select-none"
-                    style="background-color: #FFFF0C"
+                    style="background-color: #ffff0c"
                     title="Cours Magistral (CM)"
                   >
                     CM
@@ -569,7 +570,7 @@ function getPeriodLabel(periodId: number | null): string {
                   <span
                     v-if="entry.types.has('TD')"
                     class="px-2.5 py-1 text-xs font-bold rounded-lg border border-red-300 text-slate-900 shadow-2xs select-none"
-                    style="background-color: #FFBBB4"
+                    style="background-color: #ffbbb4"
                     title="Travaux Dirigés (TD)"
                   >
                     TD
@@ -577,7 +578,7 @@ function getPeriodLabel(periodId: number | null): string {
                   <span
                     v-if="entry.types.has('TP')"
                     class="px-2.5 py-1 text-xs font-bold rounded-lg border border-cyan-300 text-slate-900 shadow-2xs select-none"
-                    style="background-color: #B4FFFF"
+                    style="background-color: #b4ffff"
                     title="Travaux Pratiques (TP)"
                   >
                     TP
