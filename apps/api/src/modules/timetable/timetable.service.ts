@@ -200,8 +200,8 @@ export class TimetableService {
         throw new BadRequestException("L'heure de début doit tomber sur l'heure ou la demi-heure.");
       }
 
-      // On évalue le créneau avec la nouvelle durée si elle est fournie
-      const context = await this.loadPlacementContext(existing.weekId, id, input.durationMinutes);
+      // On évalue le créneau avec la durée, les enseignants et les salles demandés
+      const context = await this.loadPlacementContext(existing.weekId, id, input);
       const violations = findViolations(context, targetWeekday, startMinutes);
       if (violations.length > 0) {
         throw new BadRequestException({
@@ -286,11 +286,15 @@ export class TimetableService {
     return { availability, duration: context.duration };
   }
 
-  /** Charge le cours visé, les autres cours posés de la semaine et les indisponibilités utiles. */
+  /**
+   * Charge le cours visé, les autres cours posés de la semaine et les indisponibilités utiles.
+   * `overrides` remplace la durée, les enseignants ou les salles enregistrés par ceux d'une
+   * modification pas encore enregistrée.
+   */
   private async loadPlacementContext(
     weekId: number,
     timetableId: number,
-    durationOverride?: number,
+    overrides: PlacementOverrides = {},
   ): Promise<PlacementContext> {
     const targetEntry = await this.prisma.timetableEntry.findUnique({
       where: { id: timetableId },
@@ -312,11 +316,19 @@ export class TimetableService {
       throw new BadRequestException('Le créneau n’appartient pas à la semaine indiquée.');
     }
 
-    const teachers = targetEntry.teachers.map((link) => ({
-      id: link.teacher.id,
-      acronym: link.teacher.user.acronym,
-    }));
-    const rooms = targetEntry.rooms.map((link) => link.room);
+    // Nouveaux enseignants s'ils sont fournis, sinon ceux du cours
+    const teachers =
+      overrides.teacherIds !== undefined
+        ? await this.findTeachers(overrides.teacherIds)
+        : targetEntry.teachers.map((link) => ({
+            id: link.teacher.id,
+            acronym: link.teacher.user.acronym,
+          }));
+    // Nouvelles salles si elles sont fournies, sinon celles du cours
+    const rooms =
+      overrides.roomIds !== undefined
+        ? await this.findRooms(overrides.roomIds)
+        : targetEntry.rooms.map((link) => link.room);
     const teacherIds = teachers.map((teacher) => teacher.id);
     const roomIds = rooms.map((room) => room.id);
 
@@ -377,12 +389,44 @@ export class TimetableService {
       audience: audienceOf(targetEntry),
       teachers,
       rooms,
-      duration: durationOverride ?? targetEntry.durationMinutes,
+      duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
       weekEntries,
       teacherAvailabilities,
       roomAvailabilities,
     };
   }
+
+  /** Enseignants envoyés dans une modification, avec leur acronyme pour les messages. */
+  private async findTeachers(ids: number[]): Promise<PlacementContext['teachers']> {
+    const rows = await this.prisma.teacher.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, user: { select: { acronym: true } } },
+    });
+    // findMany ignore un identifiant inconnu : sans ce contrôle, l'enregistrement échouerait plus loin
+    if (rows.length !== new Set(ids).size) {
+      throw new NotFoundException('Enseignant introuvable');
+    }
+    return rows.map((row) => ({ id: row.id, acronym: row.user.acronym }));
+  }
+
+  /** Salles envoyées dans une modification, avec leur nom pour les messages. */
+  private async findRooms(ids: number[]): Promise<PlacementContext['rooms']> {
+    const rows = await this.prisma.room.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    if (rows.length !== new Set(ids).size) {
+      throw new NotFoundException('Salle introuvable');
+    }
+    return rows;
+  }
+}
+
+/** Valeurs d'une modification pas encore enregistrée, à évaluer à la place de celles du cours. */
+interface PlacementOverrides {
+  durationMinutes?: number;
+  teacherIds?: number[];
+  roomIds?: number[];
 }
 
 interface EntryAudience {

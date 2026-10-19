@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { TimetableService } from './timetable.service';
@@ -46,6 +46,21 @@ const promotionCourse = {
   teachers: [],
 };
 
+/** Raisons renvoyées dans `details` quand le placement est refusé. */
+async function rejectionReasons(promise: Promise<unknown>): Promise<string[]> {
+  const error: unknown = await promise.then(
+    () => null,
+    (caught: unknown) => caught,
+  );
+  expect(error).toBeInstanceOf(BadRequestException);
+  const response = (error as BadRequestException).getResponse() as {
+    message: string;
+    details: Array<{ message: string }>;
+  };
+  expect(response.message).toBe('Créneau refusé');
+  return response.details.map((detail) => detail.message);
+}
+
 describe('TimetableService', () => {
   let prisma: {
     timetableEntry: {
@@ -54,6 +69,8 @@ describe('TimetableService', () => {
       findMany: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
+    teacher: { findMany: ReturnType<typeof vi.fn> };
+    room: { findMany: ReturnType<typeof vi.fn> };
     teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
     roomAvailability: { findMany: ReturnType<typeof vi.fn> };
   };
@@ -67,6 +84,8 @@ describe('TimetableService', () => {
         findMany: vi.fn().mockResolvedValue([promotionCourse]),
         update: vi.fn().mockResolvedValue({ ...target, durationMinutes: 90 }),
       },
+      teacher: { findMany: vi.fn().mockResolvedValue([]) },
+      room: { findMany: vi.fn().mockResolvedValue([]) },
       teacherAvailability: { findMany: vi.fn().mockResolvedValue([]) },
       roomAvailability: { findMany: vi.fn().mockResolvedValue([]) },
     };
@@ -93,9 +112,9 @@ describe('TimetableService', () => {
   describe('update', () => {
     it('refuse une nouvelle durée qui supprime la pause déjeuner, en donnant la raison', async () => {
       // Avec 2 h 30, le TD finit à 12:30 : il ne reste que 30 min avant le CM de 13:00
-      await expect(service.update(1, { durationMinutes: 150 })).rejects.toThrow(
-        'Créneau refusé : les étudiants n’auraient plus 1 h de pause entre 12 h et 14 h.',
-      );
+      expect(await rejectionReasons(service.update(1, { durationMinutes: 150 }))).toEqual([
+        'les étudiants n’auraient plus 1 h de pause entre 12 h et 14 h',
+      ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
 
@@ -125,9 +144,75 @@ describe('TimetableService', () => {
         },
       ]);
 
-      await expect(service.update(1, { durationMinutes: 60 })).rejects.toThrow(
-        'Créneau refusé : l’enseignant JDU a déjà un cours sur ce créneau.',
-      );
+      expect(await rejectionReasons(service.update(1, { durationMinutes: 60 }))).toEqual([
+        'l’enseignant JDU a déjà un cours sur ce créneau',
+      ]);
+    });
+
+    it('vérifie le nouvel enseignant envoyé, pas celui déjà enregistré', async () => {
+      // L'enseignant 8 (XYZ) a déjà un cours lundi de 10:00 à 11:00, dans une autre promotion
+      prisma.teacher.findMany.mockResolvedValue([{ id: 8, user: { acronym: 'XYZ' } }]);
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        {
+          ...promotionCourse,
+          id: 3,
+          promotionId: 9,
+          startTime: time('10:00'),
+          durationMinutes: 60,
+          teachers: [{ teacherId: 8 }],
+        },
+      ]);
+
+      expect(await rejectionReasons(service.update(1, { teacherIds: [8] }))).toEqual([
+        'l’enseignant XYZ a déjà un cours sur ce créneau',
+      ]);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('vérifie la nouvelle salle envoyée, pas celle déjà enregistrée', async () => {
+      // La salle 4 (B101) est occupée lundi de 10:00 à 11:00 par une autre promotion
+      prisma.room.findMany.mockResolvedValue([{ id: 4, name: 'B101' }]);
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        {
+          ...promotionCourse,
+          id: 3,
+          promotionId: 9,
+          startTime: time('10:00'),
+          durationMinutes: 60,
+          rooms: [{ roomId: 4 }],
+        },
+      ]);
+
+      expect(await rejectionReasons(service.update(1, { roomIds: [4] }))).toEqual([
+        'la salle B101 est déjà occupée sur ce créneau',
+      ]);
+    });
+
+    it('accepte de remplacer un enseignant occupé par un enseignant libre', async () => {
+      // JDU (7) est enregistré sur le cours et a déjà cours à 10:00 ; on le remplace par XYZ (8)
+      prisma.timetableEntry.findUnique.mockResolvedValue({
+        ...target,
+        teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+      });
+      prisma.teacher.findMany.mockResolvedValue([{ id: 8, user: { acronym: 'XYZ' } }]);
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        {
+          ...promotionCourse,
+          id: 3,
+          promotionId: 9,
+          startTime: time('10:00'),
+          durationMinutes: 60,
+          teachers: [{ teacherId: 7 }],
+        },
+      ]);
+
+      await service.update(1, { teacherIds: [8] });
+      expect(prisma.timetableEntry.update).toHaveBeenCalled();
+    });
+
+    it('renvoie 404 pour un enseignant inconnu', async () => {
+      prisma.teacher.findMany.mockResolvedValue([]);
+      await expect(service.update(1, { teacherIds: [999] })).rejects.toThrow(NotFoundException);
     });
 
     it('refuse une heure de début hors de la grille', async () => {
