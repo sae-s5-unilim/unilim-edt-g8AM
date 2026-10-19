@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { TeacherAvailabilityInput } from '@/types/models/teachers';
 import FormField from '@/ui/form/FormField.vue';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import FormButton from '@/ui/FormButton.vue';
+import { findAvailabilityConflict, validateAvailabilitiesList } from '@unilim-edt/shared';
+import { fromLegacyAvailability } from '@/services/adapters';
 
 const props = defineProps<{
   availabilities: TeacherAvailabilityInput[];
@@ -17,6 +19,7 @@ const editingIndex = ref<number | null>(null);
 const isEditing = ref<boolean>(false);
 const isNewAvailability = ref<boolean>(false);
 const backupAvailability = ref<TeacherAvailabilityInput | null>(null);
+const blockOtherDays = ref<boolean>(false);
 
 const hasErrorAvailability = ref(false);
 const errorAvailability = ref('');
@@ -24,6 +27,15 @@ const toMinutes = (time: string) => {
   const [hours, minutes] = time.split(':').map(Number);
   return hours * 60 + minutes;
 };
+
+const tableConflict = computed(() => {
+  const itemsToCheck =
+    isEditing.value && isNewAvailability.value && editingIndex.value !== null
+      ? localAvailabilities.value.filter((_, idx) => idx !== editingIndex.value)
+      : localAvailabilities.value;
+  return validateAvailabilitiesList(itemsToCheck.map(fromLegacyAvailability));
+});
+
 const emitUpdate = () => {
   let timeError: boolean = false;
   localAvailabilities.value.forEach((availability) => {
@@ -37,10 +49,20 @@ const emitUpdate = () => {
   if (timeError) {
     hasErrorAvailability.value = true;
     errorAvailability.value = 'Il y a une erreur dans les heures données';
-  } else {
-    emit('update:availabilities', localAvailabilities.value);
-    emit('edited');
+    return;
   }
+  const conflict = validateAvailabilitiesList(
+    localAvailabilities.value.map(fromLegacyAvailability),
+  );
+  if (conflict) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = conflict.reason;
+    return;
+  }
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
+  emit('update:availabilities', localAvailabilities.value);
+  emit('edited');
 };
 
 watch(
@@ -69,22 +91,27 @@ const natureOptions: SelectOption[] = [
 ];
 
 const addAvailability = () => {
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   const newAvailability: TeacherAvailabilityInput = {
     day_id_enum: '0',
     available_from: '08:00',
     available_to: '18:00',
     week_id: null, // par défaut récurrente
     is_recurring: true,
-    nature: 'STRICT',
+    kind: 'UNAVAILABLE',
   };
   localAvailabilities.value.push(newAvailability);
   editingIndex.value = localAvailabilities.value.length - 1;
   isEditing.value = true;
   isNewAvailability.value = true;
   backupAvailability.value = null;
+  blockOtherDays.value = false;
 };
 
 const editAvailability = (index: number) => {
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   editingIndex.value = index;
   isEditing.value = true;
   isNewAvailability.value = false;
@@ -92,6 +119,7 @@ const editAvailability = (index: number) => {
     localAvailabilities.value[index].nature = 'STRICT';
   }
   backupAvailability.value = { ...localAvailabilities.value[index] };
+  blockOtherDays.value = false;
 };
 
 const cancelEdit = () => {
@@ -103,18 +131,32 @@ const cancelEdit = () => {
       localAvailabilities.value[editingIndex.value] = { ...backupAvailability.value };
     }
   }
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   editingIndex.value = null;
   isEditing.value = false;
   isNewAvailability.value = false;
   backupAvailability.value = null;
+  blockOtherDays.value = false;
 };
 
 const saveEdit = () => {
   emitUpdate();
+  if (hasErrorAvailability.value) {
+    return;
+  }
   editingIndex.value = null;
   isEditing.value = false;
   isNewAvailability.value = false;
   backupAvailability.value = null;
+  blockOtherDays.value = false;
+};
+
+const setPreset = (from: string, to: string) => {
+  if (editingIndex.value !== null && localAvailabilities.value[editingIndex.value]) {
+    localAvailabilities.value[editingIndex.value].available_from = from;
+    localAvailabilities.value[editingIndex.value].available_to = to;
+  }
 };
 
 const removeAvailability = (index: number) => {
@@ -142,52 +184,96 @@ const toggleRecurring = (index: number) => {
 };
 
 const submitAvailability = (isRecurring: boolean) => {
-  const formAvailability = document.getElementById('formAvailability') as HTMLFormElement;
+  if (editingIndex.value === null) return;
+  const current = localAvailabilities.value[editingIndex.value];
+  if (!current) return;
 
-  if (formAvailability) {
-    const formData = new FormData(formAvailability);
-    const startTime = formData.get('startTime') as string;
-    const endTime = formData.get('endTime') as string;
-    const day = formData.get('day') as string; // les valeurs sont des chiffres de 0 à 5 (pas de dimanche)
-    const week = formData.get('week') as string;
+  const startTime = current.available_from;
+  const endTime = current.available_to;
+  const day = current.day_id_enum;
+  const week = current.week_id;
 
-    hasErrorAvailability.value = false;
-    errorAvailability.value = '';
-    if (toMinutes(startTime) > toMinutes(endTime) || !startTime || !endTime) {
-      // Erreur dans les heures
-      hasErrorAvailability.value = true;
-      errorAvailability.value = 'Il y a une erreur dans les heures données';
-      return;
-    }
-    if (!day) {
-      // Erreur, jour non trouvé
-      hasErrorAvailability.value = true;
-      errorAvailability.value = 'Il y a une erreur dans le jour renseigné';
-      return;
-    }
-    if (!week && !isRecurring) {
-      // Erreur, semaine non trouvée
-      hasErrorAvailability.value = true;
-      errorAvailability.value = 'Il y a une erreur dans la semaine renseignée';
-      return;
-    }
-    saveEdit();
-    editingIndex.value = null;
-  } else {
-    // Erreur, form non trouvé
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
+  if (toMinutes(startTime) >= toMinutes(endTime) || !startTime || !endTime) {
     hasErrorAvailability.value = true;
-    errorAvailability.value = "Une erreur est survenue lors de l'action effectuée";
+    errorAvailability.value = "L'heure de fin doit être supérieure à l'heure de début";
+    return;
   }
+  if (!day) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = 'Il y a une erreur dans le jour renseigné';
+    return;
+  }
+  if (!week && !isRecurring) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = 'Il y a une erreur dans la semaine renseignée';
+    return;
+  }
+
+  // Vérification de conflits avec les autres règles existantes
+  const currentInterval = fromLegacyAvailability(current);
+  const otherIntervals = localAvailabilities.value
+    .filter((_, idx) => idx !== editingIndex.value)
+    .map(fromLegacyAvailability);
+
+  const conflict = findAvailabilityConflict(currentInterval, otherIntervals);
+  if (conflict) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = conflict.reason;
+    return;
+  }
+
+  // Si on crée une plage "Disponible uniquement" et qu'on a coché le blocage des autres jours
+  if (isNewAvailability.value && current.kind === 'AVAILABLE' && blockOtherDays.value) {
+    const allDays: Array<'0' | '1' | '2' | '3' | '4' | '5'> = ['0', '1', '2', '3', '4', '5'];
+    for (const d of allDays) {
+      if (d !== current.day_id_enum) {
+        const alreadyHasRule = localAvailabilities.value.some(
+          (a, idx) =>
+            idx !== editingIndex.value &&
+            a.day_id_enum === d &&
+            (current.is_recurring ? a.is_recurring : a.week_id === current.week_id),
+        );
+        if (!alreadyHasRule) {
+          localAvailabilities.value.push({
+            day_id_enum: d,
+            available_from: '08:00',
+            available_to: d === '5' ? '12:00' : '19:30',
+            week_id: current.is_recurring ? null : current.week_id,
+            is_recurring: current.is_recurring,
+            kind: 'UNAVAILABLE',
+          });
+        }
+      }
+    }
+  }
+
+  saveEdit();
 };
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex justify-between items-center">
-      <h3 class="text-lg font-semibold">Indisponibilités</h3>
+      <div>
+        <h3 class="text-lg font-semibold">Disponibilités & Indisponibilités</h3>
+        <p class="text-xs text-gray-500">
+          Renseignez les plages où l'enseignant est disponible uniquement ou indisponible.
+        </p>
+      </div>
       <FormButton class="bg-blue-500 text-white text-sm px-3 py-1" @click="addAvailability">
         + Ajouter
       </FormButton>
+    </div>
+
+    <!-- Alerte en cas de conflit détecté dans la liste -->
+    <div
+      v-if="tableConflict"
+      class="bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 rounded-lg text-xs flex items-center gap-2"
+    >
+      <span class="font-semibold">⚠️ Attention :</span>
+      <span>{{ tableConflict.reason }}</span>
     </div>
 
     <div
@@ -197,6 +283,7 @@ const submitAvailability = (isRecurring: boolean) => {
       <table class="min-w-full border-collapse text-sm">
         <thead class="bg-gray-100 sticky top-0">
           <tr>
+            <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Règle</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Type</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Nature</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Jour</th>
@@ -211,6 +298,20 @@ const submitAvailability = (isRecurring: boolean) => {
             :key="index"
             class="hover:bg-gray-50"
           >
+            <td class="border-b border-gray-200 px-3 py-2 text-xs">
+              <span
+                v-if="availability.kind === 'AVAILABLE'"
+                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
+              >
+                Disponible uniquement
+              </span>
+              <span
+                v-else
+                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-rose-100 text-rose-800"
+              >
+                Indisponible
+              </span>
+            </td>
             <td class="border-b border-gray-200 px-3 py-2">
               <span
                 :class="
@@ -245,7 +346,7 @@ const submitAvailability = (isRecurring: boolean) => {
             <td v-else class="border-b border-gray-200 px-3 py-2 text-xs">
               Sem. {{ availability.week_id }}
             </td>
-            <td class="border-b border-gray-200 px-3 py-2 text-xs">
+            <td class="border-b border-gray-200 px-3 py-2 text-xs font-medium">
               {{ availability.available_from }} - {{ availability.available_to }}
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-center">
@@ -270,9 +371,10 @@ const submitAvailability = (isRecurring: boolean) => {
     </div>
 
     <div v-if="localAvailabilities.length === 0" class="text-gray-500 text-sm italic">
-      Aucune indisponibilité définie. Cliquez sur "Ajouter" pour en créer une.
+      Aucune règle définie. Cliquez sur "+ Ajouter" pour en créer une.
     </div>
 
+    <!-- Modal d'édition / ajout -->
     <div
       v-if="editingIndex !== null"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
@@ -292,11 +394,56 @@ const submitAvailability = (isRecurring: boolean) => {
       >
         <div class="flex flex-col gap-3 pb-3 border-b border-gray-200">
           <h4 class="text-lg font-semibold text-gray-800">
-            {{ isNewAvailability ? 'Ajouter une indisponibilité' : "Modifier l'indisponibilité" }}
+            {{ isNewAvailability ? 'Ajouter une plage horaire' : 'Modifier la plage horaire' }}
           </h4>
-          <div class="flex items-center gap-3">
-            <span class="text-sm text-gray-600">Type :</span>
-            <div class="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-2">
+
+          <!-- Sélection de la nature de la règle : Indisponible vs Disponible uniquement -->
+          <div class="flex flex-col gap-1.5">
+            <span class="text-sm font-medium text-gray-700">Nature de la règle :</span>
+            <div class="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                :class="[
+                  'p-3 rounded-lg border text-left transition-all',
+                  localAvailabilities[editingIndex].kind !== 'AVAILABLE'
+                    ? 'border-rose-400 bg-rose-50 text-rose-900 ring-2 ring-rose-400'
+                    : 'border-gray-200 hover:bg-gray-50 text-gray-700',
+                ]"
+                @click="localAvailabilities[editingIndex].kind = 'UNAVAILABLE'"
+              >
+                <div class="font-medium text-sm flex items-center gap-1.5">
+                  <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                  Indisponible
+                </div>
+                <div class="text-xs text-gray-500 mt-1">
+                  Ne peut pas enseigner sur ce créneau (libre le reste de la journée).
+                </div>
+              </button>
+              <button
+                type="button"
+                :class="[
+                  'p-3 rounded-lg border text-left transition-all',
+                  localAvailabilities[editingIndex].kind === 'AVAILABLE'
+                    ? 'border-emerald-400 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-400'
+                    : 'border-gray-200 hover:bg-gray-50 text-gray-700',
+                ]"
+                @click="localAvailabilities[editingIndex].kind = 'AVAILABLE'"
+              >
+                <div class="font-medium text-sm flex items-center gap-1.5">
+                  <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                  Disponible uniquement
+                </div>
+                <div class="text-xs text-gray-500 mt-1">
+                  Ne peut enseigner QUE sur ce créneau (reste du jour indisponible).
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Type de récurrence -->
+          <div class="flex items-center gap-3 mt-1">
+            <span class="text-sm text-gray-600">Fréquence :</span>
+            <div class="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-1.5">
               <span
                 :class="
                   localAvailabilities[editingIndex].is_recurring
@@ -310,19 +457,21 @@ const submitAvailability = (isRecurring: boolean) => {
               <button
                 v-if="isNewAvailability"
                 type="button"
-                class="text-xs bg-white text-blue-600 hover:bg-blue-50 px-2 py-1 rounded border border-blue-300 transition-colors"
+                class="text-xs bg-white text-blue-600 hover:bg-blue-50 px-2 py-0.5 rounded border border-blue-300 transition-colors"
                 @click="toggleRecurring(editingIndex)"
               >
                 Changer
               </button>
-              <span v-else class="text-xs text-gray-400 italic px-2 py-1"> (non modifiable) </span>
+              <span v-else class="text-xs text-gray-400 italic px-2 py-0.5">
+                (non modifiable)
+              </span>
             </div>
           </div>
           <p class="text-xs text-gray-500 italic">
             {{
               localAvailabilities[editingIndex].is_recurring
-                ? "Cette indisponibilité s'appliquera à toutes les semaines"
-                : "Cette indisponibilité s'appliquera uniquement à la semaine sélectionnée"
+                ? "Cette règle s'appliquera à toutes les semaines"
+                : "Cette règle s'appliquera uniquement à la semaine sélectionnée"
             }}
           </p>
         </div>
@@ -356,11 +505,65 @@ const submitAvailability = (isRecurring: boolean) => {
             label="Semaine"
             :type="FormInputType.SELECT"
             :options="weeks"
-            :required="localAvailabilities[editingIndex].is_recurring"
+            :required="!localAvailabilities[editingIndex].is_recurring"
           />
 
+          <!-- Aide intervenant : Bloquer les autres jours -->
+          <div
+            v-if="isNewAvailability && localAvailabilities[editingIndex].kind === 'AVAILABLE'"
+            class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-800 flex items-start gap-2.5"
+          >
+            <input
+              id="blockOtherDays"
+              v-model="blockOtherDays"
+              type="checkbox"
+              class="mt-0.5 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500"
+            />
+            <label for="blockOtherDays" class="cursor-pointer select-none">
+              <span class="font-semibold"
+                >Bloquer automatiquement les autres jours de la semaine</span
+              >
+              <span class="block text-emerald-700 mt-0.5">
+                Génère des indisponibilités toute la journée pour les autres jours sans règle (idéal
+                pour les intervenants extérieurs).
+              </span>
+            </label>
+          </div>
+
           <div class="flex flex-col gap-2">
-            <label class="text-sm font-medium text-gray-700">Horaires</label>
+            <div class="flex items-center justify-between">
+              <label class="text-sm font-medium text-gray-700">Horaires</label>
+              <div class="flex flex-wrap gap-1.5 text-xs">
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('08:00', '12:00')"
+                >
+                  Matin
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('13:30', '17:30')"
+                >
+                  Après-midi
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('17:30', '19:30')"
+                >
+                  17h30-19h30
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('08:00', '19:30')"
+                >
+                  Journée
+                </button>
+              </div>
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <FormField
                 id="startTime"
@@ -381,7 +584,7 @@ const submitAvailability = (isRecurring: boolean) => {
               />
             </div>
           </div>
-          <div v-if="hasErrorAvailability" class="text-red-500">
+          <div v-if="hasErrorAvailability" class="text-red-500 text-xs">
             <p>{{ errorAvailability }}</p>
           </div>
         </div>

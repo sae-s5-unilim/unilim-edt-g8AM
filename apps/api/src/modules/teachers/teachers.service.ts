@@ -1,15 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  Availability,
-  CreateTeacher,
-  Teacher,
-  TeacherStatus,
-  UpdateTeacher,
-  TeacherTeachingAssignment,
-  TeacherTeachingItem,
-  createAvailabilitySchema,
-  updateAvailabilitySeriesSchema,
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  findAvailabilityConflict,
+  type Availability,
+  type CreateTeacher,
+  type Teacher,
+  type TeacherStatus,
+  type UpdateTeacher,
+  type TeacherTeachingAssignment,
+  type TeacherTeachingItem,
+  type createAvailabilitySchema,
+  type updateAvailabilitySeriesSchema,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toAvailability, toHourVolume } from '../../common/mappers';
@@ -248,6 +254,26 @@ export class TeachersService {
         ).map((week) => week.id)
       : [input.weekId as number];
 
+    const existing = await this.prisma.teacherAvailability.findMany({
+      where: { teacherId },
+    });
+    const existingAvailabilities = existing.map(toAvailability);
+    for (const weekId of weekIds) {
+      const conflict = findAvailabilityConflict(
+        {
+          weekId,
+          kind: input.kind,
+          weekday: input.weekday,
+          startTime: input.startTime,
+          endTime: input.endTime,
+        },
+        existingAvailabilities,
+      );
+      if (conflict) {
+        throw new ConflictException(conflict.reason);
+      }
+    }
+
     await this.prisma.teacherAvailability.createMany({
       data: weekIds.map((weekId) => ({
         teacherId,
@@ -295,6 +321,32 @@ export class TeachersService {
     seriesId: string,
     input: z.output<typeof updateAvailabilitySeriesSchema>,
   ): Promise<Availability[]> {
+    // La nouvelle plage ne doit croiser aucune règle des autres séries (ni des règles isolées).
+    const seriesRows = await this.prisma.teacherAvailability.findMany({ where: { seriesId } });
+    const first = seriesRows[0];
+    if (first) {
+      const others = (
+        await this.prisma.teacherAvailability.findMany({ where: { teacherId: first.teacherId } })
+      )
+        .filter((row) => row.seriesId !== seriesId)
+        .map(toAvailability);
+      for (const row of seriesRows) {
+        const conflict = findAvailabilityConflict(
+          {
+            weekId: row.weekId,
+            kind: input.kind,
+            weekday: input.weekday,
+            startTime: input.startTime,
+            endTime: input.endTime,
+          },
+          others,
+        );
+        if (conflict) {
+          throw new ConflictException(conflict.reason);
+        }
+      }
+    }
+
     await this.prisma.teacherAvailability.updateMany({
       where: { seriesId },
       data: {

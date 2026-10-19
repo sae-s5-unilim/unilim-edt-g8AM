@@ -1,4 +1,4 @@
-import type { AvailabilityNature } from '@unilim-edt/shared';
+import type { AvailabilityKind, AvailabilityNature } from '@unilim-edt/shared';
 import { Item } from '@/types/models/utils';
 import { Teaching } from '@/types/models/teachings';
 
@@ -13,6 +13,7 @@ export type TeacherAvailability = Item & {
   available_from: string; // Format HH:MM
   available_to: string; // Format HH:MM
   is_recurring?: boolean;
+  kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
 };
@@ -24,6 +25,7 @@ export type TeacherAvailabilityInput = {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
 };

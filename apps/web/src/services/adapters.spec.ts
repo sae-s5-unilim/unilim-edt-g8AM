@@ -83,6 +83,7 @@ describe('adapters - availabilities', () => {
       available_from: '08:00',
       available_to: '12:00',
       is_recurring: false,
+      kind: 'UNAVAILABLE',
       series_id: null,
       nature: 'STRICT',
     });
