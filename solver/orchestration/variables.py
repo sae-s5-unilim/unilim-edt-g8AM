@@ -5,14 +5,14 @@ salle). Un départ que les contraintes strictes interdisent n'a pas de variable 
 
 from __future__ import annotations
 
-from typing import Iterator, List, Set, Tuple
+from typing import Any, Iterator, List, Set, Tuple
 
 from models.cours import Cours
 from models.jours import Jour
 from models.salle import Salle
 from orchestration.grille import CRANEAUX_COUNT, HORAIRE_TO_INDEX, PAUSE_INDICES, creneaux, duree_en_creneaux, jours, normalize_time
 from orchestration.indisponibilites import Indisponibilites
-from orchestration.modele import CoursFixe, ModeleEdt
+from orchestration.modele import CoursFixe, ModeleEdt, Occupation
 from orchestration.options import Options
 from orchestration.preferences import collecter_penalites
 from salles.jumelage import (
@@ -244,7 +244,22 @@ def _variables_une_salle(
 
 
 def bloquer_cours_fixes(modele: ModeleEdt) -> None:
-    """Les cours déjà placés occupent leurs enseignants, leur public et leurs salles."""
+    """
+    Les cours déjà placés occupent leurs enseignants, leur public et leurs salles.
+
+    Deux cours figés peuvent tomber au même moment : c'est un choix fait à la main, que le solveur
+    ne remet pas en cause. Chaque créneau pris n'est donc bloqué qu'une fois ; bloqué deux fois, il
+    rendrait « au plus un cours par créneau » impossible à respecter et aucune solution n'existerait.
+    """
+    deja_bloques: Set[Tuple[str, Any, int]] = set()
+
+    def bloquer(nom: str, occupation: Occupation, cle: Any, slot: int) -> None:
+        if (nom, cle, slot) in deja_bloques:
+            return
+        deja_bloques.add((nom, cle, slot))
+        # Une constante à 1 : la place est prise, aucun autre cours ne peut la réclamer.
+        occupation[cle][slot].append(modele.model.NewConstant(1))
+
     for fixed in modele.fixed_courses:
         c = fixed.cours
         start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
@@ -254,14 +269,12 @@ def bloquer_cours_fixes(modele: ModeleEdt) -> None:
 
         end_idx = start_idx + duree_en_creneaux(c.duree)
         slot_range = range(start_idx, min(end_idx, CRANEAUX_COUNT))
-        # Une constante à 1 par créneau : la place est prise, aucun autre cours ne peut la réclamer.
         for teacher_code in c.code_enseignants or []:
             for slot in slot_range:
-                modele.teacher_time_usage[(teacher_code, fixed.id_jour)][slot].append(modele.model.NewConstant(1))
-        groupes: Set[str] = modele.publics[fixed.id_cours]
-        for groupe in groupes:
+                bloquer("enseignant", modele.teacher_time_usage, (teacher_code, fixed.id_jour), slot)
+        for groupe in modele.publics[fixed.id_cours]:
             for slot in slot_range:
-                modele.group_time_usage[(groupe, fixed.id_jour)][slot].append(modele.model.NewConstant(1))
+                bloquer("groupe", modele.group_time_usage, (groupe, fixed.id_jour), slot)
         for salle in c.salles_requises or []:
             for slot in slot_range:
-                modele.room_time_usage[(fixed.id_jour, salle.numero)][slot].append(modele.model.NewConstant(1))
+                bloquer("salle", modele.room_time_usage, (fixed.id_jour, salle.numero), slot)

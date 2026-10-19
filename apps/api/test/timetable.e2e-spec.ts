@@ -594,3 +594,58 @@ describe('Déplacer un cours', () => {
     });
   });
 });
+
+describe('Verrouiller un cours', () => {
+  const patch = (id: number, body: object) =>
+    request(asAdmin.getHttpServer()).patch(`/api/timetable-entries/${id}`).send(body);
+
+  it('verrouille puis déverrouille un cours posé dans la grille', async () => {
+    const locked = bodyOf<TimetableEntry>(await patch(entries.tdB, { isLocked: true }).expect(200));
+    expect(locked.isLocked).toBe(true);
+
+    const unlocked = bodyOf<TimetableEntry>(
+      await patch(entries.tdB, { isLocked: false }).expect(200),
+    );
+    expect(unlocked.isLocked).toBe(false);
+  });
+
+  it('refuse de verrouiller un cours en attente, à la création comme à la modification', async () => {
+    await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({ promotionId, teachingId, courseType: 'CM', durationMinutes: 60, isLocked: true })
+      .expect(400);
+
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({ promotionId, teachingId, courseType: 'CM', durationMinutes: 60 })
+      .expect(201);
+    const waiting = bodyOf<TimetableEntry>(res);
+
+    await patch(waiting.id, { isLocked: true }).expect(400);
+
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${waiting.id}`)
+      .expect(204);
+  });
+
+  it('déverrouille un cours remis en attente', async () => {
+    await patch(entries.tdB, { isLocked: true }).expect(200);
+
+    const waiting = bodyOf<TimetableEntry>(
+      await patch(entries.tdB, { weekday: null, startTime: null }).expect(200),
+    );
+    expect(waiting.weekday).toBeNull();
+    expect(waiting.isLocked).toBe(false);
+
+    await patch(entries.tdB, { weekday: 'THURSDAY', startTime: '08:00' }).expect(200);
+  });
+
+  it('enregistre l’autonomie d’un cours posé', async () => {
+    const autonomous = bodyOf<TimetableEntry>(
+      await patch(entries.tdB, { isAutonomous: true }).expect(200),
+    );
+    expect(autonomous.isAutonomous).toBe(true);
+
+    await patch(entries.tdB, { isAutonomous: false }).expect(200);
+  });
+});

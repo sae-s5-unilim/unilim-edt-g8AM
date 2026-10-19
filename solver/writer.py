@@ -42,11 +42,13 @@ def _slots_by_id(conn: Connection, slot_ids: List[int]) -> Dict[int, Dict[str, A
                    s.is_replaced,
                    s.group_id,
                    s.subgroup_id,
-                   COALESCE(s.promotion_id, g.promotion_id, pg.promotion_id) AS promotion_id
+                   COALESCE(s.promotion_id, g.promotion_id, pg.promotion_id) AS promotion_id,
+                   COALESCE(te.is_locked, false) AS is_locked
               FROM slots s
          LEFT JOIN groups g ON g.id = s.group_id
          LEFT JOIN subgroups sg ON sg.id = s.subgroup_id
          LEFT JOIN groups pg ON pg.id = sg.group_id
+         LEFT JOIN timetable_entries te ON te.slot_id = s.id
              WHERE s.id = ANY(%s)
             """,
             (slot_ids,),
@@ -65,7 +67,11 @@ def write_timetable(
     Enregistre les cours placés et renvoie leur nombre.
 
     `replace` : l'emploi du temps de la promotion pour cette semaine est remis à plat avant
-    d'écrire. Sinon, les cours déjà placés sont conservés et seuls les nouveaux s'ajoutent.
+    d'écrire, sauf les cours verrouillés. Sinon, les cours déjà placés sont conservés et seuls
+    les nouveaux s'ajoutent.
+
+    Un cours verrouillé est déjà en base tel que l'utilisateur l'a figé : il compte parmi les
+    cours placés, mais il n'est jamais réécrit.
     """
     slot_ids = [event["slotId"] for event in events if event.get("slotId") is not None]
     slots = _slots_by_id(conn, slot_ids)
@@ -73,7 +79,8 @@ def write_timetable(
     with conn.cursor() as cur:
         if replace:
             cur.execute(
-                "DELETE FROM timetable_entries WHERE week_id = %s AND promotion_id = %s",
+                "DELETE FROM timetable_entries"
+                " WHERE week_id = %s AND promotion_id = %s AND NOT is_locked",
                 (week_id, promotion_id),
             )
 
@@ -85,6 +92,9 @@ def write_timetable(
                 continue
             if slot["promotion_id"] != promotion_id:
                 # Filet de sécurité : ne jamais écrire en dehors de la promotion demandée.
+                continue
+            if slot["is_locked"]:
+                written += 1
                 continue
 
             weekday = INDEX_TO_WEEKDAY.get(event.get("dayIndex"))

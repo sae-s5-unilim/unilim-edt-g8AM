@@ -30,6 +30,15 @@ const initialDuration = ref('');
 const isEvaluation = ref(false);
 const isAutonomous = ref(false);
 const initialIsAutonomous = ref(false);
+const isLocked = ref(false);
+const initialIsLocked = ref(false);
+
+// Le verrou fige l'emplacement d'un cours de l'emploi du temps : il n'a de sens ni pour le
+// calendrier prévisionnel, ni pour un cours en attente (sans jour ni heure).
+const canLock = computed(() => {
+  const slot = popupData.value?.slot as { timetableId?: number; start?: string | null } | undefined;
+  return !isPrevisional.value && Boolean(slot?.timetableId) && Boolean(slot?.start);
+});
 
 watch(isEvaluation, (newVal) => {
   if (newVal) {
@@ -85,7 +94,8 @@ const hasChanges = computed(() => {
     teachersSelectionChanged.value ||
     roomsSelectionChanged.value ||
     isEvaluation.value !== initialIsEvaluation ||
-    isAutonomous.value !== initialIsAutonomous.value
+    isAutonomous.value !== initialIsAutonomous.value ||
+    isLocked.value !== initialIsLocked.value
   );
 });
 
@@ -329,6 +339,8 @@ watch(
         false
       );
       isAutonomous.value = initialIsAutonomous.value;
+      initialIsLocked.value = !!(data.slot.isLocked ?? false);
+      isLocked.value = initialIsLocked.value;
       initialDuration.value = data.slot.hours.toString();
       slotDuration.value = initialDuration.value;
 
@@ -351,6 +363,8 @@ watch(
       isEvaluation.value = false;
       initialIsAutonomous.value = false;
       isAutonomous.value = false;
+      initialIsLocked.value = false;
+      isLocked.value = false;
       initialDuration.value = '';
       slotDuration.value = '';
       syncTeacherSelection([]);
@@ -488,6 +502,7 @@ const updateSlot = async () => {
         durationMinutes: Math.round(parsedDuration * 60),
         isEvaluation: isEvaluation.value,
         isAutonomous: isAutonomous.value,
+        isLocked: isLocked.value,
         teacherIds: selectedTeacherIds.value,
         roomIds: selectedRoomIds.value,
       });
@@ -790,6 +805,27 @@ const slotTypeLabel = computed(() => {
           >
             Autoriser un cours en autonomie
           </label>
+        </div>
+
+        <div v-if="canLock" class="flex flex-col gap-1">
+          <div class="flex items-center gap-2">
+            <input
+              id="isLocked"
+              v-model="isLocked"
+              type="checkbox"
+              name="is_locked"
+              class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50"
+            />
+            <label
+              for="isLocked"
+              class="text-sm font-medium text-gray-700 select-none cursor-pointer"
+            >
+              Bloquer à la régénération
+            </label>
+          </div>
+          <p class="text-xs text-gray-500">
+            La génération automatique ne déplacera pas ce cours et ne le supprimera pas.
+          </p>
         </div>
       </form>
     </template>

@@ -7,7 +7,10 @@ La base garde la saisie telle quelle : « disponible de 8 h à 12 h » ou « ind
 
 from __future__ import annotations
 
-from repository import _to_unavailable_ranges
+from typing import Any
+
+from repository import _to_unavailable_ranges, load_courses
+from test_writer import _entree, _fixture_year, _slot
 
 
 def row(key: str, weekday: str, kind: str, start: str, end: str, nature: str = "STRICT") -> dict:
@@ -92,3 +95,26 @@ def test_la_nature_flexible_est_preservee() -> None:
     )
     assert result[("JL", "monday")] == [("14:00", "16:00", "FLEXIBLE")]
     assert result[("JL", "tuesday")] == [("12:00", "19:30", "FLEXIBLE")]
+
+
+def test_un_cours_verrouille_reste_en_place_meme_en_repartant_de_zero(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    _entree(conn, data, slot_id, locked=True)
+
+    [cours] = load_courses(conn, data["weekId"], data["promotionA"], keep_placed=False)
+
+    # Son jour, son heure, sa durée (1 h 30, et non les 2 h du prévisionnel) et sa salle réelle.
+    assert (cours.id_jour, cours.heure_debut, cours.duree) == (0, "08:00", 1.5)
+    assert [salle.id for salle in cours.salles_requises or []] == [data["roomId"]]
+
+
+def test_un_cours_place_non_verrouille_est_replace_en_repartant_de_zero(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    _entree(conn, data, slot_id, locked=False)
+
+    [cours] = load_courses(conn, data["weekId"], data["promotionA"], keep_placed=False)
+
+    assert cours.id_jour is None
+    assert cours.heure_debut is None

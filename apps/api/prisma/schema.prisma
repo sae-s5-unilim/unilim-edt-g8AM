@@ -515,6 +515,9 @@ model TimetableEntry {
   isEvaluation    Boolean    @default(false) @map("is_evaluation")
   isReplaced      Boolean    @default(false) @map("is_replaced")
   isAutonomous    Boolean    @default(false) @map("is_autonomous")
+  /// Verrouillé : la génération automatique ne le déplace pas et ne l'efface pas.
+  /// Réservé aux cours posés dans la grille (jour et heure renseignés).
+  isLocked        Boolean    @default(false) @map("is_locked")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
 
