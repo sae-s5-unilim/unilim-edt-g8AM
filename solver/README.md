@@ -58,6 +58,7 @@ l'arrête une fois la demande en cours terminée.
 | `orchestration/` | Les étapes de la génération, une par fichier (voir ci-dessous)        |
 | `models/`        | Les objets manipulés par le cœur (cours, groupes, salles...)          |
 | `salles/`        | Contraintes spécifiques aux salles (ex: jumelage multi-salles)        |
+| `planning/`      | Règles du planning (ex : cours verrouillé)                            |
 
 Les étapes de `orchestration/`, dans l'ordre où `do_generation` les appelle :
 

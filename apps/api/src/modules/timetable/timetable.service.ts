@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  CreateTimetableEntry,
-  ListTimetableEntriesQuery,
-  PlacementOptionsResponse,
-  TimetableEntry,
-  UpdateTimetableEntry,
+import {
+  LOCK_WITHOUT_PLACEMENT_MESSAGE,
+  type CreateTimetableEntry,
+  type ListTimetableEntriesQuery,
+  type PlacementOptionsResponse,
+  type TimetableEntry,
+  type UpdateTimetableEntry,
 } from '@unilim-edt/shared';
 import { toUnavailableRanges } from '../../common/availability';
 import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
@@ -50,6 +51,7 @@ function toEntry(row: EntryRow): TimetableEntry {
     isNeutralized: row.isNeutralized,
     isEvaluation: row.isEvaluation,
     isAutonomous: row.isAutonomous,
+    isLocked: row.isLocked,
     isReplaced: row.isReplaced,
     rooms: row.rooms.map((link) => link.room),
     teachers: row.teachers.map((link) => ({
@@ -142,6 +144,7 @@ export class TimetableService {
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
         isAutonomous: input.isAutonomous,
+        isLocked: input.isLocked,
         isReplaced: input.isReplaced,
         rooms: { create: input.roomIds.map((roomId) => ({ roomId })) },
         teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
@@ -163,6 +166,11 @@ export class TimetableService {
         : existing.startTime
           ? toTimeOfDay(existing.startTime)
           : null;
+    const isPlaced = targetWeekday != null && targetStartTime != null;
+
+    if (input.isLocked === true && !isPlaced) {
+      throw new BadRequestException(LOCK_WITHOUT_PLACEMENT_MESSAGE);
+    }
 
     if (
       ('weekday' in input || 'startTime' in input) &&
@@ -196,6 +204,16 @@ export class TimetableService {
     }
     if (input.isEvaluation !== undefined) {
       data.isEvaluation = input.isEvaluation;
+    }
+    if (input.isAutonomous !== undefined) {
+      data.isAutonomous = input.isAutonomous;
+    }
+    if (input.isLocked !== undefined) {
+      data.isLocked = input.isLocked;
+    }
+    if (!isPlaced) {
+      // Un cours remis en attente n'a plus d'emplacement à figer : il perd son verrou.
+      data.isLocked = false;
     }
     if (input.isReplaced !== undefined) {
       data.isReplaced = input.isReplaced;

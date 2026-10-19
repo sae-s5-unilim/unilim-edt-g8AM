@@ -66,6 +66,8 @@ const openEditPopup = (event: EdtEvent) => {
     type: event.type as any,
     isNeutralized: Boolean(event.is_neutralized), // convert number to boolean
     isEvaluation: Boolean(event.is_evaluation),
+    isAutonomous: Boolean(event.is_autonomous),
+    isLocked: Boolean(event.is_locked),
     teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
     teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
     assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
