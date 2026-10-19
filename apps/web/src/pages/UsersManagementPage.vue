@@ -213,6 +213,35 @@
         </form>
       </Popup>
 
+      <!-- Modal de confirmation de la création d'un administrateur -->
+      <Popup
+        v-if="isAdminConfirmOpen"
+        :show="true"
+        title="Confirmer la création d'un administrateur"
+        @close="closeAdminConfirm"
+      >
+        <p class="text-sm text-gray-500 mb-4">
+          Un administrateur peut tout modifier dans l'application, y compris les utilisateurs et
+          leurs droits. Êtes-vous sûr de vouloir créer
+          {{ form.firstname }} {{ form.lastname }} comme administrateur ?
+        </p>
+
+        <div class="flex justify-end space-x-3">
+          <button
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+            @click="closeAdminConfirm"
+          >
+            Annuler
+          </button>
+          <button
+            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
+            @click="confirmAdminCreation"
+          >
+            Créer l'administrateur
+          </button>
+        </div>
+      </Popup>
+
       <!-- Modal de confirmation de suppression -->
       <Popup
         v-if="isDeleteModalOpen"
@@ -279,6 +308,7 @@ import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
 import { ROLE_LABELS } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
+import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
 
 // Utilisateur de l'API -> format affiché par cette page.
 const toRow = (u) => ({
@@ -309,6 +339,7 @@ const roles = ref([]);
 const isModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
 const isResetPwdModalOpen = ref(false);
+const isAdminConfirmOpen = ref(false);
 const editingUser = ref(null);
 const userToDelete = ref(null);
 const userToResetPwd = ref(null);
@@ -402,8 +433,28 @@ const closeModal = () => {
 
 const formatSubmitError = (error) => errorMessage(error);
 
-// Gérer la soumission du formulaire
+// Valider le formulaire : créer un administrateur demande d'abord une confirmation
 const handleSubmit = async () => {
+  if (needsAdminConfirmation(Boolean(editingUser.value), form.value.role_id)) {
+    isAdminConfirmOpen.value = true;
+    return;
+  }
+  await saveUser();
+};
+
+// Fermer la confirmation d'administrateur : le formulaire reste ouvert avec sa saisie
+const closeAdminConfirm = () => {
+  isAdminConfirmOpen.value = false;
+};
+
+// Confirmer la création d'un administrateur
+const confirmAdminCreation = async () => {
+  isAdminConfirmOpen.value = false;
+  await saveUser();
+};
+
+// Enregistrer l'utilisateur (création ou modification)
+const saveUser = async () => {
   try {
     if (editingUser.value) {
       await api.patch(`/users/${editingUser.value.id}`, toBody(form.value));
