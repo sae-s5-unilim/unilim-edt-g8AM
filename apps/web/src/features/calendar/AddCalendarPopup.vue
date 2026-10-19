@@ -25,6 +25,7 @@ const initialState = {
   replacementProfessor: '',
   hours: '',
   evaluation: false,
+  autonomous: false,
   replaced: false,
   neutralized: false,
 };
@@ -32,8 +33,15 @@ const initialState = {
 const replacementProfessor = ref(initialState.replacementProfessor);
 const slotDuration = ref(initialState.hours);
 const evaluation = ref(initialState.evaluation);
+const autonomous = ref(initialState.autonomous);
 const replaced = ref(initialState.replaced);
 const neutralized = ref(initialState.neutralized);
+
+watch(evaluation, (newVal) => {
+  if (newVal) {
+    autonomous.value = false;
+  }
+});
 const showConfirmation = ref(false);
 const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
 const teachersLoading = ref(false);
@@ -261,6 +269,7 @@ const modifyCalendar = async () => {
       substituteTeacherId: null, // TODO
       isNeutralized: neutralized.value,
       isEvaluation: evaluation.value,
+      isAutonomous: autonomous.value,
       isReplaced: replaced.value,
     };
 
@@ -366,6 +375,24 @@ const modifyCalendar = async () => {
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span class="text-base text-gray-700">Évaluation</span>
+          </label>
+
+          <label class="flex items-center space-x-3">
+            <input
+              v-model="autonomous"
+              type="checkbox"
+              name="is_autonomous"
+              :disabled="evaluation"
+              class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            />
+            <span
+              :class="[
+                'text-base',
+                evaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
+              ]"
+            >
+              Autoriser un cours en autonomie
+            </span>
           </label>
 
           <label class="flex items-center space-x-3">

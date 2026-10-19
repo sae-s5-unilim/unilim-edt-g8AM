@@ -8,6 +8,8 @@
  */
 import type {
   Availability,
+  AvailabilityKind,
+  AvailabilityNature,
   CreateAvailability,
   Teacher as ApiTeacher,
   Teaching as ApiTeaching,
@@ -33,6 +35,9 @@ export interface LegacyAvailability {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  kind?: AvailabilityKind;
+  nature?: AvailabilityNature;
+  series_id?: string | null;
 }
 
 export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id: number } => ({
@@ -41,12 +46,54 @@ export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id
   day_id_enum: String(WEEKDAYS.indexOf(a.weekday)) as DayIdEnum,
   available_from: a.startTime,
   available_to: a.endTime,
-  is_recurring: a.weekId === null,
+  is_recurring: a.recurrent ?? a.weekId === null,
+  kind: a.kind,
+  nature: a.nature,
+  series_id: a.seriesId ?? null,
 });
+
+/**
+ * Regroupe les indisponibilités reçues de l'API :
+ * Les lignes appartenant à une même série récurrente sont fusionnées en une seule règle pour l'écran.
+ * Les règles exceptionnelles (liées à une semaine spécifique) sont conservées individuellement.
+ */
+export function groupAvailabilitiesToLegacy(
+  availabilities: Availability[],
+): (LegacyAvailability & { id: number })[] {
+  const result: (LegacyAvailability & { id: number })[] = [];
+  const seenSeries = new Set<string>();
+
+  for (const a of availabilities) {
+    const isRecurrent = a.recurrent ?? a.weekId === null;
+    if (isRecurrent) {
+      const groupKey = a.seriesId ?? `${a.weekday}-${a.startTime}-${a.endTime}`;
+      if (!seenSeries.has(groupKey)) {
+        seenSeries.add(groupKey);
+        result.push({
+          id: a.id,
+          week_id: null,
+          day_id_enum: String(WEEKDAYS.indexOf(a.weekday)) as DayIdEnum,
+          available_from: a.startTime,
+          available_to: a.endTime,
+          is_recurring: true,
+          series_id: a.seriesId ?? null,
+          nature: a.nature ?? 'STRICT',
+        });
+      }
+    } else {
+      result.push(toLegacyAvailability(a));
+    }
+  }
+
+  return result;
+}
 
 export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailability => ({
   weekId: a.is_recurring ? null : a.week_id,
-  kind: 'UNAVAILABLE',
+  recurrent: a.is_recurring ?? false,
+  seriesId: a.series_id ?? undefined,
+  kind: a.kind ?? 'UNAVAILABLE',
+  nature: a.nature ?? 'STRICT',
   weekday: WEEKDAYS[Number(a.day_id_enum)] ?? 'MONDAY',
   startTime: a.available_from.slice(0, 5),
   endTime: a.available_to.slice(0, 5),
@@ -108,6 +155,12 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
     continuing_tp: t.tp.continued ?? undefined,
     semester: period ? (period.type === PeriodType.SEMESTER ? t.periodId : null) : t.periodId,
     trimester: period?.type === PeriodType.TRIMESTER ? t.periodId : null,
+    cm_requires_computers: t.cmRequiresComputers,
+    td_requires_computers: t.tdRequiresComputers,
+    tp_requires_computers: t.tpRequiresComputers,
+    cmRequiresComputers: t.cmRequiresComputers,
+    tdRequiresComputers: t.tdRequiresComputers,
+    tpRequiresComputers: t.tpRequiresComputers,
   };
 };
 
@@ -121,6 +174,9 @@ export function fromLegacyTeaching(t: Partial<Teaching>) {
     cm: { initial: Number(t.initial_cm ?? 0), continued: t.continuing_cm ?? null },
     td: { initial: Number(t.initial_td ?? 0), continued: t.continuing_td ?? null },
     tp: { initial: Number(t.initial_tp ?? 0), continued: t.continuing_tp ?? null },
+    cmRequiresComputers: t.cmRequiresComputers ?? t.cm_requires_computers ?? false,
+    tdRequiresComputers: t.tdRequiresComputers ?? t.td_requires_computers ?? false,
+    tpRequiresComputers: t.tpRequiresComputers ?? t.tp_requires_computers ?? true,
   };
 }
 
@@ -184,6 +240,7 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
     is_neutralized: entry.isNeutralized,
     is_evaluation: entry.isEvaluation,
     is_replaced: entry.isReplaced,
+    is_autonomous: entry.isAutonomous,
     type: entry.courseType,
     rooms,
     teachers,

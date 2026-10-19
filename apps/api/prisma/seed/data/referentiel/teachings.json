@@ -1,0 +1,1766 @@
+[
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A1S",
+    "title": "SAÉ 1.01 Implémentation d'un besoin client",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      20,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A2S",
+    "title": "SAÉ 1.02 Comparaison d'approches algorithmiques",
+    "cm": [
+      21,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A3S",
+    "title": "SAÉ 1.03 Installation d'un poste pour le développement",
+    "cm": [
+      25,
+      20
+    ],
+    "td": [
+      20,
+      15
+    ],
+    "tp": [
+      20,
+      15
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A4S",
+    "title": "SAÉ 1.04 Création d'une base de données",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A5S",
+    "title": "SAÉ 1.05 Recueil de besoins",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      10,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A6S",
+    "title": "SAÉ 1.06 Découverte de l'environnement économique et écologique",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A1P",
+    "title": "Portfolio",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      20,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A1M",
+    "title": "R1.01 Initiation au développement",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A2M",
+    "title": "R1.02 Développement d'interfaces web",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      10,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A3M",
+    "title": "R1.03 Introduction à l'architecture des ordinateurs",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A4M",
+    "title": "R1.04 Introduction aux systèmes d'exploitation et à leur fonctionnement",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      20,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A5M",
+    "title": "R1.05 Introduction aux bases de données et SQL",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A6M",
+    "title": "R1.06 Mathématiques discrètes",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      10,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A7M",
+    "title": "R1.07 Outils mathématiques fondamentaux",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      20,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A8M",
+    "title": "R1.08 Introduction à la gestion des organisations",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01A9M",
+    "title": "R1.09 Introduction à l'économie durable et numérique",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      10,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01AAM",
+    "title": "R1.10 Anglais",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01ABM",
+    "title": "R1.11 Bases de la communication",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      20,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN01ACM",
+    "title": "R1.12 Projet Personnel et Professionnel",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A1S",
+    "title": "SAÉ 2.01 Développement d'une application",
+    "cm": [
+      10,
+      null
+    ],
+    "td": [
+      15,
+      null
+    ],
+    "tp": [
+      10,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A2S",
+    "title": "SAÉ 2.02 Exploration algorithmique d'un problème",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A3S",
+    "title": "SAÉ 2.03 Installation de services réseau",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A4S",
+    "title": "SAÉ 2.04 Exploitation d'une base de données",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A5S",
+    "title": "SAÉ 2.05 Gestion d'un projet",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A6S",
+    "title": "SAÉ 2.06 Organisation d'un travail d'équipe",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A1P",
+    "title": "Portfolio",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A1M",
+    "title": "R2.01 Développement orienté objets",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A2M",
+    "title": "R2.02 Développement d'applications avec IHM",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A3M",
+    "title": "R2.03 Qualité de développement",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A4M",
+    "title": "R2.04 Communication et fonctionnement bas niveau",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A5M",
+    "title": "R2.05 Introduction aux services réseaux",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A6M",
+    "title": "R2.06 Exploitation d'une base de données",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A7M",
+    "title": "R2.07 Graphes",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A8M",
+    "title": "R2.08 Outils numériques pour les statistiques descriptives",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02A9M",
+    "title": "R2.09 Méthodes numériques",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 1,
+    "apogeeCode": "TIN02AAM",
+    "title": "R2.10 Introduction à la gestion des systèmes d'information",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02ABM",
+    "title": "R2.11 Introduction au droit",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02ACM",
+    "title": "R2.12 Anglais",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02ADM",
+    "title": "R2.13 Communication technique",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN02AEM",
+    "title": "R2.14 Projet Personnel et Professionnel",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A1S",
+    "title": "SAE 3.01A Développement d’une application",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "S3Stage",
+    "title": "S3.St Stage",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A1P",
+    "title": "Portfolio",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A1M",
+    "title": "R3.01 Développement web",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A2M",
+    "title": "R3.02 Développement efficace",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A3M",
+    "title": "R3.03 Analyse",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A4M",
+    "title": "R3.04 Qualité et développement",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A5M",
+    "title": "R3.05 Programmation système",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A6M",
+    "title": "R3.06 Architecture des réseaux",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A7M",
+    "title": "R3.07 SQL dans un langage de programmation",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A8M",
+    "title": "R3.08 Probabilités",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13A9M",
+    "title": "R3.09 Cryptographie et sécurité",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13AAM",
+    "title": "R3.10 Management des systèmes d’information",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13ABM",
+    "title": "R3.11 Droit des contrats et du numérique",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 2,
+    "apogeeCode": "TIN13ACM",
+    "title": "R3.12 Anglais",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13ADM",
+    "title": "R3.13 Communication professionnelle",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 3,
+    "apogeeCode": "TIN13AEM",
+    "title": "R3.14 Projet personnel et professionnel",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A1S",
+    "title": "SAE 4.01 Développement d'une application complexe",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A2S",
+    "title": "Stage",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A1P",
+    "title": "Portfolio",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A1M",
+    "title": "R4.01 Architecture logicielle",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A2M",
+    "title": "R4.02 Qualité et développement",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A3M",
+    "title": "R4.03 Qualité au-delà du relationnel",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A4M",
+    "title": "R4.04 Méthode d'optimisation",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A5M",
+    "title": "R4.05 Anglais",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A6M",
+    "title": "R4.06 Communication interne",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A7M",
+    "title": "R4.07 Projet personnel et professionnel",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A8M",
+    "title": "R4.08 Virtualisation",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14A9M",
+    "title": "R4.09 Management avancé des systèmes d’information",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14AAM",
+    "title": "R4.10 Complément web",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14ABM",
+    "title": "R4.11 Développement pour applications mobiles",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 4,
+    "apogeeCode": "TIN14ACM",
+    "title": "R4.12 Automates et Langages",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A1S",
+    "title": "SAÉ 5.01 | Développement avancé",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A2S",
+    "title": "SAÉ 5.02 | Développement avancé",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A1P",
+    "title": "Portfolio",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A1M",
+    "title": "R5.01 | Initiation au management d'une équipe de projet informatique",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A2M",
+    "title": "R5.02 | Projet personnel et professionnel",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A3M",
+    "title": "R5.03 | Politique de communication",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A4M",
+    "title": "R5.04 | Qualité algorithmique",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A5M",
+    "title": "R5.05 | Programmation avancée",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A6M",
+    "title": "R5.06 | Sensibilisation à la programmation multimédia",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A7M",
+    "title": "R5.07 | Automatisation de la chaîne de production",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A8M",
+    "title": "R5.08 | Qualité de développement",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15A9M",
+    "title": "R5.09 | Virtualisation avancée",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15AAM",
+    "title": "R5.10 | Nouveaux paradigmes de base de données",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15ABM",
+    "title": "R5.11 | Méthodes d'optimisation pour l'aide à la décision",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15ACM",
+    "title": "R5.12 | Modélisations mathématiques",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15ADM",
+    "title": "R5.13 | Économie durable et numérique",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 5,
+    "apogeeCode": "TIN15AEM",
+    "title": "R5.14 | Anglais",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A1S",
+    "title": "SAÉ 6.01 | Évolution d'une application existante",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A2S",
+    "title": "Stage",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A1P",
+    "title": "Portfolio",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A1M",
+    "title": "R6.01 | Initiation à l'entrepreneuriat",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A2M",
+    "title": "R6.02 | Droit du numérique et de la propriété intellectuelle",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A3M",
+    "title": "R6.03 | Communication : organisation et diffusion de l'information",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A4M",
+    "title": "R6.04 | Projet personnel et professionnel",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A5M",
+    "title": "R6.05 | Développement avancée",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  },
+  {
+    "year": "2024-2025-S",
+    "period": 6,
+    "apogeeCode": "TIN16A6M",
+    "title": "R6.06 | Maintenance applicative",
+    "cm": [
+      15,
+      null
+    ],
+    "td": [
+      10,
+      null
+    ],
+    "tp": [
+      15,
+      null
+    ]
+  }
+]

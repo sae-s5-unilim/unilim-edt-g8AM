@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RoomAvailabilityInput } from '@/types/models/rooms';
 import FormField from '@/ui/form/FormField.vue';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import FormButton from '@/ui/FormButton.vue';
+import { findAvailabilityConflict, validateAvailabilitiesList } from '@unilim-edt/shared';
+import { fromLegacyAvailability } from '@/services/adapters';
 
 const props = defineProps<{
   availabilities: RoomAvailabilityInput[];
@@ -24,6 +26,15 @@ const toMinutes = (time: string) => {
   const [hours, minutes] = time.split(':').map(Number);
   return hours * 60 + minutes;
 };
+
+const tableConflict = computed(() => {
+  const itemsToCheck =
+    isEditing.value && isNewAvailability.value && editingIndex.value !== null
+      ? localAvailabilities.value.filter((_, idx) => idx !== editingIndex.value)
+      : localAvailabilities.value;
+  return validateAvailabilitiesList(itemsToCheck.map(fromLegacyAvailability));
+});
+
 const emitUpdate = () => {
   let timeError: boolean = false;
   localAvailabilities.value.forEach((availability) => {
@@ -37,10 +48,20 @@ const emitUpdate = () => {
   if (timeError) {
     hasErrorAvailability.value = true;
     errorAvailability.value = 'Il y a une erreur dans les heures données';
-  } else {
-    emit('update:availabilities', localAvailabilities.value);
-    emit('edited');
+    return;
   }
+  const conflict = validateAvailabilitiesList(
+    localAvailabilities.value.map(fromLegacyAvailability),
+  );
+  if (conflict) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = conflict.reason;
+    return;
+  }
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
+  emit('update:availabilities', localAvailabilities.value);
+  emit('edited');
 };
 
 watch(
@@ -63,13 +84,21 @@ const daysOfWeek: SelectOption[] = [
   { label: 'Samedi', value: '5' },
 ];
 
+const natureOptions: SelectOption[] = [
+  { label: 'Stricte (bloquante)', value: 'STRICT' },
+  { label: 'Souhaitée (flexible)', value: 'FLEXIBLE' },
+];
+
 const addAvailability = () => {
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   const newAvailability: RoomAvailabilityInput = {
     day_id_enum: '0',
     available_from: '08:00',
     available_to: '18:00',
     week_id: null, // par défaut récurrente
     is_recurring: true,
+    nature: 'STRICT',
   };
   localAvailabilities.value.push(newAvailability);
   editingIndex.value = localAvailabilities.value.length - 1;
@@ -79,9 +108,14 @@ const addAvailability = () => {
 };
 
 const editAvailability = (index: number) => {
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   editingIndex.value = index;
   isEditing.value = true;
   isNewAvailability.value = false;
+  if (!localAvailabilities.value[index].nature) {
+    localAvailabilities.value[index].nature = 'STRICT';
+  }
   backupAvailability.value = { ...localAvailabilities.value[index] };
 };
 
@@ -94,6 +128,8 @@ const cancelEdit = () => {
       localAvailabilities.value[editingIndex.value] = { ...backupAvailability.value };
     }
   }
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
   editingIndex.value = null;
   isEditing.value = false;
   isNewAvailability.value = false;
@@ -102,10 +138,20 @@ const cancelEdit = () => {
 
 const saveEdit = () => {
   emitUpdate();
+  if (hasErrorAvailability.value) {
+    return;
+  }
   editingIndex.value = null;
   isEditing.value = false;
   isNewAvailability.value = false;
   backupAvailability.value = null;
+};
+
+const setPreset = (from: string, to: string) => {
+  if (editingIndex.value !== null && localAvailabilities.value[editingIndex.value]) {
+    localAvailabilities.value[editingIndex.value].available_from = from;
+    localAvailabilities.value[editingIndex.value].available_to = to;
+  }
 };
 
 const removeAvailability = (index: number) => {
@@ -133,42 +179,46 @@ const toggleRecurring = (index: number) => {
 };
 
 const submitAvailability = (isRecurring: boolean) => {
-  const formAvailability = document.getElementById('formAvailability') as HTMLFormElement;
+  if (editingIndex.value === null) return;
+  const current = localAvailabilities.value[editingIndex.value];
+  if (!current) return;
 
-  if (formAvailability) {
-    const formData = new FormData(formAvailability);
-    const startTime = formData.get('startTime') as string;
-    const endTime = formData.get('endTime') as string;
-    const day = formData.get('day') as string; // les valzeurs sont des chiffres de 0 à 5 (pas de dimanche)
-    const week = formData.get('week') as string;
+  const startTime = current.available_from;
+  const endTime = current.available_to;
+  const day = current.day_id_enum;
+  const week = current.week_id;
 
-    hasErrorAvailability.value = false;
-    errorAvailability.value = '';
-    if (toMinutes(startTime) > toMinutes(endTime) || !startTime || !endTime) {
-      // Erreur dans les heures
-      hasErrorAvailability.value = true;
-      errorAvailability.value = 'Il y a une erreur dans les heures données';
-      return;
-    }
-    if (!day) {
-      // Erreur, jour non trouvé
-      hasErrorAvailability.value = true;
-      errorAvailability.value = 'Il y a une erreur dans le jour renseigné';
-      return;
-    }
-    if (!week && !isRecurring) {
-      // Erreur, semaine non trouvé
-      hasErrorAvailability.value = true;
-      errorAvailability.value = 'Il y a une erreur dans la semaine renseignée';
-      return;
-    }
-    saveEdit();
-    editingIndex.value = null;
-  } else {
-    // Erreur, form non trouvé
+  hasErrorAvailability.value = false;
+  errorAvailability.value = '';
+  if (toMinutes(startTime) >= toMinutes(endTime) || !startTime || !endTime) {
     hasErrorAvailability.value = true;
-    errorAvailability.value = "Une erreur est survenue lors de l'action effectuée";
+    errorAvailability.value = "L'heure de fin doit être supérieure à l'heure de début";
+    return;
   }
+  if (!day) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = 'Il y a une erreur dans le jour renseigné';
+    return;
+  }
+  if (!week && !isRecurring) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = 'Il y a une erreur dans la semaine renseignée';
+    return;
+  }
+
+  const currentInterval = fromLegacyAvailability(current);
+  const otherIntervals = localAvailabilities.value
+    .filter((_, idx) => idx !== editingIndex.value)
+    .map(fromLegacyAvailability);
+
+  const conflict = findAvailabilityConflict(currentInterval, otherIntervals);
+  if (conflict) {
+    hasErrorAvailability.value = true;
+    errorAvailability.value = conflict.reason;
+    return;
+  }
+
+  saveEdit();
 };
 </script>
 
@@ -181,6 +231,15 @@ const submitAvailability = (isRecurring: boolean) => {
       </FormButton>
     </div>
 
+    <!-- Alerte en cas de conflit détecté dans la liste -->
+    <div
+      v-if="tableConflict"
+      class="bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 rounded-lg text-xs flex items-center gap-2"
+    >
+      <span class="font-semibold">⚠️ Attention :</span>
+      <span>{{ tableConflict.reason }}</span>
+    </div>
+
     <div
       v-if="localAvailabilities.length > 0"
       class="overflow-x-auto border border-gray-300 rounded-lg"
@@ -189,6 +248,7 @@ const submitAvailability = (isRecurring: boolean) => {
         <thead class="bg-gray-100 sticky top-0">
           <tr>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Type</th>
+            <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Nature</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Jour</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Semaine</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Horaire</th>
@@ -210,6 +270,17 @@ const submitAvailability = (isRecurring: boolean) => {
                 "
               >
                 {{ availability.is_recurring ? 'Récurrent' : 'Exceptionnel' }}
+              </span>
+            </td>
+            <td class="border-b border-gray-200 px-3 py-2 text-xs">
+              <span
+                :class="
+                  availability.nature === 'FLEXIBLE'
+                    ? 'text-purple-700 bg-purple-50 border border-purple-200 rounded px-2 py-0.5 font-medium'
+                    : 'text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5 font-medium'
+                "
+              >
+                {{ availability.nature === 'FLEXIBLE' ? 'Souhaitée' : 'Stricte' }}
               </span>
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-xs">
@@ -308,6 +379,16 @@ const submitAvailability = (isRecurring: boolean) => {
 
         <div class="flex flex-col gap-4">
           <FormField
+            id="nature"
+            v-model="localAvailabilities[editingIndex].nature"
+            name="nature"
+            label="Nature de la plage"
+            :type="FormInputType.SELECT"
+            :options="natureOptions"
+            :required="true"
+          />
+
+          <FormField
             id="day"
             v-model="localAvailabilities[editingIndex].day_id_enum"
             name="day_id_enum"
@@ -329,7 +410,32 @@ const submitAvailability = (isRecurring: boolean) => {
           />
 
           <div class="flex flex-col gap-2">
-            <label class="text-sm font-medium text-gray-700">Horaires</label>
+            <div class="flex items-center justify-between">
+              <label class="text-sm font-medium text-gray-700">Horaires</label>
+              <div class="flex flex-wrap gap-1.5 text-xs">
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('08:00', '12:00')"
+                >
+                  Matin
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('13:30', '17:30')"
+                >
+                  Après-midi
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded transition-colors"
+                  @click="setPreset('08:00', '19:30')"
+                >
+                  Journée
+                </button>
+              </div>
+            </div>
             <div class="grid grid-cols-2 gap-3">
               <FormField
                 id="startTime"

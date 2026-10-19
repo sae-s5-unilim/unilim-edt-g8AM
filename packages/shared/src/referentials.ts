@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import {
   availabilityKindSchema,
+  availabilityNatureSchema,
   courseTypeSchema,
   idSchema,
   periodicitySchema,
@@ -17,6 +18,7 @@ import {
   timeOfDaySchema,
   weekdaySchema,
   type AvailabilityKind,
+  type AvailabilityNature,
   type CourseType,
   type Periodicity,
   type Role,
@@ -178,9 +180,14 @@ export type UpdateRoom = z.infer<typeof updateRoomSchema>;
 
 export interface Availability {
   id: number;
-  /** Semaine concernée ; les disponibilités récurrentes de salle sont matérialisées par semaine. */
+  /** Semaine concernée ; les disponibilités récurrentes de salle et d'enseignant sont matérialisées par semaine. */
   weekId: number | null;
+  /** Vrai si l'indisponibilité a été saisie comme récurrente (s'applique à toutes les semaines). */
+  recurrent?: boolean;
+  /** Identifiant de la série regroupant les lignes d'une même règle récurrente. */
+  seriesId?: string | null;
   kind: AvailabilityKind;
+  nature: AvailabilityNature;
   weekday: Weekday;
   startTime: TimeOfDay;
   endTime: TimeOfDay;
@@ -188,7 +195,10 @@ export interface Availability {
 
 const availabilityFields = z.object({
   weekId: idSchema.nullable().default(null),
+  recurrent: z.boolean().default(false),
+  seriesId: z.string().nullable().optional(),
   kind: availabilityKindSchema.default('UNAVAILABLE'),
+  nature: availabilityNatureSchema.default('STRICT'),
   weekday: weekdaySchema,
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,
@@ -208,8 +218,146 @@ export type CreateAvailability = z.input<typeof createAvailabilitySchema>;
 export const createRoomAvailabilitySchema = availabilityFields
   .extend({ yearId: idSchema })
   .refine(endAfterStart.check, endAfterStart.params);
-/** Une salle récurrente (`weekId: null`) est enregistrée pour chaque semaine de l'année. */
+/** Une salle récurrente (`weekId: null` ou `recurrent: true`) est enregistrée pour chaque semaine de l'année. */
 export type CreateRoomAvailability = z.input<typeof createRoomAvailabilitySchema>;
+
+export const updateAvailabilitySeriesSchema = z
+  .object({
+    kind: availabilityKindSchema.default('UNAVAILABLE'),
+    // Sans valeur, la nature de la série ne change pas.
+    nature: availabilityNatureSchema.optional(),
+    weekday: weekdaySchema,
+    startTime: timeOfDaySchema,
+    endTime: timeOfDaySchema,
+  })
+  .refine(endAfterStart.check, endAfterStart.params);
+export type UpdateAvailabilitySeries = z.input<typeof updateAvailabilitySeriesSchema>;
+
+export interface AvailabilityConflictCheckItem {
+  id?: number;
+  weekId?: number | null;
+  kind?: AvailabilityKind;
+  weekday: Weekday;
+  startTime: string;
+  endTime: string;
+}
+
+export interface AvailabilityConflictResult {
+  conflictingItem: AvailabilityConflictCheckItem;
+  reason: string;
+}
+
+const WEEKDAY_NAMES: Record<Weekday, string> = {
+  MONDAY: 'lundi',
+  TUESDAY: 'mardi',
+  WEDNESDAY: 'mercredi',
+  THURSDAY: 'jeudi',
+  FRIDAY: 'vendredi',
+  SATURDAY: 'samedi',
+};
+
+export const timeToMinutes = (time: string): number => {
+  const parts = time.split(':').map(Number);
+  const h = parts[0] ?? 0;
+  const m = parts[1] ?? 0;
+  return h * 60 + m;
+};
+
+const formatTimeRange = (startTime: string, endTime: string): string =>
+  `${startTime.slice(0, 5)} - ${endTime.slice(0, 5)}`;
+
+const formatWeekLabel = (weekId?: number | null): string =>
+  weekId == null ? 'toutes les semaines' : `semaine ${weekId}`;
+
+const formatKindLabel = (kind: AvailabilityKind): string =>
+  kind === 'AVAILABLE' ? 'disponible uniquement' : 'indisponible';
+
+/**
+ * Détecte si deux plages de disponibilité sont en conflit :
+ * - Même jour de la semaine
+ * - Semaines qui se chevauchent (toutes les semaines ou même numéro de semaine)
+ * - Créneaux horaires qui se chevauchent (strictement)
+ */
+export function checkAvailabilityConflict(
+  a: AvailabilityConflictCheckItem,
+  b: AvailabilityConflictCheckItem,
+): AvailabilityConflictResult | null {
+  if (a === b) {
+    return null;
+  }
+  if (a.id !== undefined && b.id !== undefined && a.id === b.id) {
+    return null;
+  }
+  if (a.weekday !== b.weekday) {
+    return null;
+  }
+  const weekA = a.weekId ?? null;
+  const weekB = b.weekId ?? null;
+  const weeksOverlap = weekA === null || weekB === null || weekA === weekB;
+  if (!weeksOverlap) {
+    return null;
+  }
+  const startA = timeToMinutes(a.startTime);
+  const endA = timeToMinutes(a.endTime);
+  const startB = timeToMinutes(b.startTime);
+  const endB = timeToMinutes(b.endTime);
+
+  const timesOverlap = startA < endB && startB < endA;
+  if (!timesOverlap) {
+    return null;
+  }
+
+  const kindA: AvailabilityKind = a.kind ?? 'UNAVAILABLE';
+  const kindB: AvailabilityKind = b.kind ?? 'UNAVAILABLE';
+  const dayName = WEEKDAY_NAMES[b.weekday] ?? b.weekday;
+  const weekLabel = formatWeekLabel(b.weekId);
+  const timeLabel = formatTimeRange(b.startTime, b.endTime);
+
+  if (kindA !== kindB) {
+    return {
+      conflictingItem: b,
+      reason: `Conflit de disponibilité : une règle opposée (${formatKindLabel(kindB)}) existe déjà le ${dayName} (${weekLabel}, ${timeLabel}).`,
+    };
+  }
+
+  return {
+    conflictingItem: b,
+    reason: `Conflit de plage horaire : ce créneau chevauche une règle existante (${formatKindLabel(kindB)}) le ${dayName} (${weekLabel}, ${timeLabel}).`,
+  };
+}
+
+/**
+ * Recherche un conflit entre un élément et une liste d'éléments existants.
+ */
+export function findAvailabilityConflict(
+  item: AvailabilityConflictCheckItem,
+  existingList: AvailabilityConflictCheckItem[],
+): AvailabilityConflictResult | null {
+  for (const existing of existingList) {
+    const conflict = checkAvailabilityConflict(item, existing);
+    if (conflict) {
+      return conflict;
+    }
+  }
+  return null;
+}
+
+/**
+ * Vérifie qu'une liste de disponibilités ne contient aucun conflit interne.
+ */
+export function validateAvailabilitiesList(
+  list: AvailabilityConflictCheckItem[],
+): AvailabilityConflictResult | null {
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const conflict = checkAvailabilityConflict(list[i]!, list[j]!);
+      if (conflict) {
+        return conflict;
+      }
+    }
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------------------
 // Enseignants
@@ -260,6 +408,9 @@ export interface Teaching {
   cm: HourVolume;
   td: HourVolume;
   tp: HourVolume;
+  cmRequiresComputers: boolean;
+  tdRequiresComputers: boolean;
+  tpRequiresComputers: boolean;
 }
 
 const hourVolumeSchema = z.object({
@@ -274,6 +425,18 @@ export const createTeachingSchema = z.object({
   cm: hourVolumeSchema,
   td: hourVolumeSchema,
   tp: hourVolumeSchema,
+  cmRequiresComputers: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
+  tdRequiresComputers: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
+  tpRequiresComputers: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? true),
 });
 export type CreateTeaching = z.input<typeof createTeachingSchema>;
 export const updateTeachingSchema = z.object({
@@ -283,6 +446,9 @@ export const updateTeachingSchema = z.object({
   cm: hourVolumeSchema.optional(),
   td: hourVolumeSchema.optional(),
   tp: hourVolumeSchema.optional(),
+  cmRequiresComputers: z.boolean().optional(),
+  tdRequiresComputers: z.boolean().optional(),
+  tpRequiresComputers: z.boolean().optional(),
 });
 export type UpdateTeaching = z.input<typeof updateTeachingSchema>;
 

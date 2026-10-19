@@ -7,31 +7,32 @@ pnpm --filter @unilim-edt/api prisma:reset   # efface la base locale et recharge
 
 ## D'où viennent les données
 
-Elles reprennent **à l'identique** celles des seeders de l'ancienne application
-(`legacy/database/seeders`) : les seeders Laravel ont été exécutés sur une base MariaDB, puis
-le résultat a été converti dans les fichiers de `data/`. Le calendrier prévisionnel a été
-vérifié : même nombre d'heures pour chacune des 127 combinaisons enseignement × type de cours.
+Le calendrier prévisionnel, les enseignants et leurs comptes viennent d'un **prévisionnel au format
+CSV** (une ligne par enseignant, semaine, ressource et public), converti par
+`convertir-previsionnel.ts`. Les promotions, les salles et les libellés viennent des seeders de
+l'ancienne application (`legacy/database/seeders`).
 
-| Fichier                    | Contenu                                                          |
-| -------------------------- | ---------------------------------------------------------------- |
-| `years.json`               | Années, périodes (semestres ou trimestres) et semaines           |
-| `users.json`               | Comptes (administrateur, consultation, responsable, enseignants) |
-| `teachers.json`            | Enseignants de chaque année, par trigramme                       |
-| `promotions.json`          | Promotions, groupes de TD, groupes de TP et effectifs            |
-| `teachings.json`           | Enseignements et volumes horaires `[initiale, continue]`         |
-| `rooms.json`               | Salles et capacités                                              |
-| `teaching-rooms.json`      | Salles possibles par enseignement et par type de cours           |
-| `room-availabilities.json` | Indisponibilités de salles (sans semaine = toutes les semaines)  |
-| `slots.json`               | **Calendrier prévisionnel** : 1 817 créneaux                     |
-| `timetable-entries.json`   | Emploi du temps de démo : 116 cours placés                       |
-| `course-type-styles.json`  | Couleurs et libellés des types de cours                          |
-| `labels.json`              | Libellés d'interface personnalisables                            |
+| Fichier                    | Contenu                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| `years.json`               | L'année 2024-2025, ses périodes (semestres) et ses 38 semaines                |
+| `users.json`               | Comptes : 3 comptes de service et 51 enseignants                              |
+| `teachers.json`            | Enseignants de l'année, par trigramme, avec leur statut                       |
+| `promotions.json`          | Promotions, groupes de TD, groupes de TP et effectifs                         |
+| `teachings.json`           | 108 enseignements et volumes horaires `[initiale, continue]`                  |
+| `rooms.json`               | Salles et capacités                                                           |
+| `teaching-rooms.json`      | Salles possibles par enseignement et par type de cours                        |
+| `room-availabilities.json` | Indisponibilités de salles (sans semaine = toutes les semaines)               |
+| `slots.json`               | **Calendrier prévisionnel** : 4 046 créneaux                                  |
+| `timetable-entries.json`   | Emploi du temps placé : **vide**, c'est la génération qui le produit          |
+| `course-type-styles.json`  | Couleurs et libellés des types de cours                                       |
+| `labels.json`              | Libellés d'interface personnalisables                                         |
+| `referentiel/`             | Entrée de la conversion : ancien référentiel (enseignements, salles, comptes) |
 
 Un créneau prévisionnel s'écrit sur une ligne :
 `[semaine, code Apogée, public, type, durée en minutes, [enseignants]]`, par exemple
 `[3, "TIN01A5M", "BUT1/G3/G3A", "TP", 120, ["NM"]]`. Le public est une promotion (`BUT1`),
-un groupe de TD (`BUT1/G1`) ou un groupe de TP (`BUT1/G1/G1A`). Dans l'emploi du temps,
-l'heure de début s'écrit `"08:30"`.
+un groupe de TD (`BUT1/G1`) ou un groupe de TP (`BUT1/G1/G1A`). Un créneau sans enseignant
+s'écrit `[]` (781 d'entre eux : voir plus bas).
 
 ## Mots de passe
 
@@ -45,15 +46,57 @@ Convention de l'ancienne application : `<identifiant>123`.
 Les trois comptes de service se connectent directement. Un enseignant doit choisir son mot de
 passe définitif à sa première connexion.
 
-## Écarts avec les données d'origine
+## Régénérer à partir d'un autre CSV
 
-Les données d'origine contenaient des incohérences que le nouveau schéma refuse :
+```bash
+pnpm --filter @unilim-edt/api prisma:convertir-previsionnel chemin/vers/prev.csv
+```
 
-- **23 enseignements en double** (même code Apogée la même année, parfois avec des volumes
-  horaires différents, ex. SAÉ 2.01). Seul le premier de chaque paire est gardé ; c'est aussi
-  celui qu'utilisait le calendrier prévisionnel.
-- **Emploi du temps de démo** : 79 des 116 cours placés ne correspondaient pas à leur créneau
-  prévisionnel (autre semaine ou autre durée). Ils sont gardés comme cours « ajoutés à la
-  main », sans lien vers un créneau ; les 37 autres sont reliés.
-- Le seeder d'origine référençait un enseignant « Z » et un enseignement « WEB_R1.05 »
-  inexistants : ces lignes n'avaient déjà pas été créées.
+Le script réécrit les fichiers de `data/` listés ci-dessus et affiche un compte rendu. Il est
+relançable : ses entrées (le CSV, `promotions.json`, `referentiel/`) ne sont jamais modifiées.
+
+**Le CSV n'est pas versionné** : il contient des noms d'enseignants et leurs volumes horaires
+réels. Les fichiers générés en contiennent une partie ; le dépôt est privé.
+
+Colonnes attendues : `nom;prenom;Categorie;annee;semaine;matiere;hcours;hTD;hTP;groupe`. Une seule
+colonne d'heures est non nulle par ligne ; `groupe` vaut `0` (la promotion), `11` (groupe de TD :
+année 1, groupe 1) ou `111` (groupe de TP : année 1, groupe 1, sous-groupe 1). Le rang du groupe
+suit l'ordre de `promotions.json` : `21` est le premier groupe de BUT2 (« G4 »).
+
+## Ce que la conversion suppose
+
+Le CSV donne des heures par semaine, pas des créneaux. Ces choix sont des **hypothèses**, pas des
+données :
+
+- **Découpage** : un CM se découpe en séances d'1 h 30, un TD ou un TP en séances de 2 h. Un reste
+  de moins d'une heure s'ajoute à la dernière séance (2 h de CM : un créneau de 2 h). Les heures
+  sont conservées exactement (366 h de CM, 3 096 h de TD, 4 294 h de TP).
+- **Cours sans enseignant** : un « enseignant » dont le prénom est identique au nom (`G1`, `G1A`,
+  `G8`, `X`, `Z`…) n'est pas une personne mais un cours en autonomie. Il devient un créneau sans
+  enseignant, pas un compte.
+- **Comptes** : trigramme = initiale du prénom + initiale du nom (`NM`), puis lettres suivantes en
+  cas de doublon. Les 12 enseignants déjà présents dans l'ancien jeu gardent leur compte et leur
+  trigramme. Identifiant = trigramme en minuscules, adresse `<identifiant>@example.com`.
+- **Statut** (plafond d'heures du solveur) : `Vacataire` → `CONTRACTOR`, `Superieur` →
+  `RESEARCHER`, `Secondaire` → `STAFF`.
+- **Enseignements** : un code du CSV est rattaché à l'ancien référentiel par son code exact, puis
+  sans la lettre de parcours (`R5A.08` → `R5.08`). Une variante `A`/`B` (`R1.08B`) devient un
+  enseignement à part qui reprend le titre et les salles de la base. Un code inconnu (`EE1A`,
+  `S4.St`) devient un enseignement dont le titre est le code, sans salles imposées ; ses volumes
+  sont ceux du public le plus chargé.
+- **Semaines** : les 38 semaines du CSV sont numérotées `S1` à `S38`, dans une seule année
+  semestrielle. L'année trimestrielle vide qu'avait l'ancien jeu est supprimée.
+
+## Ce que ce jeu de données demande au solveur
+
+Mesuré à la conversion (le compte rendu les affiche) :
+
+- **8 couples (sous-groupe, semaine)** dépassent 50 h, le maximum qui tient dans une semaine sans
+  samedi : aucun emploi du temps ne peut les satisfaire.
+- **Plafond d'heures par enseignant** : 12 couples (enseignant, semaine) dépassent, par promotion,
+  le plafond de leur statut (15 h chercheur, 20 h vacataire, 35 h personnel). La génération de la
+  promotion et de la semaine concernées ne place alors **aucun** cours : décocher « Volume horaire
+  hebdomadaire » sur l'écran de génération la débloque.
+
+Vérifié sur une base chargée : BUT1 semaine 12 (83 créneaux) est placée en entier en une vingtaine
+de secondes ; BUT1 semaine 8 (59 créneaux) ne l'est qu'une fois le plafond désactivé.

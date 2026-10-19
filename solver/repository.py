@@ -51,6 +51,39 @@ def _hhmm(value: Any) -> str:
     return str(value)[:5]
 
 
+# Colonne de `teachings` qui donne le nombre de salles, selon le type du créneau.
+ROOMS_COUNT_COLUMN: Dict[str, str] = {
+    "CM": "cm_rooms_count",
+    "TD": "td_rooms_count",
+    "TP": "tp_rooms_count",
+    "SAE": "sae_rooms_count",
+}
+
+
+def _rooms_count(row: Dict[str, Any]) -> int:
+    """Nombre de salles voulu pour ce créneau (jumelage) ; 1 si absent ou incohérent."""
+    column = ROOMS_COUNT_COLUMN.get(row["course_type"])
+    value = row.get(column) if column else None
+    return value if isinstance(value, int) and value >= 1 else 1
+
+
+# Colonne de `teachings` qui indique si des ordinateurs sont requis, selon le type du créneau.
+REQUIRES_COMPUTERS_COLUMN: Dict[str, str] = {
+    "CM": "cm_requires_computers",
+    "TD": "td_requires_computers",
+    "TP": "tp_requires_computers",
+}
+
+
+def _requires_computers(row: Dict[str, Any]) -> bool:
+    """Indique si le créneau requiert des ordinateurs en salle ; par défaut True pour les TP."""
+    course_type = row.get("course_type")
+    column = REQUIRES_COMPUTERS_COLUMN.get(course_type) if course_type else None
+    if column and column in row and row[column] is not None:
+        return bool(row[column])
+    return course_type == "TP"
+
+
 def load_rooms(conn: Connection) -> List[Salle]:
     with conn.cursor() as cur:
         cur.execute(
@@ -165,9 +198,17 @@ def load_courses(
                    s.promotion_id,
                    s.group_id,
                    s.subgroup_id,
+                   s.is_autonomous,
                    t.id   AS teaching_id,
                    t.apogee_code,
                    t.title,
+                   t.cm_rooms_count,
+                   t.td_rooms_count,
+                   t.tp_rooms_count,
+                   t.sae_rooms_count,
+                   t.cm_requires_computers,
+                   t.td_requires_computers,
+                   t.tp_requires_computers,
                    te.weekday,
                    te.start_time
               FROM slots s
@@ -185,6 +226,8 @@ def load_courses(
         slot_rows = cur.fetchall()
 
         slot_ids = [row["id"] for row in slot_rows]
+        teaching_ids = list({row["teaching_id"] for row in slot_rows})
+
         teachers_by_slot: Dict[int, List[Enseignant]] = {}
         if slot_ids:
             cur.execute(
@@ -201,6 +244,29 @@ def load_courses(
                 teachers_by_slot.setdefault(row["slot_id"], []).append(
                     Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
                 )
+
+        # Enseignants autorisés par enseignement et par type de cours (table teacher_teachings)
+        teachers_by_teaching_and_type: Dict[Tuple[int, str], List[Enseignant]] = {}
+        hours_by_teacher_teaching_type: Dict[Tuple[int, int, str], float] = {}
+        if teaching_ids:
+            cur.execute(
+                """
+                SELECT tt.teaching_id, tt.course_type, tt.hours,
+                       te.id, u.acronym, u.first_name, u.last_name, te.status
+                  FROM teacher_teachings tt
+                  JOIN teachers te ON te.id = tt.teacher_id
+                  JOIN users u ON u.id = te.user_id
+                 WHERE tt.teaching_id = ANY(%s)
+                 ORDER BY u.last_name, u.first_name
+                """,
+                (teaching_ids,),
+            )
+            for row in cur.fetchall():
+                key = (row["teaching_id"], row["course_type"])
+                ens = Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                teachers_by_teaching_and_type.setdefault(key, []).append(ens)
+                if row["hours"] is not None:
+                    hours_by_teacher_teaching_type[(row["id"], row["teaching_id"], row["course_type"])] = float(row["hours"])
 
         # Salles possibles par enseignement et par type de cours.
         cur.execute(
@@ -242,54 +308,76 @@ def load_courses(
             day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
             start_time = _hhmm(row["start_time"])
 
+        is_autonomous = bool(row.get("is_autonomous", False))
+        assigned_teachers = teachers_by_slot.get(row["id"], [])
+
+        possible_teachers: Optional[List[Enseignant]] = None
+        heures_max: Dict[int, float] = {}
+        if not assigned_teachers and not is_autonomous:
+            key = (row["teaching_id"], row["course_type"])
+            possible_teachers = list(teachers_by_teaching_and_type.get(key, []))
+            for ens in possible_teachers:
+                h_limit = hours_by_teacher_teaching_type.get((ens.id, row["teaching_id"], row["course_type"]))
+                if h_limit is not None:
+                    heures_max[ens.id] = h_limit
+
         courses.append(
             Cours(
                 row["id"],
                 Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
                 [audience],
                 TypeCours[row["course_type"]],
-                teachers_by_slot.get(row["id"], []),
+                assigned_teachers,
                 row["duration_minutes"] / 60,
                 required_rooms,
-                False,
-                1,
+                _requires_computers(row),
+                _rooms_count(row),
                 day_index,
                 start_time,
+                is_autonomous=is_autonomous,
+                enseignants_possibles=possible_teachers,
+                heures_max_par_enseignant=heures_max if heures_max else None,
             )
         )
     return courses
 
 
-def _to_unavailable_ranges(rows: List[Dict[str, Any]]) -> Dict[Tuple[str, str], List[Tuple[str, str]]]:
+def _to_unavailable_ranges(
+    rows: List[Dict[str, Any]],
+) -> Dict[Tuple[str, str], List[Tuple[str, str, str]]]:
     """
     Plages saisies -> plages d'indisponibilité, par (clé, jour).
 
     La base conserve la saisie telle quelle : « disponible de 8 h à 12 h » ou « indisponible
     de 14 h à 16 h ». Le solveur ne connaît que l'indisponibilité, donc une journée décrite en
     « disponible » devient tout ce qui reste en dehors des plages déclarées.
+    Chaque plage porte sa nature ('STRICT' ou 'FLEXIBLE').
     """
-    available: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
-    unavailable: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
+    available: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
+    unavailable: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
 
     for row in rows:
         key = (row["key"], row["weekday"])
-        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]))
-        target = available if row["kind"] == "available" else unavailable
+        nature = (row.get("nature") or "STRICT").upper()
+        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
+        target = available if str(row["kind"]).lower() == "available" else unavailable
         target.setdefault(key, []).append(span)
 
-    result: Dict[Tuple[str, str], List[Tuple[str, str]]] = {
+    result: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {
         key: list(spans) for key, spans in unavailable.items()
     }
 
     for key, spans in available.items():
-        gaps: List[Tuple[str, str]] = []
+        gaps: List[Tuple[str, str, str]] = []
         cursor = DAY_START
-        for start, end in sorted(spans):
+        sorted_spans = sorted(spans, key=lambda s: s[0])
+        for start, end, nature in sorted_spans:
             if start > cursor:
-                gaps.append((cursor, start))
+                gaps.append((cursor, start, nature))
             cursor = max(cursor, end)
         if cursor < DAY_END:
-            gaps.append((cursor, DAY_END))
+            last_nature = sorted_spans[-1][2] if sorted_spans else "STRICT"
+            gaps.append((cursor, DAY_END, last_nature))
         result.setdefault(key, []).extend(gaps)
 
     return result
@@ -308,7 +396,7 @@ def load_teacher_unavailabilities(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT u.acronym AS key, ta.weekday, ta.kind, ta.start_time, ta.end_time
+            SELECT u.acronym AS key, ta.weekday, ta.kind, ta.nature, ta.start_time, ta.end_time
               FROM teacher_availabilities ta
               JOIN teachers te ON te.id = ta.teacher_id
               JOIN users u ON u.id = te.user_id
@@ -324,6 +412,7 @@ def load_teacher_unavailabilities(
             SELECT u.acronym AS key,
                    te.weekday,
                    'unavailable' AS kind,
+                   'strict' AS nature,
                    te.start_time,
                    (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
               FROM timetable_entries te
@@ -344,8 +433,8 @@ def load_teacher_unavailabilities(
         jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
         if jour is None:
             continue
-        for start, end in spans:
-            result.append(IndisponibiliteEnseignant(0, acronym, jour, start, end))
+        for start, end, nature in spans:
+            result.append(IndisponibiliteEnseignant(0, acronym, jour, start, end, nature=nature))
     return result
 
 
@@ -358,7 +447,7 @@ def load_room_unavailabilities(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT r.name AS key, ra.weekday, ra.kind, ra.start_time, ra.end_time
+            SELECT r.name AS key, ra.weekday, ra.kind, ra.nature, ra.start_time, ra.end_time
               FROM room_availabilities ra
               JOIN rooms r ON r.id = ra.room_id
              WHERE ra.year_id = %s
@@ -373,6 +462,7 @@ def load_room_unavailabilities(
             SELECT r.name AS key,
                    te.weekday,
                    'unavailable' AS kind,
+                   'strict' AS nature,
                    te.start_time,
                    (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
               FROM timetable_entries te
@@ -392,8 +482,8 @@ def load_room_unavailabilities(
         jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
         if jour is None:
             continue
-        for start, end in spans:
-            result.append(IndisponibiliteSalle(0, room_name, jour, start, end))
+        for start, end, nature in spans:
+            result.append(IndisponibiliteSalle(0, room_name, jour, start, end, nature=nature))
     return result
 
 

@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import {
   createAvailabilitySchema,
   createTeacherSchema,
   setTeacherTeachingsSchema,
+  updateAvailabilitySeriesSchema,
   type Availability,
   type CreateTeacher,
   type SetTeacherTeachings,
@@ -87,7 +88,7 @@ export class TeachersController {
     @Param('id', IdPipe) id: number,
     @Body(new ZodValidationPipe(createAvailabilitySchema))
     body: z.output<typeof createAvailabilitySchema>,
-  ): Promise<Availability> {
+  ): Promise<Availability[]> {
     return this.teachers.addAvailability(id, body);
   }
 
@@ -96,6 +97,23 @@ export class TeachersController {
   @HttpCode(204)
   removeAvailability(@Param('id', IdPipe) id: number): Promise<void> {
     return this.teachers.removeAvailability(id);
+  }
+
+  @Delete('teacher-availabilities/series/:seriesId')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  removeSeries(@Param('seriesId') seriesId: string): Promise<void> {
+    return this.teachers.removeSeries(seriesId);
+  }
+
+  @Patch('teacher-availabilities/series/:seriesId')
+  @Roles('ADMIN')
+  updateSeries(
+    @Param('seriesId') seriesId: string,
+    @Body(new ZodValidationPipe(updateAvailabilitySeriesSchema))
+    body: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability[]> {
+    return this.teachers.updateSeries(seriesId, body);
   }
 
   /**

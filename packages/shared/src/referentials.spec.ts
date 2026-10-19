@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkAvailabilityConflict,
+  findAvailabilityConflict,
+  validateAvailabilitiesList,
+  type AvailabilityConflictCheckItem,
+} from './referentials.js';
+
+describe('Vérification des conflits de disponibilités', () => {
+  it('ne détecte pas de conflit pour des jours différents', () => {
+    const a: AvailabilityConflictCheckItem = {
+      weekday: 'MONDAY',
+      weekId: 1,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'AVAILABLE',
+    };
+    const b: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'UNAVAILABLE',
+    };
+
+    expect(checkAvailabilityConflict(a, b)).toBeNull();
+  });
+
+  it('ne détecte pas de conflit pour des semaines différentes', () => {
+    const a: AvailabilityConflictCheckItem = {
+      weekday: 'MONDAY',
+      weekId: 1,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'AVAILABLE',
+    };
+    const b: AvailabilityConflictCheckItem = {
+      weekday: 'MONDAY',
+      weekId: 2,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'UNAVAILABLE',
+    };
+
+    expect(checkAvailabilityConflict(a, b)).toBeNull();
+  });
+
+  it('ne détecte pas de conflit pour des créneaux contigus le même jour', () => {
+    const a: AvailabilityConflictCheckItem = {
+      weekday: 'MONDAY',
+      weekId: null,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'AVAILABLE',
+    };
+    const b: AvailabilityConflictCheckItem = {
+      weekday: 'MONDAY',
+      weekId: null,
+      startTime: '12:00',
+      endTime: '14:00',
+      kind: 'UNAVAILABLE',
+    };
+
+    expect(checkAvailabilityConflict(a, b)).toBeNull();
+  });
+
+  it('détecte un conflit entre une règle récurrente et une règle ponctuelle de type opposé', () => {
+    const recurring: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: null,
+      startTime: '08:00',
+      endTime: '18:00',
+      kind: 'UNAVAILABLE',
+    };
+    const specific: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      startTime: '08:00',
+      endTime: '18:00',
+      kind: 'AVAILABLE',
+    };
+
+    const conflict = checkAvailabilityConflict(specific, recurring);
+    expect(conflict).not.toBeNull();
+    expect(conflict?.reason).toContain('Conflit de disponibilité');
+    expect(conflict?.reason).toContain('indisponible');
+    expect(conflict?.reason).toContain('mardi');
+  });
+
+  it('détecte un conflit sur la même semaine pour deux règles de type opposé qui se chevauchent', () => {
+    const a: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      startTime: '08:00',
+      endTime: '18:00',
+      kind: 'AVAILABLE',
+    };
+    const b: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      startTime: '10:00',
+      endTime: '12:00',
+      kind: 'UNAVAILABLE',
+    };
+
+    const conflict = checkAvailabilityConflict(a, b);
+    expect(conflict).not.toBeNull();
+    expect(conflict?.reason).toContain('Conflit de disponibilité');
+  });
+
+  it('détecte un conflit de chevauchement entre deux règles de même type', () => {
+    const a: AvailabilityConflictCheckItem = {
+      weekday: 'THURSDAY',
+      weekId: 3,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'UNAVAILABLE',
+    };
+    const b: AvailabilityConflictCheckItem = {
+      weekday: 'THURSDAY',
+      weekId: 3,
+      startTime: '10:00',
+      endTime: '14:00',
+      kind: 'UNAVAILABLE',
+    };
+
+    const conflict = checkAvailabilityConflict(a, b);
+    expect(conflict).not.toBeNull();
+    expect(conflict?.reason).toContain('Conflit de plage horaire');
+  });
+
+  it('ne détecte pas de conflit avec soi-même (même id ou même référence)', () => {
+    const a: AvailabilityConflictCheckItem = {
+      id: 12,
+      weekday: 'FRIDAY',
+      weekId: null,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'AVAILABLE',
+    };
+    const sameId: AvailabilityConflictCheckItem = {
+      id: 12,
+      weekday: 'FRIDAY',
+      weekId: null,
+      startTime: '08:00',
+      endTime: '12:00',
+      kind: 'AVAILABLE',
+    };
+
+    expect(checkAvailabilityConflict(a, a)).toBeNull();
+    expect(checkAvailabilityConflict(a, sameId)).toBeNull();
+  });
+
+  it('findAvailabilityConflict trouve le premier conflit dans une liste', () => {
+    const target: AvailabilityConflictCheckItem = {
+      weekday: 'MONDAY',
+      weekId: 1,
+      startTime: '10:00',
+      endTime: '12:00',
+      kind: 'AVAILABLE',
+    };
+    const list: AvailabilityConflictCheckItem[] = [
+      {
+        weekday: 'MONDAY',
+        weekId: 2,
+        startTime: '10:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+      },
+      {
+        weekday: 'MONDAY',
+        weekId: 1,
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'UNAVAILABLE',
+      },
+    ];
+
+    const result = findAvailabilityConflict(target, list);
+    expect(result).not.toBeNull();
+    expect(result?.conflictingItem).toBe(list[1]);
+  });
+
+  it('validateAvailabilitiesList détecte un conflit interne dans une liste', () => {
+    const list: AvailabilityConflictCheckItem[] = [
+      {
+        weekday: 'MONDAY',
+        weekId: null,
+        startTime: '08:00',
+        endTime: '12:00',
+        kind: 'AVAILABLE',
+      },
+      {
+        weekday: 'MONDAY',
+        weekId: 1,
+        startTime: '10:00',
+        endTime: '14:00',
+        kind: 'UNAVAILABLE',
+      },
+    ];
+
+    expect(validateAvailabilitiesList(list)).not.toBeNull();
+  });
+
+  it('validateAvailabilitiesList renvoie null pour une liste valide', () => {
+    const list: AvailabilityConflictCheckItem[] = [
+      {
+        weekday: 'MONDAY',
+        weekId: null,
+        startTime: '08:00',
+        endTime: '12:00',
+        kind: 'AVAILABLE',
+      },
+      {
+        weekday: 'MONDAY',
+        weekId: null,
+        startTime: '14:00',
+        endTime: '18:00',
+        kind: 'AVAILABLE',
+      },
+      {
+        weekday: 'TUESDAY',
+        weekId: 1,
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'UNAVAILABLE',
+      },
+    ];
+
+    expect(validateAvailabilitiesList(list)).toBeNull();
+  });
+});

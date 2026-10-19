@@ -13,6 +13,7 @@ import type {
 import { fromTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { applyRecurringRulesToWeek } from '../years/years.service';
 
 /** Heure stockée en `time` : Prisma la rend au 1er janvier 1970 en UTC, d'où les `getUTC…`. */
 const toMinutes = (value: Date): number => value.getUTCHours() * 60 + value.getUTCMinutes();
@@ -60,6 +61,7 @@ function toSlot(row: SlotRow, possibleRoomIds: number[]): Slot {
     substituteTeacherId: row.substituteTeacherId,
     isNeutralized: row.isNeutralized,
     isEvaluation: row.isEvaluation,
+    isAutonomous: row.isAutonomous,
     isReplaced: row.isReplaced,
     possibleRoomIds,
     timetableEntryId: row.timetableEntry?.id ?? null,
@@ -79,6 +81,7 @@ function toContent(slot: Slot): PlanningContent {
     substituteId: slot.substituteTeacherId,
     isNeutralized: slot.isNeutralized,
     isEvaluation: slot.isEvaluation,
+    isAutonomous: slot.isAutonomous,
     isReplaced: slot.isReplaced,
     weekId: slot.weekId,
     teachingId: slot.teachingId,
@@ -257,6 +260,7 @@ export class CalendarService {
         substituteTeacherId: input.substituteTeacherId ?? null,
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
+        isAutonomous: input.isAutonomous,
         isReplaced: input.isReplaced,
         teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
       },
@@ -284,6 +288,9 @@ export class CalendarService {
     }
     if (input.isEvaluation !== undefined) {
       data.isEvaluation = input.isEvaluation;
+    }
+    if (input.isAutonomous !== undefined) {
+      data.isAutonomous = input.isAutonomous;
     }
     if (input.isReplaced !== undefined) {
       data.isReplaced = input.isReplaced;
@@ -578,6 +585,9 @@ export class CalendarService {
             cmHoursInitial: data.cm,
             tdHoursInitial: data.td,
             tpHoursInitial: data.tp,
+            cmRequiresComputers: false,
+            tdRequiresComputers: false,
+            tpRequiresComputers: true,
           },
         });
 
@@ -644,6 +654,7 @@ export class CalendarService {
         });
 
         weekId = newWeek.id;
+        await applyRecurringRulesToWeek(this.prisma, weekId, yearId);
 
         // On l'ajoute au dictionnaire pour que les prochaines lignes du CSV
         // utilisent directement l'ID en mémoire sans refaire d'appel à la BDD

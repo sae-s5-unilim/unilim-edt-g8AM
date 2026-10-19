@@ -155,7 +155,9 @@ afterAll(async () => {
   await prisma.teacher.deleteMany({ where: { yearId } });
   await prisma.year.deleteMany({ where: { id: yearId } });
   await prisma.room.deleteMany({ where: { id: roomId } });
-  await prisma.user.deleteMany({ where: { username: { in: [admin, viewer, `prof-${tag}`] } } });
+  await prisma.user.deleteMany({
+    where: { username: { in: [admin, viewer, `prof-${tag}`, `prof2-${tag}`] } },
+  });
   await asAdmin.close();
   await asViewer.close();
   await prisma.$disconnect();
@@ -301,6 +303,41 @@ describe('Ajouter un cours à la main', () => {
       })
       .expect(400);
   });
+
+  it('autorise un cours en autonomie', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        isAutonomous: true,
+      })
+      .expect(201);
+
+    const created = bodyOf<TimetableEntry>(res);
+    expect(created.isAutonomous).toBe(true);
+    expect(created.isEvaluation).toBe(false);
+
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${created.id}`)
+      .expect(204);
+  });
+
+  it('refuse un cours à la fois évaluation et en autonomie', async () => {
+    await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        isEvaluation: true,
+        isAutonomous: true,
+      })
+      .expect(400);
+  });
 });
 
 describe('Déplacer un cours', () => {
@@ -389,6 +426,15 @@ describe('Déplacer un cours', () => {
 
       // 4. Samedi après-midi (après 12:00) est en dehors des horaires
       expect(data.availability[5]?.['14:00']).toBeUndefined();
+
+      // 5. Chaque créneau refusé s'explique, aucun créneau libre n'a de raison (#294)
+      for (const [day, times] of Object.entries(data.availability)) {
+        for (const [time, free] of Object.entries(times)) {
+          expect(data.reasons[Number(day)]?.[time] === undefined).toBe(free);
+        }
+      }
+      expect(data.reasons[0]?.['12:00']).toMatch(/pause déjeuner/);
+      expect(data.reasons[1]?.['10:00']).toMatch(/ont déjà cours à ce moment/);
     });
 
     it('permet à deux groupes disjoints (TD A et TD B) d’avoir cours en même temps', async () => {
@@ -448,10 +494,125 @@ describe('Déplacer un cours', () => {
         .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
         .expect(200);
       data = bodyOf<PlacementOptionsResponse>(res);
-      // Vendredi (index 4) à 14:00 est bloqué par l'indisponibilité
+      // Vendredi (index 4) à 14:00 est bloqué par l'indisponibilité stricte
       expect(data.availability[4]?.['14:00']).toBe(false);
       // Mais vendredi matin à 09:00 est libre
       expect(data.availability[4]?.['09:00']).toBe(true);
+
+      // 3. Indisponibilité prof souhaitée (flexible) : ne bloque pas le placement manuel
+      await prisma.teacherAvailability.create({
+        data: {
+          teacherId: teacher.id,
+          weekId,
+          weekday: 'THURSDAY',
+          startTime: new Date('1970-01-01T14:00:00Z'),
+          endTime: new Date('1970-01-01T18:00:00Z'),
+          kind: 'UNAVAILABLE',
+          nature: 'FLEXIBLE',
+        },
+      });
+
+      res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entries.tdB}`)
+        .expect(200);
+      data = bodyOf<PlacementOptionsResponse>(res);
+      // Jeudi (index 3) à 14:00 reste disponible au placement manuel malgré la plage souhaitée
+      expect(data.availability[3]?.['14:00']).toBe(true);
+    });
+
+    it('explique chaque refus en nommant l’enseignant ou la salle en cause (#294)', async () => {
+      const acronym = `Q${tag.slice(0, 2)}`;
+      const user = await prisma.user.create({
+        data: {
+          username: `prof2-${tag}`,
+          email: `prof2-${tag}@example.com`,
+          firstName: 'Anne',
+          lastName: 'Explique',
+          acronym,
+          role: 'VIEWER',
+        },
+      });
+      const teacher = await prisma.teacher.create({ data: { userId: user.id, yearId } });
+      const room = await prisma.room.findUniqueOrThrow({ where: { id: roomId } });
+
+      // Le cours à placer : groupe B, 1 h, avec l'enseignant et la salle. Il n'a pas de conflit
+      // d'étudiants avec les cours du groupe A ci-dessous, seulement le reste.
+      const probe = await prisma.timetableEntry.create({
+        data: {
+          weekId,
+          promotionId,
+          teachingId,
+          groupId: groupBId,
+          courseType: 'TD',
+          durationMinutes: 60,
+          weekday: null,
+          startTime: null,
+          teachers: { create: { teacherId: teacher.id } },
+          rooms: { create: { roomId } },
+        },
+      });
+      const placed = (
+        weekday: 'THURSDAY' | 'FRIDAY',
+        start: string,
+        extra: { teacherId?: number; roomId?: number },
+      ) =>
+        prisma.timetableEntry.create({
+          data: {
+            weekId,
+            promotionId,
+            teachingId,
+            groupId: groupAId,
+            courseType: 'TD',
+            durationMinutes: 60,
+            weekday,
+            startTime: new Date(`1970-01-01T${start}:00Z`),
+            ...(extra.teacherId ? { teachers: { create: { teacherId: extra.teacherId } } } : {}),
+            ...(extra.roomId ? { rooms: { create: { roomId: extra.roomId } } } : {}),
+          },
+        });
+      // Vendredi 09:00 : l'enseignant a cours avec le groupe A. Jeudi 14:00 : la salle est prise.
+      await placed('FRIDAY', '09:00', { teacherId: teacher.id });
+      await placed('THURSDAY', '14:00', { roomId });
+      // Mardi 14:00 : l'enseignant est indisponible. Lundi 15:00 : la salle est indisponible.
+      await prisma.teacherAvailability.create({
+        data: {
+          teacherId: teacher.id,
+          weekId,
+          weekday: 'TUESDAY',
+          startTime: new Date('1970-01-01T14:00:00Z'),
+          endTime: new Date('1970-01-01T16:00:00Z'),
+          kind: 'UNAVAILABLE',
+        },
+      });
+      await prisma.roomAvailability.create({
+        data: {
+          roomId,
+          yearId,
+          weekId,
+          weekday: 'MONDAY',
+          startTime: new Date('1970-01-01T15:00:00Z'),
+          endTime: new Date('1970-01-01T17:00:00Z'),
+          kind: 'UNAVAILABLE',
+        },
+      });
+
+      const res = await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${probe.id}`)
+        .expect(200);
+      const data = bodyOf<PlacementOptionsResponse>(res);
+
+      expect(data.reasons[4]?.['09:00']).toBe(`${acronym} a déjà un cours à ce moment.`);
+      expect(data.reasons[3]?.['14:00']).toBe(
+        `La salle ${room.name} est déjà occupée à ce moment.`,
+      );
+      expect(data.reasons[1]?.['14:00']).toBe(`${acronym} est indisponible à ce moment.`);
+      expect(data.reasons[0]?.['15:00']).toBe(
+        `La salle ${room.name} est indisponible à ce moment.`,
+      );
+
+      // Un créneau libre n'a pas de raison.
+      expect(data.availability[2]?.['10:00']).toBe(true);
+      expect(data.reasons[2]?.['10:00']).toBeUndefined();
     });
 
     it('applique strictement la pause déjeuner (12h-13h après un cours jusqu’à 12h, ou max 12h30 avant un cours à 13h30)', async () => {

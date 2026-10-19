@@ -1,0 +1,78 @@
+# Axe Solveur (génération des emplois du temps)
+
+> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+
+Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
+travail.
+
+## Fonctionnement
+
+Le solveur **n'est pas un service web** : aucune requête, aucun port exposé.
+
+1. `POST /generations` (réservé à `ADMIN`) écrit une ligne dans la table `generations` (semaine,
+   promotion, contraintes) et répond 202.
+2. Le worker (`solver/worker.py`) prend la plus ancienne demande `PENDING`, la passe `RUNNING`, lit
+   PostgreSQL (`repository.py`), résout (`generation.py` → `do_generation`, étapes dans
+   `orchestration/`), écrit les cours placés (`writer.py`) et marque la demande `DONE` ou `FAILED`.
+3. L'écran relit la demande (`GET /generations/:id`) pour suivre l'avancement.
+
+Invariants :
+
+- Une demande porte sur **une semaine et une promotion** : le worker ne touche qu'aux cours de cette
+  promotion, **en une seule transaction**.
+- `fromScratch: true` remplace l'emploi du temps de la promotion ; `false` conserve les cours déjà
+  placés et complète autour.
+- Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
+  ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
+- Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
+  (`GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+
+## Où est le code
+
+| Élément                                        | Emplacement                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| Boucle du worker, lecture, écriture            | `solver/worker.py`, `repository.py`, `writer.py`                        |
+| Cœur OR-Tools, point d'entrée                  | `solver/generation.py` (`do_generation`)                                |
+| Étapes (variables, contraintes, préférences…)  | `solver/orchestration/`                                                 |
+| Objets manipulés                               | `solver/models/`                                                        |
+| Contraintes de salles (jumelage, optimisation) | `solver/salles/`                                                        |
+| Tests (pytest)                                 | `solver/tests/`                                                         |
+| Côté API : demande, statut, historique         | `apps/api/src/modules/generations`, `packages/shared/src/generation.ts` |
+
+## Contraintes et préférences
+
+La liste proposée à l'utilisateur est `GENERATION_CONSTRAINTS` dans `packages/shared/src/generation.ts`.
+Ses identifiants (`USE_CONSTRAINT_…`, `USE_PREF_…`) sont **relus tels quels par le solveur** : les
+renommer demande de modifier `solver/`. Une contrainte (obligatoire) se distingue d'une préférence
+(souhaitable, pénalisée). Les règles « un cours à la fois par salle, par enseignant et par groupe »
+sont toujours appliquées et ne se désactivent pas.
+
+Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
+dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans
+`solver/tests/`, puis mettre à jour ce fichier. Le suivi du catalogue (ce qui est fait, manquant,
+prioritaire) est dans les issues GitHub (labels `solveur`, issues parentes par catégorie), pas ici.
+
+## Commandes
+
+```bash
+docker compose up -d --build solver                 # après toute modification du solveur
+docker compose logs -f solver                       # suivre une génération
+```
+
+Pour travailler hors conteneur (PostgreSQL démarré, migrations appliquées), voir `solver/README.md` :
+`pip install -r requirements-dev.txt`, puis `python worker.py` avec `DATABASE_URL`, et
+`python -m pytest` dans `solver/`. Les tests du solveur ne font **pas** partie de `pnpm test` ; la CI
+les exécute dans un job séparé.
+
+## Pièges connus
+
+- Les identifiants de contraintes sont partagés entre `packages/shared` et `solver/` : les changer
+  d'un seul côté casse silencieusement la génération.
+- Le worker lit la base directement : un nouveau champ de référentiel ou de créneau doit être lu
+  dans `repository.py` pour que le solveur le voie.
+- Les résolutions peuvent durer de quelques secondes à plusieurs minutes selon la promotion et la
+  semaine ; ne pas supposer une durée.
+
+## Suivi
+
+Jalon « Solveur » ; `gh issue list --label solveur`.

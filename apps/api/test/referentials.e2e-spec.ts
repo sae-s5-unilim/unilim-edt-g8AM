@@ -6,6 +6,7 @@ import type {
   Group,
   Promotion,
   Room,
+  Teacher,
   Teaching,
   Week,
   Year,
@@ -128,20 +129,224 @@ describe('Salles', () => {
     const availabilities = bodyOf<Availability[]>(list);
     expect(availabilities).toHaveLength(2);
     expect(availabilities.every(({ weekId }) => typeof weekId === 'number')).toBe(true);
+    expect(availabilities.every(({ recurrent }) => recurrent === true)).toBe(true);
+    const seriesId = availabilities[0]?.seriesId;
+    expect(seriesId).toBeDefined();
+    expect(availabilities.every((a) => a.seriesId === seriesId)).toBe(true);
     expect(availabilities).toEqual([
       expect.objectContaining({
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
         kind: 'AVAILABLE',
+        recurrent: true,
+        seriesId,
       }),
       expect.objectContaining({
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
         kind: 'AVAILABLE',
+        recurrent: true,
+        seriesId,
       }),
     ]);
+
+    // Conflit : règle opposée (UNAVAILABLE) sur la même plage
+    const conflictRes = await request(server)
+      .post(`/api/rooms/${room.id}/availabilities`)
+      .send({
+        yearId: year.id,
+        weekday: 'TUESDAY',
+        startTime: '18:00',
+        endTime: '20:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(409);
+    expect(bodyOf<ApiError>(conflictRes).message).toContain('Conflit de disponibilité');
+
+    // Modification de toute la série
+    const updatedSeries = await request(server)
+      .patch(`/api/room-availabilities/series/${seriesId}`)
+      .send({ weekday: 'WEDNESDAY', startTime: '14:00', endTime: '16:00', kind: 'UNAVAILABLE' })
+      .expect(200);
+    expect(bodyOf<Availability[]>(updatedSeries)).toHaveLength(2);
+    expect(
+      bodyOf<Availability[]>(updatedSeries).every(
+        (a) => a.weekday === 'WEDNESDAY' && a.startTime === '14:00',
+      ),
+    ).toBe(true);
+
+    // Suppression d'une seule semaine (exception ponctuelle)
+    const firstRowId = availabilities[0]!.id;
+    await request(server).delete(`/api/room-availabilities/${firstRowId}`).expect(204);
+    const afterOneDeleted = await request(server)
+      .get(`/api/rooms/${room.id}/availabilities?yearId=${year.id}`)
+      .expect(200);
+    expect(bodyOf<Availability[]>(afterOneDeleted)).toHaveLength(1);
+
+    // Suppression de la série restante
+    await request(server).delete(`/api/room-availabilities/series/${seriesId}`).expect(204);
+    const afterSeriesDeleted = await request(server)
+      .get(`/api/rooms/${room.id}/availabilities?yearId=${year.id}`)
+      .expect(200);
+    expect(bodyOf<Availability[]>(afterSeriesDeleted)).toHaveLength(0);
+  });
+
+  it('refuse de modifier une série de salle vers un conflit', async () => {
+    const server = asAdmin.getHttpServer();
+    const room = (
+      await request(server)
+        .post('/api/rooms')
+        .send({ name: `C${tag}`, seatCapacity: 30, computerCapacity: 15, examCapacity: 30 })
+        .expect(201)
+    ).body as Room;
+    created.roomIds.push(room.id);
+    const year = (
+      await request(server)
+        .post('/api/years')
+        .send({ name: `room-conflict-year-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(year.id);
+
+    const mondayRes = await request(server)
+      .post(`/api/rooms/${room.id}/availabilities`)
+      .send({
+        yearId: year.id,
+        weekday: 'MONDAY',
+        startTime: '08:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(201);
+    const mondaySeriesId = bodyOf<Availability[]>(mondayRes)[0]!.seriesId;
+    await request(server)
+      .post(`/api/rooms/${room.id}/availabilities`)
+      .send({
+        yearId: year.id,
+        weekday: 'TUESDAY',
+        startTime: '08:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(201);
+
+    // Déplacer la série du lundi sur le mardi la ferait chevaucher l'autre série.
+    const conflict = await request(server)
+      .patch(`/api/room-availabilities/series/${mondaySeriesId}`)
+      .send({ weekday: 'TUESDAY', startTime: '10:00', endTime: '14:00', kind: 'UNAVAILABLE' })
+      .expect(409);
+    expect(bodyOf<ApiError>(conflict).message).toContain('Conflit de plage horaire');
+
+    // Sans conflit, la modification passe, et la série ne se compare pas à elle-même.
+    await request(server)
+      .patch(`/api/room-availabilities/series/${mondaySeriesId}`)
+      .send({ weekday: 'MONDAY', startTime: '09:00', endTime: '11:00', kind: 'UNAVAILABLE' })
+      .expect(200);
+  });
+
+  it('gère les disponibilités d’un enseignant et rejette les conflits', async () => {
+    const server = asAdmin.getHttpServer();
+    const year = (
+      await request(server)
+        .post('/api/years')
+        .send({ name: `teacher-year-${tag}`, periodicity: 'SEMESTER', weekCount: 2 })
+        .expect(201)
+    ).body as Year;
+    created.yearIds.push(year.id);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
+    const teacher = (
+      await request(server)
+        .post(`/api/years/${year.id}/teachers`)
+        .send({ userId: user.id })
+        .expect(201)
+    ).body as Teacher;
+
+    // Règle récurrente : indisponible le mardi de 08:00 à 18:00
+    await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'TUESDAY',
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(201);
+
+    const weeksRes = await request(server).get(`/api/years/${year.id}/weeks`).expect(200);
+    const weeks = bodyOf<Week[]>(weeksRes);
+
+    // Conflit direct : disponible le mardi semaine 1 de 08:00 à 18:00 (cas signalé par l'utilisateur)
+    const conflict = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekId: weeks[0]!.id,
+        weekday: 'TUESDAY',
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'AVAILABLE',
+      })
+      .expect(409);
+    expect(bodyOf<ApiError>(conflict).message).toContain('Conflit de disponibilité');
+    expect(bodyOf<ApiError>(conflict).message).toContain('indisponible');
+
+    // Conflit de chevauchement même type : indisponible le mardi de 10:00 à 12:00
+    const overlap = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'TUESDAY',
+        startTime: '10:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+      })
+      .expect(409);
+    expect(bodyOf<ApiError>(overlap).message).toContain('Conflit de plage horaire');
+
+    // Plage valide non en conflit : mercredi de 08:00 à 12:00, flexible
+    const wednesdayRes = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'WEDNESDAY',
+        startTime: '08:00',
+        endTime: '12:00',
+        kind: 'AVAILABLE',
+        nature: 'FLEXIBLE',
+      })
+      .expect(201);
+    const wednesdaySeriesId = bodyOf<Availability[]>(wednesdayRes)[0]!.seriesId;
+
+    // Modifier la série vers un jour déjà indisponible est refusé, comme à la création.
+    const moved = await request(server)
+      .patch(`/api/teacher-availabilities/series/${wednesdaySeriesId}`)
+      .send({ weekday: 'TUESDAY', startTime: '09:00', endTime: '10:00', kind: 'AVAILABLE' })
+      .expect(409);
+    expect(bodyOf<ApiError>(moved).message).toContain('Conflit de disponibilité');
+
+    // Sans conflit, la modification passe, et sans `nature` elle ne change pas celle de la série.
+    const renamed = await request(server)
+      .patch(`/api/teacher-availabilities/series/${wednesdaySeriesId}`)
+      .send({ weekday: 'THURSDAY', startTime: '09:00', endTime: '11:00', kind: 'AVAILABLE' })
+      .expect(200);
+    expect(bodyOf<Availability[]>(renamed)).toHaveLength(2);
+    expect(
+      bodyOf<Availability[]>(renamed).every(
+        (a) => a.weekday === 'THURSDAY' && a.nature === 'FLEXIBLE',
+      ),
+    ).toBe(true);
+
+    // Suppression d'une semaine, puis de la série.
+    await request(server)
+      .delete(`/api/teacher-availabilities/${bodyOf<Availability[]>(renamed)[0]!.id}`)
+      .expect(204);
+    await request(server)
+      .delete(`/api/teacher-availabilities/series/${wednesdaySeriesId}`)
+      .expect(204);
+    const remaining = await request(server)
+      .get(`/api/teachers/${teacher.id}/availabilities`)
+      .expect(200);
+    expect(bodyOf<Availability[]>(remaining).every((a) => a.weekday === 'TUESDAY')).toBe(true);
   });
 
   it('valide les données reçues avec des messages en français', async () => {
@@ -222,13 +427,39 @@ describe('Année, promotions, groupes, enseignements', () => {
     ).body as Teaching;
     expect(teaching.cm).toEqual({ initial: 10.5, continued: null });
     expect(teaching.td).toEqual({ initial: 20, continued: 15 });
+    expect(teaching.cmRequiresComputers).toBe(false);
+    expect(teaching.tdRequiresComputers).toBe(false);
+    expect(teaching.tpRequiresComputers).toBe(true);
+
+    // Test avec valeurs explicitement null / non renseignées pour s'assurer du fallback automatique
+    const teachingWithNulls = (
+      await request(server)
+        .post(`/api/years/${year.id}/teachings`)
+        .send({
+          apogeeCode: `TN${tag}`,
+          title: 'Enseignement avec champs non renseignés',
+          cm: { initial: 5 },
+          td: { initial: 5 },
+          tp: { initial: 5 },
+          cmRequiresComputers: null,
+          tdRequiresComputers: null,
+          tpRequiresComputers: null,
+        })
+        .expect(201)
+    ).body as Teaching;
+    expect(teachingWithNulls.cmRequiresComputers).toBe(false);
+    expect(teachingWithNulls.tdRequiresComputers).toBe(false);
+    expect(teachingWithNulls.tpRequiresComputers).toBe(true);
 
     const patched = await request(server)
       .patch(`/api/teachings/${teaching.id}`)
-      .send({ tp: { initial: 12 } })
+      .send({ tp: { initial: 12 }, tpRequiresComputers: false, tdRequiresComputers: true })
       .expect(200);
     expect(bodyOf<Teaching>(patched).tp).toEqual({ initial: 12, continued: null });
     expect(bodyOf<Teaching>(patched).cm).toEqual({ initial: 10.5, continued: null });
+    expect(bodyOf<Teaching>(patched).tpRequiresComputers).toBe(false);
+    expect(bodyOf<Teaching>(patched).tdRequiresComputers).toBe(true);
+    expect(bodyOf<Teaching>(patched).cmRequiresComputers).toBe(false);
 
     const adminUser = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
     const teacherRes = await request(server)
@@ -278,6 +509,46 @@ describe('Année, promotions, groupes, enseignements', () => {
           t.teacherId === teacher.id && t.courseType === 'CM' && t.teacher?.userId === adminUser.id,
       ),
     ).toBe(true);
+
+    // Enseignant : création d'une règle récurrente (matérialisée par semaine avec seriesId)
+    const teacherAvails = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
+        weekday: 'THURSDAY',
+        startTime: '09:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+        recurrent: true,
+      })
+      .expect(201);
+    const teacherAvailList = bodyOf<Availability[]>(teacherAvails);
+    expect(teacherAvailList).toHaveLength(2);
+    expect(teacherAvailList.every((a) => a.recurrent === true)).toBe(true);
+    const teacherSeriesId = teacherAvailList[0]!.seriesId;
+    expect(teacherSeriesId).toBeDefined();
+    expect(teacherAvailList.every((a) => a.seriesId === teacherSeriesId)).toBe(true);
+
+    // Modification de la série enseignant
+    const updatedTeacherSeries = await request(server)
+      .patch(`/api/teacher-availabilities/series/${teacherSeriesId}`)
+      .send({ weekday: 'FRIDAY', startTime: '10:00', endTime: '12:00', kind: 'UNAVAILABLE' })
+      .expect(200);
+    expect(bodyOf<Availability[]>(updatedTeacherSeries)).toHaveLength(2);
+    expect(
+      bodyOf<Availability[]>(updatedTeacherSeries).every(
+        (a) => a.weekday === 'FRIDAY' && a.startTime === '10:00',
+      ),
+    ).toBe(true);
+
+    // Suppression d'une seule semaine d'enseignant (exception ponctuelle)
+    await request(server)
+      .delete(`/api/teacher-availabilities/${teacherAvailList[0]!.id}`)
+      .expect(204);
+
+    // Suppression de la série restante
+    await request(server)
+      .delete(`/api/teacher-availabilities/series/${teacherSeriesId}`)
+      .expect(204);
   });
 });
 

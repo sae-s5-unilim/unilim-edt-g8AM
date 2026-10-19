@@ -7,14 +7,20 @@ import { api, errorMessage } from '@/api/client';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
+
+import { usePromotionService } from '@/services/groups/promotionService';
 import { Teaching } from '@/types/models/teachings';
+import { Period } from '@/types/models/periods';
 import TeachingSearchSelect from './TeachingSearchSelect.vue';
 
 const calendarStore = useCalendarStore();
+const promotionService = usePromotionService();
 const showPopup = computed(() => calendarStore.showingAddSlotPopup);
 
 const formId = useId();
 const popupData = computed(() => calendarStore.addSlotPopupData);
+
+const periods = ref<Array<Period>>([]);
 
 const emit = defineEmits<{
   (event: 'slot-created'): void;
@@ -26,8 +32,15 @@ const selectedRoomIds = ref<number[]>([]);
 const selectedTeacherIds = ref<number[]>([]);
 const duration = ref<number>(60);
 const isEvaluation = ref(false);
+const isAutonomous = ref(false);
 const selectedType = ref<string>('CM');
 const showConfirmation = ref(false);
+
+watch(isEvaluation, (newVal) => {
+  if (newVal) {
+    isAutonomous.value = false;
+  }
+});
 
 // Data loading
 const teachings = ref<Teaching[]>([]);
@@ -54,6 +67,7 @@ const initialState = {
   selectedTeacherIds: [] as number[],
   duration: 60,
   isEvaluation: false,
+  isAutonomous: false,
   selectedType: 'CM',
 };
 
@@ -64,6 +78,7 @@ const hasChanges = computed(() => {
     selectedTeacherIds.value.length !== initialState.selectedTeacherIds.length ||
     duration.value !== initialState.duration ||
     isEvaluation.value !== initialState.isEvaluation ||
+    isAutonomous.value !== initialState.isAutonomous ||
     selectedType.value !== initialState.selectedType
   );
 });
@@ -74,6 +89,7 @@ const resetForm = () => {
   selectedTeacherIds.value = [];
   duration.value = 60;
   isEvaluation.value = false;
+  isAutonomous.value = false;
   selectedType.value = 'CM';
   roomIdToAdd.value = '';
   teacherIdToAdd.value = '';
@@ -135,6 +151,17 @@ const fetchTeacherOptions = async () => {
   }
 };
 
+const fetchPeriods = (promotionId: number, forceRefresh = false) => {
+  void promotionService
+    .getPeriods(promotionId, forceRefresh)
+    .then((returnedPeriods: Period[]) => {
+      periods.value = returnedPeriods;
+    })
+    .catch((error: unknown) => {
+      console.error('Impossible de charger les périodes', error);
+    });
+};
+
 const selectedRoomsDetails = computed(() => {
   return selectedRoomIds.value.map((id) => {
     const option = roomOptions.value.find((room) => room.id === id);
@@ -187,6 +214,16 @@ const removeTeacher = (teacherId: number) => {
   selectedTeacherIds.value = selectedTeacherIds.value.filter((id) => id !== teacherId);
 };
 
+/** Enseignements des périodes suivies par la promotion (ceux sans période restent proposés). */
+const promotionTeachings = computed(() => {
+  const periodIds = new Set(periods.value.map((period) => period.id));
+  return teachings.value.filter((teaching) => {
+    // Sans liste de périodes, toLegacyTeaching range l'id de période dans `semester`
+    const periodId = teaching.period?.id ?? teaching.semester ?? teaching.trimester;
+    return periodId === null || periodIds.has(periodId);
+  });
+});
+
 watch(
   showPopup,
   (visible) => {
@@ -196,6 +233,15 @@ watch(
       void fetchRoomOptions();
       void fetchTeacherOptions();
     }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => popupData.value?.promotionId,
+  (promotionId) => {
+    periods.value = [];
+    if (promotionId) fetchPeriods(promotionId);
   },
   { immediate: true },
 );
@@ -241,6 +287,7 @@ const createSlot = async () => {
       durationMinutes: duration.value,
       courseType: selectedType.value,
       isEvaluation: isEvaluation.value,
+      isAutonomous: isAutonomous.value,
       isNeutralized: false,
       isReplaced: false,
       roomIds: selectedRoomIds.value,
@@ -269,7 +316,7 @@ const createSlot = async () => {
           <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>
           <TeachingSearchSelect
             v-model="selectedTeachingId"
-            :teachings="teachings"
+            :teachings="promotionTeachings"
             :loading="teachingsLoading"
           />
           <p v-if="teachingsError" class="text-xs text-rose-600 mt-1">{{ teachingsError }}</p>
@@ -428,6 +475,27 @@ const createSlot = async () => {
           <label for="isEvaluationAdd" class="text-sm font-medium text-gray-700 select-none"
             >Est une évaluation</label
           >
+        </div>
+
+        <!-- Autonomie -->
+        <div class="flex items-center gap-2">
+          <input
+            id="isAutonomousAdd"
+            v-model="isAutonomous"
+            type="checkbox"
+            name="is_autonomous"
+            :disabled="isEvaluation"
+            class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          />
+          <label
+            for="isAutonomousAdd"
+            :class="[
+              'text-sm font-medium select-none',
+              isEvaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
+            ]"
+          >
+            Autoriser un cours en autonomie
+          </label>
         </div>
 
         <!-- Info zone d'attente -->
