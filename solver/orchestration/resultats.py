@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
 
 from ortools.sat.python import cp_model
 
 from models.cours import Cours
+from models.enseignant import Enseignant
 from models.groupe import TypeGroupe
 from models.salle import Salle
 from orchestration.diagnostics import diagnostiquer_cours
@@ -23,7 +24,14 @@ from salles.jumelage import CODE_JUMELAGE
 FILE_NAME = os.environ.get("SOLVER_DEBUG_FILE", "")
 
 
-def evenement(c: Cours, id_jour: int, debut: str, fin: str, salle_ids: List[int]) -> Dict[str, Any]:
+def evenement(
+    c: Cours,
+    id_jour: int,
+    debut: str,
+    fin: str,
+    salle_ids: List[int],
+    enseignants: Optional[List[Enseignant]] = None,
+) -> Dict[str, Any]:
     """Cours placé, au format attendu par `writer.py`."""
     promotion_id = None
     group_id = None
@@ -44,9 +52,11 @@ def evenement(c: Cours, id_jour: int, debut: str, fin: str, salle_ids: List[int]
         elif groupe.type == TypeGroupe.PROMOTION:
             promotion_id = groupe.id
 
+    ens_list = enseignants if enseignants is not None else c.enseignants
+
     return {
         "slotId": c.id,  # Gardé pour compatibilité/debug
-        "teacherIds": [ens.id for ens in c.enseignants],
+        "teacherIds": [ens.id for ens in ens_list],
         "roomIds": salle_ids,
         "startTime": debut,
         "endTime": fin,
@@ -133,7 +143,7 @@ def _evenements_une_salle(
     modele: ModeleEdt, solver: cp_model.CpSolver, salles: List[Salle], cours_places: Set[int]
 ) -> List[Dict[str, Any]]:
     evenements: List[Dict[str, Any]] = []
-    for (id_cours, id_jour, start, salle_numero), var in modele.start_vars.items():
+    for (id_cours, id_jour, start, salle_numero, ens_tuple), var in modele.start_vars.items():
         if solver.Value(var) != 1:
             continue
         c: Cours = modele.cours[id_cours]
@@ -141,15 +151,17 @@ def _evenements_une_salle(
 
         debut = creneaux[start]
         fin = heure_fin(start, duree_en_creneaux(c.duree))
+        enseignants_choisis = list(ens_tuple)
+        noms = [e.nom_complet() for e in enseignants_choisis] if enseignants_choisis else c.nom_enseignants
         print(f"({c.code} - {c.nom_groupe}, "
-            f"{c.effectif} pers) avec {c.nom_enseignants} -> "
+            f"{c.effectif} pers) avec {noms} -> "
             f"{jours[id_jour].value} {debut}-{fin} ({salle_numero})")
 
         # Trouver l'ID de la salle à partir de son numéro
         salle_obj = next((s for s in salles if s.numero == salle_numero), None)
         salle_id = salle_obj.id if salle_obj else None
 
-        evenements.append(evenement(c, id_jour, debut, fin, [salle_id] if salle_id else []))
+        evenements.append(evenement(c, id_jour, debut, fin, [salle_id] if salle_id else [], enseignants_choisis))
     return evenements
 
 
@@ -158,7 +170,7 @@ def _evenements_jumeles(
 ) -> List[Dict[str, Any]]:
     """Cours jumelés : un seul événement, qui porte toutes ses salles."""
     evenements: List[Dict[str, Any]] = []
-    for (id_cours, id_jour, start), (depart, salles_choisies) in modele.jumelage_vars.items():
+    for (id_cours, id_jour, start, ens_tuple), (depart, salles_choisies) in modele.jumelage_vars.items():
         if solver.Value(depart) != 1:
             continue
         c = modele.cours[id_cours]
@@ -167,11 +179,13 @@ def _evenements_jumeles(
 
         debut = creneaux[start]
         fin = heure_fin(start, duree_en_creneaux(c.duree))
+        enseignants_choisis = list(ens_tuple)
+        noms = [e.nom_complet() for e in enseignants_choisis] if enseignants_choisis else c.nom_enseignants
         print(f"({c.code} - {c.nom_groupe}, "
-            f"{c.effectif} pers) avec {c.nom_enseignants} -> "
+            f"{c.effectif} pers) avec {noms} -> "
             f"{jours[id_jour].value} {debut}-{fin} (jumelé : {', '.join(s.numero for s in salles_prises)})")
 
-        evenements.append(evenement(c, id_jour, debut, fin, [s.id for s in salles_prises]))
+        evenements.append(evenement(c, id_jour, debut, fin, [s.id for s in salles_prises], enseignants_choisis))
     return evenements
 
 
