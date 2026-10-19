@@ -151,6 +151,49 @@ export class TeachingsService {
       where: { id: teachingId },
       select: { id: true },
     });
+
+    const slotTeachers = await this.prisma.slotTeacher.findMany({
+      where: { slot: { teachingId } },
+      select: {
+        teacherId: true,
+        slot: { select: { teachingId: true, courseType: true } },
+        teacher: {
+          select: {
+            id: true,
+            yearId: true,
+            userId: true,
+            user: { select: { acronym: true, firstName: true, lastName: true } },
+          },
+        },
+      },
+    });
+
+    if (slotTeachers.length > 0) {
+      const map = new Map<string, TeacherTeachingAssignment>();
+      for (const st of slotTeachers) {
+        const key = `${st.slot.teachingId}-${st.teacherId}-${st.slot.courseType}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            teacherId: st.teacherId,
+            teachingId: st.slot.teachingId,
+            courseType: st.slot.courseType,
+            hours: null,
+            teacher: {
+              id: st.teacher.id,
+              userId: st.teacher.userId,
+              acronym: st.teacher.user.acronym,
+              firstName: st.teacher.user.firstName,
+              lastName: st.teacher.user.lastName,
+            },
+          });
+        }
+      }
+      return Array.from(map.values()).sort((a, b) => {
+        if (a.courseType !== b.courseType) return a.courseType.localeCompare(b.courseType);
+        return (a.teacher?.lastName ?? '').localeCompare(b.teacher?.lastName ?? '');
+      });
+    }
+
     const links = await this.prisma.teacherTeaching.findMany({
       where: { teachingId },
       include: {
@@ -176,8 +219,52 @@ export class TeachingsService {
     }));
   }
 
-  /** Tous les rattachements enseignants-enseignements d'une année. */
+  /** Tous les rattachements enseignants-enseignements d'une année extraits du prévisionnel. */
   async allYearAssignments(yearId: number): Promise<TeacherTeachingAssignment[]> {
+    const slotTeachers = await this.prisma.slotTeacher.findMany({
+      where: { slot: { teaching: { yearId } } },
+      select: {
+        teacherId: true,
+        slot: { select: { teachingId: true, courseType: true } },
+        teacher: {
+          select: {
+            id: true,
+            yearId: true,
+            userId: true,
+            user: { select: { acronym: true, firstName: true, lastName: true } },
+          },
+        },
+      },
+    });
+
+    if (slotTeachers.length > 0) {
+      const map = new Map<string, TeacherTeachingAssignment>();
+      for (const st of slotTeachers) {
+        const key = `${st.slot.teachingId}-${st.teacherId}-${st.slot.courseType}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            teacherId: st.teacherId,
+            teachingId: st.slot.teachingId,
+            courseType: st.slot.courseType,
+            hours: null,
+            teacher: {
+              id: st.teacher.id,
+              userId: st.teacher.userId,
+              acronym: st.teacher.user.acronym,
+              firstName: st.teacher.user.firstName,
+              lastName: st.teacher.user.lastName,
+            },
+          });
+        }
+      }
+      return Array.from(map.values()).sort((a, b) => {
+        if (a.teachingId !== b.teachingId) return a.teachingId - b.teachingId;
+        const nameA = a.teacher?.lastName ?? '';
+        const nameB = b.teacher?.lastName ?? '';
+        return nameA.localeCompare(nameB);
+      });
+    }
+
     const rows = await this.prisma.teacherTeaching.findMany({
       where: { teaching: { yearId } },
       include: {
