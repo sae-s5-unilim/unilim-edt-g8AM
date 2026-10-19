@@ -346,13 +346,15 @@ function handleSelectGroup(group: string) {
 .group-selector__button--subgroup {
   font-size: 0.8125rem;
   padding: 0.4rem 0.875rem;
-  background: #f9fafb;
-  border-color: #d1d5db;
-  color: #6b7280;
+  background: white;
+  border-color: #e5e7eb;
+  color: #374151;
 }
 
 .group-selector__button--subgroup:hover {
-  background: rgb(228, 226, 226);
+  border-color: black;
+  background: rgb(197, 195, 195);
+  color: black;
 }
 
 .group-selector__button--active {
