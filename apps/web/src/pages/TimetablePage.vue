@@ -1472,6 +1472,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :external-dragged-event="externalDraggedEvent"
               :group-rows="groupRows"
               @event-drop="handleEventDrop"
+              @placement-refused="placementError = $event"
               @refresh="loadEventsForSelection"
             />
             <HorizontalTimetableGrid
@@ -1484,6 +1485,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :is-edit-mode="isEditMode"
               :external-dragged-event="externalDraggedEvent"
               @event-drop="handleEventDrop"
+              @placement-refused="placementError = $event"
               @refresh="loadEventsForSelection"
             />
           </div>

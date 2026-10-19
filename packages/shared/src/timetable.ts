@@ -153,9 +153,14 @@ export type PlacementOptionsQuery = z.infer<typeof placementOptionsQuerySchema>;
 /**
  * Matrice des créneaux où un cours peut être posé dans la semaine.
  * Indexé par jour (0 = Lundi à 5 = Samedi), puis heure « HH:MM » -> booléen.
+ *
+ * `reasons` explique, avec le même index, pourquoi un créneau est refusé : une phrase qui nomme
+ * la première règle enfreinte (enseignant occupé, salle prise, pause déjeuner...). Un créneau
+ * disponible n'y figure pas.
  */
 export const placementOptionsResponseSchema = z.object({
   availability: z.record(z.coerce.number(), z.record(z.string(), z.boolean())),
+  reasons: z.record(z.coerce.number(), z.record(z.string(), z.string())),
   duration: z.number().int().positive(),
 });
 export type PlacementOptionsResponse = z.infer<typeof placementOptionsResponseSchema>;

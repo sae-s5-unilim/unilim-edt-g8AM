@@ -306,12 +306,34 @@ export class TimetableService {
           })
         : [];
 
+    // Noms lisibles, pour expliquer pourquoi un créneau est refusé.
+    const [teachers, rooms] = await Promise.all([
+      targetTeacherIds.length > 0
+        ? this.prisma.teacher.findMany({
+            where: { id: { in: targetTeacherIds } },
+            select: { id: true, user: { select: { acronym: true } } },
+          })
+        : [],
+      targetRoomIds.length > 0
+        ? this.prisma.room.findMany({
+            where: { id: { in: targetRoomIds } },
+            select: { id: true, name: true },
+          })
+        : [],
+    ]);
+    const teacherName = (id: number) =>
+      teachers.find((t) => t.id === id)?.user.acronym ?? 'Un enseignant';
+    const roomName = (id: number) => rooms.find((r) => r.id === id)?.name ?? 'une salle';
+
     const availability: Record<number, Record<string, boolean>> = {};
+    const reasons: Record<number, Record<string, string>> = {};
 
     for (let dayIndex = 0; dayIndex < EVALUATED_WEEKDAYS.length; dayIndex++) {
       const weekday = EVALUATED_WEEKDAYS[dayIndex]!;
       const dayAvailability: Record<string, boolean> = {};
+      const dayReasons: Record<string, string> = {};
       availability[dayIndex] = dayAvailability;
+      reasons[dayIndex] = dayReasons;
 
       const isSaturday = dayIndex === 5;
       const dayClosingMinutes = isSaturday ? 12 * 60 : 19 * 60 + 30;
@@ -345,9 +367,21 @@ export class TimetableService {
           const startMinutes = hour * 60 + minute;
           const endMinutes = startMinutes + duration;
 
+          // Un créneau refusé garde la première règle enfreinte : c'est celle qu'on explique.
+          const refuse = (message: string) => {
+            dayAvailability[timeStr] = false;
+            dayReasons[timeStr] = message;
+          };
+          const overlaps = (other: { start: number; end: number }) =>
+            Math.max(startMinutes, other.start) < Math.min(endMinutes, other.end);
+
           // 1. Horaires de l'établissement
           if (startMinutes < 8 * 60 || endMinutes > dayClosingMinutes) {
-            dayAvailability[timeStr] = false;
+            refuse(
+              isSaturday
+                ? 'Le cours finirait après la fermeture de l’établissement le samedi (12 h).'
+                : 'Le cours finirait après la fermeture de l’établissement (19 h 30).',
+            );
             continue;
           }
 
@@ -363,11 +397,13 @@ export class TimetableService {
                 end: endMinutes,
               })
             ) {
-              dayAvailability[timeStr] = false;
+              refuse(
+                'Les étudiants n’auraient plus une heure de pause déjeuner entre 12 h et 14 h.',
+              );
               continue;
             }
 
-            let teacherLunchConflict = false;
+            let teacherLunchConflict: number | null = null;
             for (const teacherId of targetTeacherIds) {
               const teacherExistingDayEntries = dayEntries
                 .filter((e) => e.teacherIds.includes(teacherId))
@@ -379,100 +415,90 @@ export class TimetableService {
                   end: endMinutes,
                 })
               ) {
-                teacherLunchConflict = true;
+                teacherLunchConflict = teacherId;
                 break;
               }
             }
-            if (teacherLunchConflict) {
-              dayAvailability[timeStr] = false;
+            if (teacherLunchConflict !== null) {
+              refuse(
+                `${teacherName(teacherLunchConflict)} n’aurait plus une heure de pause déjeuner entre 12 h et 14 h.`,
+              );
               continue;
             }
           }
 
           // 3. Conflits d'étudiants (pas de CM en même temps que TD/TP, etc.)
-          let hasStudentConflict = false;
-          for (const other of dayEntries) {
-            const timeOverlap =
-              Math.max(startMinutes, other.start) < Math.min(endMinutes, other.end);
-            if (timeOverlap && hasAudienceConflict(targetAudience, other.audience)) {
-              hasStudentConflict = true;
-              break;
-            }
-          }
-          if (hasStudentConflict) {
-            dayAvailability[timeStr] = false;
+          const studentConflict = dayEntries.some(
+            (other) => overlaps(other) && hasAudienceConflict(targetAudience, other.audience),
+          );
+          if (studentConflict) {
+            refuse(
+              'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
+            );
             continue;
           }
 
           // 4. Conflits d'enseignants (un enseignant ne peut pas avoir deux cours en même temps)
-          let hasTeacherConflict = false;
+          let busyTeacher: number | null = null;
           for (const other of dayEntries) {
-            const timeOverlap =
-              Math.max(startMinutes, other.start) < Math.min(endMinutes, other.end);
-            if (timeOverlap && targetTeacherIds.some((id) => other.teacherIds.includes(id))) {
-              hasTeacherConflict = true;
+            if (!overlaps(other)) continue;
+            const shared = targetTeacherIds.find((id) => other.teacherIds.includes(id));
+            if (shared !== undefined) {
+              busyTeacher = shared;
               break;
             }
           }
-          if (hasTeacherConflict) {
-            dayAvailability[timeStr] = false;
+          if (busyTeacher !== null) {
+            refuse(`${teacherName(busyTeacher)} a déjà un cours à ce moment.`);
             continue;
           }
 
           // 5. Conflits de salles
-          let hasRoomConflict = false;
+          let busyRoom: number | null = null;
           if (targetRoomIds.length > 0) {
             for (const other of dayEntries) {
-              const timeOverlap =
-                Math.max(startMinutes, other.start) < Math.min(endMinutes, other.end);
-              if (timeOverlap && targetRoomIds.some((id) => other.roomIds.includes(id))) {
-                hasRoomConflict = true;
+              if (!overlaps(other)) continue;
+              const shared = targetRoomIds.find((id) => other.roomIds.includes(id));
+              if (shared !== undefined) {
+                busyRoom = shared;
                 break;
               }
             }
           }
-          if (hasRoomConflict) {
-            dayAvailability[timeStr] = false;
+          if (busyRoom !== null) {
+            refuse(`La salle ${roomName(busyRoom)} est déjà occupée à ce moment.`);
             continue;
           }
 
           // 6. Indisponibilités des enseignants
-          let hasTeacherUnavailability = false;
+          let unavailableTeacher: number | null = null;
           for (const teacherId of targetTeacherIds) {
             const rules = teacherAvailabilities.filter(
               (r) => r.teacherId === teacherId && r.weekday === weekday && r.nature === 'STRICT',
             );
-            for (const range of toUnavailableRanges(rules)) {
-              if (Math.max(startMinutes, range.start) < Math.min(endMinutes, range.end)) {
-                hasTeacherUnavailability = true;
-                break;
-              }
+            if (toUnavailableRanges(rules).some(overlaps)) {
+              unavailableTeacher = teacherId;
+              break;
             }
-            if (hasTeacherUnavailability) break;
           }
-          if (hasTeacherUnavailability) {
-            dayAvailability[timeStr] = false;
+          if (unavailableTeacher !== null) {
+            refuse(`${teacherName(unavailableTeacher)} est indisponible à ce moment.`);
             continue;
           }
 
           // 7. Indisponibilités des salles
-          let hasRoomUnavailability = false;
-          if (targetRoomIds.length > 0) {
-            for (const roomId of targetRoomIds) {
-              const rules = roomAvailabilities.filter(
-                (r) => r.roomId === roomId && r.weekday === weekday && r.nature === 'STRICT',
-              );
-              for (const range of toUnavailableRanges(rules)) {
-                if (Math.max(startMinutes, range.start) < Math.min(endMinutes, range.end)) {
-                  hasRoomUnavailability = true;
-                  break;
-                }
-              }
-              if (hasRoomUnavailability) break;
+          let unavailableRoom: number | null = null;
+          for (const roomId of targetRoomIds) {
+            const rules = roomAvailabilities.filter(
+              (r) => r.roomId === roomId && r.weekday === weekday && r.nature === 'STRICT',
+            );
+            if (toUnavailableRanges(rules).some(overlaps)) {
+              unavailableRoom = roomId;
+              break;
             }
           }
-          if (hasRoomUnavailability) {
-            dayAvailability[timeStr] = false;
+          if (unavailableRoom !== null) {
+            refuse(`La salle ${roomName(unavailableRoom)} est indisponible à ce moment.`);
             continue;
           }
 
@@ -483,6 +509,7 @@ export class TimetableService {
 
     return {
       availability,
+      reasons,
       duration,
     };
   }
