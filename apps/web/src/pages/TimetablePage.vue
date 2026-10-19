@@ -394,7 +394,7 @@ const findSelectedEntity = (selection: string | null) => {
   const promoMatch = selection.match(PROMO_VALUE_REGEX);
   if (promoMatch) {
     const label = promoMatch[1];
-    const year = yearGroups.value.find((y) => y.label === label);
+    const year = yearGroups.value.find((y) => y.label === label || y.id.toString() === label);
     if (year) return { type: 'promotion', id: year.id };
   }
 
@@ -518,7 +518,10 @@ const selectedPromoLabel = computed(() => {
   }
 
   const matches = selectedGroup.value.match(PROMO_VALUE_REGEX);
-  return matches ? matches[1] : null;
+  if (!matches) return null;
+  const raw = matches[1];
+  const year = yearGroups.value.find((y) => y.label === raw || y.id.toString() === raw);
+  return year?.label ?? raw;
 });
 
 const selectedGroupId = computed(() => {
@@ -552,7 +555,10 @@ const selectedPromoGroups = computed(() => {
     return [];
   }
 
-  const promo = yearGroups.value.find((year) => year.label === selectedPromoLabel.value);
+  const promo = yearGroups.value.find(
+    (year) =>
+      year.label === selectedPromoLabel.value || year.id.toString() === selectedPromoLabel.value,
+  );
 
   return promo?.groups ?? [];
 });
@@ -567,7 +573,13 @@ const selectedGroupYearLabel = computed(() => {
   }
 
   if (isPromoSelection.value) {
-    return yearGroups.value.find((year) => year.label === selectedPromoLabel.value)?.label ?? null;
+    return (
+      yearGroups.value.find(
+        (year) =>
+          year.label === selectedPromoLabel.value ||
+          year.id.toString() === selectedPromoLabel.value,
+      )?.label ?? null
+    );
   }
 
   const groupId = selectedGroupId.value;
