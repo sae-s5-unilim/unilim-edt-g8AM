@@ -3,8 +3,7 @@ Tests de caractérisation de `do_generation` : ils figent le comportement actuel
 les autres tests ne couvrent pas (cours déjà placés, format d'un événement, limite d'heures des
 enseignants, préférences), pour qu'un découpage du code ne le change pas sans qu'on le voie.
 
-Ils décrivent ce que fait le solveur aujourd'hui, pas forcément ce qu'il devrait faire : la limite
-d'heures, par exemple, fait échouer toute la génération (#220).
+Ils décrivent ce que fait le solveur aujourd'hui, pas forcément ce qu'il devrait faire.
 """
 
 from __future__ import annotations
@@ -99,16 +98,15 @@ def test_un_cours_deja_place_est_rendu_tel_quel_et_bloque_son_enseignant() -> No
     assert (par_cours[2]["dayIndex"], par_cours[2]["startTime"], par_cours[2]["endTime"]) == (0, "10:00", "12:00")
 
 
-def test_la_limite_hebdomadaire_d_un_enseignant_fait_echouer_toute_la_generation() -> None:
-    # 8 cours de 2 h pour un enseignant-chercheur limité à 15 h.
+def test_la_limite_hebdomadaire_laisse_de_cote_seulement_les_cours_en_trop() -> None:
+    # 8 cours de 2 h pour un enseignant-chercheur limité à 15 h : 7 tiennent, 1 est refusé (#220).
     chercheur = Enseignant(9, "RCH", "Nom", "Prénom", status="RESEARCHER")
     liste = [cours(i, duree=2.0, enseignant=chercheur) for i in range(1, 9)]
 
     resultat = generer(liste)
 
-    assert resultat["events"] == []
-    assert sorted(e["slotId"] for e in resultat["errors"]) == list(range(1, 9))
-    assert {e["code"] for e in resultat["errors"]} == {"GLOBAL_CONFLICT"}
+    assert len(resultat["events"]) == 7
+    assert len(resultat["errors"]) == 1
 
 
 def test_sans_limite_hebdomadaire_tous_les_cours_sont_places() -> None:

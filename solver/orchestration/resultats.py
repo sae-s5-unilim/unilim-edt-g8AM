@@ -12,10 +12,10 @@ from models.cours import Cours
 from models.groupe import TypeGroupe
 from models.salle import Salle
 from orchestration.diagnostics import diagnostiquer_cours
-from orchestration.grid import HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, heure_fin, heure_fin_bornee, jours
-from orchestration.model import CoursFixe, ModeleEdt
+from orchestration.grille import HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, heure_fin, heure_fin_bornee, jours
+from orchestration.indisponibilites import Indisponibilites
+from orchestration.modele import CoursFixe, ModeleEdt
 from orchestration.options import Options
-from orchestration.unavailabilities import Indisponibilites
 from salles.jumelage import CODE_JUMELAGE
 
 # Trace de mise au point : un fichier n'est écrit que si SOLVER_DEBUG_FILE le demande.

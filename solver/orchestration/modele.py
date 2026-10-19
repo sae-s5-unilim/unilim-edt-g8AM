@@ -15,7 +15,7 @@ from ortools.sat.python import cp_model
 
 from models.cours import Cours
 from models.salle import Salle
-from orchestration.grid import CRANEAUX_COUNT
+from orchestration.grille import CRANEAUX_COUNT
 
 # Occupations : (jour, salle), (enseignant, jour) ou (groupe, jour) -> une liste de variables par créneau.
 Occupation = DefaultDict[Tuple[Any, Any], List[List[cp_model.IntVar]]]

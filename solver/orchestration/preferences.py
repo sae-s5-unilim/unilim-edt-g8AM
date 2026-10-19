@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, List
 
 from models.cours import Cours
-from orchestration.grid import (
+from orchestration.grille import (
     CRANEAUX_COUNT,
     ID_JEUDI,
     INDICES_APREM,
@@ -13,15 +13,19 @@ from orchestration.grid import (
     INDICES_MATIN,
     INDICES_TARDIFS,
 )
-from orchestration.model import ModeleEdt, Penalites
+from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
-
+########################
 # Poids de chaque pénalité dans l'objectif. Négatif : la situation est récompensée.
-POIDS_JUMELAGE = 100
+########################
+# Un cours non placé coûte plus que toutes les autres pénalités qu'il pourrait recevoir une fois
+# placé (au pire quelques centaines de points) : le solveur place tout ce qui peut l'être (#220).
+POIDS_COURS_NON_PLACE = 10_000
 POIDS_TARDIFS = 10
 POIDS_DEBUT = -5
 POIDS_TROUS = 3
+POIDS_JUMELAGE = 100
 POIDS_JEUDI_APREM = 8
 POIDS_CM_MATIN = -10
 # Plage souhaitée (indisponibilité de nature FLEXIBLE) : évitée si possible. Poids fixe, non réglable.
@@ -56,6 +60,14 @@ def ajouter_penalites_trous(modele: ModeleEdt, options: Options) -> None:
         if start_idx + 1 < CRANEAUX_COUNT and (course_id, day_idx, start_idx + 1) not in modele.course_day_start_map:
             modele.penalites.trous.extend(vars_list)
 
+def cours_non_places(modele: ModeleEdt) -> List[Any]:
+    """Pour chaque cours à placer : 1 - (somme de ses départs), qui vaut 1 s'il n'est pas placé."""
+    fixed_course_ids = modele.fixed_course_ids
+    return [
+        1 - sum(vars_list)
+        for id_cours, vars_list in enumerate(modele.course_assignments)
+        if id_cours not in fixed_course_ids and vars_list
+    ]
 
 def construire_objectif(modele: ModeleEdt, options: Options) -> None:
     print("Ajout des préférences...")
@@ -75,7 +87,8 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
 
     p = modele.penalites
     modele.model.Minimize(
-        POIDS_JUMELAGE * sum(p.jumelage)
+        POIDS_COURS_NON_PLACE * sum(cours_non_places(modele))
+        + POIDS_JUMELAGE * sum(p.jumelage)
         + POIDS_PREFERENCE_NON_AMPHI * sum(p.amphi)
         + sum(p.surplus_capacite)
         + POIDS_TARDIFS * sum(p.tardifs)

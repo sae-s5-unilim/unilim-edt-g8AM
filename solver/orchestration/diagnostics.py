@@ -7,9 +7,9 @@ from typing import List, Tuple
 from models.cours import Cours
 from models.jours import Jour
 from models.salle import Salle
-from orchestration.grid import MOTIF_DUREE_INVALIDE, creneaux, duree_en_creneaux, jours, pause_interdite
+from orchestration.grille import MOTIF_DUREE_INVALIDE, creneaux, duree_en_creneaux, jours, pause_interdite
+from orchestration.indisponibilites import Indisponibilites, plage_touche
 from orchestration.options import Options
-from orchestration.unavailabilities import Indisponibilites, plage_touche
 from salles.jumelage import est_jumele
 from salles.optimisation import est_promotion_complete, est_un_amphi
 
