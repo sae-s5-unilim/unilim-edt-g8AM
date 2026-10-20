@@ -107,13 +107,50 @@ describe('TimetableService', () => {
       expect(options.availability[5]?.['11:30']).toBe(false);
       expect(options.availability[5]?.['12:00']).toBeUndefined();
     });
+
+    it('explique chaque créneau refusé par la première règle enfreinte, et seulement eux', async () => {
+      const options = await service.placementOptions(10, 1);
+
+      expect(options.reasons[0]?.['12:30']).toBe(
+        'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
+      );
+      expect(options.reasons[5]?.['11:30']).toBe(
+        'Le cours finirait après la fermeture de l’établissement le samedi (12 h).',
+      );
+      expect(options.reasons[0]?.['10:00']).toBeUndefined();
+    });
+
+    it('ne bloque que les indisponibilités strictes d’un enseignant', async () => {
+      prisma.timetableEntry.findUnique.mockResolvedValue({
+        ...target,
+        teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+      });
+      const rule = (nature: string, start: string, end: string) => ({
+        teacherId: 7,
+        weekday: 'TUESDAY',
+        kind: 'UNAVAILABLE',
+        nature,
+        startTime: time(start),
+        endTime: time(end),
+      });
+      prisma.teacherAvailability.findMany.mockResolvedValue([
+        rule('STRICT', '08:00', '10:00'),
+        rule('FLEXIBLE', '14:00', '16:00'),
+      ]);
+
+      const options = await service.placementOptions(10, 1);
+
+      expect(options.reasons[1]?.['08:00']).toBe('JDU est indisponible à ce moment.');
+      // Une plage flexible est un souhait : le placement manuel reste possible
+      expect(options.availability[1]?.['14:00']).toBe(true);
+    });
   });
 
   describe('update', () => {
     it('refuse une nouvelle durée qui supprime la pause déjeuner, en donnant la raison', async () => {
       // Avec 2 h 30, le TD finit à 12:30 : il ne reste que 30 min avant le CM de 13:00
       expect(await rejectionReasons(service.update(1, { durationMinutes: 150 }))).toEqual([
-        'les étudiants n’auraient plus 1 h de pause entre 12 h et 14 h',
+        'Les étudiants n’auraient plus une heure de pause déjeuner entre 12 h et 14 h.',
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -145,7 +182,7 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { durationMinutes: 60 }))).toEqual([
-        'l’enseignant JDU a déjà un cours sur ce créneau',
+        'JDU a déjà un cours à ce moment.',
       ]);
     });
 
@@ -164,7 +201,7 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { teacherIds: [8] }))).toEqual([
-        'l’enseignant XYZ a déjà un cours sur ce créneau',
+        'XYZ a déjà un cours à ce moment.',
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -184,8 +221,15 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { roomIds: [4] }))).toEqual([
-        'la salle B101 est déjà occupée sur ce créneau',
+        'La salle B101 est déjà occupée à ce moment.',
       ]);
+    });
+
+    it('ne revérifie pas le placement quand la modification n’y touche pas (#304)', async () => {
+      await service.update(1, { isEvaluation: true });
+
+      expect(prisma.timetableEntry.findUnique).not.toHaveBeenCalled();
+      expect(prisma.timetableEntry.update).toHaveBeenCalled();
     });
 
     it('accepte de remplacer un enseignant occupé par un enseignant libre', async () => {
