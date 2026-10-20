@@ -76,6 +76,9 @@ def write_timetable(
 
     `unplaced` : les cours que la génération n'a pas pu placer, avec leur motif. Ils sont
     enregistrés en attente (sans jour ni heure) pour ne pas être perdus de vue.
+    Un cours resté en place (verrouillé, ou déjà placé quand on complète l'existant) est déjà en
+    base tel que l'utilisateur l'a laissé : il compte parmi les cours placés, mais il n'est jamais
+    réécrit, pour ne pas écraser sa durée, ses salles ou ses enseignants.
     """
     unplaced = unplaced or []
     slot_ids = [
@@ -100,7 +103,7 @@ def write_timetable(
             if slot["promotion_id"] != promotion_id:
                 # Filet de sécurité : ne jamais écrire en dehors de la promotion demandée.
                 continue
-            if slot["is_locked"]:
+            if event.get("isFixed") or slot["is_locked"]:
                 written += 1
                 continue
 

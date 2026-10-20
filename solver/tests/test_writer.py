@@ -396,3 +396,39 @@ def test_un_cours_refuse_d_une_autre_promotion_n_est_pas_ecrit(conn: Any, tag: s
     )
 
     assert _entries(conn, data["weekId"], data["promotionB"]) == 0
+    
+
+def test_completer_ne_reecrit_pas_un_cours_deja_place(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    entry_id = _entree(conn, data, slot_id, locked=False)
+
+    # Le solveur rend le cours resté en place, avec les salles et la durée du prévisionnel.
+    placed = write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [
+            {
+                "slotId": slot_id,
+                "dayIndex": 0,
+                "startTime": "08:00",
+                "roomIds": [],
+                "teacherIds": [],
+                "isFixed": True,
+            }
+        ],
+        replace=False,
+    )
+
+    assert placed == 1
+    with conn.cursor() as cur:
+        cur.execute("SELECT duration_minutes FROM timetable_entries WHERE id = %s", (entry_id,))
+        duree = cur.fetchone()["duration_minutes"]
+        cur.execute(
+            "SELECT room_id FROM timetable_entry_rooms WHERE timetable_entry_id = %s", (entry_id,)
+        )
+        salles = [row["room_id"] for row in cur.fetchall()]
+
+    assert duree == 90
+    assert salles == [data["roomId"]]

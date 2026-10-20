@@ -120,6 +120,18 @@ def test_un_cours_place_non_verrouille_est_replace_en_repartant_de_zero(conn: An
     assert cours.heure_debut is None
 
 
+def test_completer_l_existant_garde_les_choix_reels_d_un_cours_place(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    _entree(conn, data, slot_id, locked=False)
+
+    [cours] = load_courses(conn, data["weekId"], data["promotionA"], keep_placed=True)
+
+    # Pas les 2 h ni les salles possibles du prévisionnel : la durée et la salle du cours placé.
+    assert (cours.id_jour, cours.heure_debut, cours.duree) == (0, "08:00", 1.5)
+    assert [salle.id for salle in cours.salles_requises or []] == [data["roomId"]]
+
+
 def test_tp_requiert_des_ordinateurs_par_defaut() -> None:
     from repository import _requires_computers
 
