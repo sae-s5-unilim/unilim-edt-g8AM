@@ -5,6 +5,7 @@ import {
   type Generation,
   type Teacher,
   type TimetableEntry,
+  type WaitingCounts,
 } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
@@ -1448,6 +1449,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
         v-model="activeGroup"
         :years="yearGroups"
         :loading="loading"
+        :waiting-counts="waitingCounts"
         :custom-badge="teacherBadgeLabel"
       >
         <template #actions>

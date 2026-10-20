@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Availability } from '@unilim-edt/shared';
+import type { Availability, TimetableEntry } from '@unilim-edt/shared';
 import { fromLegacyAvailability, groupAvailabilitiesToLegacy, toLegacyEdtEvent } from './adapters';
 
 describe('adapters - availabilities', () => {
@@ -171,6 +171,7 @@ describe('adapters - availabilities', () => {
       isAutonomous: false,
       isReplaced: false,
       isLocked: false,
+      unplacedReason: null,
       rooms: [],
       teachers: [],
     };

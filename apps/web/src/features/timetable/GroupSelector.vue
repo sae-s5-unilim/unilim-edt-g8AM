@@ -16,6 +16,8 @@ const props = defineProps<{
   years: EdtYearGroups[];
   modelValue: string | null;
   loading?: boolean;
+  /** Cours en attente de la semaine affichée, par public : une pastille par bouton concerné. */
+  waitingCounts?: WaitingCounts | null;
   customBadge?: string | null;
 }>();
 
