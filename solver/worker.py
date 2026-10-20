@@ -189,7 +189,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
     raw_errors = result.get("errors", [])
 
     course_types = {course.id: course.type for course in courses}
-    placed = writer_write(conn, week_id, promotion_id, events, replace=from_scratch)
+    placed = writer_write(conn, week_id, promotion_id, events, raw_errors, replace=from_scratch)
     finish(
         conn,
         generation_id,
@@ -210,11 +210,12 @@ def writer_write(
     week_id: int,
     promotion_id: int,
     events: List[Dict[str, Any]],
+    unplaced: List[Dict[str, Any]],
     replace: bool,
 ) -> int:
-    """Écrit l'emploi du temps dans une transaction : tout ou rien."""
+    """Écrit l'emploi du temps et les cours restés en attente dans une transaction : tout ou rien."""
     try:
-        placed = write_timetable(conn, week_id, promotion_id, events, replace)
+        placed = write_timetable(conn, week_id, promotion_id, events, replace, unplaced)
         conn.commit()
         return placed
     except Exception:

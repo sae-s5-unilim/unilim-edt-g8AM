@@ -8,7 +8,7 @@ import {
 } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
-import { getEdtGroups, getEdtWeeks } from '@/services/timetableService';
+import { getEdtGroups, getEdtWeeks, getWaitingCounts } from '@/services/timetableService';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
@@ -98,6 +98,8 @@ type EventDropPayload = {
 
 const isEditMode = ref(false);
 const stagedEvents = ref<EdtEvent[]>([]);
+// Pastilles du sélecteur : cours en attente de la semaine, par public.
+const waitingCounts = ref<WaitingCounts | null>(null);
 const externalDraggedEvent = ref<EdtEvent | null>(null);
 const placementError = ref<string | null>(null);
 
@@ -650,6 +652,22 @@ async function loadEventsForSelection() {
     stagedEvents.value = [];
   } finally {
     loading.value = false;
+  }
+  // Rechargées avec les cours : génération, déplacement et remise en attente passent tous ici.
+  await loadWaitingCounts();
+}
+
+async function loadWaitingCounts() {
+  const weekId = selectedWeekId.value;
+  if (!weekId) {
+    waitingCounts.value = null;
+    return;
+  }
+  try {
+    waitingCounts.value = await getWaitingCounts(weekId);
+  } catch (error) {
+    console.error('Erreur lors du chargement des cours en attente :', error);
+    waitingCounts.value = null;
   }
 }
 
@@ -1788,6 +1806,13 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 <div class="text-xs text-slate-600 mb-2">
                   <span class="font-medium">Salle:</span> {{ event.salle || 'Non assignée' }}
                 </div>
+                <p
+                  v-if="event.unplaced_reason"
+                  class="text-xs text-amber-800 bg-amber-50 rounded px-1.5 py-1 mb-2"
+                  title="Motif donné par la dernière génération"
+                >
+                  {{ event.unplaced_reason }}
+                </p>
                 <div class="text-xs text-slate-500 flex gap-1 flex-wrap">
                   <span
                     v-for="g in Array.isArray(event.cible) ? event.cible : [event.cible]"

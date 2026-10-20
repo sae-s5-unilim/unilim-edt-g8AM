@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import type { WaitingCounts } from '@unilim-edt/shared';
 import type { EdtYearGroups } from '@/types/models/edt';
 import {
   buildGroupValue,
@@ -17,6 +18,9 @@ const props = defineProps<{
   loading?: boolean;
   customBadge?: string | null;
 }>();
+
+const waitingFor = (kind: keyof WaitingCounts, id: number): number =>
+  props.waitingCounts?.[kind][String(id)] ?? 0;
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: string | null): void;
@@ -247,6 +251,13 @@ function handleSelectGroup(group: string) {
                 @click="handleSelectGroup(buildPromoValue(year.label))"
               >
                 Promo entière
+                <span
+                  v-if="waitingFor('promotions', year.id) > 0"
+                  class="group-selector__waiting"
+                  :title="`${waitingFor('promotions', year.id)} cours en attente de placement`"
+                >
+                  {{ waitingFor('promotions', year.id) }}
+                </span>
               </button>
             </div>
 
@@ -262,6 +273,13 @@ function handleSelectGroup(group: string) {
                   @click="handleSelectGroup(buildGroupValue(item.id))"
                 >
                   {{ item.name }}
+                  <span
+                    v-if="waitingFor('groups', item.id) > 0"
+                    class="group-selector__waiting"
+                    :title="`${waitingFor('groups', item.id)} cours en attente de placement`"
+                  >
+                    {{ waitingFor('groups', item.id) }}
+                  </span>
                 </button>
 
                 <template v-if="item.type === 'group' && item.subgroups?.length > 0">
@@ -277,6 +295,13 @@ function handleSelectGroup(group: string) {
                     @click="handleSelectGroup(buildSubgroupValue(subgroup.id))"
                   >
                     {{ subgroup.name }}
+                    <span
+                      v-if="waitingFor('subgroups', subgroup.id) > 0"
+                      class="group-selector__waiting"
+                      :title="`${waitingFor('subgroups', subgroup.id)} cours en attente de placement`"
+                    >
+                      {{ waitingFor('subgroups', subgroup.id) }}
+                    </span>
                   </button>
                 </template>
 
@@ -290,6 +315,13 @@ function handleSelectGroup(group: string) {
                   @click="handleSelectGroup(buildSubgroupValue(item.id))"
                 >
                   {{ item.name }}
+                  <span
+                    v-if="waitingFor('subgroups', item.id) > 0"
+                    class="group-selector__waiting"
+                    :title="`${waitingFor('subgroups', item.id)} cours en attente de placement`"
+                  >
+                    {{ waitingFor('subgroups', item.id) }}
+                  </span>
                 </button>
               </template>
             </div>
@@ -322,6 +354,19 @@ function handleSelectGroup(group: string) {
 </template>
 
 <style scoped>
+.group-selector__waiting {
+  margin-left: 0.375rem;
+  padding: 0 0.375rem;
+  min-width: 1.25rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
 .group-selector__button {
   display: inline-flex;
   align-items: center;

@@ -6,6 +6,7 @@ import { getSlotTypes } from '@/services/displayService';
 import type { EdtEvent } from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
 import { teacherFullNames } from './teacherNames';
+import { buildGridTemplateColumns } from './gridColumns';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import type { CalendarContent } from '@/types/models/calendars';
@@ -16,13 +17,6 @@ const START_HOUR = 8;
 const END_HOUR = 20;
 const SLOT_MINUTES = 30;
 const SLOT_HEIGHT = 28;
-/**
- * Largeur minimale d'un cours, en pixels. Quand plusieurs groupes ont cours en même temps, leurs
- * cours se partagent la colonne du jour : sans plancher, une promotion entière donnait des
- * lamelles de quinze pixels où le texte s'empilait lettre par lettre (#181). La colonne s'élargit
- * donc avec le nombre de cours en parallèle, et la grille défile horizontalement si besoin.
- */
-const MIN_EVENT_WIDTH = 88;
 
 interface SlotType {
   id: number;
@@ -366,15 +360,9 @@ const dayColumns = computed(() => {
   });
 });
 
-/**
- * Colonnes de la grille : l'heure à gauche, puis un jour par colonne. Un jour chargé réclame plus
- * de place qu'un jour vide, sinon ses cours deviennent illisibles.
- */
-const gridTemplateColumns = computed(
-  () =>
-    `56px ${dayColumns.value
-      .map((column) => `minmax(${Math.max(100, column.lanes * MIN_EVENT_WIDTH)}px, 1fr)`)
-      .join(' ')}`,
+/** Colonnes de la grille, toutes les journées à la même largeur (voir `gridColumns.ts`). */
+const gridTemplateColumns = computed(() =>
+  buildGridTemplateColumns(dayColumns.value.map((column) => column.lanes)),
 );
 
 function parseTimeToMinutes(time: string | undefined): number {

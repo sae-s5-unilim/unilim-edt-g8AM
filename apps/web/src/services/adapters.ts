@@ -242,6 +242,7 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
     is_replaced: entry.isReplaced,
     is_autonomous: entry.isAutonomous,
     is_locked: entry.isLocked,
+    unplaced_reason: entry.unplacedReason,
     type: entry.courseType,
     rooms,
     teachers,

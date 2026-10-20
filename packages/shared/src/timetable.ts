@@ -54,6 +54,8 @@ export interface TimetableEntry {
   isAutonomous: boolean;
   /** La génération automatique ne déplace pas ce cours et ne l'efface pas. */
   isLocked: boolean;
+  /** Pourquoi la génération n'a pas pu le placer ; null s'il est placé ou mis en attente à la main. */
+  unplacedReason: string | null;
   isReplaced: boolean;
   rooms: TimetableRoom[];
   teachers: TimetableTeacher[];
@@ -186,3 +188,15 @@ export const placementOptionsResponseSchema = z.object({
   duration: z.number().int().positive(),
 });
 export type PlacementOptionsResponse = z.infer<typeof placementOptionsResponseSchema>;
+
+/**
+ * `GET /api/weeks/:weekId/waiting-counts` : nombre de cours en attente (sans jour ni heure)
+ * d'une semaine, par public. Chaque cours est compté une seule fois, sur son propre public :
+ * un cours de groupe ne compte ni pour sa promotion, ni pour ses sous-groupes.
+ * Clés : identifiant du public ; un public absent n'a aucun cours en attente.
+ */
+export interface WaitingCounts {
+  promotions: Record<string, number>;
+  groups: Record<string, number>;
+  subgroups: Record<string, number>;
+}
