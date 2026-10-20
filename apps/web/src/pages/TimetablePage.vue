@@ -1525,7 +1525,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               @click="regenerateEdt"
             >
               <span v-if="!(generating || regenerating)">Regénérer l'EDT</span>
-              <span v-else>Régénération en cours…</span>
+              <span v-else>Placer les cours en attente/absents</span>
             </button>
 
             <div

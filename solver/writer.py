@@ -70,8 +70,9 @@ def write_timetable(
     d'écrire, sauf les cours verrouillés. Sinon, les cours déjà placés sont conservés et seuls
     les nouveaux s'ajoutent.
 
-    Un cours verrouillé est déjà en base tel que l'utilisateur l'a figé : il compte parmi les
-    cours placés, mais il n'est jamais réécrit.
+    Un cours resté en place (verrouillé, ou déjà placé quand on complète l'existant) est déjà en
+    base tel que l'utilisateur l'a laissé : il compte parmi les cours placés, mais il n'est jamais
+    réécrit, pour ne pas écraser sa durée, ses salles ou ses enseignants.
     """
     slot_ids = [event["slotId"] for event in events if event.get("slotId") is not None]
     slots = _slots_by_id(conn, slot_ids)
@@ -93,7 +94,7 @@ def write_timetable(
             if slot["promotion_id"] != promotion_id:
                 # Filet de sécurité : ne jamais écrire en dehors de la promotion demandée.
                 continue
-            if slot["is_locked"]:
+            if event.get("isFixed") or slot["is_locked"]:
                 written += 1
                 continue
 
