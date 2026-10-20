@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-20 (`fix/durees-cours` à b2e7838). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -25,10 +25,16 @@
 - Ajout à la main : `POST /weeks/:weekId/timetable-entries` ; déplacement possible :
   `GET /weeks/:weekId/placement-options` ; vérification d'un créneau :
   `POST /slots/check-availability`.
-- Les journées vont de 8 h à 19 h 30 et les créneaux se calent sur 30 minutes (une durée qui n'est
-  pas un multiple de 30 min est arrondie au créneau supérieur).
+- Les journées vont de 8 h à 19 h 30 et les créneaux se calent sur 30 minutes. L'API refuse une
+  durée qui n'est pas un multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
+- `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
+  les enseignants ou les salles, **avec les valeurs envoyées** et non celles en base. Une modification
+  qui n'y touche pas (cocher « évaluation ») n'est pas revérifiée. Un refus répond 400 avec une phrase
+  par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
+  viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
+- Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
 - Les heures dues et l'export des heures enseignants se calculent en **équivalent TD**
   (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer

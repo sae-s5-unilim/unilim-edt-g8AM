@@ -7,7 +7,11 @@ import {
   type TimetableEntry,
   type UpdateTimetableEntry,
 } from '@unilim-edt/shared';
-import { toUnavailableRanges } from '../../common/availability';
+import {
+  type AvailabilityRule,
+  type MinuteRange,
+  toUnavailableRanges,
+} from '../../common/availability';
 import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { Weekday } from '../../generated/prisma/enums';
@@ -29,6 +33,15 @@ const ENTRY_INCLUDE = {
     },
   },
 } satisfies Prisma.TimetableEntryInclude;
+
+/** Pas de la grille : un cours commence et dure par tranches de 30 min. */
+const SLOT_MINUTES = 30;
+/** Ouverture de l'établissement (08:00), tous les jours. */
+const OPENING_MINUTES = 8 * 60;
+/** Fermeture du lundi au vendredi (19:30). */
+const WEEKDAY_CLOSING_MINUTES = 19 * 60 + 30;
+/** Fermeture du samedi (12:00). */
+const SATURDAY_CLOSING_MINUTES = 12 * 60;
 
 type EntryRow = Prisma.TimetableEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>;
 
@@ -130,6 +143,12 @@ export class TimetableService {
   async create(weekId: number, input: CreateTimetableEntry): Promise<TimetableEntry> {
     await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
 
+    if (input.durationMinutes % SLOT_MINUTES) {
+      throw new BadRequestException(
+        `La durée du cours n'est pas un multiple de ${SLOT_MINUTES} minutes.`,
+      );
+    }
+
     const row = await this.prisma.timetableEntry.create({
       data: {
         weekId,
@@ -159,6 +178,13 @@ export class TimetableService {
       where: { id },
     });
 
+    // Vérifiée avant le placement : une durée invalide n'a pas à être évaluée
+    if (input.durationMinutes !== undefined && input.durationMinutes % SLOT_MINUTES) {
+      throw new BadRequestException(
+        `La durée du cours n'est pas un multiple de ${SLOT_MINUTES} minutes.`,
+      );
+    }
+
     const targetWeekday = 'weekday' in input ? input.weekday : existing.weekday;
     const targetStartTime =
       'startTime' in input
@@ -172,20 +198,36 @@ export class TimetableService {
       throw new BadRequestException(LOCK_WITHOUT_PLACEMENT_MESSAGE);
     }
 
+    // Seul un changement qui touche au placement le revérifie : cocher « évaluation » sur un
+    // cours déjà posé ne doit pas être refusé (#304)
+    const changesPlacement =
+      'weekday' in input ||
+      'startTime' in input ||
+      input.durationMinutes !== undefined ||
+      input.teacherIds !== undefined ||
+      input.roomIds !== undefined;
+
     if (
-      ('weekday' in input || 'startTime' in input) &&
+      changesPlacement &&
       targetWeekday !== null &&
       targetWeekday !== undefined &&
       targetStartTime !== null &&
       targetStartTime !== undefined
     ) {
-      const options = await this.placementOptions(existing.weekId, id);
-      const dayIndex = EVALUATED_WEEKDAYS.indexOf(targetWeekday);
-      const isAvailable = options.availability[dayIndex]?.[targetStartTime] ?? false;
-      if (!isAvailable) {
-        throw new BadRequestException(
-          'Le créneau sélectionné ne respecte pas les contraintes de placement.',
-        );
+      const startMinutes = toMinutes(fromTimeOfDay(targetStartTime));
+      // La grille avance par demi-heure : un autre horaire n'y figure pas
+      if (startMinutes % SLOT_MINUTES) {
+        throw new BadRequestException("L'heure de début doit tomber sur l'heure ou la demi-heure.");
+      }
+
+      // On évalue le créneau avec la durée, les enseignants et les salles demandés
+      const context = await this.loadPlacementContext(existing.weekId, id, input);
+      const violations = findViolations(context, targetWeekday, startMinutes);
+      if (violations.length > 0) {
+        throw new BadRequestException({
+          message: 'Créneau refusé',
+          details: violations.map((violation) => ({ path: 'startTime', message: violation })),
+        });
       }
     }
 
@@ -248,16 +290,59 @@ export class TimetableService {
    * - Pause repas obligatoire d'au moins 1h continue entre 12h00 et 14h00 (étudiants et enseignants)
    * - Pas de conflit d'étudiants (ex. un CM et un TD de la même promotion ne peuvent avoir lieu en même temps)
    * - Un enseignant ne peut pas avoir deux cours en même temps
-   * - Indisponibilités des enseignants (règles UNAVAILABLE et AVAILABLE)
+   * - Indisponibilités strictes des enseignants (règles UNAVAILABLE et AVAILABLE)
    * - Salles disponibles (si le cours est assigné à des salles)
+   *
+   * `reasons` explique chaque créneau refusé par la première règle enfreinte (#312).
    */
   async placementOptions(weekId: number, timetableId: number): Promise<PlacementOptionsResponse> {
+    const context = await this.loadPlacementContext(weekId, timetableId);
+    const availability: Record<number, Record<string, boolean>> = {};
+    const reasons: Record<number, Record<string, string>> = {};
+
+    EVALUATED_WEEKDAYS.forEach((weekday, dayIndex) => {
+      const dayAvailability: Record<string, boolean> = {};
+      const dayReasons: Record<string, string> = {};
+      availability[dayIndex] = dayAvailability;
+      reasons[dayIndex] = dayReasons;
+
+      // Derniers débuts proposés : 19:00 en semaine, 11:30 le samedi
+      const closingMinutes = closingMinutesOf(weekday);
+      for (
+        let startMinutes = OPENING_MINUTES;
+        startMinutes < closingMinutes;
+        startMinutes += SLOT_MINUTES
+      ) {
+        const time = formatMinutes(startMinutes);
+        const [firstViolation] = findViolations(context, weekday, startMinutes);
+        dayAvailability[time] = firstViolation === undefined;
+        if (firstViolation !== undefined) {
+          dayReasons[time] = firstViolation;
+        }
+      }
+    });
+
+    return { availability, reasons, duration: context.duration };
+  }
+
+  /**
+   * Charge le cours visé, les autres cours posés de la semaine et les indisponibilités utiles.
+   * `overrides` remplace la durée, les enseignants ou les salles enregistrés par ceux d'une
+   * modification pas encore enregistrée.
+   */
+  private async loadPlacementContext(
+    weekId: number,
+    timetableId: number,
+    overrides: PlacementOverrides = {},
+  ): Promise<PlacementContext> {
     const targetEntry = await this.prisma.timetableEntry.findUnique({
       where: { id: timetableId },
       include: {
-        teachers: { select: { teacherId: true } },
-        rooms: { select: { roomId: true } },
-        subgroup: { select: { id: true, groupId: true } },
+        teachers: {
+          select: { teacher: { select: { id: true, user: { select: { acronym: true } } } } },
+        },
+        rooms: { select: { room: { select: { id: true, name: true } } } },
+        subgroup: { select: { groupId: true } },
         teaching: { select: { yearId: true } },
       },
     });
@@ -270,24 +355,24 @@ export class TimetableService {
       throw new BadRequestException('Le créneau n’appartient pas à la semaine indiquée.');
     }
 
-    const targetAudience: EntryAudience = {
-      promotionId: targetEntry.promotionId,
-      groupId: targetEntry.groupId ?? targetEntry.subgroup?.groupId ?? null,
-      subgroupId: targetEntry.subgroupId ?? null,
-      level:
-        targetEntry.subgroupId !== null
-          ? 'subgroup'
-          : targetEntry.groupId !== null
-            ? 'group'
-            : 'promotion',
-    };
-
-    const targetTeacherIds = targetEntry.teachers.map((t) => t.teacherId);
-    const targetRoomIds = targetEntry.rooms.map((r) => r.roomId);
-    const duration = targetEntry.durationMinutes;
+    // Nouveaux enseignants s'ils sont fournis, sinon ceux du cours
+    const teachers =
+      overrides.teacherIds !== undefined
+        ? await this.findTeachers(overrides.teacherIds)
+        : targetEntry.teachers.map((link) => ({
+            id: link.teacher.id,
+            acronym: link.teacher.user.acronym,
+          }));
+    // Nouvelles salles si elles sont fournies, sinon celles du cours
+    const rooms =
+      overrides.roomIds !== undefined
+        ? await this.findRooms(overrides.roomIds)
+        : targetEntry.rooms.map((link) => link.room);
+    const teacherIds = teachers.map((teacher) => teacher.id);
+    const roomIds = rooms.map((room) => room.id);
 
     // Récupérer tous les autres cours déjà posés sur la semaine
-    const weekEntries = await this.prisma.timetableEntry.findMany({
+    const weekRows = await this.prisma.timetableEntry.findMany({
       where: {
         weekId,
         id: { not: timetableId },
@@ -297,240 +382,90 @@ export class TimetableService {
       include: {
         teachers: { select: { teacherId: true } },
         rooms: { select: { roomId: true } },
-        subgroup: { select: { id: true, groupId: true } },
+        subgroup: { select: { groupId: true } },
       },
+    });
+
+    const weekEntries = weekRows.flatMap((row) => {
+      // Toujours renseignés grâce au filtre de la requête, mais Prisma ne le sait pas
+      if (row.weekday === null || row.startTime === null) {
+        return [];
+      }
+      const start = toMinutes(row.startTime);
+      return [
+        {
+          weekday: row.weekday,
+          start,
+          end: start + row.durationMinutes,
+          audience: audienceOf(row),
+          teacherIds: row.teachers.map((link) => link.teacherId),
+          roomIds: row.rooms.map((link) => link.roomId),
+        },
+      ];
     });
 
     // Indisponibilités des enseignants concernés
     const teacherAvailabilities =
-      targetTeacherIds.length > 0
+      teacherIds.length > 0
         ? await this.prisma.teacherAvailability.findMany({
-            where: {
-              teacherId: { in: targetTeacherIds },
-              OR: [{ weekId: null }, { weekId }],
-            },
+            where: { teacherId: { in: teacherIds }, OR: [{ weekId: null }, { weekId }] },
           })
         : [];
 
     // Indisponibilités des salles concernées
     const roomAvailabilities =
-      targetRoomIds.length > 0
+      roomIds.length > 0
         ? await this.prisma.roomAvailability.findMany({
             where: {
-              roomId: { in: targetRoomIds },
+              roomId: { in: roomIds },
               yearId: targetEntry.teaching.yearId,
               OR: [{ weekId: null }, { weekId }],
             },
           })
         : [];
 
-    // Noms lisibles, pour expliquer pourquoi un créneau est refusé.
-    const [teachers, rooms] = await Promise.all([
-      targetTeacherIds.length > 0
-        ? this.prisma.teacher.findMany({
-            where: { id: { in: targetTeacherIds } },
-            select: { id: true, user: { select: { acronym: true } } },
-          })
-        : [],
-      targetRoomIds.length > 0
-        ? this.prisma.room.findMany({
-            where: { id: { in: targetRoomIds } },
-            select: { id: true, name: true },
-          })
-        : [],
-    ]);
-    const teacherName = (id: number) =>
-      teachers.find((t) => t.id === id)?.user.acronym ?? 'Un enseignant';
-    const roomName = (id: number) => rooms.find((r) => r.id === id)?.name ?? 'une salle';
-
-    const availability: Record<number, Record<string, boolean>> = {};
-    const reasons: Record<number, Record<string, string>> = {};
-
-    for (let dayIndex = 0; dayIndex < EVALUATED_WEEKDAYS.length; dayIndex++) {
-      const weekday = EVALUATED_WEEKDAYS[dayIndex]!;
-      const dayAvailability: Record<string, boolean> = {};
-      const dayReasons: Record<string, string> = {};
-      availability[dayIndex] = dayAvailability;
-      reasons[dayIndex] = dayReasons;
-
-      const isSaturday = dayIndex === 5;
-      const dayClosingMinutes = isSaturday ? 12 * 60 : 19 * 60 + 30;
-
-      const dayEntries = weekEntries
-        .filter((e) => e.weekday === weekday && e.startTime !== null)
-        .map((e) => {
-          const startMin = e.startTime!.getUTCHours() * 60 + e.startTime!.getUTCMinutes();
-          const audience: EntryAudience = {
-            promotionId: e.promotionId,
-            groupId: e.groupId ?? e.subgroup?.groupId ?? null,
-            subgroupId: e.subgroupId ?? null,
-            level: e.subgroupId !== null ? 'subgroup' : e.groupId !== null ? 'group' : 'promotion',
-          };
-          return {
-            id: e.id,
-            start: startMin,
-            end: startMin + e.durationMinutes,
-            audience,
-            teacherIds: e.teachers.map((t) => t.teacherId),
-            roomIds: e.rooms.map((r) => r.roomId),
-          };
-        });
-
-      for (let hour = 8; hour < 20; hour++) {
-        for (let minute = 0; minute < 60; minute += 30) {
-          if (isSaturday && hour >= 12) break;
-          if (!isSaturday && hour >= 19 && minute >= 30) break;
-
-          const timeStr = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
-          const startMinutes = hour * 60 + minute;
-          const endMinutes = startMinutes + duration;
-
-          // Un créneau refusé garde la première règle enfreinte : c'est celle qu'on explique.
-          const refuse = (message: string) => {
-            dayAvailability[timeStr] = false;
-            dayReasons[timeStr] = message;
-          };
-          const overlaps = (other: { start: number; end: number }) =>
-            Math.max(startMinutes, other.start) < Math.min(endMinutes, other.end);
-
-          // 1. Horaires de l'établissement
-          if (startMinutes < 8 * 60 || endMinutes > dayClosingMinutes) {
-            refuse(
-              isSaturday
-                ? 'Le cours finirait après la fermeture de l’établissement le samedi (12 h).'
-                : 'Le cours finirait après la fermeture de l’établissement (19 h 30).',
-            );
-            continue;
-          }
-
-          // 2. Pause déjeuner d'au moins 1h continue entre 12h00 et 14h00
-          if (!isSaturday) {
-            const studentExistingDayEntries = dayEntries
-              .filter((e) => hasAudienceConflict(targetAudience, e.audience))
-              .map((e) => ({ start: e.start, end: e.end }));
-
-            if (
-              !checkLunchBreak(studentExistingDayEntries, {
-                start: startMinutes,
-                end: endMinutes,
-              })
-            ) {
-              refuse(
-                'Les étudiants n’auraient plus une heure de pause déjeuner entre 12 h et 14 h.',
-              );
-              continue;
-            }
-
-            let teacherLunchConflict: number | null = null;
-            for (const teacherId of targetTeacherIds) {
-              const teacherExistingDayEntries = dayEntries
-                .filter((e) => e.teacherIds.includes(teacherId))
-                .map((e) => ({ start: e.start, end: e.end }));
-
-              if (
-                !checkLunchBreak(teacherExistingDayEntries, {
-                  start: startMinutes,
-                  end: endMinutes,
-                })
-              ) {
-                teacherLunchConflict = teacherId;
-                break;
-              }
-            }
-            if (teacherLunchConflict !== null) {
-              refuse(
-                `${teacherName(teacherLunchConflict)} n’aurait plus une heure de pause déjeuner entre 12 h et 14 h.`,
-              );
-              continue;
-            }
-          }
-
-          // 3. Conflits d'étudiants (pas de CM en même temps que TD/TP, etc.)
-          const studentConflict = dayEntries.some(
-            (other) => overlaps(other) && hasAudienceConflict(targetAudience, other.audience),
-          );
-          if (studentConflict) {
-            refuse(
-              'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
-            );
-            continue;
-          }
-
-          // 4. Conflits d'enseignants (un enseignant ne peut pas avoir deux cours en même temps)
-          let busyTeacher: number | null = null;
-          for (const other of dayEntries) {
-            if (!overlaps(other)) continue;
-            const shared = targetTeacherIds.find((id) => other.teacherIds.includes(id));
-            if (shared !== undefined) {
-              busyTeacher = shared;
-              break;
-            }
-          }
-          if (busyTeacher !== null) {
-            refuse(`${teacherName(busyTeacher)} a déjà un cours à ce moment.`);
-            continue;
-          }
-
-          // 5. Conflits de salles
-          let busyRoom: number | null = null;
-          if (targetRoomIds.length > 0) {
-            for (const other of dayEntries) {
-              if (!overlaps(other)) continue;
-              const shared = targetRoomIds.find((id) => other.roomIds.includes(id));
-              if (shared !== undefined) {
-                busyRoom = shared;
-                break;
-              }
-            }
-          }
-          if (busyRoom !== null) {
-            refuse(`La salle ${roomName(busyRoom)} est déjà occupée à ce moment.`);
-            continue;
-          }
-
-          // 6. Indisponibilités des enseignants
-          let unavailableTeacher: number | null = null;
-          for (const teacherId of targetTeacherIds) {
-            const rules = teacherAvailabilities.filter(
-              (r) => r.teacherId === teacherId && r.weekday === weekday && r.nature === 'STRICT',
-            );
-            if (toUnavailableRanges(rules).some(overlaps)) {
-              unavailableTeacher = teacherId;
-              break;
-            }
-          }
-          if (unavailableTeacher !== null) {
-            refuse(`${teacherName(unavailableTeacher)} est indisponible à ce moment.`);
-            continue;
-          }
-
-          // 7. Indisponibilités des salles
-          let unavailableRoom: number | null = null;
-          for (const roomId of targetRoomIds) {
-            const rules = roomAvailabilities.filter(
-              (r) => r.roomId === roomId && r.weekday === weekday && r.nature === 'STRICT',
-            );
-            if (toUnavailableRanges(rules).some(overlaps)) {
-              unavailableRoom = roomId;
-              break;
-            }
-          }
-          if (unavailableRoom !== null) {
-            refuse(`La salle ${roomName(unavailableRoom)} est indisponible à ce moment.`);
-            continue;
-          }
-
-          dayAvailability[timeStr] = true;
-        }
-      }
-    }
-
     return {
-      availability,
-      reasons,
-      duration,
+      audience: audienceOf(targetEntry),
+      teachers,
+      rooms,
+      duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
+      weekEntries,
+      teacherAvailabilities,
+      roomAvailabilities,
     };
   }
+
+  /** Enseignants envoyés dans une modification, avec leur acronyme pour les messages. */
+  private async findTeachers(ids: number[]): Promise<PlacementContext['teachers']> {
+    const rows = await this.prisma.teacher.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, user: { select: { acronym: true } } },
+    });
+    // findMany ignore un identifiant inconnu : sans ce contrôle, l'enregistrement échouerait plus loin
+    if (rows.length !== new Set(ids).size) {
+      throw new NotFoundException('Enseignant introuvable');
+    }
+    return rows.map((row) => ({ id: row.id, acronym: row.user.acronym }));
+  }
+
+  /** Salles envoyées dans une modification, avec leur nom pour les messages. */
+  private async findRooms(ids: number[]): Promise<PlacementContext['rooms']> {
+    const rows = await this.prisma.room.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    if (rows.length !== new Set(ids).size) {
+      throw new NotFoundException('Salle introuvable');
+    }
+    return rows;
+  }
+}
+
+/** Valeurs d'une modification pas encore enregistrée, à évaluer à la place de celles du cours. */
+interface PlacementOverrides {
+  durationMinutes?: number;
+  teacherIds?: number[];
+  roomIds?: number[];
 }
 
 interface EntryAudience {
@@ -538,6 +473,43 @@ interface EntryAudience {
   groupId: number | null;
   subgroupId: number | null;
   level: 'promotion' | 'group' | 'subgroup';
+}
+
+/** Cours déjà posé, ses heures ramenées en minutes depuis minuit. */
+interface PlacedEntry extends MinuteRange {
+  weekday: Weekday;
+  audience: EntryAudience;
+  teacherIds: number[];
+  roomIds: number[];
+}
+
+/** Tout ce qu'il faut pour juger un créneau, chargé une seule fois par requête. */
+interface PlacementContext {
+  audience: EntryAudience;
+  teachers: Array<{ id: number; acronym: string }>;
+  rooms: Array<{ id: number; name: string }>;
+  duration: number;
+  weekEntries: PlacedEntry[];
+  teacherAvailabilities: Array<
+    AvailabilityRule & { teacherId: number; weekday: Weekday; nature: string }
+  >;
+  roomAvailabilities: Array<
+    AvailabilityRule & { roomId: number; weekday: Weekday; nature: string }
+  >;
+}
+
+function audienceOf(entry: {
+  promotionId: number;
+  groupId: number | null;
+  subgroupId: number | null;
+  subgroup: { groupId: number } | null;
+}): EntryAudience {
+  return {
+    promotionId: entry.promotionId,
+    groupId: entry.groupId ?? entry.subgroup?.groupId ?? null,
+    subgroupId: entry.subgroupId,
+    level: entry.subgroupId !== null ? 'subgroup' : entry.groupId !== null ? 'group' : 'promotion',
+  };
 }
 
 function hasAudienceConflict(a: EntryAudience, b: EntryAudience): boolean {
@@ -554,6 +526,100 @@ function hasAudienceConflict(a: EntryAudience, b: EntryAudience): boolean {
     return a.subgroupId === b.subgroupId;
   }
   return false;
+}
+
+/**
+ * Raisons pour lesquelles le cours ne peut pas commencer à `startMinutes` ce jour-là, une
+ * phrase par règle enfreinte. Une liste vide signifie que le créneau est libre.
+ *
+ * L'ordre des règles est fixe : la grille (`reasons`) n'explique un refus que par la première.
+ */
+function findViolations(
+  context: PlacementContext,
+  weekday: Weekday,
+  startMinutes: number,
+): string[] {
+  const target: MinuteRange = { start: startMinutes, end: startMinutes + context.duration };
+  const overlaps = (range: MinuteRange): boolean =>
+    Math.max(target.start, range.start) < Math.min(target.end, range.end);
+
+  const isSaturday = weekday === Weekday.SATURDAY;
+  const dayEntries = context.weekEntries.filter((entry) => entry.weekday === weekday);
+  const studentEntries = dayEntries.filter((entry) =>
+    hasAudienceConflict(context.audience, entry.audience),
+  );
+  const teacherEntries = (teacherId: number) =>
+    dayEntries.filter((entry) => entry.teacherIds.includes(teacherId));
+  // Seules les plages strictes bloquent un placement ; les flexibles sont des souhaits (#300)
+  const strictRules = <Rule extends { weekday: Weekday; nature: string }>(rules: Rule[]) =>
+    rules.filter((rule) => rule.weekday === weekday && rule.nature === 'STRICT');
+  const violations: string[] = [];
+
+  // 1. Horaires de l'établissement
+  if (target.start < OPENING_MINUTES || target.end > closingMinutesOf(weekday)) {
+    violations.push(
+      isSaturday
+        ? 'Le cours finirait après la fermeture de l’établissement le samedi (12 h).'
+        : 'Le cours finirait après la fermeture de l’établissement (19 h 30).',
+    );
+  }
+
+  // 2. Pause déjeuner d'au moins 1 h entre 12 h et 14 h (sauf le samedi)
+  if (!isSaturday) {
+    if (!checkLunchBreak(studentEntries, target)) {
+      violations.push(
+        'Les étudiants n’auraient plus une heure de pause déjeuner entre 12 h et 14 h.',
+      );
+    }
+    for (const teacher of context.teachers) {
+      if (!checkLunchBreak(teacherEntries(teacher.id), target)) {
+        violations.push(
+          `${teacher.acronym} n’aurait plus une heure de pause déjeuner entre 12 h et 14 h.`,
+        );
+      }
+    }
+  }
+
+  // 3. Étudiants déjà en cours (pas de CM en même temps qu'un TD ou un TP, etc.)
+  if (studentEntries.some(overlaps)) {
+    violations.push(
+      'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
+    );
+  }
+
+  // 4. Enseignants déjà en cours
+  for (const teacher of context.teachers) {
+    if (teacherEntries(teacher.id).some(overlaps)) {
+      violations.push(`${teacher.acronym} a déjà un cours à ce moment.`);
+    }
+  }
+
+  // 5. Salles déjà occupées
+  for (const room of context.rooms) {
+    if (dayEntries.some((entry) => entry.roomIds.includes(room.id) && overlaps(entry))) {
+      violations.push(`La salle ${room.name} est déjà occupée à ce moment.`);
+    }
+  }
+
+  // 6. Indisponibilités des enseignants
+  for (const teacher of context.teachers) {
+    const rules = strictRules(context.teacherAvailabilities).filter(
+      (rule) => rule.teacherId === teacher.id,
+    );
+    if (toUnavailableRanges(rules).some(overlaps)) {
+      violations.push(`${teacher.acronym} est indisponible à ce moment.`);
+    }
+  }
+
+  // 7. Indisponibilités des salles
+  for (const room of context.rooms) {
+    const rules = strictRules(context.roomAvailabilities).filter((rule) => rule.roomId === room.id);
+    if (toUnavailableRanges(rules).some(overlaps)) {
+      violations.push(`La salle ${room.name} est indisponible à ce moment.`);
+    }
+  }
+
+  return violations;
 }
 
 function checkLunchBreak(
@@ -610,6 +676,23 @@ function checkLunchBreak(
   }
 
   return true;
+}
+
+/** Fin de journée. Le dimanche, l'établissement « ferme dès l'ouverture » : aucun créneau. */
+function closingMinutesOf(weekday: Weekday): number {
+  if (!EVALUATED_WEEKDAYS.includes(weekday)) {
+    return OPENING_MINUTES;
+  }
+  return weekday === Weekday.SATURDAY ? SATURDAY_CLOSING_MINUTES : WEEKDAY_CLOSING_MINUTES;
+}
+
+function toMinutes(value: Date): number {
+  return value.getUTCHours() * 60 + value.getUTCMinutes();
+}
+
+function formatMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  return `${String(hours).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
 const EVALUATED_WEEKDAYS: Weekday[] = [
