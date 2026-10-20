@@ -18,6 +18,8 @@ from orchestration.indisponibilites import Indisponibilites
 from orchestration.modele import CoursFixe, ModeleEdt
 from orchestration.options import Options
 from salles.jumelage import CODE_JUMELAGE
+from salles.stabilite_enseignant import analyser_changements_salles_enseignants, est_stabilite_active
+from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
 
 # Trace de mise au point : un fichier n'est écrit que si SOLVER_DEBUG_FILE le demande.
 # L'ancien solveur écrivait « edt.json » à chaque résolution, dans son dossier courant.
@@ -105,6 +107,10 @@ def lire_resultat(
         edt_json.extend(_evenements_une_salle(modele, solver, salles, cours_places))
         edt_json.extend(_evenements_jumeles(modele, solver, cours_places))
         edt_json.extend(_evenements_fixes(modele, cours_places))
+        if est_stabilite_active(options):
+            analyser_changements_salles_enseignants(edt_json, cours, salles)
+        if est_stabilite_groupe_active(options):
+            analyser_changements_salles_groupes(edt_json, cours, salles)
     else:
         # Aucune solution : chaque cours à placer reçoit son diagnostic
         fixed_course_ids = modele.fixed_course_ids

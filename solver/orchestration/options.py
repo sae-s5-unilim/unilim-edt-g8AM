@@ -25,6 +25,8 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
     "USE_PREF_GROUP_COURSES": False,
     "USE_PREF_THURSDAY_AFTERNOON": True,
     "USE_PREF_COURSES_MORNING": False,
+    "USE_PREF_TEACHER_SAME_ROOM": True,
+    "USE_PREF_GROUP_SAME_ROOM": True,
 }
 
 
@@ -58,6 +60,8 @@ class Options:
     pref_group_courses: bool
     pref_thursday_afternoon: bool
     pref_courses_morning: bool
+    pref_teacher_same_room: bool
+    pref_group_same_room: bool
 
     @classmethod
     def depuis_demande(cls, constraints: Optional[Dict[str, bool]]) -> "Options":

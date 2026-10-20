@@ -29,6 +29,8 @@ export const generationConstraintIds = [
   'USE_PREF_GROUP_COURSES',
   'USE_PREF_THURSDAY_AFTERNOON',
   'USE_PREF_COURSES_MORNING',
+  'USE_PREF_TEACHER_SAME_ROOM',
+  'USE_PREF_GROUP_SAME_ROOM',
 ] as const;
 
 export const generationConstraintIdSchema = z.enum(generationConstraintIds);
@@ -132,6 +134,22 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     name: 'Tous les cours le matin',
     description: "Préfère placer l'ensemble des cours le matin.",
     enabled: false,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_TEACHER_SAME_ROOM',
+    name: 'Même salle pour un enseignant',
+    description:
+      "Favorise le maintien d'un enseignant dans la même salle pour ses cours consécutifs.",
+    enabled: true,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_GROUP_SAME_ROOM',
+    name: 'Même salle pour un groupe',
+    description:
+      "Favorise le maintien d'un groupe d'étudiants dans la même salle pour ses cours consécutifs.",
+    enabled: true,
     preference: true,
   },
 ];

@@ -16,6 +16,8 @@ from orchestration.grille import (
 from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
+from salles.stabilite_enseignant import POIDS_CHANGEMENT_SALLE_ENSEIGNANT, ajouter_penalites_stabilite_enseignant
+from salles.stabilite_groupe import POIDS_CHANGEMENT_SALLE_GROUPE, ajouter_penalites_stabilite_groupe
 ########################
 # Poids de chaque pénalité dans l'objectif. Négatif : la situation est récompensée.
 ########################
@@ -81,6 +83,13 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         print("- Pas de cours le jeudi après-midi")
     if options.pref_cm_morning:
         print("- Favoriser les CM le matin")
+    if options.pref_teacher_same_room:
+        print("- Même salle pour un enseignant (cours consécutifs)")
+    if options.pref_group_same_room:
+        print("- Même salle pour un groupe (cours consécutifs)")
+
+    ajouter_penalites_stabilite_enseignant(modele, options)
+    ajouter_penalites_stabilite_groupe(modele, options)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -91,6 +100,8 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_JUMELAGE * sum(p.jumelage)
         + POIDS_PREFERENCE_NON_AMPHI * sum(p.amphi)
         + sum(p.surplus_capacite)
+        + POIDS_CHANGEMENT_SALLE_ENSEIGNANT * sum(p.changement_salle_enseignant)
+        + POIDS_CHANGEMENT_SALLE_GROUPE * sum(p.changement_salle_groupe)
         + POIDS_TARDIFS * sum(p.tardifs)
         + POIDS_DEBUT * sum(p.debut)
         + POIDS_TROUS * sum(p.trous)
