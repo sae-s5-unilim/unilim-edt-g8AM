@@ -173,6 +173,40 @@ export class TimetableService {
     return toEntry(row);
   }
 
+  /** Duplique un cours à la main, et le met dans la zone d'attente. */
+  async duplicate(id: number): Promise<TimetableEntry> {
+    const source = await this.prisma.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      include: {
+        rooms: { select: { roomId: true } },
+        teachers: { select: { teacherId: true } },
+      },
+    });
+
+    const row = await this.prisma.timetableEntry.create({
+      data: {
+        weekId: source.weekId,
+        promotionId: source.promotionId,
+        groupId: source.groupId,
+        subgroupId: source.subgroupId,
+        teachingId: source.teachingId,
+        courseType: source.courseType,
+        durationMinutes: source.durationMinutes,
+        weekday: null,
+        startTime: null,
+        isNeutralized: source.isNeutralized,
+        isEvaluation: source.isEvaluation,
+        isAutonomous: source.isAutonomous,
+        isLocked: false,
+        isReplaced: source.isReplaced,
+        rooms: { create: source.rooms.map(({ roomId }) => ({ roomId })) },
+        teachers: { create: source.teachers.map(({ teacherId }) => ({ teacherId })) },
+      },
+      include: ENTRY_INCLUDE,
+    });
+    return toEntry(row);
+  }
+
   async update(id: number, input: UpdateTimetableEntry): Promise<TimetableEntry> {
     const existing = await this.prisma.timetableEntry.findUniqueOrThrow({
       where: { id },
