@@ -416,8 +416,10 @@ export class TimetableService {
         teaching: { select: { yearId: true } },
         slot: {
           select: {
-            teachers: { select: { teacherId: true } },
-            substituteTeacherId: true,
+            teachers: {
+              select: { teacher: { select: { id: true, user: { select: { acronym: true } } } } },
+            },
+            substituteTeacher: { select: { id: true, user: { select: { acronym: true } } } },
           },
         },
       },
@@ -431,29 +433,37 @@ export class TimetableService {
       throw new BadRequestException('Le créneau n’appartient pas à la semaine indiquée.');
     }
 
-    const targetAudience: EntryAudience = {
-      promotionId: targetEntry.promotionId,
-      groupId: targetEntry.groupId ?? targetEntry.subgroup?.groupId ?? null,
-      subgroupId: targetEntry.subgroupId ?? null,
-      level:
-        targetEntry.subgroupId !== null
-          ? 'subgroup'
-          : targetEntry.groupId !== null
-            ? 'group'
-            : 'promotion',
-    };
+    // Nouveaux enseignants s'ils sont fournis, sinon ceux du cours (avec repli sur slot si nécessaire)
+    const teachers =
+      overrides.teacherIds !== undefined
+        ? await this.findTeachers(overrides.teacherIds)
+        : targetEntry.teachers.length > 0
+          ? targetEntry.teachers.map((link) => ({
+              id: link.teacher.id,
+              acronym: link.teacher.user.acronym,
+            }))
+          : [
+              ...(targetEntry.slot?.teachers.map((link) => ({
+                id: link.teacher.id,
+                acronym: link.teacher.user.acronym,
+              })) ?? []),
+              ...(targetEntry.slot?.substituteTeacher
+                ? [
+                    {
+                      id: targetEntry.slot.substituteTeacher.id,
+                      acronym: targetEntry.slot.substituteTeacher.user.acronym,
+                    },
+                  ]
+                : []),
+            ];
 
-    const targetTeacherIds =
-      targetEntry.teachers.length > 0
-        ? targetEntry.teachers.map((t) => t.teacherId)
-        : [
-            ...(targetEntry.slot?.teachers.map((t) => t.teacherId) ?? []),
-            ...(targetEntry.slot?.substituteTeacherId
-              ? [targetEntry.slot.substituteTeacherId]
-              : []),
-          ];
-    const targetRoomIds = targetEntry.rooms.map((r) => r.roomId);
-    const duration = targetEntry.durationMinutes;
+    // Nouvelles salles si elles sont fournies, sinon celles du cours
+    const rooms =
+      overrides.roomIds !== undefined
+        ? await this.findRooms(overrides.roomIds)
+        : targetEntry.rooms.map((link) => link.room);
+    const teacherIds = teachers.map((teacher) => teacher.id);
+    const roomIds = rooms.map((room) => room.id);
 
     // Récupérer tous les autres cours déjà posés sur la semaine
     const weekRows = await this.prisma.timetableEntry.findMany({
@@ -466,7 +476,7 @@ export class TimetableService {
       include: {
         teachers: { select: { teacherId: true } },
         rooms: { select: { roomId: true } },
-        subgroup: { select: { id: true, groupId: true } },
+        subgroup: { select: { groupId: true } },
         slot: {
           select: {
             teachers: { select: { teacherId: true } },
@@ -482,13 +492,20 @@ export class TimetableService {
         return [];
       }
       const start = toMinutes(row.startTime);
+      const rowTeacherIds =
+        row.teachers.length > 0
+          ? row.teachers.map((link) => link.teacherId)
+          : [
+              ...(row.slot?.teachers.map((link) => link.teacherId) ?? []),
+              ...(row.slot?.substituteTeacherId ? [row.slot.substituteTeacherId] : []),
+            ];
       return [
         {
           weekday: row.weekday,
           start,
           end: start + row.durationMinutes,
           audience: audienceOf(row),
-          teacherIds: row.teachers.map((link) => link.teacherId),
+          teacherIds: rowTeacherIds,
           roomIds: row.rooms.map((link) => link.roomId),
         },
       ];
@@ -514,41 +531,16 @@ export class TimetableService {
           })
         : [];
 
-    const availability: Record<number, Record<string, boolean>> = {};
-
-    for (let dayIndex = 0; dayIndex < EVALUATED_WEEKDAYS.length; dayIndex++) {
-      const weekday = EVALUATED_WEEKDAYS[dayIndex]!;
-      const dayAvailability: Record<string, boolean> = {};
-      availability[dayIndex] = dayAvailability;
-
-      const isSaturday = dayIndex === 5;
-      const dayClosingMinutes = isSaturday ? 12 * 60 : 19 * 60 + 30;
-
-      const dayEntries = weekEntries
-        .filter((e) => e.weekday === weekday && e.startTime !== null)
-        .map((e) => {
-          const startMin = e.startTime!.getUTCHours() * 60 + e.startTime!.getUTCMinutes();
-          const audience: EntryAudience = {
-            promotionId: e.promotionId,
-            groupId: e.groupId ?? e.subgroup?.groupId ?? null,
-            subgroupId: e.subgroupId ?? null,
-            level: e.subgroupId !== null ? 'subgroup' : e.groupId !== null ? 'group' : 'promotion',
-          };
-          return {
-            id: e.id,
-            start: startMin,
-            end: startMin + e.durationMinutes,
-            audience,
-            teacherIds:
-              e.teachers.length > 0
-                ? e.teachers.map((t) => t.teacherId)
-                : [
-                    ...(e.slot?.teachers.map((t) => t.teacherId) ?? []),
-                    ...(e.slot?.substituteTeacherId ? [e.slot.substituteTeacherId] : []),
-                  ],
-            roomIds: e.rooms.map((r) => r.roomId),
-          };
-        });
+    return {
+      audience: audienceOf(targetEntry),
+      teachers,
+      rooms,
+      duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
+      weekEntries,
+      teacherAvailabilities,
+      roomAvailabilities,
+    };
+  }
 
   /** Enseignants envoyés dans une modification, avec leur acronyme pour les messages. */
   private async findTeachers(ids: number[]): Promise<PlacementContext['teachers']> {

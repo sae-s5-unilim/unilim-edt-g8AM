@@ -170,6 +170,7 @@ describe('adapters - availabilities', () => {
       isEvaluation: false,
       isAutonomous: false,
       isReplaced: false,
+      isLocked: false,
       rooms: [],
       teachers: [],
     };

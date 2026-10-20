@@ -85,12 +85,9 @@ export const listTimetableEntriesQuerySchema = z
       message: 'Indiquer exactement un filtre : promotionId, groupId, subgroupId ou teacherId.',
     },
   )
-  .refine(
-    (query) => query.teacherId !== undefined || query.weekId !== undefined,
-    {
-      message: 'weekId est obligatoire sauf en recherche par enseignant.',
-    },
-  );
+  .refine((query) => query.teacherId !== undefined || query.weekId !== undefined, {
+    message: 'weekId est obligatoire sauf en recherche par enseignant.',
+  });
 export type ListTimetableEntriesQuery = z.infer<typeof listTimetableEntriesQuerySchema>;
 
 /** Jour et heure vont ensemble : un cours est posé, ou il ne l'est pas. */
