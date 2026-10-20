@@ -742,6 +742,13 @@ async function exportPdf() {
 
             injectLegend(clonedDoc, clonedElement);
 
+            const lanes = clonedElement.querySelectorAll('.horizontal-row__lanes');
+            lanes.forEach((lane: any) => {
+              lane.style.backgroundImage =
+                'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)';
+              lane.style.backgroundSize = '60px 100%';
+            });
+
             const events = clonedElement.querySelectorAll('.horizontal-event');
             events.forEach((event: any) => {
               event.style.overflow = 'visible';
