@@ -71,6 +71,7 @@ const roomsLoading = ref(false);
 const roomsError = ref<string | null>(null);
 
 const timeError = ref<string | null>(null);
+const apiError = ref<string | null>(null);
 const timeErrorDetails = ref<string[]>([]);
 
 const teachersSelectionChanged = computed(() => {
@@ -547,6 +548,7 @@ const deleteSlot = () => {
 
 const duplicateSlot = async () => {
   if (!popupData.value || isPrevisional.value) return;
+  apiError.value = null;
 
   const { slot } = popupData.value;
 
@@ -562,11 +564,13 @@ const duplicateSlot = async () => {
     emit('slot-updated');
   } catch (error) {
     console.error('Erreur lors de la suppression du créneau:', error);
+    apiError.value = 'Une erreur c\'est produite lors de la suppression. Veuillez réessayer.';
   }
 };
 
 const confirmDelete = async () => {
   if (!popupData.value) return;
+  apiError.value = null;
 
   const { slot } = popupData.value;
 
@@ -583,6 +587,7 @@ const confirmDelete = async () => {
     emit('slot-updated');
   } catch (error) {
     console.error('Erreur lors de la duplication du créneau:', error);
+    apiError.value = 'Une erreur c\'est produite lors de la duplication. Veuillez réessayer.';
   }
 };
 
@@ -593,6 +598,7 @@ const cancelDelete = () => {
 const moveToWaitingZone = async () => {
   if (!popupData.value?.slot) return;
   const slot = popupData.value.slot;
+  apiError.value = null;
 
   if (!slot.timetableId) {
     console.error('Missing timetableId cant move to waiting zone');
@@ -609,6 +615,7 @@ const moveToWaitingZone = async () => {
     emit('slot-updated');
   } catch (error) {
     console.error("Erreur lors du déplacement en zone d'attente:", error);
+    apiError.value = 'Une erreur c\'est produite lors du déplacement en zone d\'attente. Veuillez réessayer.';
   }
 };
 
@@ -871,6 +878,7 @@ const slotTypeLabel = computed(() => {
           <p class="text-xs text-gray-500">
             La génération automatique ne déplacera pas ce cours et ne le supprimera pas.
           </p>
+          <p v-if="apiError" class="text-xs text-rose-600">{{ apiError }}</p>
         </div>
       </form>
     </template>
