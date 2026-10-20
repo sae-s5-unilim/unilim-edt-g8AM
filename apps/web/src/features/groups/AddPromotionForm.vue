@@ -113,7 +113,7 @@ watch(
       <p v-if="semesterError" class="text-sm text-red-500">
         {{ semesterError }}
       </p>
-      <p v-else-if="isLoadingSemesters" class="text-sm text-gray-500">Chargement des semestres…</p>
+      <p v-if="isLoadingSemesters" class="text-sm text-gray-500">Chargement des semestres…</p>
       <MultiSelectCheckboxGrid
         v-else
         v-model="selectedSemesterIds"
