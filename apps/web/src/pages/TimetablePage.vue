@@ -479,7 +479,7 @@ watch(
     await loadEventsForSelection();
 
     // Une semaine sans EDT généré n'a rien à éditer : on quitte le mode édition,
-    // sinon « Regénérer l'EDT » répond « Aucun cours à générer pour cette semaine ».
+    // sinon « Placer les cours en attente/absents » répond « Aucun cours à générer pour cette semaine ».
     const weekChanged = weekId !== previousWeekId;
     if (weekChanged && events.value.length === 0 && stagedEvents.value.length === 0) {
       isEditMode.value = false;
@@ -1517,15 +1517,14 @@ async function followGeneration(id: number): Promise<Generation | null> {
               }}</span>
             </div>
 
-            <!-- Bouton Regénérer l'EDT -->
+            <!-- Bouton « Placer les cours en attente/absents » : relance la génération en complétant -->
             <button
               type="button"
               class="regenerate-button"
               :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
               @click="regenerateEdt"
             >
-              <span v-if="!(generating || regenerating)">Regénérer l'EDT</span>
-              <span v-else>Placer les cours en attente/absents</span>
+              <span>Placer les cours en attente/absents</span>
             </button>
 
             <div
