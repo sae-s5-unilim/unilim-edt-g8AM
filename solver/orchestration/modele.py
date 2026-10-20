@@ -53,6 +53,7 @@ class Penalites:
     amphi: List[cp_model.IntVar] = field(default_factory=list)
     indispo_souhaitee: List[cp_model.IntVar] = field(default_factory=list)
     changement_salle_enseignant: List[Any] = field(default_factory=list)
+    changement_salle_groupe: List[Any] = field(default_factory=list)
 
 
 @dataclass
