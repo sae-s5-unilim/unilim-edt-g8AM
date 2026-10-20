@@ -55,6 +55,8 @@ const selectedTeacherIds = ref<number[]>([]);
 const initialTeacherIds = ref<number[]>([]);
 const teacherIdToAdd = ref<number | ''>('');
 
+const timeError = ref<string | null>(null);
+
 const resolveTeachingYearId = async (): Promise<number | null> => {
   if (teachingYearId.value) {
     return teachingYearId.value;
@@ -238,7 +240,13 @@ const modifyCalendar = async () => {
 
     if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
       console.error('Durée invalide pour le créneau.');
-      teachersError.value = 'La durée du créneau est invalide';
+      timeError.value = 'La durée du cours est invalide.';
+      return;
+    }
+
+    if (parsedDuration % 0.5) {
+      console.error('Durée invalide pour le créneau.');
+      timeError.value = 'La durée du créneau doit être une tranche de 30 minutes (ex: 1.5, 2.0).';
       return;
     }
 
@@ -347,11 +355,14 @@ const modifyCalendar = async () => {
           <label class="block text-base font-medium text-gray-700 mb-1">Heures</label>
           <input
             v-model="slotDuration"
-            type="text"
+            type="number"
             name="duration"
+            min="0.5"
+            step="0.5"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
+          <p v-if="timeError" class="text-xs text-rose-600">{{ timeError }}</p>
         </div>
 
         <!-- Checkboxes -->

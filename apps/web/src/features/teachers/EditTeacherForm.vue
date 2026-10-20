@@ -16,6 +16,8 @@ import {
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
 import { useErrorMessage } from '@/composables/useErrorMessage';
+import { validateAvailabilitiesList } from '@unilim-edt/shared';
+import { fromLegacyAvailability } from '@/services/adapters';
 
 const props = defineProps<{
   teacher: Teacher;
@@ -49,6 +51,7 @@ const availabilities = ref<TeacherAvailabilityInput[]>(
     available_to: a.available_to,
     week_id: a.week_id,
     is_recurring: a.is_recurring ?? false,
+    kind: a.kind ?? 'UNAVAILABLE',
   })) || [],
 );
 
@@ -83,6 +86,16 @@ watch(
     selectedUserId.value = teacher.user?.id ?? null;
     selectedStatus.value = teacher.status ?? null;
     userError.value = undefined;
+    availabilities.value =
+      teacher.availabilities?.map((a) => ({
+        id: a.id,
+        day_id_enum: a.day_id_enum,
+        available_from: a.available_from,
+        available_to: a.available_to,
+        week_id: a.week_id,
+        is_recurring: a.is_recurring ?? false,
+        kind: a.kind ?? 'UNAVAILABLE',
+      })) || [];
     isSyncingFromProps.value = false;
   },
   { deep: true },
@@ -133,12 +146,19 @@ watch(selectedStatus, (value) => {
 const handleEdit = async () => {
   resetError();
   try {
+    const conflict = validateAvailabilitiesList(availabilities.value.map(fromLegacyAvailability));
+    if (conflict) {
+      setError(new Error(conflict.reason));
+      return;
+    }
+
     const cleanedAvailabilities = availabilities.value.map(
-      ({ day_id_enum, available_from, available_to, week_id }) => ({
+      ({ day_id_enum, available_from, available_to, week_id, kind }) => ({
         day_id_enum,
         available_from,
         available_to,
         week_id,
+        kind,
       }),
     );
 

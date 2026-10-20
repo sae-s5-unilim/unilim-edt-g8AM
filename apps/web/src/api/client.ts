@@ -39,6 +39,17 @@ export function errorMessage(error: unknown): string {
   return DEFAULT_MESSAGE;
 }
 
+/** Raisons détaillées d'une erreur de l'API (une par ligne), vide s'il n'y en a pas. */
+export function errorDetails(error: unknown): string[] {
+  if (isAxiosError(error)) {
+    const parsed = apiErrorSchema.safeParse(error.response?.data);
+    if (parsed.success) {
+      return parsed.data.details?.map((detail) => detail.message) ?? [];
+    }
+  }
+  return [];
+}
+
 /**
  * Promesse rejetée avec le message lisible. On rejette une `Error` et non une chaîne : une
  * chaîne perd la pile d'origine et n'est pas reconnue comme une erreur par les outils.

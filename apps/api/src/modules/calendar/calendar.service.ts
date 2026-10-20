@@ -244,6 +244,10 @@ export class CalendarService {
   }
 
   async create(input: CreateSlot): Promise<Slot> {
+    if (input.durationMinutes % 30) {
+      throw new BadRequestException("La durée du cours n'est pas un multiple de 30.");
+    }
+
     const row = await this.prisma.slot.create({
       data: {
         weekId: input.weekId,
@@ -268,6 +272,9 @@ export class CalendarService {
   async update(id: number, input: UpdateSlot): Promise<Slot> {
     const data: Prisma.SlotUpdateInput = {};
     if (input.durationMinutes !== undefined) {
+      if (input.durationMinutes % 30) {
+        throw new BadRequestException("La durée du cours n'est pas un multiple de 30.");
+      }
       data.durationMinutes = input.durationMinutes;
     }
     if ('substituteTeacherId' in input) {
@@ -578,6 +585,9 @@ export class CalendarService {
             cmHoursInitial: data.cm,
             tdHoursInitial: data.td,
             tpHoursInitial: data.tp,
+            cmRequiresComputers: false,
+            tdRequiresComputers: false,
+            tpRequiresComputers: true,
           },
         });
 

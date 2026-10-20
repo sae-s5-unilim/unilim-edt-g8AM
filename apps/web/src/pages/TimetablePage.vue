@@ -205,6 +205,8 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
     type: event.type as any,
     isNeutralized: Boolean(event.is_neutralized),
     isEvaluation: Boolean(event.is_evaluation),
+    isAutonomous: Boolean(event.is_autonomous),
+    isLocked: Boolean(event.is_locked),
     teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
     teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
     assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
@@ -526,7 +528,7 @@ const findSelectedEntity = (selection: string | null) => {
   const promoMatch = selection.match(PROMO_VALUE_REGEX);
   if (promoMatch) {
     const label = promoMatch[1];
-    const year = yearGroups.value.find((y) => y.label === label);
+    const year = yearGroups.value.find((y) => y.label === label || y.id.toString() === label);
     if (year) return { type: 'promotion', id: year.id };
   }
 
@@ -662,7 +664,7 @@ watch(
     await loadEventsForSelection();
 
     // Une semaine sans EDT généré n'a rien à éditer : on quitte le mode édition,
-    // sinon « Regénérer l'EDT » répond « Aucun cours à générer pour cette semaine ».
+    // sinon « Placer les cours en attente/absents » répond « Aucun cours à générer pour cette semaine ».
     const weekChanged = weekId !== previousWeekId;
     if (weekChanged && events.value.length === 0 && stagedEvents.value.length === 0) {
       isEditMode.value = false;
@@ -703,7 +705,10 @@ const selectedPromoLabel = computed(() => {
   }
 
   const matches = selectedGroup.value.match(PROMO_VALUE_REGEX);
-  return matches ? matches[1] : null;
+  if (!matches) return null;
+  const raw = matches[1];
+  const year = yearGroups.value.find((y) => y.label === raw || y.id.toString() === raw);
+  return year?.label ?? raw;
 });
 
 const selectedGroupId = computed(() => {
@@ -737,7 +742,10 @@ const selectedPromoGroups = computed(() => {
     return [];
   }
 
-  const promo = yearGroups.value.find((year) => year.label === selectedPromoLabel.value);
+  const promo = yearGroups.value.find(
+    (year) =>
+      year.label === selectedPromoLabel.value || year.id.toString() === selectedPromoLabel.value,
+  );
 
   return promo?.groups ?? [];
 });
@@ -759,7 +767,13 @@ const selectedGroupYearLabel = computed(() => {
   }
 
   if (isPromoSelection.value) {
-    return yearGroups.value.find((year) => year.label === selectedPromoLabel.value)?.label ?? null;
+    return (
+      yearGroups.value.find(
+        (year) =>
+          year.label === selectedPromoLabel.value ||
+          year.id.toString() === selectedPromoLabel.value,
+      )?.label ?? null
+    );
   }
 
   const groupId = selectedGroupId.value;
@@ -1690,6 +1704,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :group-rows="groupRows"
               :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
+              @placement-refused="placementError = $event"
               @refresh="loadEventsForSelection"
             />
             <HorizontalTimetableGrid
@@ -1703,6 +1718,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :external-dragged-event="externalDraggedEvent"
               :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
+              @placement-refused="placementError = $event"
               @refresh="loadEventsForSelection"
             />
           </div>
@@ -1720,15 +1736,14 @@ async function followGeneration(id: number): Promise<Generation | null> {
               }}</span>
             </div>
 
-            <!-- Bouton Regénérer l'EDT -->
+            <!-- Bouton « Placer les cours en attente/absents » : relance la génération en complétant -->
             <button
               type="button"
               class="regenerate-button"
               :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
               @click="regenerateEdt"
             >
-              <span v-if="!(generating || regenerating)">Regénérer l'EDT</span>
-              <span v-else>Régénération en cours…</span>
+              <span>Placer les cours en attente/absents</span>
             </button>
 
             <div

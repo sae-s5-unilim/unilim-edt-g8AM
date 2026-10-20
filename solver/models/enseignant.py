@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-@dataclass
+@dataclass(unsafe_hash=True)
 class Enseignant:
     id: int
     code: str

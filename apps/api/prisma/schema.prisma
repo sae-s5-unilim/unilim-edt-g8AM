@@ -302,12 +302,15 @@ model Teaching {
   tpHoursContinued Decimal? @map("tp_hours_continued") @db.Decimal(5, 2)
   /// Nombre de salles occupées en même temps par un cours de ce type (jumelage : un grand
   /// groupe réparti sur plusieurs salles). 1 = une seule salle. Lu par le solveur.
-  cmRoomsCount     Int      @default(1) @map("cm_rooms_count")
-  tdRoomsCount     Int      @default(1) @map("td_rooms_count")
-  tpRoomsCount     Int      @default(1) @map("tp_rooms_count")
-  saeRoomsCount    Int      @default(1) @map("sae_rooms_count")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  cmRoomsCount        Int      @default(1) @map("cm_rooms_count")
+  tdRoomsCount        Int      @default(1) @map("td_rooms_count")
+  tpRoomsCount        Int      @default(1) @map("tp_rooms_count")
+  saeRoomsCount       Int      @default(1) @map("sae_rooms_count")
+  cmRequiresComputers Boolean  @default(false) @map("cm_requires_computers")
+  tdRequiresComputers Boolean  @default(false) @map("td_requires_computers")
+  tpRequiresComputers Boolean  @default(true) @map("tp_requires_computers")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
 
   year             Year              @relation(fields: [yearId], references: [id], onDelete: Cascade)
   period           Period?           @relation(fields: [periodId], references: [id], onDelete: SetNull)
@@ -515,6 +518,9 @@ model TimetableEntry {
   isEvaluation    Boolean    @default(false) @map("is_evaluation")
   isReplaced      Boolean    @default(false) @map("is_replaced")
   isAutonomous    Boolean    @default(false) @map("is_autonomous")
+  /// Verrouillé : la génération automatique ne le déplace pas et ne l'efface pas.
+  /// Réservé aux cours posés dans la grille (jour et heure renseignés).
+  isLocked        Boolean    @default(false) @map("is_locked")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
 

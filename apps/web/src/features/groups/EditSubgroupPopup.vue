@@ -19,11 +19,14 @@ import { ref, onMounted } from 'vue';
 import EditSubgroupForm from '@/features/groups/EditSubgroupForm.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
+import { useSubgroupWords } from '@/features/groups/subgroupLabel';
 import { Subgroup } from '@/types/models/groups';
 import { useSubgroupService } from '@/services/groups/subgroupService';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 
 const props = defineProps<{ subgroupId: number }>();
+
+const words = useSubgroupWords();
 
 const emit = defineEmits(['cancel', 'successfullyEdited']);
 
@@ -70,7 +73,7 @@ const handleSuccessfullyEdited = (subgroup: Subgroup) => {
 </script>
 
 <template>
-  <Popup title="Modifier un sous-groupe" :show="true" @close="handleCancel">
+  <Popup :title="`Modifier un ${words.lower}`" :show="true" @close="handleCancel">
     <EditSubgroupForm
       v-if="subgroup"
       :subgroup

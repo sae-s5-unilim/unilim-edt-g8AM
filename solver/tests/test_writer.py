@@ -257,3 +257,102 @@ def test_les_jours_du_solveur_correspondent_a_ceux_de_la_base(
     with conn.cursor() as cur:
         cur.execute("SELECT weekday FROM timetable_entries WHERE slot_id = %s", (slot_id,))
         assert cur.fetchone()["weekday"] == expected
+
+
+def _entree(conn: Any, data: Dict[str, int], slot_id: int, locked: bool) -> int:
+    """Un cours posé le lundi à 08:00, pour 1 h 30 (le créneau prévisionnel en prévoit 2), avec sa salle."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO timetable_entries (week_id, slot_id, teaching_id, course_type, promotion_id,
+                                           weekday, start_time, duration_minutes, is_locked,
+                                           created_at, updated_at)
+            VALUES (%s, %s, %s, 'CM', %s, 'monday', '08:00', 90, %s, now(), now()) RETURNING id
+            """,
+            (data["weekId"], slot_id, data["teachingId"], data["promotionA"], locked),
+        )
+        entry_id = cur.fetchone()["id"]
+        cur.execute(
+            "INSERT INTO timetable_entry_rooms (timetable_entry_id, room_id) VALUES (%s, %s)",
+            (entry_id, data["roomId"]),
+        )
+    return entry_id
+
+
+def test_replace_garde_les_cours_verrouilles_tels_quels(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_verrouille = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    slot_libre = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    verrouille_id = _entree(conn, data, slot_verrouille, locked=True)
+    _entree(conn, data, slot_libre, locked=False)
+
+    # Même si on lui envoie un autre emplacement, un cours verrouillé n'est pas réécrit.
+    placed = write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [
+            {"slotId": slot_verrouille, "dayIndex": 2, "startTime": "10:00", "roomIds": [], "teacherIds": []},
+            {"slotId": slot_libre, "dayIndex": 1, "startTime": "14:00", "roomIds": [], "teacherIds": []},
+        ],
+        replace=True,
+    )
+
+    assert placed == 2
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, weekday, start_time, duration_minutes, is_locked FROM timetable_entries"
+            " WHERE slot_id = %s",
+            (slot_verrouille,),
+        )
+        entree = cur.fetchone()
+        cur.execute(
+            "SELECT room_id FROM timetable_entry_rooms WHERE timetable_entry_id = %s",
+            (verrouille_id,),
+        )
+        salles = [row["room_id"] for row in cur.fetchall()]
+
+    assert entree["id"] == verrouille_id
+    assert (entree["weekday"], str(entree["start_time"])[:5], entree["duration_minutes"]) == (
+        "monday",
+        "08:00",
+        90,
+    )
+    assert entree["is_locked"] is True
+    assert salles == [data["roomId"]]
+
+
+def test_completer_ne_reecrit_pas_un_cours_deja_place(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    entry_id = _entree(conn, data, slot_id, locked=False)
+
+    # Le solveur rend le cours resté en place, avec les salles et la durée du prévisionnel.
+    placed = write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [
+            {
+                "slotId": slot_id,
+                "dayIndex": 0,
+                "startTime": "08:00",
+                "roomIds": [],
+                "teacherIds": [],
+                "isFixed": True,
+            }
+        ],
+        replace=False,
+    )
+
+    assert placed == 1
+    with conn.cursor() as cur:
+        cur.execute("SELECT duration_minutes FROM timetable_entries WHERE id = %s", (entry_id,))
+        duree = cur.fetchone()["duration_minutes"]
+        cur.execute(
+            "SELECT room_id FROM timetable_entry_rooms WHERE timetable_entry_id = %s", (entry_id,)
+        )
+        salles = [row["room_id"] for row in cur.fetchall()]
+
+    assert duree == 90
+    assert salles == [data["roomId"]]

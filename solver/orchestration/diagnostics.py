@@ -113,23 +113,42 @@ def diagnostiquer_cours(
             )
 
     # --- TEST 7 : INDISPO ENSEIGNANTS ---
-    if options.constraint_indispo_teachers:
+    if options.constraint_indispo_teachers and not getattr(c, "is_autonomous", False):
+        configs = []
+        if c.enseignants:
+            configs = [c.enseignants]
+        elif getattr(c, "enseignants_possibles", None):
+            configs = [[e] for e in c.enseignants_possibles]
+        else:
+            return (
+                "NO_TEACHER_AVAILABLE",
+                f"{c.id} ({c.nom_groupe}) : Bloqué par ABSENCE ENSEIGNANT (Aucun enseignant autorisé pour ce cours).",
+            )
+
         filtered_teachers = []
         for (id_j, start, s) in candidats:
-            is_blocked = False
-            for ind in indispos.enseignants:
-                if ind.enseignant_code in (c.code_enseignants or []) and ind.jour == jours[id_j]:
-                    if plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
-                        is_blocked = True
-                        break
-            if not is_blocked:
+            config_disponible = False
+            for ens_config in configs:
+                codes = [e.code for e in ens_config]
+                bloque = False
+                for ind in indispos.enseignants:
+                    if ind.enseignant_code in codes and ind.jour == jours[id_j]:
+                        if plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
+                            bloque = True
+                            break
+                if not bloque:
+                    config_disponible = True
+                    break
+            if config_disponible:
                 filtered_teachers.append((id_j, start, s))
+
         candidats = filtered_teachers
         if not candidats:
+            all_codes = {e.code for ens_config in configs for e in ens_config}
             details = [
                 f"{ind.enseignant_code} ({ind.jour.value} {ind.creneau_debut}-{ind.creneau_fin})"
                 for ind in indispos.enseignants
-                if ind.enseignant_code in (c.code_enseignants or [])
+                if ind.enseignant_code in all_codes
             ]
             details_str = ", ".join(details) if details else "Aucun créneau d'indisponibilité renseigné"
             return (

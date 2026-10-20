@@ -4,6 +4,7 @@ import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
 import type { EdtEvent } from '@/types/models/edt';
+import { refusalMessage } from './placementRefusal';
 import { teacherFullNames } from './teacherNames';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
@@ -53,6 +54,7 @@ const calendarStore = useCalendarStore();
 const emit = defineEmits<{
   (e: 'event-drop', payload: any): void;
   (e: 'refresh'): void;
+  (e: 'placement-refused', message: string): void;
 }>();
 
 const openEditPopup = (event: EdtEvent) => {
@@ -65,6 +67,8 @@ const openEditPopup = (event: EdtEvent) => {
     type: event.type as any,
     isNeutralized: Boolean(event.is_neutralized), // convert number to boolean
     isEvaluation: Boolean(event.is_evaluation),
+    isAutonomous: Boolean(event.is_autonomous),
+    isLocked: Boolean(event.is_locked),
     teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
     teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
     assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
@@ -189,6 +193,8 @@ const onDragEnd = () => {
 };
 
 const availabilityMap = ref<Record<number, Record<string, boolean>>>({});
+// Pourquoi un créneau est refusé, avec le même index que `availabilityMap`.
+const reasonsMap = ref<Record<number, Record<string, string>>>({});
 const isLoadingAvailability = ref(false);
 
 watch(
@@ -203,16 +209,19 @@ watch(
           },
         });
         availabilityMap.value = response.data.availability;
+        reasonsMap.value = response.data.reasons ?? {};
       } catch (error: any) {
         if (error?.response?.status !== 501) {
           console.error('Erreur lors du chargement des disponibilités:', error);
         }
         availabilityMap.value = {};
+        reasonsMap.value = {};
       } finally {
         isLoadingAvailability.value = false;
       }
     } else {
       availabilityMap.value = {};
+      reasonsMap.value = {};
     }
   },
 );
@@ -282,9 +291,20 @@ const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
     time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
   }
 
-  if (isBlockedSlot(row.day, time) || !isSlotAvailable(row.day, time)) {
+  const closed = isBlockedSlot(row.day, time);
+  if (closed || !isSlotAvailable(row.day, time)) {
     hoveredSlot.value = null;
     draggedEvent.value = null;
+    emit(
+      'placement-refused',
+      refusalMessage({
+        day: row.day,
+        time,
+        closed,
+        reason: reasonsMap.value[DAYS.indexOf(row.day)]?.[time],
+        unknown: isLoadingAvailability.value || Object.keys(availabilityMap.value).length === 0,
+      }),
+    );
     return;
   }
 
