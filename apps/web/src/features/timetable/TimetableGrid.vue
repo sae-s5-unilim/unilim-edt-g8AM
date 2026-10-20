@@ -41,6 +41,7 @@ const props = defineProps<{
   isEditMode?: boolean;
   externalDraggedEvent?: EdtEvent | null;
   groupRows?: any[];
+  emptyMessage?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -844,7 +845,7 @@ const getAvailableZones = (day: string) => {
     </div>
 
     <div v-else class="p-8 text-center text-slate-500">
-      Aucun créneau disponible pour la sélection actuelle.
+      {{ emptyMessage || 'Aucun créneau disponible pour la sélection actuelle.' }}
     </div>
 
     <!-- Tooltip -->

@@ -14,6 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 const ENTRY_INCLUDE = {
   teaching: { select: { id: true, title: true, apogeeCode: true } },
+  promotion: { select: { id: true, name: true } },
   group: { select: { id: true, name: true } },
   subgroup: { select: { id: true, name: true } },
   rooms: { select: { room: { select: { id: true, name: true } } } },
@@ -27,11 +28,60 @@ const ENTRY_INCLUDE = {
       },
     },
   },
+  slot: {
+    select: {
+      teachers: {
+        select: {
+          teacher: {
+            select: {
+              id: true,
+              user: { select: { acronym: true, firstName: true, lastName: true } },
+            },
+          },
+        },
+      },
+      substituteTeacher: {
+        select: {
+          id: true,
+          user: { select: { acronym: true, firstName: true, lastName: true } },
+        },
+      },
+    },
+  },
 } satisfies Prisma.TimetableEntryInclude;
 
 type EntryRow = Prisma.TimetableEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>;
 
 function toEntry(row: EntryRow): TimetableEntry {
+  const teachers =
+    row.teachers.length > 0
+      ? row.teachers.map((link) => ({
+          id: link.teacher.id,
+          acronym: link.teacher.user.acronym ?? '',
+          firstName: link.teacher.user.firstName,
+          lastName: link.teacher.user.lastName,
+        }))
+      : (() => {
+          const slotTeachers = (row.slot?.teachers ?? []).map((link) => ({
+            id: link.teacher.id,
+            acronym: link.teacher.user.acronym ?? '',
+            firstName: link.teacher.user.firstName,
+            lastName: link.teacher.user.lastName,
+          }));
+          if (row.slot?.substituteTeacher) {
+            const sub = row.slot.substituteTeacher;
+            if (!slotTeachers.some((t) => t.id === sub.id)) {
+              slotTeachers.push({
+                id: sub.id,
+                acronym: sub.user.acronym ?? '',
+                firstName: sub.user.firstName,
+                lastName: sub.user.lastName,
+              });
+            }
+          }
+          return slotTeachers;
+        })();
+
   return {
     id: row.id,
     weekId: row.weekId,
@@ -40,6 +90,7 @@ function toEntry(row: EntryRow): TimetableEntry {
     teaching: row.teaching,
     courseType: row.courseType,
     promotionId: row.promotionId,
+    promotion: row.promotion,
     groupId: row.groupId,
     subgroupId: row.subgroupId,
     group: row.group,
@@ -52,12 +103,7 @@ function toEntry(row: EntryRow): TimetableEntry {
     isAutonomous: row.isAutonomous,
     isReplaced: row.isReplaced,
     rooms: row.rooms.map((link) => link.room),
-    teachers: row.teachers.map((link) => ({
-      id: link.teacher.id,
-      acronym: link.teacher.user.acronym,
-      firstName: link.teacher.user.firstName,
-      lastName: link.teacher.user.lastName,
-    })),
+    teachers,
   };
 }
 
@@ -66,14 +112,38 @@ export class TimetableService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Cours placés d'une semaine pour un public donné.
+   * Cours placés d'une semaine pour un public donné ou pour un enseignant.
    *
    * Un groupe voit ses propres cours et ceux de sa promotion ; un sous-groupe voit les siens,
    * ceux de son groupe et ceux de sa promotion. C'est ce que l'ancienne application faisait,
    * et c'est ce qu'attend la grille : un étudiant de sous-groupe suit bien les CM de sa
    * promotion et les TD de son groupe.
+   * Un enseignant voit tous les cours où il est assigné, toutes promotions confondues.
    */
   async list(query: ListTimetableEntriesQuery): Promise<TimetableEntry[]> {
+    if (query.teacherId !== undefined) {
+      const rows = await this.prisma.timetableEntry.findMany({
+        where: {
+          ...(query.weekId !== undefined ? { weekId: query.weekId } : {}),
+          OR: [
+            { teachers: { some: { teacherId: query.teacherId } } },
+            {
+              teachers: { none: {} },
+              slot: {
+                OR: [
+                  { teachers: { some: { teacherId: query.teacherId } } },
+                  { substituteTeacherId: query.teacherId },
+                ],
+              },
+            },
+          ],
+        },
+        include: ENTRY_INCLUDE,
+        orderBy: [{ weekId: 'asc' }, { weekday: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map(toEntry);
+    }
+
     const audience = await this.audienceFilter(query);
     const rows = await this.prisma.timetableEntry.findMany({
       where: { weekId: query.weekId, ...audience },
@@ -241,6 +311,12 @@ export class TimetableService {
         rooms: { select: { roomId: true } },
         subgroup: { select: { id: true, groupId: true } },
         teaching: { select: { yearId: true } },
+        slot: {
+          select: {
+            teachers: { select: { teacherId: true } },
+            substituteTeacherId: true,
+          },
+        },
       },
     });
 
@@ -264,7 +340,15 @@ export class TimetableService {
             : 'promotion',
     };
 
-    const targetTeacherIds = targetEntry.teachers.map((t) => t.teacherId);
+    const targetTeacherIds =
+      targetEntry.teachers.length > 0
+        ? targetEntry.teachers.map((t) => t.teacherId)
+        : [
+            ...(targetEntry.slot?.teachers.map((t) => t.teacherId) ?? []),
+            ...(targetEntry.slot?.substituteTeacherId
+              ? [targetEntry.slot.substituteTeacherId]
+              : []),
+          ];
     const targetRoomIds = targetEntry.rooms.map((r) => r.roomId);
     const duration = targetEntry.durationMinutes;
 
@@ -280,6 +364,12 @@ export class TimetableService {
         teachers: { select: { teacherId: true } },
         rooms: { select: { roomId: true } },
         subgroup: { select: { id: true, groupId: true } },
+        slot: {
+          select: {
+            teachers: { select: { teacherId: true } },
+            substituteTeacherId: true,
+          },
+        },
       },
     });
 
@@ -331,7 +421,13 @@ export class TimetableService {
             start: startMin,
             end: startMin + e.durationMinutes,
             audience,
-            teacherIds: e.teachers.map((t) => t.teacherId),
+            teacherIds:
+              e.teachers.length > 0
+                ? e.teachers.map((t) => t.teacherId)
+                : [
+                    ...(e.slot?.teachers.map((t) => t.teacherId) ?? []),
+                    ...(e.slot?.substituteTeacherId ? [e.slot.substituteTeacherId] : []),
+                  ],
             roomIds: e.rooms.map((r) => r.roomId),
           };
         });

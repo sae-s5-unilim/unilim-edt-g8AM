@@ -45,6 +45,7 @@ const props = defineProps<{
   isExporting?: boolean;
   promoLabel?: string;
   groupRows?: GroupRow[];
+  emptyMessage?: string | null;
 }>();
 
 const calendarStore = useCalendarStore();
@@ -952,7 +953,7 @@ const hasEvents = computed(() => props.events.length > 0);
     </div>
 
     <div v-else class="p-8 text-center text-slate-500">
-      Aucun créneau disponible pour la sélection actuelle.
+      {{ emptyMessage || 'Aucun créneau disponible pour la sélection actuelle.' }}
     </div>
 
     <!-- Tooltip -->

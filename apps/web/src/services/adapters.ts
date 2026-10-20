@@ -242,6 +242,9 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
     } as unknown as Teaching,
     group: entry.group === null ? undefined : { ...entry.group },
     subgroup: entry.subgroup === null ? undefined : { ...entry.subgroup },
+    promotion: entry.promotion
+      ? { id: entry.promotion.id, name: entry.promotion.name }
+      : undefined,
     created_at: '',
     updated_at: '',
   };

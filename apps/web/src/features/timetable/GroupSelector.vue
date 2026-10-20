@@ -10,6 +10,7 @@ const props = defineProps<{
   years: EdtYearGroups[];
   modelValue: string | null;
   loading?: boolean;
+  customBadge?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -189,7 +190,7 @@ function handleSelectGroup(group: string) {
         <span
           class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800 max-w-[200px] sm:max-w-none truncate"
         >
-          {{ selectedGroupDisplay }}
+          {{ customBadge || selectedGroupDisplay }}
         </span>
       </div>
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Availability } from '@unilim-edt/shared';
-import { fromLegacyAvailability, groupAvailabilitiesToLegacy } from './adapters';
+import { fromLegacyAvailability, groupAvailabilitiesToLegacy, toLegacyEdtEvent } from './adapters';
 
 describe('adapters - availabilities', () => {
   it('regroupe les lignes d’une même série récurrente en une seule disponibilité pour l’affichage', () => {
@@ -146,5 +146,35 @@ describe('adapters - availabilities', () => {
       startTime: '08:00',
       endTime: '10:00',
     });
+  });
+
+  it('toLegacyEdtEvent préserve la promotion dans l’événement legacy pour l’affichage multi-promos', () => {
+    const entry = {
+      id: 1,
+      weekId: 10,
+      slotId: null,
+      teachingId: 5,
+      teaching: { id: 5, title: 'Maths', apogeeCode: 'MTH1' },
+      courseType: 'TD' as const,
+      promotionId: 2,
+      promotion: { id: 2, name: 'BUT1' },
+      groupId: 3,
+      subgroupId: null,
+      group: { id: 3, name: 'G1' },
+      subgroup: null,
+      weekday: 'MONDAY' as const,
+      startTime: '08:00' as const,
+      durationMinutes: 90,
+      isNeutralized: false,
+      isEvaluation: false,
+      isAutonomous: false,
+      isReplaced: false,
+      rooms: [],
+      teachers: [],
+    };
+
+    const legacy = toLegacyEdtEvent(entry);
+    expect(legacy.promotion).toEqual({ id: 2, name: 'BUT1' });
+    expect(legacy.group).toEqual({ id: 3, name: 'G1' });
   });
 });

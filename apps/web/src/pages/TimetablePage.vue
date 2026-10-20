@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { GENERATION_CONSTRAINTS, type Generation, type TimetableEntry } from '@unilim-edt/shared';
+import {
+  GENERATION_CONSTRAINTS,
+  type Generation,
+  type Teacher,
+  type TimetableEntry,
+} from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { getEdtGroups, getEdtWeeks } from '@/services/timetableService';
@@ -25,6 +30,10 @@ useDragAutoScroll();
 const auth = useAuthStore();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
+const currentTeacher = ref<Teacher | null>(null);
+const isTeacherLoading = ref(false);
+const isTeacherView = ref(false);
+
 const calendarStore = useCalendarStore();
 
 const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -46,9 +55,10 @@ const transformEdtEvent = (event: EdtEvent): EdtEvent => {
   const salle = event.rooms.length > 0 ? event.rooms.map((r) => r.name).join(', ') : 'N/A';
 
   const cible: string[] = [];
+  const promoName = event.promotion?.name;
   if (event.group_id) {
     const groupLabel = event.group?.name ?? `G${event.group_id}`;
-    cible.push(groupLabel);
+    cible.push(isTeacherView.value && promoName ? `${promoName} · ${groupLabel}` : groupLabel);
   }
   if (event.subgroup_id) {
     const subgroupLabel =
@@ -56,7 +66,12 @@ const transformEdtEvent = (event: EdtEvent): EdtEvent => {
       (event.group?.name
         ? `${event.group.name} · SG${event.subgroup_id}`
         : `SG${event.subgroup_id}`);
-    cible.push(subgroupLabel);
+    cible.push(
+      isTeacherView.value && promoName ? `${promoName} · ${subgroupLabel}` : subgroupLabel,
+    );
+  }
+  if (isTeacherView.value && !event.group_id && !event.subgroup_id && promoName) {
+    cible.push(promoName);
   }
 
   const jour = DAY_LABELS[event.day_id] ?? 'N/A';
@@ -330,11 +345,117 @@ const handleNextWeek = () => {
   }
 };
 
+const checkCurrentTeacher = async (yearId?: number | null) => {
+  const targetYearId = yearId ?? selectedSchoolYearId.value;
+  if (!auth.user || !targetYearId) {
+    currentTeacher.value = null;
+    if (isTeacherView.value) {
+      isTeacherView.value = false;
+    }
+    return;
+  }
+  isTeacherLoading.value = true;
+  try {
+    const res = await api.get<Teacher>(`/years/${targetYearId}/teachers/user/${auth.user.id}`, {
+      cache: false,
+    });
+    currentTeacher.value = res.data;
+  } catch {
+    currentTeacher.value = null;
+    if (isTeacherView.value) {
+      isTeacherView.value = false;
+    }
+  } finally {
+    isTeacherLoading.value = false;
+  }
+};
+
+const teacherActiveWeekIds = ref<number[]>([]);
+
+const toggleTeacherView = async () => {
+  isTeacherView.value = !isTeacherView.value;
+  if (isTeacherView.value) {
+    isEditMode.value = false;
+    if (currentTeacher.value && selectedSchoolYearId.value) {
+      try {
+        const res = await api.get<number[]>(
+          `/years/${selectedSchoolYearId.value}/teachers/${currentTeacher.value.id}/active-weeks`,
+          { cache: false, forceRefresh: true },
+        );
+        teacherActiveWeekIds.value = Array.isArray(res.data) ? res.data : [];
+        if (
+          teacherActiveWeekIds.value.length > 0 &&
+          !teacherActiveWeekIds.value.includes(selectedWeekId.value ?? -1)
+        ) {
+          const firstActiveWeekId = teacherActiveWeekIds.value[0];
+          const targetIndex = weeks.value.findIndex((w) => w.id === firstActiveWeekId);
+          if (targetIndex !== -1) {
+            selectedWeekIndex.value = targetIndex;
+          }
+        }
+      } catch (err) {
+        console.error('Erreur lors du chargement des semaines actives de l’enseignant:', err);
+      }
+    }
+  }
+  await loadEventsForSelection();
+};
+
+const otherActiveWeeksSummary = computed(() => {
+  if (!isTeacherView.value || teacherActiveWeekIds.value.length === 0) {
+    return null;
+  }
+  const currentId = selectedWeekId.value;
+  const otherWeekIds = teacherActiveWeekIds.value.filter((id) => id !== currentId);
+  if (otherWeekIds.length === 0) {
+    return null;
+  }
+  const weekNumbers = otherWeekIds
+    .map((id) => {
+      const w = weeks.value.find((week) => week.id === id);
+      return w ? `S${w.week_number}` : null;
+    })
+    .filter(Boolean);
+  if (weekNumbers.length === 0) return null;
+  return `Cours programmés pour cet enseignant en semaine : ${weekNumbers.join(', ')}`;
+});
+
+const emptyTimetableMessage = computed(() => {
+  if (isTeacherView.value) {
+    if (otherActiveWeeksSummary.value) {
+      return `Aucun cours cette semaine pour cet enseignant (${otherActiveWeeksSummary.value}).`;
+    }
+    return 'Aucun cours programmé pour cet enseignant sur cette semaine.';
+  }
+  return 'Aucun créneau disponible pour la sélection actuelle.';
+});
+
+const activeGroup = computed({
+  get: () => (isTeacherView.value ? null : selectedGroup.value),
+  set: (val: string | null) => {
+    isTeacherView.value = false;
+    selectedGroup.value = val;
+  },
+});
+
+const teacherBadgeLabel = computed(() => {
+  if (!isTeacherView.value) return null;
+  if (auth.user) {
+    const acronym = currentTeacher.value?.acronym || auth.user.acronym;
+    const acronymStr = acronym ? ` (${acronym})` : '';
+    return `${auth.user.firstName} ${auth.user.lastName}${acronymStr}`;
+  }
+  return 'Mon emploi du temps';
+});
+
 onMounted(async () => {
   loading.value = true;
   loadError.value = null;
 
   try {
+    if (!auth.isInitialized) {
+      await auth.load();
+    }
     const yearsResponse = await api.get('/years');
     schoolYears.value = Array.isArray(yearsResponse.data) ? yearsResponse.data : [];
 
@@ -343,6 +464,7 @@ onMounted(async () => {
       const [groupsResponse, weeksResponse] = await Promise.all([
         getEdtGroups(firstYearId),
         getEdtWeeks(firstYearId),
+        checkCurrentTeacher(firstYearId),
       ]);
 
       if (groupsResponse.data?.years) {
@@ -367,6 +489,7 @@ watch(selectedSchoolYearId, async (newYearId) => {
       const [groupsResponse, weeksResponse] = await Promise.all([
         getEdtGroups(newYearId),
         getEdtWeeks(newYearId),
+        checkCurrentTeacher(newYearId),
       ]);
 
       if (groupsResponse.data?.years) {
@@ -385,8 +508,17 @@ watch(selectedSchoolYearId, async (newYearId) => {
   } else {
     yearGroups.value = [];
     weeks.value = [];
+    currentTeacher.value = null;
+    isTeacherView.value = false;
   }
 });
+
+watch(
+  () => auth.user,
+  async () => {
+    await checkCurrentTeacher();
+  },
+);
 
 const findSelectedEntity = (selection: string | null) => {
   if (!selection) return null;
@@ -425,10 +557,63 @@ const findSelectedEntity = (selection: string | null) => {
 
 async function loadEventsForSelection() {
   const currentWeekId = selectedWeekId.value;
+  if (!currentWeekId) {
+    events.value = [];
+    stagedEvents.value = [];
+    return;
+  }
+
+  if (isTeacherView.value) {
+    if (!currentTeacher.value) {
+      events.value = [];
+      stagedEvents.value = [];
+      return;
+    }
+
+    if (
+      teacherActiveWeekIds.value.length === 0 &&
+      selectedSchoolYearId.value &&
+      currentTeacher.value
+    ) {
+      try {
+        const res = await api.get<number[]>(
+          `/years/${selectedSchoolYearId.value}/teachers/${currentTeacher.value.id}/active-weeks`,
+          { cache: false, forceRefresh: true },
+        );
+        teacherActiveWeekIds.value = Array.isArray(res.data) ? res.data : [];
+      } catch (err) {
+        console.error('Erreur lors du chargement des semaines actives de l’enseignant:', err);
+      }
+    }
+
+    loading.value = true;
+    try {
+      const eventsResponse = await api.get<TimetableEntry[]>('/timetable-entries', {
+        params: {
+          weekId: currentWeekId,
+          teacherId: currentTeacher.value.id,
+        },
+        cache: false,
+        forceRefresh: true,
+      });
+      const allEvents = Array.isArray(eventsResponse.data) ? eventsResponse.data : [];
+      const transformedEvents = allEvents.map(toLegacyEdtEvent).map(transformEdtEvent);
+      events.value = transformedEvents.filter((event) => event.start_time);
+      stagedEvents.value = transformedEvents.filter((event) => !event.start_time);
+    } catch (error) {
+      console.error('Erreur lors du chargement des événements enseignant:', error);
+      events.value = [];
+      stagedEvents.value = [];
+    } finally {
+      loading.value = false;
+    }
+    return;
+  }
+
   const currentSelection = selectedGroup.value;
   const entity = findSelectedEntity(currentSelection);
 
-  if (!currentWeekId || !entity) {
+  if (!entity) {
     events.value = [];
     stagedEvents.value = [];
     return;
@@ -467,7 +652,7 @@ async function loadEventsForSelection() {
 }
 
 watch(
-  [selectedWeekId, selectedGroup],
+  [selectedWeekId, selectedGroup, isTeacherView],
   async ([weekId], [previousWeekId]) => {
     // Les messages de la sélection précédente ne concernent plus l'EDT affiché.
     generateError.value = null;
@@ -505,7 +690,7 @@ watch(
 );
 
 const isPromoSelection = computed(() => {
-  if (!selectedGroup.value) {
+  if (isTeacherView.value || !selectedGroup.value) {
     return false;
   }
 
@@ -522,7 +707,7 @@ const selectedPromoLabel = computed(() => {
 });
 
 const selectedGroupId = computed(() => {
-  if (!selectedGroup.value || isPromoSelection.value) {
+  if (isTeacherView.value || !selectedGroup.value || isPromoSelection.value) {
     return null;
   }
 
@@ -535,7 +720,7 @@ const selectedGroupId = computed(() => {
 });
 
 const selectedSubgroupId = computed(() => {
-  if (!selectedGroup.value || isPromoSelection.value) {
+  if (isTeacherView.value || !selectedGroup.value || isPromoSelection.value) {
     return null;
   }
 
@@ -562,6 +747,13 @@ const filteredEvents = computed(() => {
 });
 
 const selectedGroupYearLabel = computed(() => {
+  if (isTeacherView.value) {
+    if (auth.user) {
+      return `${auth.user.firstName} ${auth.user.lastName}`;
+    }
+    return 'Mon emploi du temps';
+  }
+
   if (!selectedGroup.value) {
     return null;
   }
@@ -604,7 +796,7 @@ function setOrientation(value: Orientation) {
 }
 
 const availableOrientations = computed(() => {
-  if (isPromoSelection.value && selectedPromoGroups.value.length > 0) {
+  if (!isTeacherView.value && isPromoSelection.value && selectedPromoGroups.value.length > 0) {
     return orientationOptions;
   }
 
@@ -789,7 +981,9 @@ async function exportPdf() {
     pdf.addImage(imageData, 'PNG', offsetX, offsetY, printWidth, printHeight);
 
     let filename = 'edt';
-    if (isPromoSelection.value && selectedPromoLabel.value) {
+    if (isTeacherView.value && auth.user) {
+      filename = `edt-enseignant-${auth.user.acronym || auth.user.lastName}`;
+    } else if (isPromoSelection.value && selectedPromoLabel.value) {
       filename = `edt-promo-${selectedPromoLabel.value}`;
     } else if (selectedGroupId.value !== null) {
       const group = yearGroups.value
@@ -839,6 +1033,11 @@ const promoGroupStructure = computed(() => {
 });
 
 const headerSubtitle = computed(() => {
+  if (isTeacherView.value) {
+    const acronym = auth.user?.acronym ? ` (${auth.user.acronym})` : '';
+    return `Emploi du temps enseignant${acronym}`;
+  }
+
   if (isPromoSelection.value) {
     return selectedPromoLabel.value
       ? `Promotion entière – ${selectedPromoLabel.value}`
@@ -1213,7 +1412,12 @@ async function followGeneration(id: number): Promise<Generation | null> {
       @generate="performGeneration"
     />
     <div class="flex h-full flex-col gap-6">
-      <GroupSelector v-model="selectedGroup" :years="yearGroups" :loading="loading">
+      <GroupSelector
+        v-model="activeGroup"
+        :years="yearGroups"
+        :loading="loading"
+        :custom-badge="teacherBadgeLabel"
+      >
         <template #actions>
           <Filter
             v-if="schoolYears.length > 0"
@@ -1253,7 +1457,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
           </div>
           <div class="flex flex-wrap items-center gap-2 sm:gap-3">
             <button
-              v-if="!isReaderOrExtended"
+              v-if="!isReaderOrExtended && !isTeacherView"
               class="edit-mode-button"
               :class="{ 'edit-mode-button--active': isEditMode }"
               @click="toggleEditMode"
@@ -1263,7 +1467,10 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 <span v-else>Activer Édition</span>
               </div>
             </button>
-            <div v-if="availableOrientations.length > 1" class="flex gap-1.5 sm:gap-2">
+            <div
+              v-if="!isTeacherView && availableOrientations.length > 1"
+              class="flex gap-1.5 sm:gap-2"
+            >
               <button
                 v-for="option in availableOrientations"
                 :key="option.id"
@@ -1283,6 +1490,16 @@ async function followGeneration(id: number): Promise<Generation | null> {
               </button>
             </div>
             <button
+              v-if="currentTeacher"
+              type="button"
+              class="teacher-view-button text-xs sm:text-sm px-3 py-2"
+              :class="{ 'teacher-view-button--active': isTeacherView }"
+              @click="toggleTeacherView"
+            >
+              <span v-if="isTeacherView">Vue par groupe</span>
+              <span v-else>Mon emploi du temps</span>
+            </button>
+            <button
               type="button"
               class="export-button text-xs sm:text-sm px-3 py-2"
               :disabled="exporting"
@@ -1292,7 +1509,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               <span v-else>Export en cours…</span>
             </button>
             <button
-              v-if="!isReaderOrExtended && isEditMode"
+              v-if="!isReaderOrExtended && isEditMode && !isTeacherView"
               type="button"
               class="add-slot-button text-xs sm:text-sm px-3 py-2"
               @click="openAddSlotPopup"
@@ -1300,7 +1517,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               + Ajouter un cours
             </button>
             <button
-              v-if="!isReaderOrExtended"
+              v-if="!isReaderOrExtended && !isTeacherView"
               type="button"
               class="generate-button text-xs sm:text-sm px-3 py-2"
               :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
@@ -1466,11 +1683,12 @@ async function followGeneration(id: number): Promise<Generation | null> {
             <TimetableGrid
               v-if="orientation === 'vertical'"
               :events="filteredEvents"
-              :highlighted-group="selectedGroup"
+              :highlighted-group="isTeacherView ? null : selectedGroup"
               :title="selectedGroupYearLabel ?? 'Emploi du temps'"
-              :is-edit-mode="isEditMode"
+              :is-edit-mode="isEditMode && !isTeacherView"
               :external-dragged-event="externalDraggedEvent"
               :group-rows="groupRows"
+              :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
               @refresh="loadEventsForSelection"
             />
@@ -1481,15 +1699,16 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :promo-label="selectedPromoLabel ?? undefined"
               :group-rows="groupRows"
               :is-exporting="isExportingPdf"
-              :is-edit-mode="isEditMode"
+              :is-edit-mode="isEditMode && !isTeacherView"
               :external-dragged-event="externalDraggedEvent"
+              :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
               @refresh="loadEventsForSelection"
             />
           </div>
 
           <div
-            v-if="isEditMode"
+            v-if="isEditMode && !isTeacherView"
             class="w-full xl:w-72 xl:border-l border-t xl:border-t-0 border-slate-200 pt-4 xl:pt-0 xl:pl-6 flex flex-col gap-4 transition-all duration-300 flex-shrink-0"
             @dragover.prevent
             @drop="onDropToStaging"
@@ -1662,6 +1881,42 @@ async function followGeneration(id: number): Promise<Generation | null> {
   color: black;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   transform: translateY(-1px);
+}
+
+.teacher-view-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  background: white;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #374151;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.teacher-view-button:hover:enabled {
+  border-color: black;
+  background: rgb(197, 195, 195);
+  color: black;
+  transform: translateY(-1px);
+}
+
+.teacher-view-button--active {
+  border-color: black;
+  background: #ffd8e4;
+  color: black;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transform: translateY(-1px);
+}
+
+.teacher-view-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .export-button {
