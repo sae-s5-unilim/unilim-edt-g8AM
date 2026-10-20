@@ -56,6 +56,10 @@ export interface CalendarContent {
    */
   isAutonomous?: boolean;
   /**
+   * Indique si le cours placé est verrouillé : la génération automatique ne le déplace pas.
+   */
+  isLocked?: boolean;
+  /**
    * Indique si le slot est remplacé.
    */
   isReplaced?: boolean;

@@ -51,6 +51,8 @@ export interface TimetableEntry {
   isNeutralized: boolean;
   isEvaluation: boolean;
   isAutonomous: boolean;
+  /** La génération automatique ne déplace pas ce cours et ne l'efface pas. */
+  isLocked: boolean;
   isReplaced: boolean;
   rooms: TimetableRoom[];
   teachers: TimetableTeacher[];
@@ -91,6 +93,10 @@ const placementIsConsistent = (value: {
 
 const PLACEMENT_MESSAGE = 'Le jour et l’heure de début vont ensemble.';
 
+/** Un verrou fige un emplacement : un cours en attente n'en a pas. */
+export const LOCK_WITHOUT_PLACEMENT_MESSAGE =
+  'Un cours en attente ne peut pas être verrouillé : placez-le d’abord dans la grille.';
+
 export const createTimetableEntrySchema = z
   .object({
     promotionId: idSchema,
@@ -102,6 +108,7 @@ export const createTimetableEntrySchema = z
     isNeutralized: z.boolean().default(false),
     isEvaluation: z.boolean().default(false),
     isAutonomous: z.boolean().default(false),
+    isLocked: z.boolean().default(false),
     isReplaced: z.boolean().default(false),
     roomIds: z.array(idSchema).default([]),
     teacherIds: z.array(idSchema).default([]),
@@ -115,6 +122,10 @@ export const createTimetableEntrySchema = z
   .refine((value) => !(value.isEvaluation && value.isAutonomous), {
     message: 'Un cours en autonomie ne peut pas être une évaluation.',
     path: ['isAutonomous'],
+  })
+  .refine((value) => !value.isLocked || value.weekday != null, {
+    message: LOCK_WITHOUT_PLACEMENT_MESSAGE,
+    path: ['isLocked'],
   });
 export type CreateTimetableEntry = z.infer<typeof createTimetableEntrySchema>;
 
@@ -125,6 +136,7 @@ export const updateTimetableEntrySchema = z
     isNeutralized: z.boolean().optional(),
     isEvaluation: z.boolean().optional(),
     isAutonomous: z.boolean().optional(),
+    isLocked: z.boolean().optional(),
     isReplaced: z.boolean().optional(),
     roomIds: z.array(idSchema).optional(),
     teacherIds: z.array(idSchema).optional(),

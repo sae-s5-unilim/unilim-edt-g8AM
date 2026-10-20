@@ -16,6 +16,7 @@ import { reactive, ref, watch } from 'vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import { useSubgroupService } from '@/services/groups/subgroupService';
 import { useErrorMessage } from '@/composables/useErrorMessage';
+import { useSubgroupWords } from '@/features/groups/subgroupLabel';
 import { FormInputType } from '@/types/models/utils';
 
 const props = defineProps<{ groupId: number }>();
@@ -26,6 +27,8 @@ const subgroupService = useSubgroupService();
 const subgroup = reactive<Subgroup>({ id: 0, name: '', students_count: 0 });
 const nameError = ref<string | undefined>();
 const studentsCountError = ref<string | undefined>();
+
+const words = useSubgroupWords();
 
 const { errorMessage, setError, resetError } = useErrorMessage();
 
@@ -47,7 +50,7 @@ watch(
 
 const handleAdd = () => {
   if (subgroup.name.trim() === '') {
-    nameError.value = MESSAGES.EMPTY_SUBGROUP_NAME_ERROR_MESSAGE;
+    nameError.value = words.value.emptyNameMessage;
     return;
   }
   const studentsCountValue = Number(subgroup.students_count);
@@ -71,7 +74,7 @@ const handleAdd = () => {
     <FormField
       v-model="subgroup.name"
       name="name"
-      label="Nom du sous-groupe"
+      :label="words.nameFieldLabel"
       :error="nameError"
       required
     />

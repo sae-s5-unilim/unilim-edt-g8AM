@@ -21,6 +21,7 @@ from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from planning.verrouillage import reste_en_place
 
 # L'ordre des jours du solveur ; la base les nomme en toutes lettres.
 WEEKDAY_TO_INDEX: Dict[str, int] = {
@@ -184,8 +185,10 @@ def load_courses(
     Créneaux prévisionnels de la semaine qui concernent cette promotion, directement ou par
     l'un de ses groupes ou sous-groupes.
 
-    `keep_placed` : reprend le jour et l'heure des cours déjà placés, que le solveur fixe au
-    lieu de les déplacer.
+    Les cours qui restent en place (voir `planning.verrouillage`) gardent leur jour et leur
+    heure : le solveur les fixe au lieu de les déplacer. Un cours verrouillé reste toujours en
+    place, avec sa durée, ses salles et ses enseignants réels ; `keep_placed` y ajoute les
+    autres cours déjà placés.
     """
     groups = load_promotion_tree(conn, promotion_id)
 
@@ -210,7 +213,10 @@ def load_courses(
                    t.td_requires_computers,
                    t.tp_requires_computers,
                    te.weekday,
-                   te.start_time
+                   te.start_time,
+                   te.id               AS entry_id,
+                   te.is_locked,
+                   te.duration_minutes AS entry_duration_minutes
               FROM slots s
               JOIN teachings t ON t.id = s.teaching_id
          LEFT JOIN groups g ON g.id = s.group_id
@@ -289,6 +295,9 @@ def load_courses(
                 )
             )
 
+    locked_entry_ids = [row["entry_id"] for row in slot_rows if _verrouille_en_place(row, keep_placed)]
+    rooms_by_entry, teachers_by_entry = _placement_reel(conn, locked_entry_ids)
+
     courses: List[Cours] = []
     for row in slot_rows:
         if row["subgroup_id"] is not None:
@@ -302,18 +311,24 @@ def load_courses(
             continue
 
         required_rooms = rooms_by_teaching.get((row["teaching_id"], row["course_type"]))
+        teachers = teachers_by_slot.get(row["id"], [])
+        duration_minutes = row["duration_minutes"]
         day_index: Optional[int] = None
         start_time: Optional[str] = None
-        if keep_placed and row["weekday"] is not None and row["start_time"] is not None:
+        if _reste_en_place(row, keep_placed):
             day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
             start_time = _hhmm(row["start_time"])
+        if _verrouille_en_place(row, keep_placed):
+            # Un cours verrouillé garde ce qui a été choisi à la main après son placement.
+            required_rooms = rooms_by_entry.get(row["entry_id"], [])
+            teachers = teachers_by_entry.get(row["entry_id"], [])
+            duration_minutes = row["entry_duration_minutes"]
 
         is_autonomous = bool(row.get("is_autonomous", False))
-        assigned_teachers = teachers_by_slot.get(row["id"], [])
 
         possible_teachers: Optional[List[Enseignant]] = None
         heures_max: Dict[int, float] = {}
-        if not assigned_teachers and not is_autonomous:
+        if not teachers and not is_autonomous:
             key = (row["teaching_id"], row["course_type"])
             possible_teachers = list(teachers_by_teaching_and_type.get(key, []))
             for ens in possible_teachers:
@@ -327,8 +342,8 @@ def load_courses(
                 Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
                 [audience],
                 TypeCours[row["course_type"]],
-                assigned_teachers,
-                row["duration_minutes"] / 60,
+                teachers,
+                duration_minutes / 60,
                 required_rooms,
                 _requires_computers(row),
                 _rooms_count(row),
@@ -340,6 +355,66 @@ def load_courses(
             )
         )
     return courses
+
+
+def _reste_en_place(row: Dict[str, Any], keep_placed: bool) -> bool:
+    return reste_en_place(
+        est_pose=row["weekday"] is not None and row["start_time"] is not None,
+        est_verrouille=bool(row["is_locked"]),
+        conserver_les_cours_places=keep_placed,
+    )
+
+
+def _verrouille_en_place(row: Dict[str, Any], keep_placed: bool) -> bool:
+    return bool(row["is_locked"]) and _reste_en_place(row, keep_placed)
+
+
+def _placement_reel(
+    conn: Connection, entry_ids: List[int]
+) -> Tuple[Dict[int, List[Salle]], Dict[int, List[Enseignant]]]:
+    """
+    Salles et enseignants réellement attribués à des cours placés.
+
+    Ceux du créneau prévisionnel ne suffisent pas : la salle ou l'enseignant a pu être changé à
+    la main après le placement, et un cours verrouillé doit garder exactement ces choix.
+    """
+    rooms: Dict[int, List[Salle]] = {}
+    teachers: Dict[int, List[Enseignant]] = {}
+    if not entry_ids:
+        return rooms, teachers
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ter.timetable_entry_id, r.id, r.name,
+                   r.seat_capacity, r.computer_capacity, r.exam_capacity
+              FROM timetable_entry_rooms ter
+              JOIN rooms r ON r.id = ter.room_id
+             WHERE ter.timetable_entry_id = ANY(%s)
+            """,
+            (entry_ids,),
+        )
+        for row in cur.fetchall():
+            rooms.setdefault(row["timetable_entry_id"], []).append(
+                Salle(row["id"], row["name"], row["seat_capacity"], row["computer_capacity"], row["exam_capacity"])
+            )
+
+        cur.execute(
+            """
+            SELECT tet.timetable_entry_id, te.id, u.acronym, u.first_name, u.last_name, te.status
+              FROM timetable_entry_teachers tet
+              JOIN teachers te ON te.id = tet.teacher_id
+              JOIN users u ON u.id = te.user_id
+             WHERE tet.timetable_entry_id = ANY(%s)
+            """,
+            (entry_ids,),
+        )
+        for row in cur.fetchall():
+            teachers.setdefault(row["timetable_entry_id"], []).append(
+                Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+            )
+
+    return rooms, teachers
 
 
 def _to_unavailable_ranges(
