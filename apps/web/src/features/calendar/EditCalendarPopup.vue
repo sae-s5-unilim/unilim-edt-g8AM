@@ -10,6 +10,7 @@ import { useRoute } from 'vue-router';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { SlotType } from '@/types/models/calendars';
+import { toPlacementPayload } from '@/services/adapters';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 
 const calendarStore = useCalendarStore();
@@ -544,6 +545,26 @@ const deleteSlot = () => {
   showDeleteConfirmation.value = true;
 };
 
+const duplicateSlot = async () => {
+  if (!popupData.value || isPrevisional.value) return;
+
+  const { slot } = popupData.value;
+
+  if (!slot.timetableId) {
+    console.error('timetableId manquant : impossible de dupliquer le cours');
+    return;
+  }
+
+  try {
+    await api.post(`/timetable-entries/${slot.timetableId}/duplicate`);
+
+    calendarStore.hideEditCalendarPopup();
+    emit('slot-updated');
+  } catch (error) {
+    console.error('Erreur lors de la suppression du créneau:', error);
+  }
+};
+
 const confirmDelete = async () => {
   if (!popupData.value) return;
 
@@ -561,7 +582,7 @@ const confirmDelete = async () => {
     calendarStore.hideEditCalendarPopup();
     emit('slot-updated');
   } catch (error) {
-    console.error('Erreur lors de la suppression du créneau:', error);
+    console.error('Erreur lors de la duplication du créneau:', error);
   }
 };
 
@@ -571,18 +592,18 @@ const cancelDelete = () => {
 
 const moveToWaitingZone = async () => {
   if (!popupData.value?.slot) return;
-  const slotAny = popupData.value.slot as any;
+  const slot = popupData.value.slot;
 
-  if (!slotAny.timetableId) {
+  if (!slot.timetableId) {
     console.error('Missing timetableId cant move to waiting zone');
     return;
   }
 
   try {
-    await api.patch(`/timetable-entries/${slotAny.timetableId}`, {
-      dayIndex: null,
-      startTime: null,
-    });
+    await api.patch(
+      `/timetable-entries/${slot.timetableId}`,
+      toPlacementPayload({ dayIndex: null, startTime: null }),
+    );
 
     calendarStore.hideEditCalendarPopup();
     emit('slot-updated');
@@ -868,13 +889,20 @@ const slotTypeLabel = computed(() => {
         >
           Enregistrer
         </button>
-        <button
-          v-if="!isPrevisional"
-          class="w-full py-3 px-4 rounded-lg transition-colors bg-amber-500 text-white hover:bg-amber-600"
-          @click="moveToWaitingZone"
-        >
-          Mettre en attente
-        </button>
+        <div v-if="!isPrevisional" class="flex flex-row gap-2">
+          <button
+            class="w-full py-3 px-4 rounded-lg transition-colors bg-amber-500 text-white hover:bg-amber-600"
+            @click="moveToWaitingZone"
+          >
+            Mettre en attente
+          </button>
+          <button
+            class="w-full py-3 px-4 rounded-lg transition-colors bg-purple-500 text-white hover:bg-purple-600"
+            @click="duplicateSlot"
+          >
+            Dupliquer
+          </button>
+        </div>
         <button
           class="w-full py-3 px-4 rounded-lg transition-colors bg-red-500 text-white hover:bg-red-600"
           @click="deleteSlot"
