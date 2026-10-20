@@ -185,10 +185,10 @@ def load_courses(
     Créneaux prévisionnels de la semaine qui concernent cette promotion, directement ou par
     l'un de ses groupes ou sous-groupes.
 
-    Les cours qui restent en place (voir `planning.verrouillage`) gardent leur jour et leur
-    heure : le solveur les fixe au lieu de les déplacer. Un cours verrouillé reste toujours en
-    place, avec sa durée, ses salles et ses enseignants réels ; `keep_placed` y ajoute les
-    autres cours déjà placés.
+    Les cours qui restent en place (voir `planning.verrouillage`) sont fixés par le solveur au
+    lieu d'être déplacés : un cours verrouillé reste toujours en place, et `keep_placed` y ajoute
+    les autres cours déjà placés. Un cours qui reste en place garde son jour, son heure, sa durée,
+    ses salles et ses enseignants réels, tels qu'ils sont dans l'emploi du temps.
     """
     groups = load_promotion_tree(conn, promotion_id)
 
@@ -295,8 +295,8 @@ def load_courses(
                 )
             )
 
-    locked_entry_ids = [row["entry_id"] for row in slot_rows if _verrouille_en_place(row, keep_placed)]
-    rooms_by_entry, teachers_by_entry = _placement_reel(conn, locked_entry_ids)
+    fixed_entry_ids = [row["entry_id"] for row in slot_rows if _reste_en_place(row, keep_placed)]
+    rooms_by_entry, teachers_by_entry = _placement_reel(conn, fixed_entry_ids)
 
     courses: List[Cours] = []
     for row in slot_rows:
@@ -318,8 +318,8 @@ def load_courses(
         if _reste_en_place(row, keep_placed):
             day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
             start_time = _hhmm(row["start_time"])
-        if _verrouille_en_place(row, keep_placed):
-            # Un cours verrouillé garde ce qui a été choisi à la main après son placement.
+            # Un cours qui reste en place garde ce qui a été choisi après son placement (à la main
+            # ou par une génération précédente), et non ce que prévoit le créneau prévisionnel.
             required_rooms = rooms_by_entry.get(row["entry_id"], [])
             teachers = teachers_by_entry.get(row["entry_id"], [])
             duration_minutes = row["entry_duration_minutes"]
@@ -365,10 +365,6 @@ def _reste_en_place(row: Dict[str, Any], keep_placed: bool) -> bool:
     )
 
 
-def _verrouille_en_place(row: Dict[str, Any], keep_placed: bool) -> bool:
-    return bool(row["is_locked"]) and _reste_en_place(row, keep_placed)
-
-
 def _placement_reel(
     conn: Connection, entry_ids: List[int]
 ) -> Tuple[Dict[int, List[Salle]], Dict[int, List[Enseignant]]]:
@@ -376,7 +372,8 @@ def _placement_reel(
     Salles et enseignants réellement attribués à des cours placés.
 
     Ceux du créneau prévisionnel ne suffisent pas : la salle ou l'enseignant a pu être changé à
-    la main après le placement, et un cours verrouillé doit garder exactement ces choix.
+    la main après le placement, et un cours qui reste en place doit garder exactement ces choix.
+    Un enseignant choisi par le solveur n'est d'ailleurs connu qu'ici : le créneau n'en a pas.
     """
     rooms: Dict[int, List[Salle]] = {}
     teachers: Dict[int, List[Enseignant]] = {}

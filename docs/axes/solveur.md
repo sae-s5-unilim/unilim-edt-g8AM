@@ -20,8 +20,12 @@ Invariants :
 
 - Une demande porte sur **une semaine et une promotion** : le worker ne touche qu'aux cours de cette
   promotion, **en une seule transaction**.
-- `fromScratch: true` remplace l'emploi du temps de la promotion ; `false` conserve les cours déjà
-  placés et complète autour.
+- `fromScratch: true` remplace l'emploi du temps de la promotion, sauf les cours verrouillés ;
+  `false` conserve tous les cours déjà placés et complète autour.
+- Un cours qui reste en place (verrouillé, ou déjà placé quand on complète) n'est jamais réécrit :
+  il garde son jour, son heure, sa durée, ses salles et ses enseignants réels, lus dans
+  `timetable_entries` et non dans le créneau prévisionnel (`solver/planning/verrouillage.py`,
+  `repository.py`, `writer.py`).
 - Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
@@ -39,6 +43,7 @@ Invariants :
 | Étapes (variables, contraintes, préférences…)  | `solver/orchestration/`                                                 |
 | Objets manipulés                               | `solver/models/`                                                        |
 | Contraintes de salles (jumelage, optimisation) | `solver/salles/`                                                        |
+| Règles du planning (cours verrouillé)          | `solver/planning/`                                                      |
 | Tests (pytest)                                 | `solver/tests/`                                                         |
 | Côté API : demande, statut, historique         | `apps/api/src/modules/generations`, `packages/shared/src/generation.ts` |
 
