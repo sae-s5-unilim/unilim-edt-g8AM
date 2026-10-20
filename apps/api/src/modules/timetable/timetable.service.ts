@@ -216,8 +216,8 @@ export class TimetableService {
     if (!isPlaced) {
       // Un cours remis en attente n'a plus d'emplacement à figer : il perd son verrou.
       data.isLocked = false;
-    } else {
-      // Un cours posé dans la grille n'a plus de motif de refus de la génération.
+    } else if ('weekday' in input) {
+      // Un cours qu'on pose dans la grille n'a plus de motif de refus de la génération.
       data.unplacedReason = null;
     }
     if (input.isReplaced !== undefined) {
