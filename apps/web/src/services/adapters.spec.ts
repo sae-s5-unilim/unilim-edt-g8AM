@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Availability } from '@unilim-edt/shared';
+import type { Availability, TimetableEntry } from '@unilim-edt/shared';
 import {
   fromLegacyAvailability,
   fromLegacyTeaching,
   groupAvailabilitiesToLegacy,
+  toLegacyEdtEvent,
   toLegacyTeaching,
 } from './adapters';
 
@@ -178,5 +179,38 @@ describe('adapters - availabilities', () => {
     expect(backToApi.cmRequiresComputers).toBe(false);
     expect(backToApi.tdRequiresComputers).toBe(true);
     expect(backToApi.tpRequiresComputers).toBe(false);
+  });
+});
+
+describe('adapters - cours de l’emploi du temps', () => {
+  const entry: TimetableEntry = {
+    id: 7,
+    weekId: 1,
+    slotId: 3,
+    teachingId: 2,
+    teaching: { id: 2, title: 'Réseaux', apogeeCode: 'R101' },
+    courseType: 'TD',
+    promotionId: 1,
+    groupId: 4,
+    subgroupId: null,
+    group: { id: 4, name: 'G1' },
+    subgroup: null,
+    weekday: null,
+    startTime: null,
+    durationMinutes: 90,
+    isNeutralized: false,
+    isEvaluation: false,
+    isAutonomous: false,
+    isLocked: false,
+    unplacedReason: 'Aucune salle assez grande.',
+    isReplaced: false,
+    rooms: [],
+    teachers: [],
+  };
+
+  it('transmet le verrou et le motif de refus de la génération', () => {
+    const event = toLegacyEdtEvent({ ...entry, isLocked: true });
+    expect(event.is_locked).toBe(true);
+    expect(event.unplaced_reason).toBe('Aucune salle assez grande.');
   });
 });

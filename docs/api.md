@@ -83,6 +83,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET           | `/weeks/:weekId/placement-options`            | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                   |
 | GET           | `/years/:yearId/stats`                        | fait | Statistiques                                                                       |
 | GET           | `/years/:yearId/teacher-hours`                | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                        |
+| GET           | `/weeks/:weekId/waiting-counts`               | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                      |
 
 Le public de `/timetable-entries` est obligatoire et unique : `promotionId`, `groupId` ou
 `subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion ; demander un
@@ -92,6 +93,11 @@ et les TD de son groupe.
 Un cours verrouillé (`isLocked`) n'est ni déplacé ni effacé par la génération automatique.
 Seul un cours posé dans la grille peut l'être (400 sinon) ; le remettre en attente le
 déverrouille.
+
+Un cours en attente (sans jour ni heure) que la génération n'a pas pu placer porte le motif du
+refus (`unplacedReason`), effacé dès qu'il est posé. `waiting-counts` compte chaque cours en
+attente sur son seul public : un cours de groupe ne compte ni pour sa promotion, ni pour ses
+sous-groupes.
 
 ## Axe « Solveur »
 

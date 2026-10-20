@@ -10,6 +10,7 @@ import {
   type PlacementOptionsResponse,
   type TimetableEntry,
   type UpdateTimetableEntry,
+  type WaitingCounts,
 } from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
@@ -65,6 +66,12 @@ export class TimetableController {
   @HttpCode(204)
   remove(@Param('id', IdPipe) id: number): Promise<void> {
     return this.timetable.remove(id);
+  }
+
+  /** Nombre de cours en attente d'une semaine, par public : alimente les pastilles du sélecteur. */
+  @Get('weeks/:weekId/waiting-counts')
+  waitingCounts(@Param('weekId', IdPipe) weekId: number): Promise<WaitingCounts> {
+    return this.timetable.waitingCounts(weekId);
   }
 
   /** Plages où un cours peut être déplacé dans une semaine (#58). */
