@@ -1,4 +1,4 @@
-import type { Promotion, Week } from '@unilim-edt/shared';
+import type { Promotion, WaitingCounts, Week } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 
 /**
@@ -34,4 +34,17 @@ export async function getEdtWeeks(
 ): Promise<{ data: { id: number; name: string; week_number: number }[] }> {
   const weeks = (await api.get<Week[]>(`/years/${yearId}/weeks`)).data;
   return { data: weeks.map((w) => ({ id: w.id, name: w.name, week_number: w.number })) };
+}
+
+/**
+ * Nombre de cours en attente d'une semaine, par promotion, groupe et sous-groupe. Jamais mis en
+ * cache : il change à chaque génération, placement ou remise en attente.
+ */
+export async function getWaitingCounts(weekId: number): Promise<WaitingCounts> {
+  return (
+    await api.get<WaitingCounts>(`/weeks/${weekId}/waiting-counts`, {
+      cache: false,
+      forceRefresh: true,
+    })
+  ).data;
 }

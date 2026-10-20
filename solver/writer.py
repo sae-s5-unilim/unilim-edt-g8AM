@@ -11,7 +11,7 @@ Deux garde-fous par rapport à l'ancien fonctionnement :
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from psycopg import Connection
 
@@ -62,6 +62,7 @@ def write_timetable(
     promotion_id: int,
     events: List[Dict[str, Any]],
     replace: bool,
+    unplaced: Optional[List[Dict[str, Any]]] = None,
 ) -> int:
     """
     Enregistre les cours placés et renvoie leur nombre.
@@ -72,8 +73,14 @@ def write_timetable(
 
     Un cours verrouillé est déjà en base tel que l'utilisateur l'a figé : il compte parmi les
     cours placés, mais il n'est jamais réécrit.
+
+    `unplaced` : les cours que la génération n'a pas pu placer, avec leur motif. Ils sont
+    enregistrés en attente (sans jour ni heure) pour ne pas être perdus de vue.
     """
-    slot_ids = [event["slotId"] for event in events if event.get("slotId") is not None]
+    unplaced = unplaced or []
+    slot_ids = [
+        item["slotId"] for item in [*events, *unplaced] if item.get("slotId") is not None
+    ]
     slots = _slots_by_id(conn, slot_ids)
 
     with conn.cursor() as cur:
@@ -116,6 +123,7 @@ def write_timetable(
                     weekday = EXCLUDED.weekday,
                     start_time = EXCLUDED.start_time,
                     duration_minutes = EXCLUDED.duration_minutes,
+                    unplaced_reason = NULL,
                     updated_at = now()
                 RETURNING id
                 """,
@@ -158,4 +166,71 @@ def write_timetable(
 
             written += 1
 
+        for item in unplaced:
+            slot = slots.get(item.get("slotId"))
+            if slot is None or slot["promotion_id"] != promotion_id:
+                continue
+            _mettre_en_attente(cur, week_id, slot, item)
+
     return written
+
+
+def _mettre_en_attente(cur: Any, week_id: int, slot: Dict[str, Any], item: Dict[str, Any]) -> None:
+    """
+    Enregistre un cours non placé dans la zone d'attente, avec le motif du refus.
+
+    S'il y est déjà, seul son motif change : ses enseignants ont pu être retouchés à la main.
+    Un cours posé dans la grille n'est jamais remis en attente ici.
+    """
+    motif = _motif_lisible(item.get("reason") or item.get("code") or "")
+    cur.execute("SELECT id, weekday FROM timetable_entries WHERE slot_id = %s", (slot["id"],))
+    existant = cur.fetchone()
+    if existant is not None:
+        if existant["weekday"] is None:
+            cur.execute(
+                "UPDATE timetable_entries SET unplaced_reason = %s, updated_at = now()"
+                " WHERE id = %s",
+                (motif, existant["id"]),
+            )
+        return
+
+    cur.execute(
+        """
+        INSERT INTO timetable_entries (
+            week_id, slot_id, teaching_id, course_type, promotion_id, group_id, subgroup_id,
+            duration_minutes, is_neutralized, is_evaluation, is_autonomous, is_replaced,
+            unplaced_reason, created_at, updated_at
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+        RETURNING id
+        """,
+        (
+            week_id,
+            slot["id"],
+            slot["teaching_id"],
+            slot["course_type"],
+            slot["promotion_id"],
+            slot["group_id"],
+            slot["subgroup_id"],
+            slot["duration_minutes"],
+            slot["is_neutralized"],
+            slot["is_evaluation"],
+            slot["is_autonomous"],
+            slot["is_replaced"],
+            motif,
+        ),
+    )
+    entry_id = cur.fetchone()["id"]
+    for teacher_id in item.get("teacherIds") or []:
+        cur.execute(
+            "INSERT INTO timetable_entry_teachers (timetable_entry_id, teacher_id)"
+            " VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (entry_id, teacher_id),
+        )
+
+
+def _motif_lisible(reason: str) -> str:
+    """
+    Le solveur préfixe ses motifs par le cours concerné (« 12 (BUT1 G1) : … ») ; dans la zone
+    d'attente, la carte affiche déjà le cours : seul le motif est gardé.
+    """
+    return reason.split(" : ", 1)[-1].strip()

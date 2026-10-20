@@ -320,3 +320,79 @@ def test_replace_garde_les_cours_verrouilles_tels_quels(conn: Any, tag: str) -> 
     )
     assert entree["is_locked"] is True
     assert salles == [data["roomId"]]
+
+
+def _en_attente(conn: Any, slot_id: int) -> Dict[str, Any]:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, weekday, start_time, unplaced_reason FROM timetable_entries WHERE slot_id = %s",
+            (slot_id,),
+        )
+        return cur.fetchone()
+
+
+def _refus(slot_id: int, reason: str) -> Dict[str, Any]:
+    return {"slotId": slot_id, "teacherIds": [], "code": "GLOBAL_CONFLICT", "reason": reason}
+
+
+def test_un_cours_refuse_est_enregistre_en_attente_avec_son_motif(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+
+    placed = write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [],
+        replace=True,
+        unplaced=[_refus(slot_id, "12 (BUT1 G1) : Bloqué par TAILLE SALLES.")],
+    )
+
+    assert placed == 0
+    entree = _en_attente(conn, slot_id)
+    assert (entree["weekday"], entree["start_time"]) == (None, None)
+    # Le préfixe technique est retiré : la carte de la zone d'attente montre déjà le cours.
+    assert entree["unplaced_reason"] == "Bloqué par TAILLE SALLES."
+
+
+def test_un_cours_deja_en_attente_ne_change_que_de_motif(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    for reason in ("1 (G1) : Premier motif.", "1 (G1) : Second motif."):
+        write_timetable(
+            conn, data["weekId"], data["promotionA"], [], replace=False, unplaced=[_refus(slot_id, reason)]
+        )
+
+    assert _entries(conn, data["weekId"], data["promotionA"]) == 1
+    assert _en_attente(conn, slot_id)["unplaced_reason"] == "Second motif."
+
+
+def test_un_cours_place_perd_son_motif_de_refus(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    write_timetable(
+        conn, data["weekId"], data["promotionA"], [], replace=False, unplaced=[_refus(slot_id, "Motif.")]
+    )
+
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [{"slotId": slot_id, "dayIndex": 1, "startTime": "10:00", "roomIds": [], "teacherIds": []}],
+        replace=False,
+    )
+
+    entree = _en_attente(conn, slot_id)
+    assert entree["weekday"] == "tuesday"
+    assert entree["unplaced_reason"] is None
+
+
+def test_un_cours_refuse_d_une_autre_promotion_n_est_pas_ecrit(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionB"])
+
+    write_timetable(
+        conn, data["weekId"], data["promotionA"], [], replace=True, unplaced=[_refus(slot_id, "Motif.")]
+    )
+
+    assert _entries(conn, data["weekId"], data["promotionB"]) == 0
