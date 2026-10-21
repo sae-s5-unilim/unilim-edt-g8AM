@@ -44,7 +44,7 @@ class Penalites:
     """Les variables pénalisées (ou récompensées) dans l'objectif, par préférence."""
 
     debut: List[cp_model.IntVar] = field(default_factory=list)
-    tardifs: List[cp_model.IntVar] = field(default_factory=list)
+    tardifs: List[Any] = field(default_factory=list)
     trous: List[cp_model.IntVar] = field(default_factory=list)
     jeudi_aprem: List[cp_model.IntVar] = field(default_factory=list)
     cm_matin: List[cp_model.IntVar] = field(default_factory=list)

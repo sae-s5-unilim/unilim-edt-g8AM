@@ -24,7 +24,7 @@ from salles.stabilite_groupe import POIDS_CHANGEMENT_SALLE_GROUPE, ajouter_penal
 # Un cours non placé coûte plus que toutes les autres pénalités qu'il pourrait recevoir une fois
 # placé (au pire quelques centaines de points) : le solveur place tout ce qui peut l'être (#220).
 POIDS_COURS_NON_PLACE = 10_000
-POIDS_TARDIFS = 10
+POIDS_TARDIFS = 100
 POIDS_DEBUT = -5
 POIDS_TROUS = 3
 POIDS_JUMELAGE = 100
@@ -46,8 +46,10 @@ def collecter_penalites(
     """Range un départ possible dans les préférences qu'il touche."""
     if options.pref_courses_morning and start_idx in INDICES_DEBUT:
         penalites.debut.append(var)
-    if options.pref_17_19h and any(slot in INDICES_TARDIFS for slot in slot_range):
-        penalites.tardifs.append(var)
+    if options.pref_17_19h:
+        nb_tardifs = sum(1 for slot in slot_range if slot in INDICES_TARDIFS)
+        if nb_tardifs > 0:
+            penalites.tardifs.append(nb_tardifs * var)
     if options.pref_thursday_afternoon and id_jour == ID_JEUDI and start_idx in INDICES_APREM:
         penalites.jeudi_aprem.append(var)
     if options.pref_cm_morning and cours_item.type == "CM" and start_idx in INDICES_MATIN:

@@ -111,7 +111,8 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
   {
     id: 'USE_PREF_17_19H',
     name: 'Éviter 17 h 30 - 19 h 30',
-    description: 'Préfère éviter les créneaux de fin de journée.',
+    description:
+      'Favorise le placement des cours avant 17 h 30 et minimise au maximum les créneaux en fin de journée.',
     enabled: true,
     preference: true,
   },

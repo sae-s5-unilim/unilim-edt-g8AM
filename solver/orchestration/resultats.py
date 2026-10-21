@@ -111,6 +111,8 @@ def lire_resultat(
             analyser_changements_salles_enseignants(edt_json, cours, salles)
         if est_stabilite_groupe_active(options):
             analyser_changements_salles_groupes(edt_json, cours, salles)
+        if options.pref_17_19h:
+            analyser_cours_tardifs(edt_json, cours)
     else:
         # Aucune solution : chaque cours à placer reçoit son diagnostic
         fixed_course_ids = modele.fixed_course_ids
@@ -228,3 +230,38 @@ def ecrire_trace(resultat: Dict[str, Any]) -> None:
         with open(FILE_NAME, "w", encoding="utf-8") as f:
             json.dump(resultat, f, ensure_ascii=False, indent=4)
         print(f"Résultats sauvegardés dans {FILE_NAME}")
+
+
+def analyser_cours_tardifs(
+    events: List[Dict[str, Any]],
+    cours: List[Cours],
+) -> List[str]:
+    """
+    Rapporte les cours placés sur la plage 17h30-19h30 et produit un bilan best-effort.
+    """
+    messages: List[str] = []
+    cours_by_id = {c.id: c for c in cours}
+    tardifs_events = [e for e in events if e.get("endTime", "") > "17:30"]
+
+    for evt in tardifs_events:
+        day_idx = evt.get("dayIndex", 0)
+        jour_nom = jours[day_idx].value if day_idx < len(jours) else f"Jour {day_idx}"
+        c = cours_by_id.get(evt.get("slotId"))
+        c_nom = f"{c.code} ({c.nom_groupe})" if c else f"Slot {evt.get('slotId')}"
+        msg = (
+            f"[Créneaux tardifs] Cours placé en fin de journée : {c_nom} le {jour_nom} "
+            f"de {evt.get('startTime')} à {evt.get('endTime')}."
+        )
+        messages.append(msg)
+        print(msg)
+
+    if tardifs_events:
+        bilan = (
+            f"[Créneaux tardifs] Bilan best-effort : {len(tardifs_events)} cours placé(s) en fin de journée (17h30-19h30)."
+        )
+    else:
+        bilan = "[Créneaux tardifs] Bilan best-effort : 0 cours placé en fin de journée (aucun débordement sur 17h30-19h30)."
+    messages.append(bilan)
+    print(bilan)
+
+    return messages
