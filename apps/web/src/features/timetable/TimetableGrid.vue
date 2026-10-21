@@ -36,6 +36,7 @@ const props = defineProps<{
   isEditMode?: boolean;
   externalDraggedEvent?: EdtEvent | null;
   groupRows?: any[];
+  emptyMessage?: string | null;
   /** Vue compacte : créneaux plus serrés pour voir la semaine d'un coup d'œil. */
   compact?: boolean;
 }>();
@@ -856,7 +857,7 @@ const getAvailableZones = (day: string) => {
     </div>
 
     <div v-else class="p-8 text-center text-slate-500">
-      Aucun créneau disponible pour la sélection actuelle.
+      {{ emptyMessage || 'Aucun créneau disponible pour la sélection actuelle.' }}
     </div>
 
     <!-- Tooltip -->

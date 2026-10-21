@@ -18,6 +18,7 @@ const props = defineProps<{
   loading?: boolean;
   /** Cours en attente de la semaine affichée, par public : une pastille par bouton concerné. */
   waitingCounts?: WaitingCounts | null;
+  customBadge?: string | null;
 }>();
 
 const waitingFor = (kind: keyof WaitingCounts, id: number): number =>
@@ -137,7 +138,7 @@ function handleSelectGroup(group: string) {
         <span
           class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-pink-100 text-pink-800 max-w-[200px] sm:max-w-none truncate"
         >
-          {{ selectedGroupDisplay }}
+          {{ customBadge || selectedGroupDisplay }}
         </span>
       </div>
 

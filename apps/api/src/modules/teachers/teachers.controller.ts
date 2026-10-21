@@ -39,6 +39,15 @@ export class TeachersController {
     return this.teachers.byUser(yearId, userId);
   }
 
+  /** Renvoie la liste des identifiants des semaines où cet enseignant a des cours posés. */
+  @Get('years/:yearId/teachers/:teacherId/active-weeks')
+  activeWeeks(
+    @Param('yearId', IdPipe) yearId: number,
+    @Param('teacherId', IdPipe) teacherId: number,
+  ): Promise<number[]> {
+    return this.teachers.getActiveWeekIds(yearId, teacherId);
+  }
+
   /** Fait enseigner un utilisateur existant sur une année. */
   @Post('years/:yearId/teachers')
   @Roles('ADMIN')

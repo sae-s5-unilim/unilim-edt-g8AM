@@ -90,6 +90,36 @@ export class TeachersService {
     return toTeacher(row);
   }
 
+  async getActiveWeekIds(yearId: number, teacherId: number): Promise<number[]> {
+    const directEntries = await this.prisma.timetableEntry.findMany({
+      where: {
+        week: { yearId },
+        startTime: { not: null },
+        teachers: { some: { teacherId } },
+      },
+      select: { weekId: true },
+      distinct: ['weekId'],
+    });
+
+    const slotEntries = await this.prisma.timetableEntry.findMany({
+      where: {
+        week: { yearId },
+        startTime: { not: null },
+        teachers: { none: {} },
+        slot: {
+          OR: [{ teachers: { some: { teacherId } } }, { substituteTeacherId: teacherId }],
+        },
+      },
+      select: { weekId: true },
+      distinct: ['weekId'],
+    });
+
+    const ids = [
+      ...new Set([...directEntries.map((e) => e.weekId), ...slotEntries.map((e) => e.weekId)]),
+    ];
+    return ids.sort((a, b) => a - b);
+  }
+
   async create(yearId: number, input: CreateTeacher): Promise<Teacher> {
     await this.prisma.year.findUniqueOrThrow({
       where: { id: yearId },
