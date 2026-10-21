@@ -316,5 +316,24 @@ describe('TimetableService', () => {
       // slot_id est unique : la copie n'est pas rattachée au prévisionnel de l'original
       expect(data).not.toHaveProperty('slotId');
     });
+
+    it('reprend les enseignants du créneau quand l’original n’en a pas à lui', async () => {
+      // Enseignants 7 et 8 sur le créneau, 8 aussi remplaçant : il ne doit être lié qu'une fois
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({
+        ...target,
+        slotId: 12,
+        teachers: [],
+        slot: { teachers: [{ teacherId: 7 }, { teacherId: 8 }], substituteTeacherId: 8 },
+      });
+
+      await service.duplicate(1);
+
+      const [{ data }] = prisma.timetableEntry.create.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      expect(data).toMatchObject({
+        teachers: { create: [{ teacherId: 7 }, { teacherId: 8 }] },
+      });
+    });
   });
 });

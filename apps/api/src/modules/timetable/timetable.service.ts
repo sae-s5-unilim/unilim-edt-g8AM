@@ -252,8 +252,19 @@ export class TimetableService {
       include: {
         rooms: { select: { roomId: true } },
         teachers: { select: { teacherId: true } },
+        slot: { select: { teachers: { select: { teacherId: true } }, substituteTeacherId: true } },
       },
     });
+
+    // La copie n'est rattachée à aucun créneau : sans enseignant direct, elle reprend ceux du
+    // créneau de l'original (et son remplaçant), comme le fait l'affichage depuis #335
+    const teacherIds =
+      source.teachers.length > 0
+        ? source.teachers.map(({ teacherId }) => teacherId)
+        : [
+            ...(source.slot?.teachers.map(({ teacherId }) => teacherId) ?? []),
+            ...(source.slot?.substituteTeacherId ? [source.slot.substituteTeacherId] : []),
+          ];
 
     const row = await this.prisma.timetableEntry.create({
       data: {
@@ -272,7 +283,8 @@ export class TimetableService {
         isLocked: false,
         isReplaced: source.isReplaced,
         rooms: { create: source.rooms.map(({ roomId }) => ({ roomId })) },
-        teachers: { create: source.teachers.map(({ teacherId }) => ({ teacherId })) },
+        // Le remplaçant peut déjà figurer parmi les enseignants : un lien en double serait refusé
+        teachers: { create: [...new Set(teacherIds)].map((teacherId) => ({ teacherId })) },
       },
       include: ENTRY_INCLUDE,
     });

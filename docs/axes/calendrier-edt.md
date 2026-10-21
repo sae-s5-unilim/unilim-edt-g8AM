@@ -43,7 +43,9 @@
 - Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
 - Dupliquer un cours (`POST /timetable-entries/:id/duplicate`, EDT seulement) crée une copie dans
   la même semaine, **en attente** et **non verrouillée**, avec le même public, les mêmes salles et
-  enseignants. Elle n'a pas de `slotId` (unique) : elle n'est rattachée à aucun créneau prévisionnel.
+  enseignants. Elle n'a pas de `slotId` (unique) : elle n'est rattachée à aucun créneau prévisionnel,
+  donc si l'original n'a pas d'enseignant à lui, la copie reprend ceux de son créneau (et le
+  remplaçant) comme enseignants directs.
   Aucun contrôle de placement n'est fait, puisqu'elle n'est pas posée.
 - Les heures dues et l'export des heures enseignants se calculent en **équivalent TD**
   (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
