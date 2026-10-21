@@ -1,4 +1,4 @@
-import { apiErrorSchema } from '@unilim-edt/shared';
+import { PLACEMENT_CONFIRMATION_MESSAGE, apiErrorSchema } from '@unilim-edt/shared';
 import axios, { isAxiosError } from 'axios';
 
 import { apiCache, createCacheAdapter } from './cache';
@@ -48,6 +48,17 @@ export function errorDetails(error: unknown): string[] {
     }
   }
   return [];
+}
+
+/**
+ * Raisons d'un placement que l'API accepte seulement après confirmation (409 « Placement à
+ * confirmer », par exemple un enseignant indisponible). `null` pour toute autre erreur.
+ */
+export function placementReasonsToConfirm(error: unknown): string[] | null {
+  if (!isAxiosError(error) || error.response?.status !== 409) return null;
+  const parsed = apiErrorSchema.safeParse(error.response.data);
+  if (!parsed.success || parsed.data.message !== PLACEMENT_CONFIRMATION_MESSAGE) return null;
+  return parsed.data.details?.map((detail) => detail.message) ?? [];
 }
 
 /**

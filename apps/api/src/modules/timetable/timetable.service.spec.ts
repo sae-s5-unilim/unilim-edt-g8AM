@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { TimetableService } from './timetable.service';
@@ -59,6 +59,27 @@ async function rejectionReasons(promise: Promise<unknown>): Promise<string[]> {
   };
   expect(response.message).toBe('Créneau refusé');
   return response.details.map((detail) => detail.message);
+}
+
+/** JDU (7) enseigne le cours et est indisponible (plage stricte) le mardi de 08:00 à 10:00. */
+function withUnavailableTeacher(prisma: {
+  timetableEntry: { findUnique: ReturnType<typeof vi.fn> };
+  teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
+}): void {
+  prisma.timetableEntry.findUnique.mockResolvedValue({
+    ...target,
+    teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+  });
+  prisma.teacherAvailability.findMany.mockResolvedValue([
+    {
+      teacherId: 7,
+      weekday: 'TUESDAY',
+      kind: 'UNAVAILABLE',
+      nature: 'STRICT',
+      startTime: time('08:00'),
+      endTime: time('10:00'),
+    },
+  ]);
 }
 
 describe('TimetableService', () => {
@@ -143,6 +164,18 @@ describe('TimetableService', () => {
       expect(options.reasons[1]?.['08:00']).toBe('JDU est indisponible à ce moment.');
       // Une plage flexible est un souhait : le placement manuel reste possible
       expect(options.availability[1]?.['14:00']).toBe(true);
+    });
+
+    it('marque comme forçables les créneaux refusés seulement pour un enseignant indisponible', async () => {
+      withUnavailableTeacher(prisma);
+
+      const options = await service.placementOptions(10, 1);
+
+      expect(options.forceable[1]?.['08:00']).toBe(true);
+      // Lundi 12:30 : chevauchement avec le CM, rien à forcer
+      expect(options.forceable[0]?.['12:30']).toBeUndefined();
+      // Un créneau libre n'a rien à forcer non plus
+      expect(options.forceable[0]?.['10:00']).toBeUndefined();
     });
   });
 
@@ -262,6 +295,46 @@ describe('TimetableService', () => {
     it('refuse une heure de début hors de la grille', async () => {
       await expect(service.update(1, { weekday: 'MONDAY', startTime: '10:15' })).rejects.toThrow(
         BadRequestException,
+      );
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('demande confirmation (409) pour un enseignant indisponible, sans rien enregistrer', async () => {
+      withUnavailableTeacher(prisma);
+
+      const error: unknown = await service
+        .update(1, { weekday: 'TUESDAY', startTime: '08:00' })
+        .then(
+          () => null,
+          (caught: unknown) => caught,
+        );
+
+      expect(error).toBeInstanceOf(ConflictException);
+      const response = (error as ConflictException).getResponse() as {
+        details: Array<{ message: string }>;
+      };
+      expect(response.details.map((detail) => detail.message)).toEqual([
+        'JDU est indisponible à ce moment.',
+      ]);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('place malgré un enseignant indisponible quand le placement est confirmé', async () => {
+      withUnavailableTeacher(prisma);
+
+      await service.update(1, { weekday: 'TUESDAY', startTime: '08:00', force: true });
+
+      expect(prisma.timetableEntry.update).toHaveBeenCalled();
+    });
+
+    it('refuse toujours une autre règle, même quand le placement est confirmé', async () => {
+      // Lundi 12:30 : le TD chevaucherait le CM de la promotion
+      expect(
+        await rejectionReasons(
+          service.update(1, { weekday: 'MONDAY', startTime: '12:30', force: true }),
+        ),
+      ).toContain(
+        'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
       );
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });

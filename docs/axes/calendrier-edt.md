@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-20 (`main` à b4f4e3d). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-20 (`main` à dec28f2). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -35,6 +35,11 @@
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
 - Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
+- **Seule l'indisponibilité d'un enseignant peut être forcée** (règle `forceable` dans
+  `findViolations`) : l'API répond 409 « Placement à confirmer », le front affiche
+  `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).
+  Les grilles laissent déposer un cours sur une case `forceable` de `placement-options`. Toutes les
+  autres règles (ouverture, pause, chevauchements, salle indisponible) restent des refus.
 - Les heures dues et l'export des heures enseignants se calculent en **équivalent TD**
   (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer

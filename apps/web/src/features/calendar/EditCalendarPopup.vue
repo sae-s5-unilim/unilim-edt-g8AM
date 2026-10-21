@@ -11,8 +11,13 @@ import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfir
 import { useCalendarStore } from '@/stores/calendar';
 import { SlotType } from '@/types/models/calendars';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
+import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
+import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 
 const calendarStore = useCalendarStore();
+// Une modification qui enfreint une règle qu'on peut passer outre (enseignant indisponible) est
+// soumise à confirmation avant d'être enregistrée.
+const placementConfirmation = useConfirmPlacement();
 const showPopup = computed(() => calendarStore.showingEditCalendarPopup);
 
 const formId = useId();
@@ -511,14 +516,20 @@ const updateSlot = async () => {
   try {
     if (!isPrevisional.value && popupData.value.slot.timetableId) {
       // Créneau de l'emploi du temps : l'API attend des minutes entières.
-      await api.patch(`/timetable-entries/${popupData.value.slot.timetableId}`, {
+      const url = `/timetable-entries/${popupData.value.slot.timetableId}`;
+      const body = {
         durationMinutes: Math.round(parsedDuration * 60),
         isEvaluation: isEvaluation.value,
         isAutonomous: isAutonomous.value,
         isLocked: isLocked.value,
         teacherIds: selectedTeacherIds.value,
         roomIds: selectedRoomIds.value,
-      });
+      };
+      const saved = await placementConfirmation.saveWithConfirmation((force) =>
+        api.patch(url, force ? { ...body, force } : body),
+      );
+      // L'utilisateur a renoncé : la fenêtre reste ouverte avec ses modifications.
+      if (!saved) return;
     } else {
       // Créneau du calendrier prévisionnel. Les salles ne se choisissent pas ici :
       // elles découlent de l'enseignement et du type de cours (voir #126).
@@ -891,6 +902,13 @@ const slotTypeLabel = computed(() => {
     @cancel="cancelClose"
   />
 
+  <ConfirmViolationsPopup
+    v-if="placementConfirmation.reasons.value"
+    :show="true"
+    :reasons="placementConfirmation.reasons.value"
+    @confirm="placementConfirmation.confirm"
+    @cancel="placementConfirmation.cancel"
+  />
   <DeleteConfirmationPopup
     v-if="showDeleteConfirmation"
     :show="showDeleteConfirmation"

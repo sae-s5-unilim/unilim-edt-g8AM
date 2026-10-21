@@ -94,6 +94,11 @@ Un cours verrouillé (`isLocked`) n'est ni déplacé ni effacé par la générat
 Seul un cours posé dans la grille peut l'être (400 sinon) ; le remettre en attente le
 déverrouille.
 
+Un placement qui n'enfreint que l'indisponibilité (stricte) d'un enseignant répond **409** « Placement
+à confirmer », avec les règles dans `details` : renvoyé avec `force: true`, il est enregistré. Toute
+autre règle enfreinte répond 400, même avec `force`. `placement-options` marque ces créneaux dans
+`forceable`.
+
 Un cours en attente (sans jour ni heure) que la génération n'a pas pu placer porte le motif du
 refus (`unplacedReason`), effacé dès qu'il est posé. `waiting-counts` compte chaque cours en
 attente sur son seul public : un cours de groupe ne compte ni pour sa promotion, ni pour ses

@@ -95,6 +95,9 @@ const placementIsConsistent = (value: {
 
 const PLACEMENT_MESSAGE = 'Le jour et l’heure de début vont ensemble.';
 
+/** Réponse 409 : le placement est possible, mais enfreint des règles à confirmer (`force`). */
+export const PLACEMENT_CONFIRMATION_MESSAGE = 'Placement à confirmer';
+
 /** Un verrou fige un emplacement : un cours en attente n'en a pas. */
 export const LOCK_WITHOUT_PLACEMENT_MESSAGE =
   'Un cours en attente ne peut pas être verrouillé : placez-le d’abord dans la grille.';
@@ -142,6 +145,11 @@ export const updateTimetableEntrySchema = z
     isReplaced: z.boolean().optional(),
     roomIds: z.array(idSchema).optional(),
     teacherIds: z.array(idSchema).optional(),
+    /**
+     * Confirme un placement qui n'enfreint que des règles qu'on peut passer outre (un enseignant
+     * indisponible). Sans lui, l'API répond 409 avec ces règles pour demander confirmation.
+     */
+    force: z.boolean().optional(),
     ...placementFields,
   })
   .refine(
@@ -171,10 +179,14 @@ export type PlacementOptionsQuery = z.infer<typeof placementOptionsQuerySchema>;
  * `reasons` explique, avec le même index, pourquoi un créneau est refusé : une phrase qui nomme
  * la première règle enfreinte (enseignant occupé, salle prise, pause déjeuner...). Un créneau
  * disponible n'y figure pas.
+ *
+ * `forceable` marque, avec le même index, les créneaux refusés seulement pour des règles qu'on
+ * peut passer outre après confirmation (un enseignant indisponible). Les autres n'y figurent pas.
  */
 export const placementOptionsResponseSchema = z.object({
   availability: z.record(z.coerce.number(), z.record(z.string(), z.boolean())),
   reasons: z.record(z.coerce.number(), z.record(z.string(), z.string())),
+  forceable: z.record(z.coerce.number(), z.record(z.string(), z.literal(true))),
   duration: z.number().int().positive(),
 });
 export type PlacementOptionsResponse = z.infer<typeof placementOptionsResponseSchema>;

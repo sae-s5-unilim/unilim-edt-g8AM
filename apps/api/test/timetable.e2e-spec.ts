@@ -827,3 +827,84 @@ describe('Cours en attente', () => {
       .expect(204);
   });
 });
+
+describe('Placer malgré un enseignant indisponible', () => {
+  it('demande confirmation (409), puis place quand on confirme', async () => {
+    const user = await prisma.user.create({
+      data: {
+        username: `force-${tag}`,
+        email: `force-${tag}@example.com`,
+        firstName: 'Ana',
+        lastName: 'Force',
+        acronym: `F${tag.slice(0, 2)}`,
+        role: 'VIEWER',
+      },
+    });
+    const teacher = await prisma.teacher.create({ data: { userId: user.id, yearId } });
+    // Indisponible (plage stricte) le mercredi de 10:00 à 12:00
+    await prisma.teacherAvailability.create({
+      data: {
+        teacherId: teacher.id,
+        weekId,
+        weekday: 'WEDNESDAY',
+        startTime: new Date('1970-01-01T10:00:00Z'),
+        endTime: new Date('1970-01-01T12:00:00Z'),
+        kind: 'UNAVAILABLE',
+      },
+    });
+    const entry = bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .post(`/api/weeks/${weekId}/timetable-entries`)
+        .send({
+          promotionId,
+          groupId: groupBId,
+          teachingId,
+          courseType: 'TD',
+          durationMinutes: 60,
+          weekday: 'WEDNESDAY',
+          startTime: '08:00',
+          teacherIds: [teacher.id],
+        })
+        .expect(201),
+    );
+
+    const options = bodyOf<PlacementOptionsResponse>(
+      await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/placement-options?timetableId=${entry.id}`)
+        .expect(200),
+    );
+    expect(options.availability[2]?.['10:00']).toBe(false);
+    expect(options.forceable[2]?.['10:00']).toBe(true);
+
+    const move = { weekday: 'WEDNESDAY', startTime: '10:00' };
+    const conflict = await request(asAdmin.getHttpServer())
+      .patch(`/api/timetable-entries/${entry.id}`)
+      .send(move)
+      .expect(409);
+    expect(bodyOf<{ details: Array<{ message: string }> }>(conflict).details).toEqual([
+      expect.objectContaining({ message: `F${tag.slice(0, 2)} est indisponible à ce moment.` }),
+    ]);
+
+    const placed = bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .patch(`/api/timetable-entries/${entry.id}`)
+        .send({ ...move, force: true })
+        .expect(200),
+    );
+    expect(placed.startTime).toBe('10:00');
+    expect(placed.weekday).toBe('WEDNESDAY');
+
+    await request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${entry.id}`).expect(204);
+    await prisma.teacherAvailability.deleteMany({ where: { teacherId: teacher.id } });
+    await prisma.teacher.delete({ where: { id: teacher.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+  });
+
+  it('refuse toujours un chevauchement, même confirmé', async () => {
+    // Le TD du groupe A est le mardi à 10:00 : le CM de la promotion ne peut pas y aller
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/timetable-entries/${entries.cm}`)
+      .send({ weekday: 'TUESDAY', startTime: '10:00', force: true })
+      .expect(400);
+  });
+});
