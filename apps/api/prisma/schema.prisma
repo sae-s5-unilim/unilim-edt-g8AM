@@ -288,18 +288,18 @@ model Teacher {
 /// CHECK : volumes horaires >= 0
 /// CHECK : nombres de salles (cm/td/tp/sae_rooms_count) >= 1
 model Teaching {
-  id               Int      @id @default(autoincrement())
-  yearId           Int      @map("year_id")
-  periodId         Int?     @map("period_id")
-  title            String
+  id                  Int      @id @default(autoincrement())
+  yearId              Int      @map("year_id")
+  periodId            Int?     @map("period_id")
+  title               String
   /// Code Apogée (ex. « TIN01A1S »).
-  apogeeCode       String   @map("apogee_code") @db.VarChar(10)
-  cmHoursInitial   Decimal  @map("cm_hours_initial") @db.Decimal(5, 2)
-  cmHoursContinued Decimal? @map("cm_hours_continued") @db.Decimal(5, 2)
-  tdHoursInitial   Decimal  @map("td_hours_initial") @db.Decimal(5, 2)
-  tdHoursContinued Decimal? @map("td_hours_continued") @db.Decimal(5, 2)
-  tpHoursInitial   Decimal  @map("tp_hours_initial") @db.Decimal(5, 2)
-  tpHoursContinued Decimal? @map("tp_hours_continued") @db.Decimal(5, 2)
+  apogeeCode          String   @map("apogee_code") @db.VarChar(10)
+  cmHoursInitial      Decimal  @map("cm_hours_initial") @db.Decimal(5, 2)
+  cmHoursContinued    Decimal? @map("cm_hours_continued") @db.Decimal(5, 2)
+  tdHoursInitial      Decimal  @map("td_hours_initial") @db.Decimal(5, 2)
+  tdHoursContinued    Decimal? @map("td_hours_continued") @db.Decimal(5, 2)
+  tpHoursInitial      Decimal  @map("tp_hours_initial") @db.Decimal(5, 2)
+  tpHoursContinued    Decimal? @map("tp_hours_continued") @db.Decimal(5, 2)
   /// Nombre de salles occupées en même temps par un cours de ce type (jumelage : un grand
   /// groupe réparti sur plusieurs salles). 1 = une seule salle. Lu par le solveur.
   cmRoomsCount        Int      @default(1) @map("cm_rooms_count")
@@ -521,6 +521,9 @@ model TimetableEntry {
   /// Verrouillé : la génération automatique ne le déplace pas et ne l'efface pas.
   /// Réservé aux cours posés dans la grille (jour et heure renseignés).
   isLocked        Boolean    @default(false) @map("is_locked")
+  /// Pourquoi la génération n'a pas pu placer ce cours (il est alors en attente, sans jour ni
+  /// heure). Effacé dès que le cours est posé dans la grille.
+  unplacedReason  String?    @map("unplaced_reason")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
 
