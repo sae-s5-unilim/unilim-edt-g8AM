@@ -30,6 +30,9 @@ Invariants :
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
   (`GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
+  (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
+  d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
 
 ## Où est le code
 

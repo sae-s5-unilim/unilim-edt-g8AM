@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { PlacementOptionsResponse, TimetableEntry } from '@unilim-edt/shared';
+import type { PlacementOptionsResponse, TimetableEntry, WaitingCounts } from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -793,5 +793,77 @@ describe('Dupliquer un cours', () => {
   it('refuse un utilisateur sans droits, et renvoie 404 pour un cours inconnu', async () => {
     await duplicate(asViewer, entries.tdB).expect(403);
     await duplicate(asAdmin, 999999999).expect(404);
+  });
+});
+
+describe('Cours en attente', () => {
+  const create = async (body: object): Promise<TimetableEntry> =>
+    bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .post(`/api/weeks/${weekId}/timetable-entries`)
+        .send({ promotionId, teachingId, durationMinutes: 60, ...body })
+        .expect(201),
+    );
+  const counts = async (): Promise<WaitingCounts> =>
+    bodyOf<WaitingCounts>(
+      await request(asViewer.getHttpServer())
+        .get(`/api/weeks/${weekId}/waiting-counts`)
+        .expect(200),
+    );
+
+  it('compte chaque cours en attente sur son seul public', async () => {
+    const before = await counts();
+    const created = [
+      await create({ courseType: 'CM' }),
+      await create({ courseType: 'TD', groupId: groupAId }),
+      await create({ courseType: 'TD', groupId: groupAId }),
+      await create({ courseType: 'TP', groupId: groupAId }),
+      await create({ courseType: 'TP', subgroupId }),
+      // Un cours posé dans la grille n'est pas en attente.
+      await create({ courseType: 'TD', groupId: groupBId, weekday: 'FRIDAY', startTime: '08:00' }),
+    ];
+
+    const after = await counts();
+    const gained = (kind: keyof WaitingCounts, id: number) =>
+      (after[kind][id] ?? 0) - (before[kind][id] ?? 0);
+    expect(gained('promotions', promotionId)).toBe(1);
+    expect(gained('groups', groupAId)).toBe(3);
+    expect(gained('subgroups', subgroupId)).toBe(1);
+    expect(gained('groups', groupBId)).toBe(0);
+
+    for (const entry of created) {
+      await request(asAdmin.getHttpServer())
+        .delete(`/api/timetable-entries/${entry.id}`)
+        .expect(204);
+    }
+  });
+
+  it('renvoie 404 pour une semaine inconnue', async () => {
+    await request(asViewer.getHttpServer()).get('/api/weeks/999999999/waiting-counts').expect(404);
+  });
+
+  it('efface le motif de refus quand le cours est posé dans la grille', async () => {
+    const waiting = await create({ courseType: 'CM' });
+    await prisma.timetableEntry.update({
+      where: { id: waiting.id },
+      data: { unplacedReason: 'Aucune salle assez grande.' },
+    });
+
+    const listed = await list(`weekId=${weekId}&promotionId=${promotionId}`);
+    expect(listed.find((entry) => entry.id === waiting.id)?.unplacedReason).toBe(
+      'Aucune salle assez grande.',
+    );
+
+    const placed = bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .patch(`/api/timetable-entries/${waiting.id}`)
+        .send({ weekday: 'SATURDAY', startTime: '08:00' })
+        .expect(200),
+    );
+    expect(placed.unplacedReason).toBeNull();
+
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${waiting.id}`)
+      .expect(204);
   });
 });

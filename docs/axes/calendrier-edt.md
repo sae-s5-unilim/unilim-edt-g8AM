@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-20 (`feat/293-duplication-cours`, partie de `main` à a8a5d47). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-21 (`feat/293-duplication-cours`, fusionnée avec `main` à 3791a73). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -44,6 +44,10 @@
   (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
+- **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
+  génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
+  sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`), chaque cours
+  compté sur son seul public (promotion entière, groupe ou sous-groupe).
 
 ## Pièges connus
 

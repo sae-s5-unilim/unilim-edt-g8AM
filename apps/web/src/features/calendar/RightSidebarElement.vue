@@ -1,22 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { formatHours, hoursTooltip, sumHours } from '@/features/calendar/hoursFormat';
 
 const props = defineProps<{
   groupData: any;
 }>();
 
-const groupHoursSum = computed(() => {
-  if (!props.groupData?.contents || props.groupData.contents.length === 0) {
-    return '0.0';
-  }
+const groupHours = computed(() => sumHours(props.groupData?.contents));
 
-  const sum = props.groupData.contents.reduce((total: number, content: any) => {
-    const hoursValue = Number(content?.hours ?? 0);
-    return Number.isFinite(hoursValue) ? total + hoursValue : total;
-  }, 0);
-
-  return Number(sum).toFixed(1);
-});
+const groupName = computed<string | null>(
+  () => props.groupData?.name ?? props.groupData?.label ?? props.groupData?.code ?? null,
+);
 </script>
 
 <template>
@@ -24,7 +18,9 @@ const groupHoursSum = computed(() => {
     <div
       class="w-12 flex items-center justify-start bg-white border-r-2 border-b-2 border-gray-200"
     >
-      <p class="w-full text-center">{{ groupHoursSum }}</p>
+      <p class="w-full text-center text-sm" :title="hoursTooltip(groupName, groupHours)">
+        {{ formatHours(groupHours) }}
+      </p>
     </div>
     <div class="flex flex-col">
       <RightSidebarElement

@@ -6,6 +6,7 @@ import {
   type PlacementOptionsResponse,
   type TimetableEntry,
   type UpdateTimetableEntry,
+  type WaitingCounts,
 } from '@unilim-edt/shared';
 import {
   type AvailabilityRule,
@@ -65,6 +66,7 @@ function toEntry(row: EntryRow): TimetableEntry {
     isEvaluation: row.isEvaluation,
     isAutonomous: row.isAutonomous,
     isLocked: row.isLocked,
+    unplacedReason: row.unplacedReason,
     isReplaced: row.isReplaced,
     rooms: row.rooms.map((link) => link.room),
     teachers: row.teachers.map((link) => ({
@@ -290,6 +292,9 @@ export class TimetableService {
     if (!isPlaced) {
       // Un cours remis en attente n'a plus d'emplacement à figer : il perd son verrou.
       data.isLocked = false;
+    } else if ('weekday' in input) {
+      // Un cours qu'on pose dans la grille n'a plus de motif de refus de la génération.
+      data.unplacedReason = null;
     }
     if (input.isReplaced !== undefined) {
       data.isReplaced = input.isReplaced;
@@ -314,6 +319,35 @@ export class TimetableService {
 
   async remove(id: number): Promise<void> {
     await this.prisma.timetableEntry.delete({ where: { id } });
+  }
+
+  /**
+   * Nombre de cours en attente (sans jour ni heure) d'une semaine, par public.
+   *
+   * Chaque cours est compté sur son seul public : un cours de groupe ne compte ni pour sa
+   * promotion ni pour ses sous-groupes, sinon un même cours apparaîtrait plusieurs fois.
+   */
+  async waitingCounts(weekId: number): Promise<WaitingCounts> {
+    await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
+
+    const rows = await this.prisma.timetableEntry.groupBy({
+      by: ['promotionId', 'groupId', 'subgroupId'],
+      where: { weekId, weekday: null },
+      _count: { _all: true },
+    });
+
+    const counts: WaitingCounts = { promotions: {}, groups: {}, subgroups: {} };
+    for (const row of rows) {
+      const count = row._count._all;
+      if (row.subgroupId !== null) {
+        counts.subgroups[row.subgroupId] = (counts.subgroups[row.subgroupId] ?? 0) + count;
+      } else if (row.groupId !== null) {
+        counts.groups[row.groupId] = (counts.groups[row.groupId] ?? 0) + count;
+      } else {
+        counts.promotions[row.promotionId] = (counts.promotions[row.promotionId] ?? 0) + count;
+      }
+    }
+    return counts;
   }
 
   /**

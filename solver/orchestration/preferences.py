@@ -16,13 +16,15 @@ from orchestration.grille import (
 from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
+from salles.stabilite_enseignant import POIDS_CHANGEMENT_SALLE_ENSEIGNANT, ajouter_penalites_stabilite_enseignant
+from salles.stabilite_groupe import POIDS_CHANGEMENT_SALLE_GROUPE, ajouter_penalites_stabilite_groupe
 ########################
 # Poids de chaque pénalité dans l'objectif. Négatif : la situation est récompensée.
 ########################
 # Un cours non placé coûte plus que toutes les autres pénalités qu'il pourrait recevoir une fois
 # placé (au pire quelques centaines de points) : le solveur place tout ce qui peut l'être (#220).
 POIDS_COURS_NON_PLACE = 10_000
-POIDS_TARDIFS = 10
+POIDS_TARDIFS = 100
 POIDS_DEBUT = -5
 POIDS_TROUS = 3
 POIDS_JUMELAGE = 100
@@ -44,8 +46,10 @@ def collecter_penalites(
     """Range un départ possible dans les préférences qu'il touche."""
     if options.pref_courses_morning and start_idx in INDICES_DEBUT:
         penalites.debut.append(var)
-    if options.pref_17_19h and any(slot in INDICES_TARDIFS for slot in slot_range):
-        penalites.tardifs.append(var)
+    if options.pref_17_19h:
+        nb_tardifs = sum(1 for slot in slot_range if slot in INDICES_TARDIFS)
+        if nb_tardifs > 0:
+            penalites.tardifs.append(nb_tardifs * var)
     if options.pref_thursday_afternoon and id_jour == ID_JEUDI and start_idx in INDICES_APREM:
         penalites.jeudi_aprem.append(var)
     if options.pref_cm_morning and cours_item.type == "CM" and start_idx in INDICES_MATIN:
@@ -81,6 +85,13 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         print("- Pas de cours le jeudi après-midi")
     if options.pref_cm_morning:
         print("- Favoriser les CM le matin")
+    if options.pref_teacher_same_room:
+        print("- Même salle pour un enseignant (cours consécutifs)")
+    if options.pref_group_same_room:
+        print("- Même salle pour un groupe (cours consécutifs)")
+
+    ajouter_penalites_stabilite_enseignant(modele, options)
+    ajouter_penalites_stabilite_groupe(modele, options)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -91,6 +102,8 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_JUMELAGE * sum(p.jumelage)
         + POIDS_PREFERENCE_NON_AMPHI * sum(p.amphi)
         + sum(p.surplus_capacite)
+        + POIDS_CHANGEMENT_SALLE_ENSEIGNANT * sum(p.changement_salle_enseignant)
+        + POIDS_CHANGEMENT_SALLE_GROUPE * sum(p.changement_salle_groupe)
         + POIDS_TARDIFS * sum(p.tardifs)
         + POIDS_DEBUT * sum(p.debut)
         + POIDS_TROUS * sum(p.trous)

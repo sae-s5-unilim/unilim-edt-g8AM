@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { GENERATION_CONSTRAINTS, type Generation, type TimetableEntry } from '@unilim-edt/shared';
+import {
+  GENERATION_CONSTRAINTS,
+  type Generation,
+  type TimetableEntry,
+  type WaitingCounts,
+} from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
-import { getEdtGroups, getEdtWeeks } from '@/services/timetableService';
+import { getEdtGroups, getEdtWeeks, getWaitingCounts } from '@/services/timetableService';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
@@ -11,6 +16,7 @@ import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
+import { readCompactPreference, saveCompactPreference } from '@/features/timetable/displaySizes';
 import { TIMETABLE_GENERATION_TIMEOUT } from '@/constants';
 import EditCalendarPopup from '@/features/calendar/EditCalendarPopup.vue';
 import AddSlotPopup from '@/features/calendar/AddSlotPopup.vue';
@@ -83,6 +89,8 @@ type EventDropPayload = {
 
 const isEditMode = ref(false);
 const stagedEvents = ref<EdtEvent[]>([]);
+// Pastilles du sélecteur : cours en attente de la semaine, par public.
+const waitingCounts = ref<WaitingCounts | null>(null);
 const externalDraggedEvent = ref<EdtEvent | null>(null);
 const placementError = ref<string | null>(null);
 
@@ -466,6 +474,22 @@ async function loadEventsForSelection() {
   } finally {
     loading.value = false;
   }
+  // Rechargées avec les cours : génération, déplacement et remise en attente passent tous ici.
+  await loadWaitingCounts();
+}
+
+async function loadWaitingCounts() {
+  const weekId = selectedWeekId.value;
+  if (!weekId) {
+    waitingCounts.value = null;
+    return;
+  }
+  try {
+    waitingCounts.value = await getWaitingCounts(weekId);
+  } catch (error) {
+    console.error('Erreur lors du chargement des cours en attente :', error);
+    waitingCounts.value = null;
+  }
 }
 
 watch(
@@ -479,7 +503,7 @@ watch(
     await loadEventsForSelection();
 
     // Une semaine sans EDT généré n'a rien à éditer : on quitte le mode édition,
-    // sinon « Regénérer l'EDT » répond « Aucun cours à générer pour cette semaine ».
+    // sinon « Placer les cours en attente/absents » répond « Aucun cours à générer pour cette semaine ».
     const weekChanged = weekId !== previousWeekId;
     if (weekChanged && events.value.length === 0 && stagedEvents.value.length === 0) {
       isEditMode.value = false;
@@ -615,6 +639,19 @@ const orientationOptions: OrientationOption[] = [
 
 function setOrientation(value: Orientation) {
   orientation.value = value;
+}
+
+// Vue compacte : la semaine ou toute la promotion tient plus facilement à l'écran (#286, #287).
+const isCompact = ref(
+  readCompactPreference(typeof window === 'undefined' ? undefined : window.localStorage),
+);
+
+function toggleCompact() {
+  isCompact.value = !isCompact.value;
+  saveCompactPreference(
+    typeof window === 'undefined' ? undefined : window.localStorage,
+    isCompact.value,
+  );
 }
 
 const availableOrientations = computed(() => {
@@ -1227,7 +1264,12 @@ async function followGeneration(id: number): Promise<Generation | null> {
       @generate="performGeneration"
     />
     <div class="flex h-full flex-col gap-6">
-      <GroupSelector v-model="selectedGroup" :years="yearGroups" :loading="loading">
+      <GroupSelector
+        v-model="selectedGroup"
+        :years="yearGroups"
+        :loading="loading"
+        :waiting-counts="waitingCounts"
+      >
         <template #actions>
           <Filter
             v-if="schoolYears.length > 0"
@@ -1296,6 +1338,17 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 </span>
               </button>
             </div>
+            <button
+              type="button"
+              class="orientation-button"
+              :class="{ 'orientation-button--active': isCompact }"
+              :aria-pressed="isCompact"
+              title="Rapproche les créneaux pour voir plus de choses à l'écran ; le détail reste au survol"
+              @click="toggleCompact"
+            >
+              <span class="text-xs sm:text-sm font-semibold">Vue compacte</span>
+              <span class="hidden text-xs opacity-70 md:block">Tout voir d'un coup d'œil</span>
+            </button>
             <button
               type="button"
               class="export-button text-xs sm:text-sm px-3 py-2"
@@ -1483,6 +1536,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :highlighted-group="selectedGroup"
               :title="selectedGroupYearLabel ?? 'Emploi du temps'"
               :is-edit-mode="isEditMode"
+              :compact="isCompact && !isExportingPdf"
               :external-dragged-event="externalDraggedEvent"
               :group-rows="groupRows"
               @event-drop="handleEventDrop"
@@ -1496,6 +1550,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :promo-label="selectedPromoLabel ?? undefined"
               :group-rows="groupRows"
               :is-exporting="isExportingPdf"
+              :compact="isCompact"
               :is-edit-mode="isEditMode"
               :external-dragged-event="externalDraggedEvent"
               @event-drop="handleEventDrop"
@@ -1517,15 +1572,14 @@ async function followGeneration(id: number): Promise<Generation | null> {
               }}</span>
             </div>
 
-            <!-- Bouton Regénérer l'EDT -->
+            <!-- Bouton « Placer les cours en attente/absents » : relance la génération en complétant -->
             <button
               type="button"
               class="regenerate-button"
               :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
               @click="regenerateEdt"
             >
-              <span v-if="!(generating || regenerating)">Regénérer l'EDT</span>
-              <span v-else>Placer les cours en attente/absents</span>
+              <span>Placer les cours en attente/absents</span>
             </button>
 
             <div
@@ -1570,6 +1624,13 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 <div class="text-xs text-slate-600 mb-2">
                   <span class="font-medium">Salle:</span> {{ event.salle || 'Non assignée' }}
                 </div>
+                <p
+                  v-if="event.unplaced_reason"
+                  class="text-xs text-amber-800 bg-amber-50 rounded px-1.5 py-1 mb-2"
+                  title="Motif donné par la dernière génération"
+                >
+                  {{ event.unplaced_reason }}
+                </p>
                 <div class="text-xs text-slate-500 flex gap-1 flex-wrap">
                   <span
                     v-for="g in Array.isArray(event.cible) ? event.cible : [event.cible]"

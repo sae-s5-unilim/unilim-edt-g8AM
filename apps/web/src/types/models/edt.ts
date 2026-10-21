@@ -19,6 +19,7 @@ export interface EdtEvent {
   is_evaluation?: boolean;
   is_autonomous?: boolean;
   is_locked?: boolean;
+  unplaced_reason?: string | null;
   is_replaced?: boolean;
   type?: EdtEventType;
   rooms: Room[];
