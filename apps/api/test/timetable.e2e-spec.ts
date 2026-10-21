@@ -205,6 +205,64 @@ describe('Lire l’emploi du temps d’une semaine', () => {
     expect(ids).not.toContain(entries.tdB);
   });
 
+  it('pour un enseignant, renvoie les cours où il est assigné directement ou via un créneau', async () => {
+    const user = await prisma.user.create({
+      data: {
+        username: `prof-query-${tag}`,
+        email: `prof-query-${tag}@example.com`,
+        firstName: 'Test',
+        lastName: 'Prof',
+        acronym: `Q${tag.slice(0, 2)}`,
+        role: 'VIEWER',
+      },
+    });
+    const teacher = await prisma.teacher.create({
+      data: { userId: user.id, yearId },
+    });
+    await prisma.timetableEntryTeacher.create({
+      data: { timetableEntryId: entries.cm, teacherId: teacher.id },
+    });
+
+    const slot = await prisma.slot.create({
+      data: {
+        weekId,
+        teachingId,
+        courseType: 'TD',
+        promotionId,
+        durationMinutes: 90,
+        teachers: { create: { teacherId: teacher.id } },
+      },
+    });
+    const entryWithSlot = await prisma.timetableEntry.create({
+      data: {
+        weekId,
+        teachingId,
+        courseType: 'TD',
+        promotionId,
+        durationMinutes: 90,
+        weekday: 'FRIDAY',
+        startTime: new Date('1970-01-01T14:00:00Z'),
+        slotId: slot.id,
+      },
+    });
+
+    const foundWeek = await list(`weekId=${weekId}&teacherId=${teacher.id}`);
+    expect(foundWeek.map((e) => e.id)).toEqual([entries.cm, entryWithSlot.id]);
+    expect(foundWeek.find((e) => e.id === entryWithSlot.id)?.teachers).toEqual([
+      { id: teacher.id, acronym: user.acronym, firstName: user.firstName, lastName: user.lastName },
+    ]);
+
+    const foundAll = await list(`teacherId=${teacher.id}`);
+    expect(foundAll.map((e) => e.id)).toEqual([entries.cm, entryWithSlot.id]);
+
+    await prisma.timetableEntry.delete({ where: { id: entryWithSlot.id } });
+    await prisma.slotTeacher.deleteMany({ where: { slotId: slot.id } });
+    await prisma.slot.delete({ where: { id: slot.id } });
+    await prisma.timetableEntryTeacher.deleteMany({ where: { teacherId: teacher.id } });
+    await prisma.teacher.delete({ where: { id: teacher.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+  });
+
   it('renvoie les cours triés par jour puis par heure', async () => {
     const found = await list(`weekId=${weekId}&promotionId=${promotionId}`);
     const order = found.map((entry) => `${entry.weekday}-${entry.startTime ?? ''}`);

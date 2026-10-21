@@ -35,60 +35,67 @@ faux tant que le compte n'a que son mot de passe provisoire.
 
 ## Axe « Référentiels »
 
-| Méthode            | Adresse                                  | État | Remarque                                   |
-| ------------------ | ---------------------------------------- | ---- | ------------------------------------------ |
-| GET, POST          | `/years`                                 | fait | Création : périodes et semaines comprises  |
-| GET                | `/years/:yearId`                         | fait | Avec ses périodes                          |
-| POST               | `/years/:yearId/clone`                   | fait | Copie tout sauf les cours placés           |
-| GET                | `/years/:yearId/weeks`, `/weeks/:weekId` | fait |                                            |
-| GET                | `/years/:yearId/alerts`                  | fait |                                            |
-| GET, POST          | `/years/:yearId/promotions`              | fait | Arbre promotions → groupes → sous-groupes  |
-| GET, PATCH, DELETE | `/promotions/:id`                        | fait | Suppression refusée si utilisée (409)      |
-| POST               | `/promotions/:id/groups`                 | fait |                                            |
-| GET, PATCH, DELETE | `/groups/:id`                            | fait |                                            |
-| POST               | `/groups/:id/subgroups`                  | fait |                                            |
-| GET, PATCH, DELETE | `/subgroups/:id`                         | fait |                                            |
-| GET, POST          | `/rooms`                                 | fait |                                            |
-| GET, PATCH, DELETE | `/rooms/:id`                             | fait |                                            |
-| GET, POST          | `/rooms/:id/availabilities` (`?yearId=`) | fait | Plages disponibles / indisponibles         |
-| DELETE             | `/room-availabilities/:id`               | fait |                                            |
-| GET, POST          | `/years/:yearId/teachers`                | fait | Un enseignant = un compte + une année      |
-| GET                | `/years/:yearId/teachers/user/:userId`   | fait | Enseignant lié à un compte sur une année   |
-| GET, DELETE        | `/teachers/:id`                          | fait |                                            |
-| GET, PUT           | `/teachers/:id/teachings`                | fait | Enseignements rattachés par type et heures |
-| GET, POST          | `/teachers/:id/availabilities`           | fait |                                            |
-| DELETE             | `/teacher-availabilities/:id`            | fait |                                            |
-| GET, POST          | `/years/:yearId/teachings`               | fait | Volumes horaires `{ initial, continued }`  |
-| GET, PATCH, DELETE | `/teachings/:id`                         | fait |                                            |
-| GET, PUT           | `/teachings/:id/rooms`                   | fait | Salles possibles par type de cours         |
-| GET, PUT           | `/teachings/:id/teachers`                | fait | Enseignants rattachés par type et heures   |
-| GET, PATCH         | `/labels`, `/labels/:id`                 | fait | Libellés personnalisables                  |
-| GET                | `/course-type-styles`                    | fait | Couleurs des types de cours                |
+| Méthode            | Adresse                                           | État | Remarque                                                    |
+| ------------------ | ------------------------------------------------- | ---- | ----------------------------------------------------------- |
+| GET, POST          | `/years`                                          | fait | Création : périodes et semaines comprises                   |
+| GET                | `/years/:yearId`                                  | fait | Avec ses périodes                                           |
+| POST               | `/years/:yearId/clone`                            | fait | Copie tout sauf les cours placés                            |
+| GET                | `/years/:yearId/weeks`, `/weeks/:weekId`          | fait |                                                             |
+| GET                | `/years/:yearId/alerts`                           | fait |                                                             |
+| GET, POST          | `/years/:yearId/promotions`                       | fait | Arbre promotions → groupes → sous-groupes                   |
+| GET, PATCH, DELETE | `/promotions/:id`                                 | fait | Suppression refusée si utilisée (409)                       |
+| POST               | `/promotions/:id/groups`                          | fait |                                                             |
+| GET, PATCH, DELETE | `/groups/:id`                                     | fait |                                                             |
+| POST               | `/groups/:id/subgroups`                           | fait |                                                             |
+| GET, PATCH, DELETE | `/subgroups/:id`                                  | fait |                                                             |
+| GET, POST          | `/rooms`                                          | fait |                                                             |
+| GET, PATCH, DELETE | `/rooms/:id`                                      | fait |                                                             |
+| GET, POST          | `/rooms/:id/availabilities` (`?yearId=`)          | fait | Plages disponibles / indisponibles                          |
+| DELETE             | `/room-availabilities/:id`                        | fait |                                                             |
+| GET, POST          | `/years/:yearId/teachers`                         | fait | Un enseignant = un compte + une année                       |
+| GET                | `/years/:yearId/teachers/user/:userId`            | fait | Enseignant lié à un compte sur une année                    |
+| GET                | `/years/:yearId/teachers/:teacherId/active-weeks` | fait | Identifiants des semaines où l'enseignant a des cours posés |
+| GET, DELETE        | `/teachers/:id`                                   | fait |                                                             |
+| GET, PUT           | `/teachers/:id/teachings`                         | fait | Enseignements rattachés par type et heures                  |
+| GET, POST          | `/teachers/:id/availabilities`                    | fait |                                                             |
+| DELETE             | `/teacher-availabilities/:id`                     | fait |                                                             |
+| GET, POST          | `/years/:yearId/teachings`                        | fait | Volumes horaires `{ initial, continued }`                   |
+| GET, PATCH, DELETE | `/teachings/:id`                                  | fait |                                                             |
+| GET, PUT           | `/teachings/:id/rooms`                            | fait | Salles possibles par type de cours                          |
+| GET, PUT           | `/teachings/:id/teachers`                         | fait | Enseignants rattachés par type et heures                    |
+| GET, PATCH         | `/labels`, `/labels/:id`                          | fait | Libellés personnalisables                                   |
+| GET                | `/course-type-styles`                             | fait | Couleurs des types de cours                                 |
 
 ## Axe « Calendrier et EDT »
 
-| Méthode       | Adresse                                       | État | Rôle de la route                                                                   |
-| ------------- | --------------------------------------------- | ---- | ---------------------------------------------------------------------------------- |
-| GET           | `/weeks/:weekId/slots`                        | fait | Créneaux prévisionnels d'une semaine                                               |
-| GET           | `/teachings/:id/planning`                     | fait | Prévisionnel d'un enseignement, semaine par semaine                                |
-| POST          | `/slots`                                      | fait | Ajoute un créneau prévisionnel                                                     |
-| PATCH, DELETE | `/slots/:id`                                  | fait |                                                                                    |
-| POST          | `/slots/check-availability`                   | fait | Vérifie qu'un créneau peut être ajouté                                             |
-| GET           | `/weeks/:weekId/available-teachers`           | fait | Enseignants disponibles une semaine                                                |
-| GET           | `/teachers/:id/service`                       | fait | Service d'un enseignant (heures par type)                                          |
-| GET           | `/timetable-entries` (`?weekId=` + un public) | fait | Cours placés d'une semaine                                                         |
-| GET           | `/timetable-entries/:id`                      | fait |                                                                                    |
-| POST          | `/weeks/:weekId/timetable-entries`            | fait | Ajoute un cours à la main                                                          |
-| PATCH, DELETE | `/timetable-entries/:id`                      | fait | Déplace, verrouille ou retire un cours ; un refus liste ses raisons dans `details` |
-| GET           | `/weeks/:weekId/placement-options`            | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                   |
-| GET           | `/years/:yearId/stats`                        | fait | Statistiques                                                                       |
-| GET           | `/years/:yearId/teacher-hours`                | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                        |
-| GET           | `/weeks/:weekId/waiting-counts`               | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                      |
+| Méthode       | Adresse                                                         | État | Rôle de la route                                                                   |
+| ------------- | --------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------- |
+| GET           | `/weeks/:weekId/slots`                                          | fait | Créneaux prévisionnels d'une semaine                                               |
+| GET           | `/teachings/:id/planning`                                       | fait | Prévisionnel d'un enseignement, semaine par semaine                                |
+| POST          | `/slots`                                                        | fait | Ajoute un créneau prévisionnel                                                     |
+| PATCH, DELETE | `/slots/:id`                                                    | fait |                                                                                    |
+| POST          | `/slots/check-availability`                                     | fait | Vérifie qu'un créneau peut être ajouté                                             |
+| GET           | `/weeks/:weekId/available-teachers`                             | fait | Enseignants disponibles une semaine                                                |
+| GET           | `/teachers/:id/service`                                         | fait | Service d'un enseignant (heures par type)                                          |
+| GET           | `/timetable-entries` (`?weekId=` + un public, ou `?teacherId=`) | fait | Cours placés d'une semaine, ou d'un enseignant                                     |
+| GET           | `/timetable-entries/:id`                                        | fait |                                                                                    |
+| POST          | `/weeks/:weekId/timetable-entries`                              | fait | Ajoute un cours à la main                                                          |
+| PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille ou retire un cours ; un refus liste ses raisons dans `details` |
+| GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                   |
+| GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                       |
+| GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                        |
+| GET           | `/weeks/:weekId/waiting-counts`                                 | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                      |
 
 Le public de `/timetable-entries` est obligatoire et unique : `promotionId`, `groupId` ou
 `subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion ; demander un
 sous-groupe renvoie en plus ceux de son groupe — un étudiant suit bien les CM de sa promotion
 et les TD de son groupe.
+
+À la place d'un public, `teacherId` renvoie tous les cours d'un enseignant, toutes promotions
+confondues ; `weekId` devient alors facultatif (sans lui, toute l'année). Un cours placé sans
+enseignant propre est rattaché aux enseignants, et au remplaçant, de son créneau prévisionnel.
+`GET /years/:yearId/teachers/:teacherId/active-weeks` donne les semaines où l'enseignant a des
+cours posés. Tout utilisateur connecté peut les lire.
 
 Un cours verrouillé (`isLocked`) n'est ni déplacé ni effacé par la génération automatique.
 Seul un cours posé dans la grille peut l'être (400 sinon) ; le remettre en attente le
