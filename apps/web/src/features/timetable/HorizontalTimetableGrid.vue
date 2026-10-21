@@ -328,14 +328,24 @@ const gridWidth = computed(() => {
 });
 
 const gridBackgroundStyle = computed(() => {
+  // À l'export, la vue compacte est désactivée : `slotWidth` vaut alors la largeur normale.
+  if (props.isExporting) {
+    return {
+      width: `${gridWidth.value}px`,
+      backgroundImage:
+        'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)',
+      backgroundSize: `${slotWidth.value}px 100%`,
+    };
+  }
+
   const width = slotWidth.value * 2;
   const height = 12;
   const halfWidth = slotWidth.value;
 
   const svg = `
 <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="1" height="${height}" fill="%23cbd5e1" />
-    <rect x="${halfWidth}" y="0" width="1" height="4" fill="%23cbd5e1" />
+    <rect x="0" y="0" width="1" height="${height}" fill="#cbd5e1" />
+    <rect x="${halfWidth}" y="0" width="1" height="4" fill="#cbd5e1" />
 </svg>
     `
     .replace(/\n/g, '')
@@ -343,7 +353,7 @@ const gridBackgroundStyle = computed(() => {
 
   return {
     width: `${gridWidth.value}px`,
-    backgroundImage: `url('data:image/svg+xml;utf8,${svg}')`,
+    backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
     backgroundSize: `${width}px ${height}px`,
   };
 });

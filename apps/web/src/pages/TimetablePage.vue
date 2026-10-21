@@ -16,7 +16,11 @@ import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
-import { readCompactPreference, saveCompactPreference } from '@/features/timetable/displaySizes';
+import {
+  displaySizes,
+  readCompactPreference,
+  saveCompactPreference,
+} from '@/features/timetable/displaySizes';
 import { TIMETABLE_GENERATION_TIMEOUT } from '@/constants';
 import EditCalendarPopup from '@/features/calendar/EditCalendarPopup.vue';
 import AddSlotPopup from '@/features/calendar/AddSlotPopup.vue';
@@ -755,6 +759,14 @@ async function exportPdf() {
             clonedElement.style.display = 'block';
 
             injectLegend(clonedDoc, clonedElement);
+
+            const lanes = clonedElement.querySelectorAll('.horizontal-row__lanes');
+            lanes.forEach((lane: any) => {
+              lane.style.backgroundImage =
+                'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)';
+              // L'export se fait toujours en vue normale (la vue compacte est désactivée pendant l'export)
+              lane.style.backgroundSize = `${displaySizes(false).slotWidth}px 100%`;
+            });
 
             const events = clonedElement.querySelectorAll('.horizontal-event');
             events.forEach((event: any) => {
