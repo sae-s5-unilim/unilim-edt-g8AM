@@ -2,6 +2,7 @@
 import type { AvailabilityConflicts } from '@unilim-edt/shared';
 import { computed, ref, watch, useId } from 'vue';
 import { api, errorMessage, errorDetails } from '@/api/client';
+import { addPendingId } from '@/features/calendar/pendingSelection';
 import { indexToWeekday } from '@/services/adapters';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
@@ -289,19 +290,10 @@ const groupedRoomOptions = computed(() => {
 });
 
 const handleAddTeacher = () => {
-  const rawValue = teacherIdToAdd.value;
-  if (rawValue === '' || rawValue === null || rawValue === undefined) {
-    return;
-  }
+  const withPending = addPendingId(selectedTeacherIds.value, teacherIdToAdd.value);
 
-  const teacherId = Number(rawValue);
-
-  if (
-    Number.isInteger(teacherId) &&
-    teacherId > 0 &&
-    !selectedTeacherIds.value.includes(teacherId)
-  ) {
-    selectedTeacherIds.value = [...selectedTeacherIds.value, teacherId];
+  if (withPending !== selectedTeacherIds.value) {
+    selectedTeacherIds.value = withPending;
 
     // Trigger availability check immediately
     if (checkConflictsTimeout.value) clearTimeout(checkConflictsTimeout.value);
@@ -313,13 +305,7 @@ const handleAddTeacher = () => {
 };
 
 const handleAddRoom = () => {
-  if (roomIdToAdd.value === '' || roomIdToAdd.value === null) {
-    return;
-  }
-  const roomId = Number(roomIdToAdd.value);
-  if (!Number.isNaN(roomId) && !selectedRoomIds.value.includes(roomId)) {
-    selectedRoomIds.value = [...selectedRoomIds.value, roomId];
-  }
+  selectedRoomIds.value = addPendingId(selectedRoomIds.value, roomIdToAdd.value);
   roomIdToAdd.value = '';
 };
 
@@ -485,6 +471,10 @@ const cancelClose = () => {
 
 const updateSlot = async () => {
   if (!popupData.value) return;
+
+  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte.
+  handleAddTeacher();
+  handleAddRoom();
 
   timeError.value = null;
   timeErrorDetails.value = [];

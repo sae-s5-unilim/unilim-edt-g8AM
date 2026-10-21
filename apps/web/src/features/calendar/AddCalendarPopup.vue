@@ -4,6 +4,7 @@ import Popup from '@/ui/popup/Popup.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api } from '@/api/client';
+import { addPendingId } from '@/features/calendar/pendingSelection';
 import { useTeacherService } from '@/services/teacherService';
 import { Teaching } from '@/types/models/teachings';
 import { SlotType } from '@/types/models/calendars';
@@ -189,13 +190,7 @@ const availableTeacherOptions = computed(() => {
 });
 
 const handleAddTeacher = () => {
-  if (teacherIdToAdd.value === '' || teacherIdToAdd.value === null) {
-    return;
-  }
-  const teacherId = Number(teacherIdToAdd.value);
-  if (!selectedTeacherIds.value.includes(teacherId)) {
-    selectedTeacherIds.value = [...selectedTeacherIds.value, teacherId];
-  }
+  selectedTeacherIds.value = addPendingId(selectedTeacherIds.value, teacherIdToAdd.value);
   teacherIdToAdd.value = '';
 };
 
@@ -234,6 +229,8 @@ const closePopup = () => {
 
 const modifyCalendar = async () => {
   if (!popupData.value) return;
+  // Un enseignant choisi dans la liste, sans clic sur « Ajouter », est pris en compte.
+  handleAddTeacher();
   teachersError.value = '';
   try {
     const parsedDuration = parseFloat(slotDuration.value) * 60;
