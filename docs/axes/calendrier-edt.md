@@ -1,13 +1,14 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-20 (`fix/durees-cours` à b2e7838). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-20 (`feat/293-duplication-cours`, partie de `main` à a8a5d47). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
 - **Prévisionnel (`Slot`)** : ce qui doit être enseigné, semaine par semaine, pour **une**
   promotion, **un** groupe ou **un** sous-groupe. Base de la génération.
 - **Cours placé (`TimetableEntry`)** : le résultat dans l'EDT, avec ses salles et ses enseignants.
-  Un créneau prévisionnel est lié à son cours placé par `timetableEntryId`.
+  Un cours placé est lié à son créneau prévisionnel par `TimetableEntry.slotId` (unique : un créneau
+  a au plus un cours placé).
 - Un public est toujours unique : `promotionId` | `groupId` | `subgroupId`. Demander un groupe renvoie
   aussi les cours de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe (un
   étudiant suit les CM de sa promotion et les TD de son groupe).
@@ -35,6 +36,10 @@
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
 - Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
+- Dupliquer un cours (`POST /timetable-entries/:id/duplicate`, EDT seulement) crée une copie dans
+  la même semaine, **en attente** et **non verrouillée**, avec le même public, les mêmes salles et
+  enseignants. Elle n'a pas de `slotId` (unique) : elle n'est rattachée à aucun créneau prévisionnel.
+  Aucun contrôle de placement n'est fait, puisqu'elle n'est pas posée.
 - Les heures dues et l'export des heures enseignants se calculent en **équivalent TD**
   (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer

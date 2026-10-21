@@ -554,6 +554,7 @@ const duplicateSlot = async () => {
 
   if (!slot.timetableId) {
     console.error('timetableId manquant : impossible de dupliquer le cours');
+    apiError.value = "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
     return;
   }
 
@@ -563,8 +564,8 @@ const duplicateSlot = async () => {
     calendarStore.hideEditCalendarPopup();
     emit('slot-updated');
   } catch (error) {
-    console.error('Erreur lors de la suppression du créneau:', error);
-    apiError.value = 'Une erreur c\'est produite lors de la suppression. Veuillez réessayer.';
+    console.error('Erreur lors de la duplication du créneau:', error);
+    apiError.value = "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
   }
 };
 
@@ -586,8 +587,8 @@ const confirmDelete = async () => {
     calendarStore.hideEditCalendarPopup();
     emit('slot-updated');
   } catch (error) {
-    console.error('Erreur lors de la duplication du créneau:', error);
-    apiError.value = 'Une erreur c\'est produite lors de la duplication. Veuillez réessayer.';
+    console.error('Erreur lors de la suppression du créneau:', error);
+    apiError.value = "Une erreur s'est produite lors de la suppression. Veuillez réessayer.";
   }
 };
 
@@ -615,7 +616,8 @@ const moveToWaitingZone = async () => {
     emit('slot-updated');
   } catch (error) {
     console.error("Erreur lors du déplacement en zone d'attente:", error);
-    apiError.value = 'Une erreur c\'est produite lors du déplacement en zone d\'attente. Veuillez réessayer.';
+    apiError.value =
+      "Une erreur s'est produite lors du déplacement en zone d'attente. Veuillez réessayer.";
   }
 };
 
