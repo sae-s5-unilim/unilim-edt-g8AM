@@ -8,6 +8,7 @@ import type { EdtEvent } from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
+import { displaySizes } from './displaySizes';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import type { CalendarContent } from '@/types/models/calendars';
@@ -17,7 +18,6 @@ const DAYS: string[] = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Same
 const START_HOUR = 8;
 const END_HOUR = 20;
 const SLOT_MINUTES = 30;
-const SLOT_WIDTH = 60;
 
 interface SlotType {
   id: number;
@@ -48,7 +48,15 @@ const props = defineProps<{
   isExporting?: boolean;
   promoLabel?: string;
   groupRows?: GroupRow[];
+  emptyMessage?: string | null;
+  /** Vue compacte : créneaux plus serrés pour que toute la promotion tienne à l'écran. */
+  compact?: boolean;
 }>();
+
+// L'export PDF garde toujours les tailles habituelles.
+const isCompactView = computed(() => (props.compact ?? false) && !props.isExporting);
+const sizes = computed(() => displaySizes(isCompactView.value));
+const slotWidth = computed(() => sizes.value.slotWidth);
 
 const calendarStore = useCalendarStore();
 
@@ -257,7 +265,7 @@ const onDragOverRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   const rect = target.getBoundingClientRect();
   const relativeX = e.clientX - rect.left;
 
-  const slotIndex = Math.floor(relativeX / SLOT_WIDTH);
+  const slotIndex = Math.floor(relativeX / slotWidth.value);
   const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
 
   const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
@@ -299,7 +307,7 @@ const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
     const target = e.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
     const relativeX = e.clientX - rect.left;
-    const slotIndex = Math.floor(relativeX / SLOT_WIDTH);
+    const slotIndex = Math.floor(relativeX / slotWidth.value);
     const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
     const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
     const h = Math.floor(minutes / 60);
@@ -334,18 +342,28 @@ const endMinutes = END_HOUR * 60;
 const totalSlots = Math.ceil((endMinutes - startMinutes) / SLOT_MINUTES);
 
 const gridWidth = computed(() => {
-  return totalSlots * SLOT_WIDTH;
+  return totalSlots * slotWidth.value;
 });
 
 const gridBackgroundStyle = computed(() => {
-  const width = SLOT_WIDTH * 2;
+  // À l'export, la vue compacte est désactivée : `slotWidth` vaut alors la largeur normale.
+  if (props.isExporting) {
+    return {
+      width: `${gridWidth.value}px`,
+      backgroundImage:
+        'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)',
+      backgroundSize: `${slotWidth.value}px 100%`,
+    };
+  }
+
+  const width = slotWidth.value * 2;
   const height = 12;
-  const halfWidth = SLOT_WIDTH;
+  const halfWidth = slotWidth.value;
 
   const svg = `
 <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="1" height="${height}" fill="%23cbd5e1" />
-    <rect x="${halfWidth}" y="0" width="1" height="4" fill="%23cbd5e1" />
+    <rect x="0" y="0" width="1" height="${height}" fill="#cbd5e1" />
+    <rect x="${halfWidth}" y="0" width="1" height="4" fill="#cbd5e1" />
 </svg>
     `
     .replace(/\n/g, '')
@@ -353,7 +371,7 @@ const gridBackgroundStyle = computed(() => {
 
   return {
     width: `${gridWidth.value}px`,
-    backgroundImage: `url('data:image/svg+xml;utf8,${svg}')`,
+    backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
     backgroundSize: `${width}px ${height}px`,
   };
 });
@@ -371,7 +389,7 @@ const hourLabels = computed(() => {
     hours.push({
       hour: h,
       label: `${h}h`,
-      position: slotIndex * SLOT_WIDTH,
+      position: slotIndex * slotWidth.value,
     });
   }
   return hours;
@@ -736,10 +754,10 @@ function computeEventStyle(
   const boundedEnd = Math.min(eventEnd, endMinutes);
 
   const startOffset = Math.max(boundedStart - startMinutes, 0);
-  const left = (startOffset / SLOT_MINUTES) * SLOT_WIDTH + 3;
+  const left = (startOffset / SLOT_MINUTES) * slotWidth.value + 3;
 
   const duration = Math.max(boundedEnd - boundedStart, SLOT_MINUTES);
-  const width = (duration / SLOT_MINUTES) * SLOT_WIDTH - 6;
+  const width = (duration / SLOT_MINUTES) * slotWidth.value - 6;
 
   let type = event.type || 'CM';
   if (
@@ -775,8 +793,8 @@ const isSlotForceable = (day: string, time: string): boolean =>
 const getZones = (day: string, matches: (day: string, time: string) => boolean) => {
   if (!activeDraggedEvent.value) return [];
   return matchingRanges(DAYS.indexOf(day), (time) => matches(day, time)).map((range) => ({
-    left: ((range.start - startMinutes) / SLOT_MINUTES) * SLOT_WIDTH,
-    width: ((range.end - range.start) / SLOT_MINUTES) * SLOT_WIDTH,
+    left: ((range.start - startMinutes) / SLOT_MINUTES) * slotWidth.value,
+    width: ((range.end - range.start) / SLOT_MINUTES) * slotWidth.value,
   }));
 };
 
@@ -793,8 +811,8 @@ const ghostStyle = computed(() => {
   const startOffset = Math.max(boundedStart - startMinutes, 0);
   const durationMinutes = Math.max(boundedEnd - boundedStart, SLOT_MINUTES);
 
-  const left = (startOffset / SLOT_MINUTES) * SLOT_WIDTH;
-  const width = (durationMinutes / SLOT_MINUTES) * SLOT_WIDTH;
+  const left = (startOffset / SLOT_MINUTES) * slotWidth.value;
+  const width = (durationMinutes / SLOT_MINUTES) * slotWidth.value;
 
   const isAvailable = isSlotAvailable(hoveredSlot.value.day, hoveredSlot.value.time);
 
@@ -834,7 +852,8 @@ const hasEvents = computed(() => props.events.length > 0);
     <div
       v-if="hasEvents"
       class="horizontal-timetable-wrapper"
-      :class="{ 'is-exporting': isExporting }"
+      :class="{ 'is-exporting': isExporting, 'is-compact': isCompactView }"
+      :style="{ '--day-row-min-height': `${sizes.dayRowMinHeight}px` }"
     >
       <div class="horizontal-grid">
         <div class="horizontal-header">
@@ -886,8 +905,8 @@ const hasEvents = computed(() => props.events.length > 0);
                 class="horizontal-blocked-zone"
                 :class="{ 'is-exporting': isExporting }"
                 :style="{
-                  left: `${((12 * 60 - startMinutes) / SLOT_MINUTES) * SLOT_WIDTH}px`,
-                  width: `${((endMinutes - 12 * 60) / SLOT_MINUTES) * SLOT_WIDTH}px`,
+                  left: `${((12 * 60 - startMinutes) / SLOT_MINUTES) * slotWidth}px`,
+                  width: `${((endMinutes - 12 * 60) / SLOT_MINUTES) * slotWidth}px`,
                 }"
               />
               <div
@@ -895,8 +914,8 @@ const hasEvents = computed(() => props.events.length > 0);
                 class="horizontal-blocked-zone"
                 :class="{ 'is-exporting': isExporting }"
                 :style="{
-                  left: `${((19 * 60 + 30 - startMinutes) / SLOT_MINUTES) * SLOT_WIDTH}px`,
-                  width: `${((endMinutes - (19 * 60 + 30)) / SLOT_MINUTES) * SLOT_WIDTH}px`,
+                  left: `${((19 * 60 + 30 - startMinutes) / SLOT_MINUTES) * slotWidth}px`,
+                  width: `${((endMinutes - (19 * 60 + 30)) / SLOT_MINUTES) * slotWidth}px`,
                 }"
               />
               <template v-if="activeDraggedEvent">
@@ -970,7 +989,7 @@ const hasEvents = computed(() => props.events.length > 0);
     </div>
 
     <div v-else class="p-8 text-center text-slate-500">
-      Aucun créneau disponible pour la sélection actuelle.
+      {{ emptyMessage || 'Aucun créneau disponible pour la sélection actuelle.' }}
     </div>
 
     <!-- Tooltip -->
@@ -1113,7 +1132,7 @@ const hasEvents = computed(() => props.events.length > 0);
 .horizontal-row {
   display: flex;
   border-bottom: 1px solid #e5e7eb;
-  min-height: 110px;
+  min-height: var(--day-row-min-height, 110px);
 }
 
 .horizontal-timetable-wrapper.is-exporting .horizontal-row {
@@ -1182,6 +1201,18 @@ const hasEvents = computed(() => props.events.length > 0);
   border-bottom: 1px solid #e5e7eb;
   padding: 0.25rem;
   text-align: center;
+}
+
+/* Vue compacte : la hauteur d'un jour dépend de la liste des groupes, on la resserre aussi. */
+.horizontal-timetable-wrapper.is-compact .horizontal-row__group-item {
+  padding: 0 0.25rem;
+  font-size: 0.64rem;
+  line-height: 1.1;
+}
+
+.horizontal-timetable-wrapper.is-compact .horizontal-event__summary {
+  font-size: 0.62rem;
+  line-height: 1.1;
 }
 
 .horizontal-row__group-item:last-child {

@@ -40,6 +40,7 @@ export interface TimetableEntry {
   courseType: CourseType;
   /** Public : toujours une promotion, éventuellement précisée par un groupe ou un sous-groupe. */
   promotionId: number;
+  promotion?: { id: number; name: string };
   groupId: number | null;
   subgroupId: number | null;
   group: { id: number; name: string } | null;
@@ -63,23 +64,32 @@ export interface TimetableEntry {
 /**
  * `GET /api/timetable-entries?weekId=3&groupId=12`
  *
- * Le public est obligatoire, et un seul à la fois. Demander un groupe renvoie aussi les cours
+ * Le public (ou l'enseignant) est obligatoire, et un seul à la fois. Demander un groupe renvoie aussi les cours
  * de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe : un étudiant
  * de sous-groupe assiste bien aux CM de sa promotion et aux TD de son groupe.
+ * Demander un enseignant (`teacherId`) renvoie l'ensemble de ses cours sur la semaine (ou sur l'année si weekId
+ * est omis), toutes promotions confondues.
  */
 export const listTimetableEntriesQuerySchema = z
   .object({
-    weekId: queryIdSchema,
+    weekId: queryIdSchema.optional(),
     promotionId: queryIdSchema.optional(),
     groupId: queryIdSchema.optional(),
     subgroupId: queryIdSchema.optional(),
+    teacherId: queryIdSchema.optional(),
   })
   .refine(
     (query) =>
-      [query.promotionId, query.groupId, query.subgroupId].filter((value) => value !== undefined)
-        .length === 1,
-    { message: 'Indiquer exactement un public : promotionId, groupId ou subgroupId.' },
-  );
+      [query.promotionId, query.groupId, query.subgroupId, query.teacherId].filter(
+        (value) => value !== undefined,
+      ).length === 1,
+    {
+      message: 'Indiquer exactement un filtre : promotionId, groupId, subgroupId ou teacherId.',
+    },
+  )
+  .refine((query) => query.teacherId !== undefined || query.weekId !== undefined, {
+    message: 'weekId est obligatoire sauf en recherche par enseignant.',
+  });
 export type ListTimetableEntriesQuery = z.infer<typeof listTimetableEntriesQuerySchema>;
 
 /** Jour et heure vont ensemble : un cours est posé, ou il ne l'est pas. */

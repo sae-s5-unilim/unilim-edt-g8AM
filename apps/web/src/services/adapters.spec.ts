@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Availability, TimetableEntry } from '@unilim-edt/shared';
-import {
-  fromLegacyAvailability,
-  fromLegacyTeaching,
-  groupAvailabilitiesToLegacy,
-  toLegacyEdtEvent,
-  toLegacyTeaching,
-} from './adapters';
+import { fromLegacyAvailability, groupAvailabilitiesToLegacy, toLegacyEdtEvent } from './adapters';
 
 describe('adapters - availabilities', () => {
   it('regroupe les lignes d’une même série récurrente en une seule disponibilité pour l’affichage', () => {
@@ -155,30 +149,36 @@ describe('adapters - availabilities', () => {
     });
   });
 
-  it('toLegacyTeaching et fromLegacyTeaching préservent les besoins en ordinateurs', () => {
-    const apiTeaching = {
+  it('toLegacyEdtEvent préserve la promotion dans l’événement legacy pour l’affichage multi-promos', () => {
+    const entry = {
       id: 1,
-      yearId: 1,
-      periodId: 1,
-      apogeeCode: 'R101',
-      title: 'Dev',
-      cm: { initial: 10, continued: null },
-      td: { initial: 20, continued: null },
-      tp: { initial: 30, continued: null },
-      cmRequiresComputers: false,
-      tdRequiresComputers: true,
-      tpRequiresComputers: false,
+      weekId: 10,
+      slotId: null,
+      teachingId: 5,
+      teaching: { id: 5, title: 'Maths', apogeeCode: 'MTH1' },
+      courseType: 'TD' as const,
+      promotionId: 2,
+      promotion: { id: 2, name: 'BUT1' },
+      groupId: 3,
+      subgroupId: null,
+      group: { id: 3, name: 'G1' },
+      subgroup: null,
+      weekday: 'MONDAY' as const,
+      startTime: '08:00' as const,
+      durationMinutes: 90,
+      isNeutralized: false,
+      isEvaluation: false,
+      isAutonomous: false,
+      isReplaced: false,
+      isLocked: false,
+      unplacedReason: null,
+      rooms: [],
+      teachers: [],
     };
 
-    const legacy = toLegacyTeaching(apiTeaching);
-    expect(legacy.cm_requires_computers).toBe(false);
-    expect(legacy.td_requires_computers).toBe(true);
-    expect(legacy.tp_requires_computers).toBe(false);
-
-    const backToApi = fromLegacyTeaching(legacy);
-    expect(backToApi.cmRequiresComputers).toBe(false);
-    expect(backToApi.tdRequiresComputers).toBe(true);
-    expect(backToApi.tpRequiresComputers).toBe(false);
+    const legacy = toLegacyEdtEvent(entry);
+    expect(legacy.promotion).toEqual({ id: 2, name: 'BUT1' });
+    expect(legacy.group).toEqual({ id: 3, name: 'G1' });
   });
 });
 

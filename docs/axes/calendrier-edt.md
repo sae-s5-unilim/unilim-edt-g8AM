@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-20 (`main` à dec28f2). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-21 (`main` à 12f66e9). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -11,6 +11,11 @@
 - Un public est toujours unique : `promotionId` | `groupId` | `subgroupId`. Demander un groupe renvoie
   aussi les cours de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe (un
   étudiant suit les CM de sa promotion et les TD de son groupe).
+- **Vue enseignant** : `GET /timetable-entries?teacherId=` (sans public) renvoie les cours d'un
+  enseignant, toutes promotions confondues ; `weekId` y est facultatif. Un cours placé sans
+  enseignant propre prend ceux de son créneau prévisionnel (et son remplaçant) : l'API l'affiche et
+  le contrôle de placement le compte pour ces enseignants. L'écran EDT propose « Mon emploi du
+  temps » à l'enseignant connecté.
 
 ## Où est le code
 

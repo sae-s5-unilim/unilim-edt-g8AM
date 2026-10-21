@@ -8,6 +8,7 @@ import type { EdtEvent } from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
+import { displaySizes } from './displaySizes';
 import { buildGridTemplateColumns } from './gridColumns';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
@@ -18,7 +19,6 @@ const DAYS: string[] = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Same
 const START_HOUR = 8;
 const END_HOUR = 20;
 const SLOT_MINUTES = 30;
-const SLOT_HEIGHT = 28;
 
 interface SlotType {
   id: number;
@@ -38,7 +38,12 @@ const props = defineProps<{
   isEditMode?: boolean;
   externalDraggedEvent?: EdtEvent | null;
   groupRows?: any[];
+  emptyMessage?: string | null;
+  /** Vue compacte : créneaux plus serrés pour voir la semaine d'un coup d'œil. */
+  compact?: boolean;
 }>();
+
+const slotHeight = computed(() => displaySizes(props.compact ?? false).slotHeight);
 
 const emit = defineEmits<{
   (e: 'event-drop', payload: any): void;
@@ -208,7 +213,7 @@ const onDropColumn = (e: DragEvent, day: string) => {
     const target = e.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
     const relativeY = e.clientY - rect.top;
-    const slotIndex = Math.floor(relativeY / SLOT_HEIGHT);
+    const slotIndex = Math.floor(relativeY / slotHeight.value);
     const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
     const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
     const h = Math.floor(minutes / 60);
@@ -241,7 +246,7 @@ const onDropColumn = (e: DragEvent, day: string) => {
 const startMinutes = START_HOUR * 60;
 const endMinutes = END_HOUR * 60;
 const totalSlots = Math.ceil((endMinutes - startMinutes) / SLOT_MINUTES);
-const gridHeight = totalSlots * SLOT_HEIGHT;
+const gridHeight = computed(() => totalSlots * slotHeight.value);
 
 const formatTime = (minutes: number): string => {
   const h = Math.floor(minutes / 60);
@@ -551,8 +556,8 @@ function computeEventStyle(
   const endOffset = Math.max(boundedEnd - startMinutes, SLOT_MINUTES);
 
   const top =
-    (startOffset / SLOT_MINUTES) * SLOT_HEIGHT + (startOffset % SLOT_MINUTES === 0 ? 1 : 0);
-  const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * SLOT_HEIGHT - 4;
+    (startOffset / SLOT_MINUTES) * slotHeight.value + (startOffset % SLOT_MINUTES === 0 ? 1 : 0);
+  const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * slotHeight.value - 4;
 
   let type = event.type || 'CM';
   if (
@@ -572,7 +577,7 @@ function computeEventStyle(
 
   return {
     top: `${top}px`,
-    height: `${Math.max(height, SLOT_HEIGHT * 1.2)}px`,
+    height: `${Math.max(height, slotHeight.value * 1.2)}px`,
     backgroundColor: background,
     borderColor: shadeColor(background, -18),
     left: `${leftPosition}%`,
@@ -593,8 +598,8 @@ const ghostStyle = computed(() => {
   const startOffset = Math.max(boundedStart - startMinutes, 0);
   const endOffset = Math.max(boundedEnd - startMinutes, SLOT_MINUTES);
 
-  const top = (startOffset / SLOT_MINUTES) * SLOT_HEIGHT;
-  const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * SLOT_HEIGHT - 4;
+  const top = (startOffset / SLOT_MINUTES) * slotHeight.value;
+  const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * slotHeight.value - 4;
 
   return {
     top: `${top}px`,
@@ -688,7 +693,7 @@ const onDragOverColumn = (e: DragEvent, day: string) => {
   const rect = target.getBoundingClientRect();
   const relativeY = e.clientY - rect.top;
 
-  const slotIndex = Math.floor(relativeY / SLOT_HEIGHT);
+  const slotIndex = Math.floor(relativeY / slotHeight.value);
   const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
 
   const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
@@ -712,8 +717,8 @@ const isSlotForceable = (day: string, time: string): boolean =>
 const getZones = (day: string, matches: (day: string, time: string) => boolean) => {
   if (!activeDraggedEvent.value) return [];
   return matchingRanges(DAYS.indexOf(day), (time) => matches(day, time)).map((range) => ({
-    top: ((range.start - startMinutes) / SLOT_MINUTES) * SLOT_HEIGHT,
-    height: ((range.end - range.start) / SLOT_MINUTES) * SLOT_HEIGHT,
+    top: ((range.start - startMinutes) / SLOT_MINUTES) * slotHeight.value,
+    height: ((range.end - range.start) / SLOT_MINUTES) * slotHeight.value,
   }));
 };
 </script>
@@ -734,7 +739,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             :key="slot.index"
             class="timetable-time-slot"
             :class="{ 'timetable-time-slot--hour': slot.isHour }"
-            :style="{ height: `${SLOT_HEIGHT}px` }"
+            :style="{ height: `${slotHeight}px` }"
           >
             <span v-if="slot.isHour">{{ slot.label }}</span>
           </div>
@@ -744,7 +749,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
           :key="column.day"
           class="timetable-day-column"
           :style="{
-            backgroundSize: `100% ${SLOT_HEIGHT}px`,
+            backgroundSize: `100% ${slotHeight}px`,
           }"
           @dragover="onDragOverColumn($event, column.day)"
           @dragleave="onDragLeaveColumn"
@@ -754,16 +759,16 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             v-if="column.day === 'Samedi'"
             class="timetable-blocked-zone"
             :style="{
-              top: `${((12 * 60 - startMinutes) / SLOT_MINUTES) * SLOT_HEIGHT}px`,
-              height: `${((endMinutes - 12 * 60) / SLOT_MINUTES) * SLOT_HEIGHT}px`,
+              top: `${((12 * 60 - startMinutes) / SLOT_MINUTES) * slotHeight}px`,
+              height: `${((endMinutes - 12 * 60) / SLOT_MINUTES) * slotHeight}px`,
             }"
           />
           <div
             v-else
             class="timetable-blocked-zone"
             :style="{
-              top: `${((19 * 60 + 30 - startMinutes) / SLOT_MINUTES) * SLOT_HEIGHT}px`,
-              height: `${((endMinutes - (19 * 60 + 30)) / SLOT_MINUTES) * SLOT_HEIGHT}px`,
+              top: `${((19 * 60 + 30 - startMinutes) / SLOT_MINUTES) * slotHeight}px`,
+              height: `${((endMinutes - (19 * 60 + 30)) / SLOT_MINUTES) * slotHeight}px`,
             }"
           />
 
@@ -805,7 +810,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             :class="{
               'cursor-move hover:opacity-90 hover:ring-2 hover:ring-amber-400 hover:ring-offset-1 hover:z-10':
                 isEditMode,
-              'timetable-event--short': item.isShortEvent,
+              'timetable-event--short': item.isShortEvent || compact,
             }"
             :style="item.style"
             :draggable="isEditMode"
@@ -826,7 +831,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
               <Pencil :size="12" class="text-gray-700" />
             </button>
 
-            <template v-if="item.isShortEvent">
+            <template v-if="item.isShortEvent || compact">
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
               </p>
@@ -850,7 +855,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
     </div>
 
     <div v-else class="p-8 text-center text-slate-500">
-      Aucun créneau disponible pour la sélection actuelle.
+      {{ emptyMessage || 'Aucun créneau disponible pour la sélection actuelle.' }}
     </div>
 
     <!-- Tooltip -->
