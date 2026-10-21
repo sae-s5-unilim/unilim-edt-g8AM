@@ -27,4 +27,9 @@ describe('teacherFullNames', () => {
   it('renvoie une chaîne vide pour un cours sans enseignant', () => {
     expect(teacherFullNames(eventWith())).toBe('');
   });
+
+  it('indique un cours en autonomie', () => {
+    const event = { ...eventWith(), is_autonomous: true };
+    expect(teacherFullNames(event)).toBe('Cours en autonomie');
+  });
 });

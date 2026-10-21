@@ -42,6 +42,28 @@ watch(evaluation, (newVal) => {
     autonomous.value = false;
   }
 });
+
+const previousTeacherIdsBeforeAutonomous = ref<number[]>([]);
+
+watch(autonomous, (newVal) => {
+  if (newVal) {
+    evaluation.value = false;
+    if (teachersError.value) {
+      teachersError.value = null;
+    }
+    if (selectedTeacherIds.value.length > 0) {
+      previousTeacherIdsBeforeAutonomous.value = [...selectedTeacherIds.value];
+      selectedTeacherIds.value = [];
+    }
+  } else {
+    if (
+      selectedTeacherIds.value.length === 0 &&
+      previousTeacherIdsBeforeAutonomous.value.length > 0
+    ) {
+      selectedTeacherIds.value = [...previousTeacherIdsBeforeAutonomous.value];
+    }
+  }
+});
 const showConfirmation = ref(false);
 const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
 const teachersLoading = ref(false);
@@ -250,9 +272,9 @@ const modifyCalendar = async () => {
       return;
     }
 
-    if (!selectedTeacherIds.value.length) {
+    if (!autonomous.value && !selectedTeacherIds.value.length) {
       console.error('Aucun enseignant sélectionné pour le créneau.');
-      teachersError.value = "Aucun enseignant n'a été sélèctionné";
+      teachersError.value = "Aucun enseignant n'a été sélectionné";
       return;
     }
 
@@ -312,20 +334,30 @@ const modifyCalendar = async () => {
                 ✕
               </button>
             </div>
-            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500"
-              >Aucun professeur sélectionné.</span
-            >
+            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500">
+              {{
+                autonomous
+                  ? 'Aucun professeur sélectionné (cours en autonomie).'
+                  : 'Aucun professeur sélectionné.'
+              }}
+            </span>
           </div>
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
               name="teacher_to_add"
-              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
-              :disabled="teachersLoading"
+              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+              :disabled="teachersLoading || autonomous"
             >
               <option value="" disabled>
-                {{ teachersLoading ? 'Chargement...' : 'Sélectionner un professeur' }}
+                {{
+                  autonomous
+                    ? 'Cours en autonomie (aucun professeur)'
+                    : teachersLoading
+                      ? 'Chargement...'
+                      : 'Sélectionner un professeur'
+                }}
               </option>
               <option
                 v-for="teacher in availableTeacherOptions"
@@ -337,15 +369,19 @@ const modifyCalendar = async () => {
             </select>
             <button
               type="button"
-              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50"
-              :disabled="teacherIdToAdd === ''"
+              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="teacherIdToAdd === '' || autonomous"
               @click="handleAddTeacher"
             >
               Ajouter
             </button>
           </div>
           <p class="text-xs text-gray-500">
-            Glissez-déposez un enseignant ou utilisez la liste ci-dessus pour en ajouter un second.
+            {{
+              autonomous
+                ? "Ce cours est en autonomie : aucun enseignant n'est assigné."
+                : 'Glissez-déposez un enseignant ou utilisez la liste ci-dessus pour en ajouter un second.'
+            }}
           </p>
           <p v-if="teachersError" class="text-xs text-rose-600">{{ teachersError }}</p>
         </div>
