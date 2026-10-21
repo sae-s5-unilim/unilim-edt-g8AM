@@ -16,6 +16,11 @@ import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
+import {
+  displaySizes,
+  readCompactPreference,
+  saveCompactPreference,
+} from '@/features/timetable/displaySizes';
 import { TIMETABLE_GENERATION_TIMEOUT } from '@/constants';
 import EditCalendarPopup from '@/features/calendar/EditCalendarPopup.vue';
 import AddSlotPopup from '@/features/calendar/AddSlotPopup.vue';
@@ -640,6 +645,19 @@ function setOrientation(value: Orientation) {
   orientation.value = value;
 }
 
+// Vue compacte : la semaine ou toute la promotion tient plus facilement à l'écran (#286, #287).
+const isCompact = ref(
+  readCompactPreference(typeof window === 'undefined' ? undefined : window.localStorage),
+);
+
+function toggleCompact() {
+  isCompact.value = !isCompact.value;
+  saveCompactPreference(
+    typeof window === 'undefined' ? undefined : window.localStorage,
+    isCompact.value,
+  );
+}
+
 const availableOrientations = computed(() => {
   if (isPromoSelection.value && selectedPromoGroups.value.length > 0) {
     return orientationOptions;
@@ -746,7 +764,8 @@ async function exportPdf() {
             lanes.forEach((lane: any) => {
               lane.style.backgroundImage =
                 'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)';
-              lane.style.backgroundSize = '60px 100%';
+              // L'export se fait toujours en vue normale (la vue compacte est désactivée pendant l'export)
+              lane.style.backgroundSize = `${displaySizes(false).slotWidth}px 100%`;
             });
 
             const events = clonedElement.querySelectorAll('.horizontal-event');
@@ -1333,6 +1352,17 @@ async function followGeneration(id: number): Promise<Generation | null> {
             </div>
             <button
               type="button"
+              class="orientation-button"
+              :class="{ 'orientation-button--active': isCompact }"
+              :aria-pressed="isCompact"
+              title="Rapproche les créneaux pour voir plus de choses à l'écran ; le détail reste au survol"
+              @click="toggleCompact"
+            >
+              <span class="text-xs sm:text-sm font-semibold">Vue compacte</span>
+              <span class="hidden text-xs opacity-70 md:block">Tout voir d'un coup d'œil</span>
+            </button>
+            <button
+              type="button"
               class="export-button text-xs sm:text-sm px-3 py-2"
               :disabled="exporting"
               @click="exportPdf"
@@ -1518,6 +1548,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :highlighted-group="selectedGroup"
               :title="selectedGroupYearLabel ?? 'Emploi du temps'"
               :is-edit-mode="isEditMode"
+              :compact="isCompact && !isExportingPdf"
               :external-dragged-event="externalDraggedEvent"
               :group-rows="groupRows"
               @event-drop="handleEventDrop"
@@ -1531,6 +1562,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
               :promo-label="selectedPromoLabel ?? undefined"
               :group-rows="groupRows"
               :is-exporting="isExportingPdf"
+              :compact="isCompact"
               :is-edit-mode="isEditMode"
               :external-dragged-event="externalDraggedEvent"
               @event-drop="handleEventDrop"
