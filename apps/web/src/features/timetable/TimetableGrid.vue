@@ -334,7 +334,9 @@ const dayColumns = computed(() => {
                 eventData.event.duration,
             )
           : 'N/A';
-        const professorNames = eventData.event.teachers.map((t) => t.user.acronym).join(', ');
+        const professorNames = eventData.event.is_autonomous
+          ? '/'
+          : eventData.event.teachers.map((t) => t.user.acronym).join(', ');
         const groupLabel =
           eventData.event.cible && eventData.event.cible.length > 0
             ? eventData.event.cible.join(', ')

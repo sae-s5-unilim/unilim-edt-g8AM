@@ -1,13 +1,14 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-21 (`main` à 12f66e9). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-22 (`main` à 149d256). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
 - **Prévisionnel (`Slot`)** : ce qui doit être enseigné, semaine par semaine, pour **une**
   promotion, **un** groupe ou **un** sous-groupe. Base de la génération.
 - **Cours placé (`TimetableEntry`)** : le résultat dans l'EDT, avec ses salles et ses enseignants.
-  Un créneau prévisionnel est lié à son cours placé par `timetableEntryId`.
+  Un cours placé est lié à son créneau prévisionnel par `TimetableEntry.slotId` (unique : un créneau
+  a au plus un cours placé).
 - Un public est toujours unique : `promotionId` | `groupId` | `subgroupId`. Demander un groupe renvoie
   aussi les cours de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe (un
   étudiant suit les CM de sa promotion et les TD de son groupe).
@@ -40,6 +41,12 @@
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
 - Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
+- Dupliquer un cours (`POST /timetable-entries/:id/duplicate`, EDT seulement) crée une copie dans
+  la même semaine, **en attente** et **non verrouillée**, avec le même public, les mêmes salles et
+  enseignants. Elle n'a pas de `slotId` (unique) : elle n'est rattachée à aucun créneau prévisionnel,
+  donc si l'original n'a pas d'enseignant à lui, la copie reprend ceux de son créneau (et le
+  remplaçant) comme enseignants directs.
+  Aucun contrôle de placement n'est fait, puisqu'elle n'est pas posée.
 - **Seule l'indisponibilité d'un enseignant peut être forcée** (règle `forceable` dans
   `findViolations`) : l'API répond 409 « Placement à confirmer », le front affiche
   `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).

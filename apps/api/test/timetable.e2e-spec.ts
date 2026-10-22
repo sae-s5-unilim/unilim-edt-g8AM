@@ -814,6 +814,46 @@ describe('Verrouiller un cours', () => {
   });
 });
 
+describe('Dupliquer un cours', () => {
+  const duplicate = (app: INestApplication<App>, id: number) =>
+    request(app.getHttpServer()).post(`/api/timetable-entries/${id}/duplicate`);
+
+  it('crée une copie en attente, non verrouillée, avec les mêmes salles', async () => {
+    // L'original est posé, verrouillé et occupe une salle
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/timetable-entries/${entries.tdB}`)
+      .send({ isLocked: true, roomIds: [roomId] })
+      .expect(200);
+
+    const copy = bodyOf<TimetableEntry>(await duplicate(asAdmin, entries.tdB).expect(201));
+
+    expect(copy.id).not.toBe(entries.tdB);
+    expect(copy).toMatchObject({
+      weekId,
+      groupId: groupBId,
+      courseType: 'TD',
+      durationMinutes: 120,
+      weekday: null,
+      startTime: null,
+      slotId: null,
+      isLocked: false,
+    });
+    expect(copy.rooms.map((room) => room.id)).toEqual([roomId]);
+
+    // Remise en place pour les autres tests
+    await request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${copy.id}`).expect(204);
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/timetable-entries/${entries.tdB}`)
+      .send({ isLocked: false, roomIds: [] })
+      .expect(200);
+  });
+
+  it('refuse un utilisateur sans droits, et renvoie 404 pour un cours inconnu', async () => {
+    await duplicate(asViewer, entries.tdB).expect(403);
+    await duplicate(asAdmin, 999999999).expect(404);
+  });
+});
+
 describe('Cours en attente', () => {
   const create = async (body: object): Promise<TimetableEntry> =>
     bodyOf<TimetableEntry>(

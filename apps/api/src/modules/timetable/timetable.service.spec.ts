@@ -89,6 +89,7 @@ describe('TimetableService', () => {
       findUnique: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
     };
     teacher: { findMany: ReturnType<typeof vi.fn> };
     room: { findMany: ReturnType<typeof vi.fn> };
@@ -104,6 +105,13 @@ describe('TimetableService', () => {
         findUnique: vi.fn().mockResolvedValue(target),
         findMany: vi.fn().mockResolvedValue([promotionCourse]),
         update: vi.fn().mockResolvedValue({ ...target, durationMinutes: 90 }),
+        create: vi.fn().mockResolvedValue({
+          ...target,
+          id: 99,
+          weekday: null,
+          startTime: null,
+          isLocked: false,
+        }),
       },
       teacher: { findMany: vi.fn().mockResolvedValue([]) },
       room: { findMany: vi.fn().mockResolvedValue([]) },
@@ -343,6 +351,62 @@ describe('TimetableService', () => {
       await expect(service.update(1, { durationMinutes: 45 })).rejects.toThrow(BadRequestException);
       expect(prisma.timetableEntry.findUnique).not.toHaveBeenCalled();
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('duplicate', () => {
+    it('crée une copie en attente, non verrouillée, avec les mêmes salles et enseignants', async () => {
+      // L'original est posé, verrouillé et rattaché à un créneau prévisionnel
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({
+        ...target,
+        slotId: 12,
+        isLocked: true,
+        isEvaluation: true,
+        rooms: [{ roomId: 4 }],
+        teachers: [{ teacherId: 7 }],
+      });
+
+      const copy = await service.duplicate(1);
+
+      expect(copy.id).toBe(99);
+      const [{ data }] = prisma.timetableEntry.create.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      expect(data).toMatchObject({
+        weekId: 10,
+        promotionId: 1,
+        groupId: 2,
+        teachingId: 5,
+        courseType: 'TD',
+        durationMinutes: 60,
+        weekday: null,
+        startTime: null,
+        isEvaluation: true,
+        isLocked: false,
+        rooms: { create: [{ roomId: 4 }] },
+        teachers: { create: [{ teacherId: 7 }] },
+      });
+      // slot_id est unique : la copie n'est pas rattachée au prévisionnel de l'original
+      expect(data).not.toHaveProperty('slotId');
+    });
+
+    it('reprend les enseignants du créneau quand l’original n’en a pas à lui', async () => {
+      // Enseignants 7 et 8 sur le créneau, 8 aussi remplaçant : il ne doit être lié qu'une fois
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({
+        ...target,
+        slotId: 12,
+        teachers: [],
+        slot: { teachers: [{ teacherId: 7 }, { teacherId: 8 }], substituteTeacherId: 8 },
+      });
+
+      await service.duplicate(1);
+
+      const [{ data }] = prisma.timetableEntry.create.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      expect(data).toMatchObject({
+        teachers: { create: [{ teacherId: 7 }, { teacherId: 8 }] },
+      });
     });
   });
 });
