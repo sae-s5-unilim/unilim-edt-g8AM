@@ -149,6 +149,18 @@ describe('adapters - availabilities', () => {
       startTime: '08:00',
       endTime: '10:00',
     });
+
+    // Même si is_recurring est omis ou false, week_id === null reste récurrent
+    const fallbackRecurring = fromLegacyAvailability({
+      day_id_enum: '0',
+      available_from: '17:30',
+      available_to: '19:30',
+      is_recurring: false,
+      week_id: null,
+      kind: 'AVAILABLE',
+    });
+    expect(fallbackRecurring.recurrent).toBe(true);
+    expect(fallbackRecurring.weekId).toBeNull();
   });
 
   it('toLegacyEdtEvent préserve la promotion dans l’événement legacy pour l’affichage multi-promos', () => {

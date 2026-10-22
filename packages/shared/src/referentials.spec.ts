@@ -93,6 +93,14 @@ describe('Vérification des conflits de disponibilités', () => {
     expect(checkAvailabilityConflict(exceptionalUnavail, recurring)).toBeNull();
     expect(checkAvailabilityConflict(exceptionalAvail, recurring)).toBeNull();
     expect(checkAvailabilityConflict(exceptionalAvail, exceptionalUnavail)).toBeNull();
+
+    // Cas où weekId est null et recurrent est false (ex. règle issue d'un formulaire legacy)
+    const recurringWithFalseFlag: AvailabilityConflictCheckItem = {
+      ...recurring,
+      recurrent: false,
+      weekId: null,
+    };
+    expect(checkAvailabilityConflict(exceptionalUnavail, recurringWithFalseFlag)).toBeNull();
   });
 
   it('ne détecte pas de conflit entre une règle récurrente matérialisée en base et une règle exceptionnelle', () => {

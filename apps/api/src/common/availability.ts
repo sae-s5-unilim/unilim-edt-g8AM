@@ -70,7 +70,7 @@ function subtractRanges(sources: MinuteRange[], cuts: MinuteRange[]): MinuteRang
 }
 
 function isExceptionalRule(rule: AvailabilityRule): boolean {
-  return rule.recurrent === false && rule.weekId !== null;
+  return rule.recurrent === false && rule.weekId != null;
 }
 
 /**

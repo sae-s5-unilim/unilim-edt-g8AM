@@ -293,8 +293,8 @@ export function checkAvailabilityConflict(
   if (a.weekday !== b.weekday) {
     return null;
   }
-  const isRecurrentA = a.recurrent ?? a.weekId == null;
-  const isRecurrentB = b.recurrent ?? b.weekId == null;
+  const isRecurrentA = Boolean(a.recurrent) || a.weekId == null;
+  const isRecurrentB = Boolean(b.recurrent) || b.weekId == null;
   if (isRecurrentA !== isRecurrentB) {
     return null;
   }
