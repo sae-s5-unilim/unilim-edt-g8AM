@@ -1499,8 +1499,7 @@ async function performGeneration(constraints: string[]) {
     };
 
     const allPromotionsDone =
-      results.length === promotions.length &&
-      results.every((r) => isPromoAcceptable(r.generation));
+      results.length === promotions.length && results.every((r) => isPromoAcceptable(r.generation));
 
     let totalPlaced = 0;
     const allErrors: Array<{ slotInfo: string; reason: string }> = [];
