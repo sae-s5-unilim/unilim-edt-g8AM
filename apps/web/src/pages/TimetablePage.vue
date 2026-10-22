@@ -23,6 +23,7 @@ import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
 import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
+import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
@@ -1064,31 +1065,17 @@ async function exportPdf() {
 
     const imageData = canvas.toDataURL('image/png', 0.95);
 
+    // La page prend le rapport de l'image (voir pdfLayout) : elle ne flotte plus au milieu d'une
+    // page A4 vide (#331).
+    const layout = pdfLayout(canvas.width, canvas.height);
     const pdf = new jsPDF({
-      orientation: 'landscape',
+      orientation: layout.orientation,
       unit: 'mm',
-      format: 'a4',
+      format: layout.page,
       compress: true,
     });
 
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 5;
-    const availableWidth = pageWidth - margin * 2;
-    const availableHeight = pageHeight - margin * 2;
-
-    const pxToMm = (px: number) => (px * 25.4) / 96;
-    const canvasWidthMm = pxToMm(canvas.width);
-    const canvasHeightMm = pxToMm(canvas.height);
-
-    const scale = Math.min(availableWidth / canvasWidthMm, availableHeight / canvasHeightMm);
-
-    const printWidth = canvasWidthMm * scale;
-    const printHeight = canvasHeightMm * scale;
-    const offsetX = (pageWidth - printWidth) / 2;
-    const offsetY = (pageHeight - printHeight) / 2;
-
-    pdf.addImage(imageData, 'PNG', offsetX, offsetY, printWidth, printHeight);
+    pdf.addImage(imageData, 'PNG', layout.x, layout.y, layout.width, layout.height);
 
     let filename = 'edt';
     if (isTeacherView.value && auth.user) {
