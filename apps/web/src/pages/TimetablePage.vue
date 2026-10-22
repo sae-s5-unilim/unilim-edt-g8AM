@@ -9,6 +9,8 @@ import {
 } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
+import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
+import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
 import { getEdtGroups, getEdtWeeks, getWaitingCounts } from '@/services/timetableService';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
@@ -145,6 +147,10 @@ const dayLabelToIndex = (dayLabel: string): number => {
   return index;
 };
 
+// Un placement qui enfreint une règle qu'on peut passer outre (enseignant indisponible) est
+// soumis à confirmation avant d'être enregistré.
+const placementConfirmation = useConfirmPlacement();
+
 const persistEventPlacement = async (payload: {
   eventId: number;
   dayLabel: string | null;
@@ -160,7 +166,9 @@ const persistEventPlacement = async (payload: {
   });
 
   try {
-    await api.patch(`/timetable-entries/${payload.eventId}`, body);
+    await placementConfirmation.saveWithConfirmation((force) =>
+      api.patch(`/timetable-entries/${payload.eventId}`, force ? { ...body, force } : body),
+    );
   } catch (error: any) {
     console.error('Erreur lors de la mise à jour du créneau:', error);
     const apiMessage = error?.response?.data?.message ?? error?.response?.data?.error;
@@ -1377,9 +1385,9 @@ async function performGeneration(constraints: string[]) {
         count: 0,
         items: [
           {
-            slotInfo: 'Toujours en cours',
+            slotInfo: 'Calcul trop long',
             reason:
-              'Le calcul est plus long que prévu et se poursuit pour certaines promotions. Rouvrez cet écran dans un moment pour voir le résultat.',
+              "Le calcul est plus long que prévu et c'est conclu par une impossibilité de résultat",
           },
         ],
       };
@@ -1743,6 +1751,32 @@ async function followGeneration(id: number): Promise<Generation | null> {
           </ul>
         </div>
 
+        <!-- Hors de `.timetable-legend` : l'export PDF reprend cette légende-là, pas celle-ci. -->
+        <div v-if="isEditMode" class="border-b border-slate-200 px-6 py-3">
+          <ul class="flex flex-wrap gap-4 text-xs text-slate-600">
+            <li class="flex items-center gap-2">
+              <span
+                class="inline-flex h-3 w-4 rounded-sm border-2"
+                style="
+                  background-color: rgba(34, 197, 94, 0.15);
+                  border-color: rgba(34, 197, 94, 0.6);
+                "
+              />
+              Placement possible
+            </li>
+            <li class="flex items-center gap-2">
+              <span
+                class="inline-flex h-3 w-4 rounded-sm border-2 border-dashed"
+                style="
+                  background-color: rgba(245, 158, 11, 0.15);
+                  border-color: rgba(245, 158, 11, 0.7);
+                "
+              />
+              Possible après confirmation (une règle est enfreinte)
+            </li>
+          </ul>
+        </div>
+
         <div
           ref="timetableWrapperRef"
           class="rounded-b-2xl bg-white p-3 sm:p-5 flex flex-col xl:flex-row gap-4 sm:gap-6"
@@ -1872,6 +1906,13 @@ async function followGeneration(id: number): Promise<Generation | null> {
         </div>
       </section>
     </div>
+    <ConfirmViolationsPopup
+      v-if="placementConfirmation.reasons.value"
+      :show="true"
+      :reasons="placementConfirmation.reasons.value"
+      @confirm="placementConfirmation.confirm"
+      @cancel="placementConfirmation.cancel"
+    />
     <EditCalendarPopup
       v-if="!isReaderOrExtended && calendarStore.showingEditCalendarPopup"
       @slot-updated="loadEventsForSelection"
