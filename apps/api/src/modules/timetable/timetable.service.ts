@@ -17,6 +17,7 @@ import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { Weekday } from '../../generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
+import { courseTypeSchema } from '@unilim-edt/shared';
 
 const ENTRY_INCLUDE = {
   teaching: { select: { id: true, title: true, apogeeCode: true } },
@@ -218,6 +219,18 @@ export class TimetableService {
     if (input.durationMinutes % SLOT_MINUTES) {
       throw new BadRequestException(
         `La durée du cours n'est pas un multiple de ${SLOT_MINUTES} minutes.`,
+      );
+    }
+
+    if (courseTypeSchema.enum.CM == input.courseType && (input.subgroupId !== null || input.groupId !== null)) {
+      throw new BadRequestException(
+        `On ne peut pas attribuer un cours CM à un groupe ou à un sous-groupe.`,
+      );
+    }
+
+    if (courseTypeSchema.enum.TD == input.courseType && input.subgroupId !== null) {
+      throw new BadRequestException(
+        `On ne peut pas attribuer un cours TD à un sous-groupe.`,
       );
     }
 
