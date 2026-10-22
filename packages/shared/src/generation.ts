@@ -31,8 +31,8 @@ export const generationConstraintIds = [
   'USE_PREF_COURSES_MORNING',
   'USE_PREF_TEACHER_SAME_ROOM',
   'USE_PREF_GROUP_SAME_ROOM',
-  'USE_PREF_SAME_AS_PREVIOUS_WEEK',
   'USE_PREF_EVITER_TROUS',
+  'USE_PREF_SAME_AS_PREVIOUS_WEEK',
 ] as const;
 
 export const generationConstraintIdSchema = z.enum(generationConstraintIds);

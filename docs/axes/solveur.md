@@ -62,7 +62,9 @@ la semaine 1 n'en a pas) garde si possible le même jour et la même heure. Un c
 semaine à l'autre par enseignement + type + public. Poids **1** par cours déplacé : la préférence
 départage seulement des placements équivalents, sans l'emporter sur les autres (jeudi après-midi
 libre, fin de journée…). `repository.load_previous_week_slots` lit l'emploi du temps actuel de la
-semaine précédente, cours en attente exclus.
+semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes, la case est grisée en
+semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
+`timetableService.hasPlacedCourses`).
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans

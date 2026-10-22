@@ -1,4 +1,4 @@
-import type { Promotion, WaitingCounts, Week } from '@unilim-edt/shared';
+import type { Promotion, TimetableEntry, WaitingCounts, Week } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 
 /**
@@ -47,4 +47,21 @@ export async function getWaitingCounts(weekId: number): Promise<WaitingCounts> {
       forceRefresh: true,
     })
   ).data;
+}
+
+/**
+ * La semaine a-t-elle au moins un cours posé dans la grille, pour l'une de ces promotions ?
+ * Une génération traite toute la semaine d'un coup : un seul cours placé suffit, on s'arrête au
+ * premier trouvé.
+ */
+export async function hasPlacedCourses(weekId: number, promotionIds: number[]): Promise<boolean> {
+  for (const promotionId of promotionIds) {
+    const { data } = await api.get<TimetableEntry[]>('/timetable-entries', {
+      params: { weekId, promotionId },
+      cache: false,
+      forceRefresh: true,
+    });
+    if (data.some((entry) => entry.weekday !== null && entry.startTime !== null)) return true;
+  }
+  return false;
 }
