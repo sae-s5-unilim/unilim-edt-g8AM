@@ -259,8 +259,9 @@ const canSubmit = computed(() => {
 const createSlot = async () => {
   timeError.value = null;
 
-  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte.
-  handleAddTeacher();
+  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
+  // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
+  if (!isAutonomous.value) handleAddTeacher();
   handleAddRoom();
 
   if (!popupData.value || !canSubmit.value) return;

@@ -229,8 +229,9 @@ const closePopup = () => {
 
 const modifyCalendar = async () => {
   if (!popupData.value) return;
-  // Un enseignant choisi dans la liste, sans clic sur « Ajouter », est pris en compte.
-  handleAddTeacher();
+  // Un enseignant choisi dans la liste, sans clic sur « Ajouter », est pris en compte, sauf pour
+  // un cours en autonomie : il n'a pas d'enseignant.
+  if (!autonomous.value) handleAddTeacher();
   teachersError.value = '';
   try {
     const parsedDuration = parseFloat(slotDuration.value) * 60;

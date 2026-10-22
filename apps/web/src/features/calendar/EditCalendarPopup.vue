@@ -472,8 +472,9 @@ const cancelClose = () => {
 const updateSlot = async () => {
   if (!popupData.value) return;
 
-  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte.
-  handleAddTeacher();
+  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
+  // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
+  if (!isAutonomous.value) handleAddTeacher();
   handleAddRoom();
 
   timeError.value = null;
