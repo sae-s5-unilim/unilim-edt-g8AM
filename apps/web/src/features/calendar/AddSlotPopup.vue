@@ -4,6 +4,7 @@ import Popup from '@/ui/popup/Popup.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api, errorMessage } from '@/api/client';
+import { addPendingId } from '@/features/calendar/pendingSelection';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
@@ -174,13 +175,7 @@ const availableRoomOptions = computed(() => {
 });
 
 const handleAddRoom = () => {
-  if (roomIdToAdd.value === '' || roomIdToAdd.value === null) {
-    return;
-  }
-  const roomId = Number(roomIdToAdd.value);
-  if (!Number.isNaN(roomId) && !selectedRoomIds.value.includes(roomId)) {
-    selectedRoomIds.value = [...selectedRoomIds.value, roomId];
-  }
+  selectedRoomIds.value = addPendingId(selectedRoomIds.value, roomIdToAdd.value);
   roomIdToAdd.value = '';
 };
 
@@ -200,13 +195,7 @@ const availableTeacherOptions = computed(() => {
 });
 
 const handleAddTeacher = () => {
-  if (teacherIdToAdd.value === '' || teacherIdToAdd.value === null) {
-    return;
-  }
-  const teacherId = Number(teacherIdToAdd.value);
-  if (!Number.isNaN(teacherId) && !selectedTeacherIds.value.includes(teacherId)) {
-    selectedTeacherIds.value = [...selectedTeacherIds.value, teacherId];
-  }
+  selectedTeacherIds.value = addPendingId(selectedTeacherIds.value, teacherIdToAdd.value);
   teacherIdToAdd.value = '';
 };
 
@@ -269,6 +258,11 @@ const canSubmit = computed(() => {
 
 const createSlot = async () => {
   timeError.value = null;
+
+  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
+  // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
+  if (!isAutonomous.value) handleAddTeacher();
+  handleAddRoom();
 
   if (!popupData.value || !canSubmit.value) return;
 
