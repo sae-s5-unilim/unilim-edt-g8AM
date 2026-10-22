@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
+import { heavyConstraintsWarning } from './generationConstraints';
 
 interface Constraint {
   id: string;
   name: string;
   description: string;
   enabled: boolean;
+  /** Une préférence se coche ; une contrainte (preference = false) est obligatoire. */
+  preference: boolean;
 }
 
 defineProps<{
@@ -22,14 +25,20 @@ const constraints = ref<Constraint[]>([]);
 const selectedConstraints = ref<Set<string>>(new Set());
 const loading = ref(false);
 
+// Les contraintes obligatoires sont toujours appliquées : seules les préférences se choisissent.
+const preferences = computed(() => constraints.value.filter((c) => c.preference));
+const warning = computed(() => heavyConstraintsWarning(selectedConstraints.value));
+
 onMounted(async () => {
   try {
     loading.value = true;
     const response = await api.get<Constraint[]>('/generation/constraints');
     constraints.value = response.data;
 
-    // Initialize selectedConstraints with constraints that are enabled by default
-    selectedConstraints.value = new Set(response.data.filter((c) => c.enabled).map((c) => c.id));
+    // Initialize selectedConstraints with the preferences that are enabled by default
+    selectedConstraints.value = new Set(
+      response.data.filter((c) => c.preference && c.enabled).map((c) => c.id),
+    );
   } catch (error) {
     console.error('Erreur lors du chargement des contraintes:', error);
   } finally {
@@ -55,7 +64,7 @@ const handleClose = () => {
 };
 
 const selectAll = () => {
-  selectedConstraints.value = new Set(constraints.value.map((c) => c.id));
+  selectedConstraints.value = new Set(preferences.value.map((c) => c.id));
 };
 
 const deselectAll = () => {
@@ -93,8 +102,9 @@ const deselectAll = () => {
       <!-- Content -->
       <div v-else class="flex-1 space-y-4">
         <p class="text-sm text-slate-600">
-          Sélectionnez les contraintes que vous souhaitez appliquer lors de la génération de
-          l'emploi du temps. Par défaut, toutes les contraintes activées sont sélectionnées.
+          Les contraintes obligatoires (indisponibilités, capacité et équipement des salles, salles
+          imposées, volume horaire des enseignants, pas de samedi) sont toujours appliquées.
+          Choisissez ci-dessous les préférences que le générateur doit chercher à respecter.
         </p>
 
         <!-- Quick actions -->
@@ -110,7 +120,7 @@ const deselectAll = () => {
         <!-- Constraints list -->
         <div class="constraints-list">
           <div
-            v-for="constraint in constraints"
+            v-for="constraint in preferences"
             :key="constraint.id"
             class="constraint-item"
             @click="toggleConstraint(constraint.id)"
@@ -134,6 +144,15 @@ const deselectAll = () => {
           </div>
         </div>
       </div>
+
+      <!-- Avertissement : sélection lourde pour le générateur -->
+      <p
+        v-if="warning"
+        class="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        role="alert"
+      >
+        {{ warning }}
+      </p>
 
       <!-- Footer -->
       <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">

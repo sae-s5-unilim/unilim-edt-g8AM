@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-10-20 (`main` à b4f4e3d). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-22 (`main` à 173bc60). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -55,6 +55,12 @@ Ses identifiants (`USE_CONSTRAINT_…`, `USE_PREF_…`) sont **relus tels quels 
 renommer demande de modifier `solver/`. Une contrainte (obligatoire) se distingue d'une préférence
 (souhaitable, pénalisée). Les règles « un cours à la fois par salle, par enseignant et par groupe »
 sont toujours appliquées et ne se désactivent pas.
+
+Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), **seules les
+préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
+sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). La fenêtre
+avertit quand « Même salle pour un enseignant » et « Même salle pour un groupe » sont cochées
+ensemble : la génération peut être bien plus longue, voire ne pas aboutir.
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans
