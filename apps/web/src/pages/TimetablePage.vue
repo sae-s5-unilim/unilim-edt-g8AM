@@ -1357,7 +1357,8 @@ async function performGeneration(constraints: string[]) {
     const hasAnyCompletedOrRunning = results.some(
       (r) => r.generation !== null || r.lastStatus === 'RUNNING',
     );
-    const missingSolver = !hasAnyCompletedOrRunning && results.every((r) => r.lastStatus === 'PENDING');
+    const missingSolver =
+      !hasAnyCompletedOrRunning && results.every((r) => r.lastStatus === 'PENDING');
     if (missingSolver) {
       generateError.value = {
         count: 0,
