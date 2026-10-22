@@ -428,6 +428,43 @@ def _placement_reel(
     return rooms, teachers
 
 
+def _gaps_from_available(spans: List[Tuple[str, str, str]]) -> List[Tuple[str, str, str]]:
+    gaps: List[Tuple[str, str, str]] = []
+    cursor = DAY_START
+    sorted_spans = sorted(spans, key=lambda s: s[0])
+    for start, end, nature in sorted_spans:
+        if start > cursor:
+            gaps.append((cursor, start, nature))
+        cursor = max(cursor, end)
+    if cursor < DAY_END:
+        last_nature = sorted_spans[-1][2] if sorted_spans else "STRICT"
+        gaps.append((cursor, DAY_END, last_nature))
+    return gaps
+
+
+def _subtract_spans(
+    sources: List[Tuple[str, str, str]],
+    cuts: List[Tuple[str, str, str]],
+) -> List[Tuple[str, str, str]]:
+    current = list(sources)
+    for cut_start, cut_end, _ in cuts:
+        next_spans: List[Tuple[str, str, str]] = []
+        for s_start, s_end, s_nature in current:
+            if cut_end <= s_start or cut_start >= s_end:
+                next_spans.append((s_start, s_end, s_nature))
+            else:
+                if s_start < cut_start:
+                    next_spans.append((s_start, cut_start, s_nature))
+                if cut_end < s_end:
+                    next_spans.append((cut_end, s_end, s_nature))
+        current = next_spans
+    return current
+
+
+def _is_exceptional_row(row: Dict[str, Any]) -> bool:
+    return row.get("recurrent") is False and row.get("week_id", 1) is not None
+
+
 def _to_unavailable_ranges(
     rows: List[Dict[str, Any]],
 ) -> Dict[Tuple[str, str], List[Tuple[str, str, str]]]:
@@ -438,33 +475,55 @@ def _to_unavailable_ranges(
     de 14 h à 16 h ». Le solveur ne connaît que l'indisponibilité, donc une journée décrite en
     « disponible » devient tout ce qui reste en dehors des plages déclarées.
     Chaque plage porte sa nature ('STRICT' ou 'FLEXIBLE').
+    Les règles exceptionnelles (recurrent=False, week_id renseigné) sont prioritaires sur les
+    règles récurrentes.
     """
-    available: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
-    unavailable: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
-
+    by_key: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for row in rows:
         key = (row["key"], row["weekday"])
-        nature = (row.get("nature") or "STRICT").upper()
-        span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
-        target = available if str(row["kind"]).lower() == "available" else unavailable
-        target.setdefault(key, []).append(span)
+        by_key.setdefault(key, []).append(row)
 
-    result: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {
-        key: list(spans) for key, spans in unavailable.items()
-    }
+    result: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
 
-    for key, spans in available.items():
-        gaps: List[Tuple[str, str, str]] = []
-        cursor = DAY_START
-        sorted_spans = sorted(spans, key=lambda s: s[0])
-        for start, end, nature in sorted_spans:
-            if start > cursor:
-                gaps.append((cursor, start, nature))
-            cursor = max(cursor, end)
-        if cursor < DAY_END:
-            last_nature = sorted_spans[-1][2] if sorted_spans else "STRICT"
-            gaps.append((cursor, DAY_END, last_nature))
-        result.setdefault(key, []).extend(gaps)
+    for key, key_rows in by_key.items():
+        rec_avail: List[Tuple[str, str, str]] = []
+        rec_unavail: List[Tuple[str, str, str]] = []
+        exc_avail: List[Tuple[str, str, str]] = []
+        exc_unavail: List[Tuple[str, str, str]] = []
+
+        for row in key_rows:
+            nature = (row.get("nature") or "STRICT").upper()
+            span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
+            is_avail = str(row["kind"]).lower() == "available"
+            if _is_exceptional_row(row):
+                (exc_avail if is_avail else exc_unavail).append(span)
+            else:
+                (rec_avail if is_avail else rec_unavail).append(span)
+
+        rec_unavailable = list(rec_unavail)
+        if rec_avail:
+            rec_unavailable.extend(_gaps_from_available(rec_avail))
+
+        if not exc_avail and not exc_unavail:
+            if rec_unavailable:
+                result[key] = rec_unavailable
+            continue
+
+        effective_unavailable = rec_unavailable
+        if exc_avail:
+            overlaps_rec_unavail = any(
+                ea_start < ru_end and ru_start < ea_end
+                for ea_start, ea_end, _ in exc_avail
+                for ru_start, ru_end, _ in rec_unavailable
+            )
+            if rec_avail or overlaps_rec_unavail:
+                effective_unavailable = _subtract_spans(rec_unavailable, exc_avail)
+            else:
+                effective_unavailable = list(rec_unavailable) + _gaps_from_available(exc_avail)
+
+        final_spans = effective_unavailable + exc_unavail
+        if final_spans:
+            result[key] = final_spans
 
     return result
 
@@ -482,7 +541,14 @@ def load_teacher_unavailabilities(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT u.acronym AS key, ta.weekday, ta.kind, ta.nature, ta.start_time, ta.end_time
+            SELECT u.acronym AS key,
+                   ta.weekday,
+                   ta.kind,
+                   ta.nature,
+                   ta.start_time,
+                   ta.end_time,
+                   ta.recurrent,
+                   ta.week_id
               FROM teacher_availabilities ta
               JOIN teachers te ON te.id = ta.teacher_id
               JOIN users u ON u.id = te.user_id
@@ -500,7 +566,9 @@ def load_teacher_unavailabilities(
                    'unavailable' AS kind,
                    'strict' AS nature,
                    te.start_time,
-                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
+                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time,
+                   false AS recurrent,
+                   te.week_id
               FROM timetable_entries te
               JOIN timetable_entry_teachers tet ON tet.timetable_entry_id = te.id
               JOIN teachers t ON t.id = tet.teacher_id
@@ -533,7 +601,14 @@ def load_room_unavailabilities(
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT r.name AS key, ra.weekday, ra.kind, ra.nature, ra.start_time, ra.end_time
+            SELECT r.name AS key,
+                   ra.weekday,
+                   ra.kind,
+                   ra.nature,
+                   ra.start_time,
+                   ra.end_time,
+                   ra.recurrent,
+                   ra.week_id
               FROM room_availabilities ra
               JOIN rooms r ON r.id = ra.room_id
              WHERE ra.year_id = %s
@@ -550,7 +625,9 @@ def load_room_unavailabilities(
                    'unavailable' AS kind,
                    'strict' AS nature,
                    te.start_time,
-                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time
+                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time,
+                   false AS recurrent,
+                   te.week_id
               FROM timetable_entries te
               JOIN timetable_entry_rooms ter ON ter.timetable_entry_id = te.id
               JOIN rooms r ON r.id = ter.room_id

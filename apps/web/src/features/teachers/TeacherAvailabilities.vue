@@ -276,7 +276,9 @@ const toggleRecurring = (index: number) => {
     availability.week_id = (props.weeks[0]?.value as number) ?? null;
   }
 
-  emitUpdate();
+  if (editingIndex.value !== index) {
+    emitUpdate();
+  }
 };
 
 const submitAvailability = (isRecurring: boolean) => {

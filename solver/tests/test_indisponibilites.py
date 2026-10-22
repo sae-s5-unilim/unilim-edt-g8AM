@@ -116,6 +116,33 @@ def test_disponible_jusqu_a_19h_bloque_le_dernier_creneau():
     assert resultat[("ABC", "monday")] == [("19:00", "19:30", "STRICT")]
 
 
+def test_exceptionnel_prioritaire_sur_recurrent_deplacement_creneau_disponible():
+    # Cas d'usage : prof dispo toute la semaine de 17h30 à 19h30 (récurrent),
+    # mais exceptionnellement indispo de 17h30 à 19h30 et dispo de 15h30 à 17h30 ce jour-là.
+    lignes = [
+        {**regle("available", "17:30", "19:30"), "recurrent": True, "week_id": 1},
+        {**regle("available", "15:30", "17:30"), "recurrent": False, "week_id": 1},
+        {**regle("unavailable", "17:30", "19:30"), "recurrent": False, "week_id": 1},
+    ]
+    resultat = _to_unavailable_ranges(lignes)
+    assert resultat[("ABC", "monday")] == [
+        ("08:00", "15:30", "STRICT"),
+        ("17:30", "19:30", "STRICT"),
+    ]
+
+
+def test_disponibilite_exceptionnelle_debloque_indisponibilite_recurrente():
+    lignes = [
+        {**regle("unavailable", "08:00", "18:00"), "recurrent": True, "week_id": 1},
+        {**regle("available", "10:00", "12:00"), "recurrent": False, "week_id": 1},
+    ]
+    resultat = _to_unavailable_ranges(lignes)
+    assert resultat[("ABC", "monday")] == [
+        ("08:00", "10:00", "STRICT"),
+        ("12:00", "18:00", "STRICT"),
+    ]
+
+
 # --- nature flexible / souhaitée (#257) ---------------------------------------------------
 
 

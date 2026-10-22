@@ -64,10 +64,42 @@ describe('Vérification des conflits de disponibilités', () => {
     expect(checkAvailabilityConflict(a, b)).toBeNull();
   });
 
-  it('détecte un conflit entre une règle récurrente et une règle ponctuelle de type opposé', () => {
+  it('ne détecte pas de conflit entre une règle récurrente et une règle exceptionnelle (priorité à l’exceptionnel)', () => {
     const recurring: AvailabilityConflictCheckItem = {
       weekday: 'TUESDAY',
       weekId: null,
+      recurrent: true,
+      startTime: '17:30',
+      endTime: '19:30',
+      kind: 'AVAILABLE',
+    };
+    const exceptionalUnavail: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      recurrent: false,
+      startTime: '17:30',
+      endTime: '19:30',
+      kind: 'UNAVAILABLE',
+    };
+    const exceptionalAvail: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      recurrent: false,
+      startTime: '15:30',
+      endTime: '17:30',
+      kind: 'AVAILABLE',
+    };
+
+    expect(checkAvailabilityConflict(exceptionalUnavail, recurring)).toBeNull();
+    expect(checkAvailabilityConflict(exceptionalAvail, recurring)).toBeNull();
+    expect(checkAvailabilityConflict(exceptionalAvail, exceptionalUnavail)).toBeNull();
+  });
+
+  it('ne détecte pas de conflit entre une règle récurrente matérialisée en base et une règle exceptionnelle', () => {
+    const materializedRecurring: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      recurrent: true,
       startTime: '08:00',
       endTime: '18:00',
       kind: 'UNAVAILABLE',
@@ -75,16 +107,39 @@ describe('Vérification des conflits de disponibilités', () => {
     const specific: AvailabilityConflictCheckItem = {
       weekday: 'TUESDAY',
       weekId: 1,
+      recurrent: false,
       startTime: '08:00',
       endTime: '18:00',
       kind: 'AVAILABLE',
     };
 
-    const conflict = checkAvailabilityConflict(specific, recurring);
+    expect(checkAvailabilityConflict(specific, materializedRecurring)).toBeNull();
+  });
+
+  it('détecte un conflit entre deux règles récurrentes de type opposé', () => {
+    const recurringUnavail: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      recurrent: true,
+      startTime: '08:00',
+      endTime: '18:00',
+      kind: 'UNAVAILABLE',
+    };
+    const recurringAvail: AvailabilityConflictCheckItem = {
+      weekday: 'TUESDAY',
+      weekId: 1,
+      recurrent: true,
+      startTime: '08:00',
+      endTime: '18:00',
+      kind: 'AVAILABLE',
+    };
+
+    const conflict = checkAvailabilityConflict(recurringAvail, recurringUnavail);
     expect(conflict).not.toBeNull();
     expect(conflict?.reason).toContain('Conflit de disponibilité');
     expect(conflict?.reason).toContain('indisponible');
     expect(conflict?.reason).toContain('mardi');
+    expect(conflict?.reason).toContain('toutes les semaines');
   });
 
   it('détecte un conflit sur la même semaine pour deux règles de type opposé qui se chevauchent', () => {
@@ -185,7 +240,7 @@ describe('Vérification des conflits de disponibilités', () => {
     const list: AvailabilityConflictCheckItem[] = [
       {
         weekday: 'MONDAY',
-        weekId: null,
+        weekId: 1,
         startTime: '08:00',
         endTime: '12:00',
         kind: 'AVAILABLE',

@@ -84,6 +84,7 @@ export class RoomsService {
       const conflict = findAvailabilityConflict(
         {
           weekId,
+          recurrent: isRecurring,
           kind: input.kind,
           weekday: input.weekday,
           startTime: input.startTime,
@@ -155,6 +156,7 @@ export class RoomsService {
         const conflict = findAvailabilityConflict(
           {
             weekId: row.weekId,
+            recurrent: true,
             kind: input.kind,
             weekday: input.weekday,
             startTime: input.startTime,

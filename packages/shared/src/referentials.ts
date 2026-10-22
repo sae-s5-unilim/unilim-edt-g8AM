@@ -236,6 +236,7 @@ export type UpdateAvailabilitySeries = z.input<typeof updateAvailabilitySeriesSc
 export interface AvailabilityConflictCheckItem {
   id?: number;
   weekId?: number | null;
+  recurrent?: boolean;
   kind?: AvailabilityKind;
   weekday: Weekday;
   startTime: string;
@@ -275,7 +276,8 @@ const formatKindLabel = (kind: AvailabilityKind): string =>
 /**
  * Détecte si deux plages de disponibilité sont en conflit :
  * - Même jour de la semaine
- * - Semaines qui se chevauchent (toutes les semaines ou même numéro de semaine)
+ * - Même niveau de récurrence (deux règles récurrentes ou deux règles exceptionnelles sur la même semaine) :
+ *   une règle exceptionnelle ne rentre pas en conflit avec une règle récurrente car elle est prioritaire.
  * - Créneaux horaires qui se chevauchent (strictement)
  */
 export function checkAvailabilityConflict(
@@ -291,10 +293,14 @@ export function checkAvailabilityConflict(
   if (a.weekday !== b.weekday) {
     return null;
   }
+  const isRecurrentA = a.recurrent ?? a.weekId == null;
+  const isRecurrentB = b.recurrent ?? b.weekId == null;
+  if (isRecurrentA !== isRecurrentB) {
+    return null;
+  }
   const weekA = a.weekId ?? null;
   const weekB = b.weekId ?? null;
-  const weeksOverlap = weekA === null || weekB === null || weekA === weekB;
-  if (!weeksOverlap) {
+  if (!isRecurrentA && !isRecurrentB && weekA !== weekB) {
     return null;
   }
   const startA = timeToMinutes(a.startTime);
@@ -310,7 +316,7 @@ export function checkAvailabilityConflict(
   const kindA: AvailabilityKind = a.kind ?? 'UNAVAILABLE';
   const kindB: AvailabilityKind = b.kind ?? 'UNAVAILABLE';
   const dayName = WEEKDAY_NAMES[b.weekday] ?? b.weekday;
-  const weekLabel = formatWeekLabel(b.weekId);
+  const weekLabel = formatWeekLabel(isRecurrentB ? null : b.weekId);
   const timeLabel = formatTimeRange(b.startTime, b.endTime);
 
   if (kindA !== kindB) {

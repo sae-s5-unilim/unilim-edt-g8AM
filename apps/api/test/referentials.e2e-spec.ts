@@ -278,11 +278,22 @@ describe('Salles', () => {
     const weeksRes = await request(server).get(`/api/years/${year.id}/weeks`).expect(200);
     const weeks = bodyOf<Week[]>(weeksRes);
 
-    // Conflit direct : disponible le mardi semaine 1 de 08:00 à 18:00 (cas signalé par l'utilisateur)
-    const conflict = await request(server)
+    // Une règle exceptionnelle (sur une semaine précise) est autorisée même si elle chevauche une règle récurrente
+    await request(server)
       .post(`/api/teachers/${teacher.id}/availabilities`)
       .send({
         weekId: weeks[0]!.id,
+        weekday: 'TUESDAY',
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'AVAILABLE',
+      })
+      .expect(201);
+
+    // Conflit direct entre deux règles récurrentes de type opposé : disponible le mardi de 08:00 à 18:00
+    const conflict = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
         weekday: 'TUESDAY',
         startTime: '08:00',
         endTime: '18:00',
