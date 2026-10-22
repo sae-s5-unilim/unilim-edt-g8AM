@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { formatHours, hoursTooltip, sumHours } from '@/features/calendar/hoursFormat';
+import { countLeaves } from '@/features/calendar/weekRowHeight';
 
 const props = defineProps<{
   groupData: any;
@@ -27,7 +28,7 @@ const groupName = computed<string | null>(
         v-for="group in groupData.groups"
         :key="group.id"
         :group-data="group"
-        class="flex-1"
+        :style="{ flex: `${countLeaves(group)} 1 0px` }"
       />
     </div>
   </div>

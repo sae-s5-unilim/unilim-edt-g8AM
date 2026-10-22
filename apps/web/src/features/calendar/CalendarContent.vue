@@ -3,6 +3,7 @@ import CalendarCell from '@/features/calendar/CalendarCell.vue';
 import CalendarHeader from '@/features/calendar/CalendarHeader.vue';
 import { CalendarWeek } from '@/types/models/calendars';
 import { ref, onMounted } from 'vue';
+import { countLeaves, weekRowHeight } from '@/features/calendar/weekRowHeight';
 
 defineProps<{
   weeksData: CalendarWeek[];
@@ -39,12 +40,17 @@ onMounted(() => {
     </div>
     <!-- Contenu scrollable -->
     <div ref="contentRef" class="overflow-x-scroll scrollbar-visible">
-      <div v-for="week in weeksData" :key="week.id" class="flex flex-col h-52">
+      <div
+        v-for="week in weeksData"
+        :key="week.id"
+        class="flex flex-col shrink-0"
+        :style="{ height: `${weekRowHeight(week)}px` }"
+      >
         <div class="flex flex-col h-full">
           <CalendarCell
             v-for="group in week.groups"
             :key="group.id"
-            class="h-52"
+            :style="{ flex: `${countLeaves(group)} 1 0px` }"
             :group-data="group"
             :biggest-c-m="biggestCM"
             :biggest-t-d="biggestTD"
