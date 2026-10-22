@@ -322,9 +322,21 @@ export class TimetableService {
       throw new BadRequestException(LOCK_WITHOUT_PLACEMENT_MESSAGE);
     }
 
+    // Changer de public (#165) : le nouveau doit être de la même promotion que le cours
+    const changesAudience = 'groupId' in input || 'subgroupId' in input;
+    const newAudience = changesAudience
+      ? await this.resolveAudience(
+          existing.promotionId,
+          input.groupId ?? null,
+          input.subgroupId ?? null,
+        )
+      : undefined;
+
     // Seul un changement qui touche au placement le revérifie : cocher « évaluation » sur un
-    // cours déjà posé ne doit pas être refusé (#304)
+    // cours déjà posé ne doit pas être refusé (#304). Un autre public peut avoir cours au même
+    // moment : il compte comme un changement de placement.
     const changesPlacement =
+      changesAudience ||
       'weekday' in input ||
       'startTime' in input ||
       input.durationMinutes !== undefined ||
@@ -345,7 +357,10 @@ export class TimetableService {
       }
 
       // On évalue le créneau avec la durée, les enseignants et les salles demandés
-      const context = await this.loadPlacementContext(existing.weekId, id, input);
+      const context = await this.loadPlacementContext(existing.weekId, id, {
+        ...input,
+        audience: newAudience?.audience,
+      });
       const violations = findViolations(context, targetWeekday, startMinutes);
       const details = violations.map((violation) => ({
         path: 'startTime',
@@ -391,6 +406,14 @@ export class TimetableService {
     }
     if (input.isReplaced !== undefined) {
       data.isReplaced = input.isReplaced;
+    }
+    if (newAudience) {
+      data.group = newAudience.groupId
+        ? { connect: { id: newAudience.groupId } }
+        : { disconnect: true };
+      data.subgroup = newAudience.subgroupId
+        ? { connect: { id: newAudience.subgroupId } }
+        : { disconnect: true };
     }
     if (input.roomIds !== undefined) {
       data.rooms = { deleteMany: {}, create: input.roomIds.map((roomId) => ({ roomId })) };
@@ -630,13 +653,63 @@ export class TimetableService {
         : [];
 
     return {
-      audience: audienceOf(targetEntry),
+      audience: overrides.audience ?? audienceOf(targetEntry),
       teachers,
       rooms,
       duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
       weekEntries,
       teacherAvailabilities,
       roomAvailabilities,
+    };
+  }
+
+  /**
+   * Nouveau public d'un cours : un groupe, un sous-groupe ou la promotion entière, à condition
+   * qu'il appartienne à la promotion du cours (#165).
+   */
+  private async resolveAudience(
+    promotionId: number,
+    groupId: number | null,
+    subgroupId: number | null,
+  ): Promise<{ groupId: number | null; subgroupId: number | null; audience: EntryAudience }> {
+    if (subgroupId !== null) {
+      const subgroup = await this.prisma.subgroup.findUnique({
+        where: { id: subgroupId },
+        select: { groupId: true, group: { select: { promotionId: true } } },
+      });
+      if (!subgroup) {
+        throw new NotFoundException('Sous-groupe introuvable');
+      }
+      if (subgroup.group.promotionId !== promotionId) {
+        throw new BadRequestException('Ce sous-groupe n’appartient pas à la promotion du cours.');
+      }
+      return {
+        groupId: null,
+        subgroupId,
+        audience: { promotionId, groupId: subgroup.groupId, subgroupId, level: 'subgroup' },
+      };
+    }
+    if (groupId !== null) {
+      const group = await this.prisma.group.findUnique({
+        where: { id: groupId },
+        select: { promotionId: true },
+      });
+      if (!group) {
+        throw new NotFoundException('Groupe introuvable');
+      }
+      if (group.promotionId !== promotionId) {
+        throw new BadRequestException('Ce groupe n’appartient pas à la promotion du cours.');
+      }
+      return {
+        groupId,
+        subgroupId: null,
+        audience: { promotionId, groupId, subgroupId: null, level: 'group' },
+      };
+    }
+    return {
+      groupId: null,
+      subgroupId: null,
+      audience: { promotionId, groupId: null, subgroupId: null, level: 'promotion' },
     };
   }
 
@@ -671,6 +744,8 @@ interface PlacementOverrides {
   durationMinutes?: number;
   teacherIds?: number[];
   roomIds?: number[];
+  /** Nouveau public du cours, quand la modification en change. */
+  audience?: EntryAudience;
 }
 
 interface EntryAudience {

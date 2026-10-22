@@ -13,6 +13,13 @@ import { usePromotionService } from '@/services/groups/promotionService';
 import { Teaching } from '@/types/models/teachings';
 import { Period } from '@/types/models/periods';
 import TeachingSearchSelect from './TeachingSearchSelect.vue';
+import AudienceSelect from './AudienceSelect.vue';
+import {
+  audienceValue,
+  parseAudience,
+  PROMOTION_AUDIENCE,
+  type AudienceOption,
+} from '@/features/calendar/audience';
 
 const calendarStore = useCalendarStore();
 const promotionService = usePromotionService();
@@ -22,6 +29,13 @@ const formId = useId();
 const popupData = computed(() => calendarStore.addSlotPopupData);
 
 const periods = ref<Array<Period>>([]);
+
+// Public du cours (#165) : par défaut celui qui est affiché, modifiable parmi la promotion
+const audienceOptions = ref<AudienceOption[]>([]);
+const audience = ref<string>(PROMOTION_AUDIENCE);
+const initialAudience = computed(() =>
+  audienceValue(popupData.value?.groupId, popupData.value?.subgroupId),
+);
 
 const emit = defineEmits<{
   (event: 'slot-created'): void;
@@ -102,7 +116,8 @@ const hasChanges = computed(() => {
     duration.value !== initialState.duration ||
     isEvaluation.value !== initialState.isEvaluation ||
     isAutonomous.value !== initialState.isAutonomous ||
-    selectedType.value !== initialState.selectedType
+    selectedType.value !== initialState.selectedType ||
+    audience.value !== initialAudience.value
   );
 });
 
@@ -117,6 +132,7 @@ const resetForm = () => {
   selectedType.value = 'CM';
   roomIdToAdd.value = '';
   teacherIdToAdd.value = '';
+  audience.value = initialAudience.value;
 };
 
 const fetchTeachings = async () => {
@@ -249,11 +265,26 @@ watch(
   { immediate: true },
 );
 
+const fetchAudiences = (promotionId: number) => {
+  void promotionService
+    .getAudienceOptions(promotionId)
+    .then((options) => {
+      audienceOptions.value = options;
+    })
+    .catch((error) => {
+      console.error('Erreur lors du chargement des groupes:', error);
+    });
+};
+
 watch(
   () => popupData.value?.promotionId,
   (promotionId) => {
     periods.value = [];
-    if (promotionId) fetchPeriods(promotionId);
+    audienceOptions.value = [];
+    if (promotionId) {
+      fetchPeriods(promotionId);
+      fetchAudiences(promotionId);
+    }
   },
   { immediate: true },
 );
@@ -298,8 +329,7 @@ const createSlot = async () => {
   try {
     const payload = {
       promotionId: popupData.value.promotionId,
-      groupId: popupData.value.groupId ?? null,
-      subgroupId: popupData.value.subgroupId ?? null,
+      ...parseAudience(audience.value),
       teachingId: selectedTeachingId.value,
       durationMinutes: duration.value,
       courseType: selectedType.value,
@@ -328,6 +358,12 @@ const createSlot = async () => {
   <Popup title="Ajouter un nouveau cours" :show="showPopup" @close="closePopup">
     <template #content>
       <form v-if="popupData" :id="formId" class="space-y-4" @submit.prevent="createSlot">
+        <!-- Public du cours : la promotion entière, un groupe ou un sous-groupe -->
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Public</label>
+          <AudienceSelect v-model="audience" :options="audienceOptions" />
+        </div>
+
         <!-- Sélecteur de ressource -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>

@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-22 (`main` à 149d256). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-22 (`main` à 982b6f2). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -36,7 +36,9 @@
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
-  les enseignants ou les salles, **avec les valeurs envoyées** et non celles en base. Une modification
+  les enseignants, les salles ou le public, **avec les valeurs envoyées** et non celles en base.
+  Le public se change en envoyant `groupId` et `subgroupId` (un seul des deux, ou les deux à `null`
+  pour la promotion entière) ; il doit être de la promotion du cours, qui ne change pas (#165). Une modification
   qui n'y touche pas (cocher « évaluation ») n'est pas revérifiée. Un refus répond 400 avec une phrase
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.

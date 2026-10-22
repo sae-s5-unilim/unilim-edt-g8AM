@@ -15,6 +15,14 @@ import { toPlacementPayload } from '@/services/adapters';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
+import AudienceSelect from '@/features/calendar/AudienceSelect.vue';
+import {
+  audienceValue,
+  parseAudience,
+  PROMOTION_AUDIENCE,
+  type AudienceOption,
+} from '@/features/calendar/audience';
+import { usePromotionService } from '@/services/groups/promotionService';
 
 const calendarStore = useCalendarStore();
 // Une modification qui enfreint une règle qu'on peut passer outre (enseignant indisponible) est
@@ -34,6 +42,28 @@ const emit = defineEmits<{
 
 const slotDuration = ref('');
 const initialDuration = ref('');
+
+// Public du cours (#165) : seulement pour un cours de l'emploi du temps, dans sa promotion
+const promotionService = usePromotionService();
+const audienceOptions = ref<AudienceOption[]>([]);
+const audience = ref<string>(PROMOTION_AUDIENCE);
+const initialAudience = ref<string>(PROMOTION_AUDIENCE);
+const canChangeAudience = computed(
+  () => !isPrevisional.value && Boolean(popupData.value?.slot?.timetableId),
+);
+
+const loadAudienceOptions = (promotionId: number | undefined) => {
+  audienceOptions.value = [];
+  if (!promotionId || !canChangeAudience.value) return;
+  void promotionService
+    .getAudienceOptions(promotionId)
+    .then((options) => {
+      audienceOptions.value = options;
+    })
+    .catch((error) => {
+      console.error('Erreur lors du chargement des groupes:', error);
+    });
+};
 const isEvaluation = ref(false);
 const isAutonomous = ref(false);
 const initialIsAutonomous = ref(false);
@@ -128,7 +158,8 @@ const hasChanges = computed(() => {
     roomsSelectionChanged.value ||
     isEvaluation.value !== initialIsEvaluation ||
     isAutonomous.value !== initialIsAutonomous.value ||
-    isLocked.value !== initialIsLocked.value
+    isLocked.value !== initialIsLocked.value ||
+    audience.value !== initialAudience.value
   );
 });
 
@@ -363,6 +394,10 @@ watch(
       initialDuration.value = data.slot.hours.toString();
       slotDuration.value = initialDuration.value;
 
+      initialAudience.value = audienceValue(data.slot.groupId, data.slot.subgroupId);
+      audience.value = initialAudience.value;
+      loadAudienceOptions(data.groupData?.promotionId);
+
       const slotTeacherIds =
         Array.isArray(data.slot.teacherIds) && data.slot.teacherIds.length
           ? data.slot.teacherIds
@@ -387,6 +422,9 @@ watch(
       isLocked.value = false;
       initialDuration.value = '';
       slotDuration.value = '';
+      initialAudience.value = PROMOTION_AUDIENCE;
+      audience.value = PROMOTION_AUDIENCE;
+      audienceOptions.value = [];
       syncTeacherSelection([]);
       syncRoomSelection([]);
       resetTeacherOptionState();
@@ -541,6 +579,8 @@ const updateSlot = async () => {
         isLocked: isLocked.value,
         teacherIds: selectedTeacherIds.value,
         roomIds: selectedRoomIds.value,
+        // Le public n'est envoyé que s'il change : l'API revérifie alors le placement (#165)
+        ...(audience.value !== initialAudience.value ? parseAudience(audience.value) : {}),
       };
       const saved = await placementConfirmation.saveWithConfirmation((force) =>
         api.patch(url, force ? { ...body, force } : body),
@@ -683,6 +723,11 @@ const slotTypeLabel = computed(() => {
         <div>
           <span class="text-sm text-gray-500">Type</span>
           <p class="text-base font-semibold text-gray-700">{{ slotTypeLabel }}</p>
+        </div>
+        <!-- Public du cours : seulement pour un cours placé de l'emploi du temps -->
+        <div v-if="canChangeAudience">
+          <label class="block text-sm font-medium text-gray-700 mb-1">Public</label>
+          <AudienceSelect v-model="audience" :options="audienceOptions" />
         </div>
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">

@@ -4,6 +4,7 @@ import type { Promotion } from '@/types/models/groups';
 import { toLegacyPromotion } from '@/services/groups/legacy';
 import { toPeriods } from '@/services/adapters';
 import type { Period } from '@/types/models/periods';
+import { buildAudienceOptions, type AudienceOption } from '@/features/calendar/audience';
 
 type PromotionPayload = {
   name: string;
@@ -54,6 +55,16 @@ export const usePromotionService = () => {
     }
   };
 
+  /** Les publics d'un cours de cette promotion : elle-même, ses groupes et ses sous-groupes (#165). */
+  const getAudienceOptions = async (promotionId: number): Promise<AudienceOption[]> => {
+    try {
+      const promotion = (await api.get<ApiPromotion>(`/promotions/${promotionId}`)).data;
+      return buildAudienceOptions(promotion);
+    } catch (error) {
+      return rejectWithMessage(error);
+    }
+  };
+
   const addPromotion = async (yearId: number, promotion: PromotionPayload): Promise<Promotion> => {
     try {
       const created = await api.post<ApiPromotion>(`/years/${yearId}/promotions`, {
@@ -90,6 +101,7 @@ export const usePromotionService = () => {
     getPromotions,
     getPeriods,
     getPromotion,
+    getAudienceOptions,
     addPromotion,
     updatePromotion,
     deletePromotion,
