@@ -27,6 +27,7 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
     "USE_PREF_COURSES_MORNING": False,
     "USE_PREF_TEACHER_SAME_ROOM": True,
     "USE_PREF_GROUP_SAME_ROOM": True,
+    "USE_PREF_SAME_AS_PREVIOUS_WEEK": True,
     "USE_PREF_EVITER_TROUS": True,
 }
 
@@ -63,6 +64,7 @@ class Options:
     pref_courses_morning: bool
     pref_teacher_same_room: bool
     pref_group_same_room: bool
+    pref_same_as_previous_week: bool
     pref_eviter_trous: bool
 
     @classmethod

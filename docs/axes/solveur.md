@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-10-22 (`main` à 173bc60). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-22 (`main` à e62ceef). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -44,7 +44,7 @@ Invariants :
 | Optimisation et préférences (trous groupes)    | `solver/optimisation/`                                                  |
 | Objets manipulés                               | `solver/models/`                                                        |
 | Contraintes de salles (jumelage, optimisation) | `solver/salles/`                                                        |
-| Règles du planning (cours verrouillé)          | `solver/planning/`                                                      |
+| Règles du planning (verrou, régularité)        | `solver/planning/`                                                      |
 | Tests (pytest)                                 | `solver/tests/`                                                         |
 | Côté API : demande, statut, historique         | `apps/api/src/modules/generations`, `packages/shared/src/generation.ts` |
 
@@ -61,6 +61,16 @@ préférences se cochent** : les contraintes obligatoires (`preference: false`) 
 sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). La fenêtre
 avertit quand « Même salle pour un enseignant » et « Même salle pour un groupe » sont cochées
 ensemble : la génération peut être bien plus longue, voire ne pas aboutir.
+
+**Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
+`planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;
+la semaine 1 n'en a pas) garde si possible le même jour et la même heure. Un cours est reconnu d'une
+semaine à l'autre par enseignement + type + public. Poids **1** par cours déplacé : la préférence
+départage seulement des placements équivalents, sans l'emporter sur les autres (jeudi après-midi
+libre, fin de journée…). `repository.load_previous_week_slots` lit l'emploi du temps actuel de la
+semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes, la case est grisée en
+semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
+`timetableService.hasPlacedCourses`).
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans

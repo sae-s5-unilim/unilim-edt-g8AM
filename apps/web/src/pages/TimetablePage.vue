@@ -10,13 +10,20 @@ import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
-import { getEdtGroups, getEdtWeeks, getWaitingCounts } from '@/services/timetableService';
+import {
+  getEdtGroups,
+  getEdtWeeks,
+  getWaitingCounts,
+  hasPlacedCourses,
+} from '@/services/timetableService';
+import { previousWeek } from '@/features/timetable/previousWeek';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
 import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
 import { buildConstraintMap } from '@/features/timetable/generationConstraints';
+import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
@@ -316,6 +323,8 @@ const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
 const generateTooRestrictive = ref(false);
 const showConstraintsModal = ref(false);
+// Contraintes impossibles pour la génération demandée, avec leur raison (case grisée).
+const disabledGenerationConstraints = ref<Record<string, string>>({});
 const isRegenerateMode = ref(false);
 const selectedConstraints = ref<string[]>([]);
 const schoolYears = ref<SchoolYear[]>([]);
@@ -333,6 +342,40 @@ const selectedSchoolYearName = computed(() => {
 
 const selectedWeekId = computed(() => {
   return weeks.value[selectedWeekIndex.value]?.id ?? null;
+});
+
+/**
+ * « Mêmes créneaux que la semaine précédente » n'a rien à reproduire en semaine 1, ni quand la
+ * semaine précédente n'a aucun cours placé : la case est alors grisée dans la fenêtre des
+ * contraintes. Vérifié à chaque ouverture, la semaine précédente ayant pu être générée entre-temps.
+ */
+const SAME_AS_PREVIOUS_WEEK = 'USE_PREF_SAME_AS_PREVIOUS_WEEK';
+
+async function refreshDisabledGenerationConstraints() {
+  const previous = previousWeek(weeks.value, weeks.value[selectedWeekIndex.value]);
+  if (!previous) {
+    disabledGenerationConstraints.value = {
+      [SAME_AS_PREVIOUS_WEEK]: 'Pas de semaine précédente : c’est la première semaine de l’année.',
+    };
+    return;
+  }
+  try {
+    const promotionIds = yearGroups.value.map((promotion) => promotion.id);
+    const generated = await hasPlacedCourses(previous.id, promotionIds);
+    disabledGenerationConstraints.value = generated
+      ? {}
+      : {
+          [SAME_AS_PREVIOUS_WEEK]: `La semaine ${previous.week_number} n’a pas encore d’emploi du temps.`,
+        };
+  } catch (error) {
+    // Sans réponse, on laisse la case disponible : le solveur ignore une semaine vide.
+    console.error('Erreur lors de la vérification de la semaine précédente :', error);
+    disabledGenerationConstraints.value = {};
+  }
+}
+
+watch(showConstraintsModal, (visible) => {
+  if (visible) void refreshDisabledGenerationConstraints();
 });
 
 const selectedWeekName = computed(() => {
@@ -1022,31 +1065,17 @@ async function exportPdf() {
 
     const imageData = canvas.toDataURL('image/png', 0.95);
 
+    // La page prend le rapport de l'image (voir pdfLayout) : elle ne flotte plus au milieu d'une
+    // page A4 vide (#331).
+    const layout = pdfLayout(canvas.width, canvas.height);
     const pdf = new jsPDF({
-      orientation: 'landscape',
+      orientation: layout.orientation,
       unit: 'mm',
-      format: 'a4',
+      format: layout.page,
       compress: true,
     });
 
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 5;
-    const availableWidth = pageWidth - margin * 2;
-    const availableHeight = pageHeight - margin * 2;
-
-    const pxToMm = (px: number) => (px * 25.4) / 96;
-    const canvasWidthMm = pxToMm(canvas.width);
-    const canvasHeightMm = pxToMm(canvas.height);
-
-    const scale = Math.min(availableWidth / canvasWidthMm, availableHeight / canvasHeightMm);
-
-    const printWidth = canvasWidthMm * scale;
-    const printHeight = canvasHeightMm * scale;
-    const offsetX = (pageWidth - printWidth) / 2;
-    const offsetY = (pageHeight - printHeight) / 2;
-
-    pdf.addImage(imageData, 'PNG', offsetX, offsetY, printWidth, printHeight);
+    pdf.addImage(imageData, 'PNG', layout.x, layout.y, layout.width, layout.height);
 
     let filename = 'edt';
     if (isTeacherView.value && auth.user) {
@@ -1476,6 +1505,7 @@ async function followGeneration(
     <NyanOverlay :actif="generating || regenerating" />
     <ConstraintsModal
       :show="showConstraintsModal"
+      :disabled-constraints="disabledGenerationConstraints"
       @close="showConstraintsModal = false"
       @generate="performGeneration"
     />
@@ -1746,7 +1776,7 @@ async function followGeneration(
                 class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
                 style="background-color: #a0ffa0"
               />
-              <span class="hidden sm:inline">Situation d'Apprentissage et d'Évaluation</span>
+              <span class="hidden sm:inline">Situation d'Apprentissage Évaluée</span>
               <span class="sm:hidden">SAE</span>
             </li>
           </ul>

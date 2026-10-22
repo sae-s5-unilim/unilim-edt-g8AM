@@ -33,6 +33,10 @@ POIDS_JEUDI_APREM = 8
 POIDS_CM_MATIN = -10
 # Plage souhaitée (indisponibilité de nature FLEXIBLE) : évitée si possible. Poids fixe, non réglable.
 POIDS_INDISPO_SOUHAITEE = 50
+# Préférence légère : un cours déplacé par rapport à la semaine précédente coûte autant qu'une
+# place vide dans une salle ; elle départage deux placements équivalents, sans l'emporter sur
+# le jeudi après-midi libre (8) ou la fin de journée (100).
+POIDS_SEMAINE_PRECEDENTE = 1
 
 
 def collecter_penalites(
@@ -90,6 +94,8 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         print("- Même salle pour un enseignant (cours consécutifs)")
     if options.pref_group_same_room:
         print("- Même salle pour un groupe (cours consécutifs)")
+    if options.pref_same_as_previous_week:
+        print("- Mêmes créneaux que la semaine précédente")
     if options.pref_eviter_trous:
         print("- Éviter les trous dans la journée pour les groupes")
 
@@ -115,4 +121,5 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_JEUDI_APREM * sum(p.jeudi_aprem)
         + POIDS_CM_MATIN * sum(p.cm_matin)
         + POIDS_INDISPO_SOUHAITEE * sum(p.indispo_souhaitee)
+        + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
     )
