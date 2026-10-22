@@ -31,6 +31,7 @@ type DayIdEnum = '0' | '1' | '2' | '3' | '4' | '5';
 export interface LegacyAvailability {
   id?: number;
   week_id: number | null;
+  week_ids?: number[];
   day_id_enum: DayIdEnum;
   available_from: string;
   available_to: string;
@@ -43,10 +44,11 @@ export interface LegacyAvailability {
 export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id: number } => ({
   id: a.id,
   week_id: a.weekId,
+  week_ids: a.weekId !== null ? [a.weekId] : [],
   day_id_enum: String(WEEKDAYS.indexOf(a.weekday)) as DayIdEnum,
   available_from: a.startTime,
   available_to: a.endTime,
-  is_recurring: a.recurrent ?? a.weekId === null,
+  is_recurring: Boolean(a.recurrent) || a.weekId === null,
   kind: a.kind,
   nature: a.nature,
   series_id: a.seriesId ?? null,
@@ -61,24 +63,37 @@ export function groupAvailabilitiesToLegacy(
   availabilities: Availability[],
 ): (LegacyAvailability & { id: number })[] {
   const result: (LegacyAvailability & { id: number })[] = [];
-  const seenSeries = new Set<string>();
+  const seriesMap = new Map<string, LegacyAvailability & { id: number }>();
 
   for (const a of availabilities) {
-    const isRecurrent = a.recurrent ?? a.weekId === null;
+    const isRecurrent = Boolean(a.recurrent) || a.weekId === null;
     if (isRecurrent) {
       const groupKey = a.seriesId ?? `${a.weekday}-${a.startTime}-${a.endTime}`;
-      if (!seenSeries.has(groupKey)) {
-        seenSeries.add(groupKey);
-        result.push({
+      const existing = seriesMap.get(groupKey);
+      if (existing) {
+        if (a.weekId !== null) {
+          if (!existing.week_ids) {
+            existing.week_ids = existing.week_id !== null ? [existing.week_id] : [];
+          }
+          if (!existing.week_ids.includes(a.weekId)) {
+            existing.week_ids.push(a.weekId);
+          }
+        }
+      } else {
+        const item: LegacyAvailability & { id: number } = {
           id: a.id,
           week_id: null,
+          week_ids: a.weekId !== null ? [a.weekId] : [],
           day_id_enum: String(WEEKDAYS.indexOf(a.weekday)) as DayIdEnum,
           available_from: a.startTime,
           available_to: a.endTime,
           is_recurring: true,
+          kind: a.kind,
           series_id: a.seriesId ?? null,
           nature: a.nature ?? 'STRICT',
-        });
+        };
+        seriesMap.set(groupKey, item);
+        result.push(item);
       }
     } else {
       result.push(toLegacyAvailability(a));
@@ -88,16 +103,19 @@ export function groupAvailabilitiesToLegacy(
   return result;
 }
 
-export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailability => ({
-  weekId: a.is_recurring ? null : a.week_id,
-  recurrent: a.is_recurring ?? false,
-  seriesId: a.series_id ?? undefined,
-  kind: a.kind ?? 'UNAVAILABLE',
-  nature: a.nature ?? 'STRICT',
-  weekday: WEEKDAYS[Number(a.day_id_enum)] ?? 'MONDAY',
-  startTime: a.available_from.slice(0, 5),
-  endTime: a.available_to.slice(0, 5),
-});
+export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailability => {
+  const isRecurring = Boolean(a.is_recurring) || a.week_id == null;
+  return {
+    weekId: isRecurring ? (a.week_id ?? null) : Number(a.week_id),
+    recurrent: isRecurring,
+    seriesId: a.series_id ?? undefined,
+    kind: a.kind ?? 'UNAVAILABLE',
+    nature: a.nature ?? 'STRICT',
+    weekday: WEEKDAYS[Number(a.day_id_enum)] ?? 'MONDAY',
+    startTime: a.available_from.slice(0, 5),
+    endTime: a.available_to.slice(0, 5),
+  };
+};
 
 export const toPeriods = (year: Year): Period[] =>
   year.periods.map((p) => ({

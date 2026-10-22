@@ -109,7 +109,10 @@ const loadRoom = async () => {
         available_from: a.available_from,
         available_to: a.available_to,
         week_id: a.week_id,
-        is_recurring: a.is_recurring ?? false,
+        week_ids: a.week_ids,
+        is_recurring: a.is_recurring ?? a.week_id === null,
+        nature: a.nature ?? 'STRICT',
+        series_id: a.series_id ?? null,
       })) || [];
 
     hasLoadedInitialValue.value = true;
@@ -148,11 +151,24 @@ const handleEdit = () => {
   }
 
   const cleanedAvailabilities = availabilities.value.map(
-    ({ day_id_enum, available_from, available_to, week_id }) => ({
+    ({
       day_id_enum,
       available_from,
       available_to,
       week_id,
+      week_ids,
+      is_recurring,
+      nature,
+      series_id,
+    }) => ({
+      day_id_enum,
+      available_from,
+      available_to,
+      week_id,
+      week_ids,
+      is_recurring: is_recurring ?? week_id === null,
+      nature,
+      series_id,
     }),
   );
 

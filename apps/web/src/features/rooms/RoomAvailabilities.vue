@@ -19,7 +19,47 @@ const editingIndex = ref<number | null>(null);
 const isEditing = ref<boolean>(false);
 const isNewAvailability = ref<boolean>(false);
 const backupAvailability = ref<RoomAvailabilityInput | null>(null);
+const blockOtherDays = ref<boolean>(false);
 const selectedDays = ref<Array<'0' | '1' | '2' | '3' | '4' | '5'>>(['0']);
+const selectedWeeks = ref<number[]>([]);
+
+const availableRecurringWeeks = computed(() => {
+  return props.weeks.filter((w) => !selectedWeeks.value.includes(Number(w.value)));
+});
+
+const getWeekLabel = (wId: number | string | null | undefined): string => {
+  if (wId == null) return '';
+  const found = props.weeks.find((w) => String(w.value) === String(wId));
+  return found?.label || `Semaine ${wId}`;
+};
+
+const getWeekNumber = (wId: number | string | null | undefined): string => {
+  if (wId == null) return '';
+  const label = getWeekLabel(wId);
+  return label.replace(/^Semaine\s*/i, '') || String(wId);
+};
+
+const handleRecurringWeekSelect = (event: Event) => {
+  const target = event.target as HTMLSelectElement;
+  const val = Number(target.value);
+  if (val && !selectedWeeks.value.includes(val)) {
+    selectedWeeks.value.push(val);
+    selectedWeeks.value.sort((a, b) => {
+      const labelA = props.weeks.find((w) => Number(w.value) === a)?.label || '';
+      const labelB = props.weeks.find((w) => Number(w.value) === b)?.label || '';
+      return labelA.localeCompare(labelB, undefined, { numeric: true });
+    });
+  }
+  target.value = '';
+};
+
+const removeRecurringWeek = (wId: number) => {
+  selectedWeeks.value = selectedWeeks.value.filter((id) => id !== wId);
+};
+
+const clearRecurringWeeks = () => {
+  selectedWeeks.value = [];
+};
 
 const hasErrorAvailability = ref(false);
 const errorAvailability = ref('');
@@ -33,7 +73,16 @@ const tableConflict = computed(() => {
     isEditing.value && isNewAvailability.value && editingIndex.value !== null
       ? localAvailabilities.value.filter((_, idx) => idx !== editingIndex.value)
       : localAvailabilities.value;
-  return validateAvailabilitiesList(itemsToCheck.map(fromLegacyAvailability));
+  return validateAvailabilitiesList(
+    itemsToCheck.flatMap((item) => {
+      if (item.is_recurring && item.week_ids && item.week_ids.length > 0) {
+        return item.week_ids.map((wId) =>
+          fromLegacyAvailability({ ...item, week_id: wId }),
+        );
+      }
+      return [fromLegacyAvailability(item)];
+    }),
+  );
 });
 
 const emitUpdate = () => {
@@ -52,7 +101,14 @@ const emitUpdate = () => {
     return;
   }
   const conflict = validateAvailabilitiesList(
-    localAvailabilities.value.map(fromLegacyAvailability),
+    localAvailabilities.value.flatMap((item) => {
+      if (item.is_recurring && item.week_ids && item.week_ids.length > 0) {
+        return item.week_ids.map((wId) =>
+          fromLegacyAvailability({ ...item, week_id: wId }),
+        );
+      }
+      return [fromLegacyAvailability(item)];
+    }),
   );
   if (conflict) {
     hasErrorAvailability.value = true;
@@ -94,6 +150,7 @@ const addAvailability = () => {
   hasErrorAvailability.value = false;
   errorAvailability.value = '';
   selectedDays.value = ['0'];
+  selectedWeeks.value = [];
   const newAvailability: RoomAvailabilityInput = {
     day_id_enum: '0',
     available_from: '08:00',
@@ -120,6 +177,15 @@ const editAvailability = (index: number) => {
     item.nature = 'STRICT';
   }
   selectedDays.value = [item.day_id_enum as '0' | '1' | '2' | '3' | '4' | '5'];
+  if (item.week_ids && item.week_ids.length > 0) {
+    selectedWeeks.value = [...item.week_ids];
+  } else if (item.is_recurring) {
+    selectedWeeks.value = [];
+  } else if (item.week_id != null) {
+    selectedWeeks.value = [item.week_id];
+  } else {
+    selectedWeeks.value = [];
+  }
   backupAvailability.value = { ...item };
 };
 
@@ -165,6 +231,7 @@ const cancelEdit = () => {
   isEditing.value = false;
   isNewAvailability.value = false;
   backupAvailability.value = null;
+  selectedWeeks.value = [];
 };
 
 const saveEdit = () => {
@@ -255,6 +322,12 @@ const submitAvailability = (isRecurring: boolean) => {
     }
   }
 
+  // Application des semaines récurrentes
+  if (current.is_recurring) {
+    current.week_ids = selectedWeeks.value.length > 0 ? [...selectedWeeks.value] : undefined;
+    current.week_id = null;
+  }
+
   // Application sur les règles
   current.day_id_enum = daysToApply[0];
   if (isNewAvailability.value && daysToApply.length > 1) {
@@ -262,6 +335,10 @@ const submitAvailability = (isRecurring: boolean) => {
       localAvailabilities.value.push({
         ...current,
         day_id_enum: daysToApply[i],
+        week_ids:
+          current.is_recurring && selectedWeeks.value.length > 0
+            ? [...selectedWeeks.value]
+            : undefined,
       });
     }
   }
@@ -338,10 +415,18 @@ const submitAvailability = (isRecurring: boolean) => {
               }}
             </td>
             <td v-if="availability.is_recurring" class="border-b border-gray-200 px-3 py-2 text-xs">
-              -
+              <span
+                v-if="availability.week_ids && availability.week_ids.length > 0"
+                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
+              >
+                Sem. {{ availability.week_ids.map(getWeekNumber).join(', ') }}
+              </span>
+              <span v-else class="text-gray-500">
+                Toutes
+              </span>
             </td>
             <td v-else class="border-b border-gray-200 px-3 py-2 text-xs">
-              Sem. {{ availability.week_id }}
+              Sem. {{ getWeekNumber(availability.week_id) }}
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-xs">
               {{ availability.available_from }} - {{ availability.available_to }}
@@ -490,15 +575,67 @@ const submitAvailability = (isRecurring: boolean) => {
             />
           </div>
 
+          <!-- Sélection des semaines en mode récurrent -->
+          <div v-if="localAvailabilities[editingIndex].is_recurring" class="flex flex-col gap-1.5">
+            <label class="text-sm font-medium text-gray-700">Semaines d'application</label>
+            <div class="relative">
+              <select
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                @change="handleRecurringWeekSelect"
+              >
+                <option value="" disabled selected>
+                  Sélectionner une semaine
+                </option>
+                <option
+                  v-for="w in availableRecurringWeeks"
+                  :key="w.value"
+                  :value="w.value"
+                >
+                  {{ w.label }}
+                </option>
+              </select>
+            </div>
+
+            <!-- Liste des semaines sélectionnées -->
+            <div v-if="selectedWeeks.length > 0" class="flex flex-wrap items-center gap-1.5 pt-1">
+              <span
+                v-for="wId in selectedWeeks"
+                :key="wId"
+                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 border border-blue-200"
+              >
+                {{ getWeekLabel(wId) }}
+                <button
+                  type="button"
+                  class="hover:text-blue-900 focus:outline-none ml-0.5 text-blue-600 font-bold"
+                  title="Retirer cette semaine"
+                  @click="removeRecurringWeek(wId)"
+                >
+                  ✕
+                </button>
+              </span>
+              <button
+                type="button"
+                class="text-xs text-gray-500 hover:text-red-600 underline ml-2 transition-colors"
+                @click="clearRecurringWeeks"
+              >
+                Toutes les semaines (réinitialiser)
+              </button>
+            </div>
+            <p v-else class="text-xs text-gray-500 italic">
+              Toutes les semaines (par défaut). Vous pouvez sélectionner des semaines spécifiques dans la liste ci-dessus.
+            </p>
+          </div>
+
+          <!-- Sélection de la semaine en mode exceptionnel (inchangé) -->
           <FormField
-            v-if="!localAvailabilities[editingIndex].is_recurring"
+            v-else
             id="week"
             v-model="localAvailabilities[editingIndex].week_id"
             name="week_id"
             label="Semaine"
             :type="FormInputType.SELECT"
             :options="weeks"
-            :required="localAvailabilities[editingIndex].is_recurring"
+            :required="!localAvailabilities[editingIndex].is_recurring"
           />
 
           <div class="flex flex-col gap-2">
