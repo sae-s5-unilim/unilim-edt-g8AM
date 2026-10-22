@@ -3,6 +3,7 @@ import type { AvailabilityConflicts } from '@unilim-edt/shared';
 import { computed, ref, watch, useId } from 'vue';
 import { api, errorMessage, errorDetails } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
+import { busySelectedIds, busyTeachersMessage, endTimeFor } from '@/features/calendar/busyTeachers';
 import { indexToWeekday } from '@/services/adapters';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
@@ -319,6 +320,11 @@ const groupedRoomOptions = computed(() => {
 });
 
 const handleAddTeacher = () => {
+  // Un enseignant occupé à cet horaire ne s'assigne pas (#329)
+  if (allBusyTeacherIds.value.includes(Number(teacherIdToAdd.value))) {
+    teacherIdToAdd.value = '';
+    return;
+  }
   const withPending = addPendingId(selectedTeacherIds.value, teacherIdToAdd.value);
 
   if (withPending !== selectedTeacherIds.value) {
@@ -430,14 +436,8 @@ const checkConflicts = async () => {
   const duration = parseFloat(slotDuration.value);
   if (isNaN(duration) || duration <= 0) return;
 
-  // Calculate end time (assuming duration is minutes, and start is HH:MM)
-  const [h, m] = start.split(':').map(Number);
-  const startTotal = h * 60 + m;
-  const endTotal = startTotal + duration;
-
-  const endH = Math.floor(endTotal / 60);
-  const endM = Math.floor(endTotal % 60);
-  const endTime = `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`;
+  // La durée du formulaire est en heures : voir endTimeFor
+  const endTime = endTimeFor(start, duration);
 
   const weekday = indexToWeekday(day);
   if (weekday === null) return;
@@ -481,14 +481,20 @@ watch(
   { deep: true },
 );
 
-watch(showPopup, (v) => {
-  if (v) {
-    // Delay slightly to ensure data is populated
-    setTimeout(checkConflicts, 100);
-  } else {
-    conflictWarnings.value = [];
-  }
-});
+// `immediate` : la fenêtre est souvent déjà ouverte au moment où ce composant est monté, et il faut
+// connaître les enseignants et salles occupés dès l'ouverture, pas seulement après un premier choix.
+watch(
+  showPopup,
+  (v) => {
+    if (v) {
+      // Delay slightly to ensure data is populated
+      setTimeout(checkConflicts, 100);
+    } else {
+      conflictWarnings.value = [];
+    }
+  },
+  { immediate: true },
+);
 
 const confirmClose = () => {
   showConfirmation.value = false;
@@ -532,6 +538,19 @@ const updateSlot = async () => {
 
   try {
     if (!isPrevisional.value && popupData.value.slot.timetableId) {
+      // Un enseignant occupé à cet horaire ne s'assigne pas : on revérifie juste avant d'envoyer,
+      // la dernière vérification peut dater de la sélection précédente (#329).
+      await checkConflicts();
+      const busyIds = busySelectedIds(selectedTeacherIds.value, allBusyTeacherIds.value);
+      if (busyIds.length > 0) {
+        teachersError.value = busyTeachersMessage(
+          busyIds.map(
+            (id) =>
+              selectedTeachersDetails.value.find((teacher) => teacher.id === id)?.name ?? `#${id}`,
+          ),
+        );
+        return;
+      }
       // Créneau de l'emploi du temps : l'API attend des minutes entières.
       const url = `/timetable-entries/${popupData.value.slot.timetableId}`;
       const body = {
@@ -747,6 +766,7 @@ const slotTypeLabel = computed(() => {
                   :key="teacher.id"
                   :value="teacher.id"
                   class="text-gray-400"
+                  disabled
                 >
                   {{ teacher.name }} (Occupé)
                 </option>
