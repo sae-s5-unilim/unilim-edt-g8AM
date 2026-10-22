@@ -19,6 +19,7 @@ const editingIndex = ref<number | null>(null);
 const isEditing = ref<boolean>(false);
 const isNewAvailability = ref<boolean>(false);
 const backupAvailability = ref<RoomAvailabilityInput | null>(null);
+const selectedDays = ref<Array<'0' | '1' | '2' | '3' | '4' | '5'>>(['0']);
 
 const hasErrorAvailability = ref(false);
 const errorAvailability = ref('');
@@ -92,6 +93,7 @@ const natureOptions: SelectOption[] = [
 const addAvailability = () => {
   hasErrorAvailability.value = false;
   errorAvailability.value = '';
+  selectedDays.value = ['0'];
   const newAvailability: RoomAvailabilityInput = {
     day_id_enum: '0',
     available_from: '08:00',
@@ -113,10 +115,39 @@ const editAvailability = (index: number) => {
   editingIndex.value = index;
   isEditing.value = true;
   isNewAvailability.value = false;
-  if (!localAvailabilities.value[index].nature) {
-    localAvailabilities.value[index].nature = 'STRICT';
+  const item = localAvailabilities.value[index];
+  if (!item.nature) {
+    item.nature = 'STRICT';
   }
-  backupAvailability.value = { ...localAvailabilities.value[index] };
+  selectedDays.value = [item.day_id_enum as '0' | '1' | '2' | '3' | '4' | '5'];
+  backupAvailability.value = { ...item };
+};
+
+const toggleDay = (day: '0' | '1' | '2' | '3' | '4' | '5') => {
+  if (selectedDays.value.includes(day)) {
+    if (selectedDays.value.length > 1) {
+      selectedDays.value = selectedDays.value.filter((d) => d !== day);
+    }
+  } else {
+    selectedDays.value.push(day);
+  }
+  if (editingIndex.value !== null && localAvailabilities.value[editingIndex.value]) {
+    localAvailabilities.value[editingIndex.value].day_id_enum = selectedDays.value[0];
+  }
+};
+
+const selectAllWeekdays = () => {
+  selectedDays.value = ['0', '1', '2', '3', '4'];
+  if (editingIndex.value !== null && localAvailabilities.value[editingIndex.value]) {
+    localAvailabilities.value[editingIndex.value].day_id_enum = '0';
+  }
+};
+
+const selectAllDays = () => {
+  selectedDays.value = ['0', '1', '2', '3', '4', '5'];
+  if (editingIndex.value !== null && localAvailabilities.value[editingIndex.value]) {
+    localAvailabilities.value[editingIndex.value].day_id_enum = '0';
+  }
 };
 
 const cancelEdit = () => {
@@ -185,7 +216,7 @@ const submitAvailability = (isRecurring: boolean) => {
 
   const startTime = current.available_from;
   const endTime = current.available_to;
-  const day = current.day_id_enum;
+  const daysToApply = isNewAvailability.value ? selectedDays.value : [current.day_id_enum];
   const week = current.week_id;
 
   hasErrorAvailability.value = false;
@@ -195,9 +226,9 @@ const submitAvailability = (isRecurring: boolean) => {
     errorAvailability.value = "L'heure de fin doit être supérieure à l'heure de début";
     return;
   }
-  if (!day) {
+  if (!daysToApply || daysToApply.length === 0) {
     hasErrorAvailability.value = true;
-    errorAvailability.value = 'Il y a une erreur dans le jour renseigné';
+    errorAvailability.value = 'Veuillez sélectionner au moins un jour';
     return;
   }
   if (!week && !isRecurring) {
@@ -206,16 +237,33 @@ const submitAvailability = (isRecurring: boolean) => {
     return;
   }
 
-  const currentInterval = fromLegacyAvailability(current);
+  // Vérification de conflits pour chacun des jours sélectionnés
   const otherIntervals = localAvailabilities.value
     .filter((_, idx) => idx !== editingIndex.value)
     .map(fromLegacyAvailability);
 
-  const conflict = findAvailabilityConflict(currentInterval, otherIntervals);
-  if (conflict) {
-    hasErrorAvailability.value = true;
-    errorAvailability.value = conflict.reason;
-    return;
+  for (const d of daysToApply) {
+    const candidateItem = fromLegacyAvailability({
+      ...current,
+      day_id_enum: d,
+    });
+    const conflict = findAvailabilityConflict(candidateItem, otherIntervals);
+    if (conflict) {
+      hasErrorAvailability.value = true;
+      errorAvailability.value = conflict.reason;
+      return;
+    }
+  }
+
+  // Application sur les règles
+  current.day_id_enum = daysToApply[0];
+  if (isNewAvailability.value && daysToApply.length > 1) {
+    for (let i = 1; i < daysToApply.length; i++) {
+      localAvailabilities.value.push({
+        ...current,
+        day_id_enum: daysToApply[i],
+      });
+    }
   }
 
   saveEdit();
@@ -388,15 +436,59 @@ const submitAvailability = (isRecurring: boolean) => {
             :required="true"
           />
 
-          <FormField
-            id="day"
-            v-model="localAvailabilities[editingIndex].day_id_enum"
-            name="day_id_enum"
-            label="Jour de la semaine"
-            :type="FormInputType.SELECT"
-            :options="daysOfWeek"
-            :required="true"
-          />
+          <!-- Sélection des jours de la semaine -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-medium text-gray-700">
+                {{ isNewAvailability ? 'Jours concernés :' : 'Jour de la semaine :' }}
+              </span>
+              <div v-if="isNewAvailability" class="flex gap-1.5 text-xs">
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded border border-blue-200 transition-colors"
+                  @click="selectAllWeekdays"
+                >
+                  Toute la semaine (Lun-Ven)
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded border border-gray-300 transition-colors"
+                  @click="selectAllDays"
+                >
+                  Tous (+ Sam)
+                </button>
+              </div>
+            </div>
+
+            <!-- Boutons de sélection rapide des jours cliquables -->
+            <div v-if="isNewAvailability" class="grid grid-cols-6 gap-1.5 pt-1">
+              <button
+                v-for="d in daysOfWeek"
+                :key="d.value"
+                type="button"
+                :class="[
+                  'py-2 rounded-lg text-xs font-semibold border transition-all text-center',
+                  selectedDays.includes(d.value as any)
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                    : 'bg-white hover:bg-gray-50 text-gray-700 border-gray-300',
+                ]"
+                @click="toggleDay(d.value as any)"
+              >
+                {{ d.label }}
+              </button>
+            </div>
+
+            <FormField
+              v-else
+              id="day"
+              v-model="localAvailabilities[editingIndex].day_id_enum"
+              name="day_id_enum"
+              label=""
+              :type="FormInputType.SELECT"
+              :options="daysOfWeek"
+              :required="true"
+            />
+          </div>
 
           <FormField
             v-if="!localAvailabilities[editingIndex].is_recurring"
