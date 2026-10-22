@@ -7,7 +7,7 @@ Ces tests n'ont pas besoin de base de données.
 
 from __future__ import annotations
 
-from typing import List
+from typing import Any, Dict, List
 
 from generation import CRANEAUX_COUNT, _build_unavailability_map, do_generation, jours
 from models.cours import Cours, TypeCours
@@ -102,7 +102,7 @@ def test_une_heure_hors_grille_est_arrondie_du_cote_prudent():
 # --- plage « disponible » transformée en indisponibilités (repository) ------------------
 
 
-def regle(kind: str, debut: str, fin: str):
+def regle(kind: str, debut: str, fin: str) -> Dict[str, Any]:
     return {"key": "ABC", "weekday": "monday", "kind": kind, "start_time": debut, "end_time": fin}
 
 
@@ -119,7 +119,7 @@ def test_disponible_jusqu_a_19h_bloque_le_dernier_creneau():
 def test_exceptionnel_prioritaire_sur_recurrent_deplacement_creneau_disponible():
     # Cas d'usage : prof dispo toute la semaine de 17h30 à 19h30 (récurrent),
     # mais exceptionnellement indispo de 17h30 à 19h30 et dispo de 15h30 à 17h30 ce jour-là.
-    lignes = [
+    lignes: List[Dict[str, Any]] = [
         {**regle("available", "17:30", "19:30"), "recurrent": True, "week_id": 1},
         {**regle("available", "15:30", "17:30"), "recurrent": False, "week_id": 1},
         {**regle("unavailable", "17:30", "19:30"), "recurrent": False, "week_id": 1},
@@ -132,7 +132,7 @@ def test_exceptionnel_prioritaire_sur_recurrent_deplacement_creneau_disponible()
 
 
 def test_disponibilite_exceptionnelle_debloque_indisponibilite_recurrente():
-    lignes = [
+    lignes: List[Dict[str, Any]] = [
         {**regle("unavailable", "08:00", "18:00"), "recurrent": True, "week_id": 1},
         {**regle("available", "10:00", "12:00"), "recurrent": False, "week_id": 1},
     ]

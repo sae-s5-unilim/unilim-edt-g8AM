@@ -14,13 +14,11 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-import pytest
-
-from generation import do_generation, jours
+from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe, TypeGroupe
-from models.indispo import IndisponibiliteEnseignant
+from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
@@ -85,13 +83,6 @@ def test_choix_enseignant_respecte_indisponibilite_stricte() -> None:
     # Cours forcé le lundi matin via id_jour et heure_debut dans les options ou via indispos
     # Si le seul créneau libre pour placer le cours est le lundi 08:00-10:00 (en bloquant mardi-vendredi pour les salles)
     # alors seule Alice peut être choisie.
-    indispos_salle = [
-        # Salle bloquée du mardi au samedi
-        IndisponibiliteEnseignant(300 + i, "B101", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
-    ]
-    from models.indispo import IndisponibiliteSalle
-
     indispos_salle_obj = [
         IndisponibiliteSalle(300 + i, "B101", jour, "08:00", "19:30")
         for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])

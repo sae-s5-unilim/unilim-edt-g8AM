@@ -10,13 +10,13 @@ Tests de la stabilité et continuité des salles pour un enseignant (salles/stab
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import List, Optional
 
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe, TypeGroupe
-from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
@@ -247,7 +247,7 @@ def test_best_effort_multiples_enseignants_partiellement_satisfait() -> None:
     )
     c4 = cours_td(4, effectif=20, enseignant=ENS_MARTIN, duree=2.0, nom_groupe="G4", ordinateurs_requis=True)
 
-    indispos_ens = []
+    indispos_ens: List[IndisponibiliteEnseignant] = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI]:
         indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30"))
         indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30"))

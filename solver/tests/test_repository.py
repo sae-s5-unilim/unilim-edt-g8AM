@@ -13,7 +13,7 @@ from repository import _to_unavailable_ranges, load_courses, load_previous_week_
 from test_writer import _entree, _fixture_year, _slot
 
 
-def row(key: str, weekday: str, kind: str, start: str, end: str, nature: str = "STRICT") -> dict:
+def row(key: str, weekday: str, kind: str, start: str, end: str, nature: str = "STRICT") -> dict[str, Any]:
     return {
         "key": key,
         "weekday": weekday,
@@ -143,17 +143,17 @@ def test_tp_requiert_des_ordinateurs_par_defaut() -> None:
 def test_tp_peut_desactiver_besoin_ordinateurs() -> None:
     from repository import _requires_computers
 
-    row = {"course_type": "TP", "tp_requires_computers": False}
+    row: dict[str, Any] = {"course_type": "TP", "tp_requires_computers": False}
     assert _requires_computers(row) is False
 
 
 def test_cm_ou_td_peut_activer_besoin_ordinateurs() -> None:
     from repository import _requires_computers
 
-    row_td = {"course_type": "TD", "td_requires_computers": True}
+    row_td: dict[str, Any] = {"course_type": "TD", "td_requires_computers": True}
     assert _requires_computers(row_td) is True
 
-    row_cm = {"course_type": "CM", "cm_requires_computers": True}
+    row_cm: dict[str, Any] = {"course_type": "CM", "cm_requires_computers": True}
     assert _requires_computers(row_cm) is True
 
 

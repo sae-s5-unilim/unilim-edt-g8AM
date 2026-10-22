@@ -10,7 +10,7 @@ Chaque test travaille dans une transaction annulée à la fin : la base reste in
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import pytest
 
@@ -34,7 +34,7 @@ def _fixture_year(conn: Any, tag: str) -> Dict[str, int]:
         )
         week_id = cur.fetchone()["id"]
 
-        promotion_ids = []
+        promotion_ids: List[int] = []
         for name in ("BUT1 test", "BUT2 test"):
             cur.execute(
                 "INSERT INTO promotions (year_id, name, created_at, updated_at)"
@@ -174,7 +174,7 @@ def test_refuse_d_ecrire_un_creneau_d_une_autre_promotion(conn: Any, tag: str) -
 def test_replace_remet_a_plat_la_promotion_concernee(conn: Any, tag: str) -> None:
     data = _fixture_year(conn, tag)
     slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
-    event = {"slotId": slot_id, "dayIndex": 0, "startTime": "08:00", "roomIds": [], "teacherIds": []}
+    event: Dict[str, Any] = {"slotId": slot_id, "dayIndex": 0, "startTime": "08:00", "roomIds": [], "teacherIds": []}
 
     write_timetable(conn, data["weekId"], data["promotionA"], [event], replace=True)
     write_timetable(
