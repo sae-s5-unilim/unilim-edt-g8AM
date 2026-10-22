@@ -21,6 +21,7 @@ from orchestration.options import DEFAULT_CONSTRAINTS, Options, resolve_constrai
 from orchestration.preferences import ajouter_penalites_trous, construire_objectif
 from orchestration.resultats import ecrire_trace, lire_resultat
 from orchestration.variables import bloquer_cours_fixes, creer_variables
+from planning.regularite import CreneauxPrecedents, ajouter_penalites_regularite
 
 __all__ = [
     "CRANEAUX_COUNT",
@@ -42,6 +43,7 @@ def do_generation(
     indisponibilites_enseignants: List[IndisponibiliteEnseignant],
     indisponibilites_salles: List[IndisponibiliteSalle],
     constraints: Optional[Dict[str, bool]] = None,
+    creneaux_precedents: Optional[CreneauxPrecedents] = None,
 ) -> Dict[str, Any]:
     tic = datetime.datetime.now()
 
@@ -52,6 +54,8 @@ def do_generation(
 
     creer_variables(modele, salles, indispos, options)
     ajouter_penalites_trous(modele, options)
+    if options.pref_same_as_previous_week and creneaux_precedents:
+        ajouter_penalites_regularite(modele, creneaux_precedents)
     bloquer_cours_fixes(modele)
     ajouter_contraintes(modele, options)
     construire_objectif(modele, options)

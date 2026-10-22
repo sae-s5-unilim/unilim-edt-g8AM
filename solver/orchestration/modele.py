@@ -54,6 +54,7 @@ class Penalites:
     indispo_souhaitee: List[cp_model.IntVar] = field(default_factory=list)
     changement_salle_enseignant: List[Any] = field(default_factory=list)
     changement_salle_groupe: List[Any] = field(default_factory=list)
+    regularite: List[cp_model.IntVar] = field(default_factory=list)
 
 
 @dataclass

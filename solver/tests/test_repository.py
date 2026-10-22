@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from repository import _to_unavailable_ranges, load_courses
+from repository import _to_unavailable_ranges, load_courses, load_previous_week_slots
 from test_writer import _entree, _fixture_year, _slot
 
 
@@ -156,3 +156,46 @@ def test_cm_ou_td_peut_activer_besoin_ordinateurs() -> None:
     row_cm = {"course_type": "CM", "cm_requires_computers": True}
     assert _requires_computers(row_cm) is True
 
+
+def _semaine(conn: Any, year_id: int, number: int) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO weeks (year_id, name, number, created_at, updated_at)"
+            " VALUES (%s, %s, %s, now(), now()) RETURNING id",
+            (year_id, f"S{number:02d}", number),
+        )
+        return cur.fetchone()["id"]
+
+
+def test_la_semaine_1_n_a_pas_de_semaine_precedente(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+
+    assert load_previous_week_slots(conn, data["weekId"], data["promotionA"]) == {}
+
+
+def test_la_semaine_suivante_lit_les_creneaux_de_la_precedente(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    semaine_2 = _semaine(conn, data["yearId"], 2)
+    place = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    _entree(conn, data, place, locked=False)  # CM de la promotion, lundi 08:00
+    en_attente = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO timetable_entries (week_id, slot_id, teaching_id, course_type, promotion_id,"
+            " duration_minutes, created_at, updated_at)"
+            " VALUES (%s, %s, %s, 'CM', %s, 90, now(), now())",
+            (data["weekId"], en_attente, data["teachingId"], data["promotionA"]),
+        )
+
+    creneaux = load_previous_week_slots(conn, semaine_2, data["promotionA"])
+
+    # Le cours en attente (sans jour ni heure) ne compte pas
+    assert creneaux == {(data["teachingId"], "CM", "PROMOTION", data["promotionA"]): {(0, "08:00")}}
+
+
+def test_les_creneaux_d_une_autre_promotion_sont_ignores(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    semaine_2 = _semaine(conn, data["yearId"], 2)
+    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=False)
+
+    assert load_previous_week_slots(conn, semaine_2, data["promotionB"]) == {}

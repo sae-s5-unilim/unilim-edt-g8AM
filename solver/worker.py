@@ -178,12 +178,16 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         conn, year_id, week_id, exclude_promotion_id=promotion_id
     )
 
+    # Pour reproduire, si possible, les créneaux de la semaine précédente
+    previous_week_slots = repository.load_previous_week_slots(conn, week_id, promotion_id)
+
     result = do_generation(
         courses,
         rooms,
         teacher_unavailabilities,
         room_unavailabilities,
         constraints=constraints,
+        creneaux_precedents=previous_week_slots,
     )
     events = result.get("events", [])
     raw_errors = result.get("errors", [])

@@ -21,6 +21,7 @@ from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from planning.regularite import CreneauxPrecedents
 from planning.verrouillage import reste_en_place
 
 # L'ordre des jours du solveur ; la base les nomme en toutes lettres.
@@ -557,6 +558,57 @@ def load_room_unavailabilities(
         for start, end, nature in spans:
             result.append(IndisponibiliteSalle(0, room_name, jour, start, end, nature=nature))
     return result
+
+
+def load_previous_week_slots(conn: Connection, week_id: int, promotion_id: int) -> CreneauxPrecedents:
+    """
+    Jour et heure de chaque cours placé la semaine précédente (numéro - 1, même année) pour cette
+    promotion, tels qu'ils sont dans l'emploi du temps : retouches à la main comprises, cours en
+    attente exclus. Les numéros de semaine se suivent (les vacances n'en sont pas) : la semaine 1
+    n'a pas de semaine précédente, et aucune requête ne la cherche.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT prev.id
+              FROM weeks cur
+              JOIN weeks prev ON prev.year_id = cur.year_id AND prev.number = cur.number - 1
+             WHERE cur.id = %s AND cur.number > 1
+            """,
+            (week_id,),
+        )
+        previous = cur.fetchone()
+        if previous is None:
+            return {}
+
+        cur.execute(
+            """
+            SELECT teaching_id, course_type, promotion_id, group_id, subgroup_id, weekday, start_time
+              FROM timetable_entries
+             WHERE week_id = %s
+               AND promotion_id = %s
+               AND weekday IS NOT NULL
+               AND start_time IS NOT NULL
+            """,
+            (previous["id"], promotion_id),
+        )
+        rows = cur.fetchall()
+
+    slots: CreneauxPrecedents = {}
+    for row in rows:
+        # Même clé que `planning.regularite.cle_cours` : enseignement, type, public
+        if row["subgroup_id"] is not None:
+            audience = (TypeGroupe.SOUS_GROUPE, row["subgroup_id"])
+        elif row["group_id"] is not None:
+            audience = (TypeGroupe.GROUPE, row["group_id"])
+        else:
+            audience = (TypeGroupe.PROMOTION, row["promotion_id"])
+        day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
+        if day_index is None:
+            continue
+        key = (row["teaching_id"], row["course_type"], *audience)
+        slots.setdefault(key, set()).add((day_index, _hhmm(row["start_time"])))
+    return slots
 
 
 def week_year_id(conn: Connection, week_id: int) -> int:
