@@ -512,7 +512,9 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
               event.duration,
           )
         : 'N/A';
-      const professorNames = event.teachers.map((t) => t.user.acronym).join(', ');
+      const professorNames = event.is_autonomous
+        ? '/'
+        : event.teachers.map((t) => t.user.acronym).join(', ');
       const teachingTitle = event.teaching?.title || 'N/A';
       const roomName = event.salle || 'N/A';
       const courseType = event.type || 'CM';
@@ -587,7 +589,9 @@ const dayRows = computed(() => {
                 eventData.event.duration,
             )
           : 'N/A';
-        const professorNames = eventData.event.teachers.map((t) => t.user.acronym).join(', ');
+        const professorNames = eventData.event.is_autonomous
+          ? '/'
+          : eventData.event.teachers.map((t) => t.user.acronym).join(', ');
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
         const roomName = eventData.event.salle || 'N/A';
         const courseType = eventData.event.type || 'CM';

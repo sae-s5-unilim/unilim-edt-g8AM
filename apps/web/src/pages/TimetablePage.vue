@@ -1842,7 +1842,11 @@ async function followGeneration(id: number): Promise<Generation | null> {
                 </div>
                 <div class="text-xs text-slate-600 mb-1">
                   <span class="font-medium">Prof:</span>
-                  {{ event.teachers?.map((t) => t.user?.acronym).join(', ') || 'Non assigné' }}
+                  {{
+                    event.is_autonomous
+                      ? '-'
+                      : event.teachers?.map((t) => t.user?.acronym).join(', ') || 'Non assigné'
+                  }}
                 </div>
                 <div class="text-xs text-slate-600 mb-2">
                   <span class="font-medium">Salle:</span> {{ event.salle || 'Non assignée' }}
