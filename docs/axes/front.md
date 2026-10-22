@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-22 (`main` à c43a62e). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -39,6 +39,19 @@ seul (Vite). Le port du front est fixé dans `apps/web/vite.config.ts` (variable
 par défaut dans ce fichier) : **ne pas se fier au port écrit dans le README**, lire la sortie de Vite.
 
 Tests du front : `pnpm --filter @unilim-edt/web test` (Vitest). Types : `pnpm typecheck:web`.
+
+## Blague « chat arc-en-ciel » (retirable)
+
+Pendant une génération d'EDT, une trentaine de chats arc-en-ciel traversent l'écran dans tous les sens avec une musique composée
+en WebAudio, et une frange rouge/cyan qui tremble sur le texte de la page (classe `nyan-rgb` posée sur
+`<html>` pendant la génération, retirée ensuite ; désactivée par `prefers-reduced-motion`). **Éteinte par défaut** : elle ne s'active que si `VITE_BLAGUE_NYAN=1` est posée au
+lancement du front (`VITE_BLAGUE_NYAN=1 pnpm dev:web`) ou à sa construction. `VITE_BLAGUE_NYAN_VOLUME`
+(0 à 1, 0,3 par défaut) règle le volume de la page, pas celui du système. Un bouton « Couper la
+blague » l'arrête. Code : `features/timetable/nyan.ts`, `NyanOverlay.vue`, et deux lignes dans
+`pages/TimetablePage.vue`. Avec `VITE_BLAGUE_NYAN_LOCAL=1`, le front cherche aussi `apps/web/public/blague-locale/nyan.gif` et
+`nyan.mp3`, que chacun dépose chez soi : **ces fichiers ne vont jamais dans le dépôt** (droits
+d'auteur), le dossier est ignoré par git. S'ils manquent, on retombe sur le chat et l'air d'origine.
+Pour la retirer : supprimer ces fichiers et ces deux lignes.
 
 ## Pièges connus
 

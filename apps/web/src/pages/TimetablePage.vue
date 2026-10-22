@@ -17,6 +17,7 @@ import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
 import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
+import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
 import {
@@ -1473,6 +1474,7 @@ async function followGeneration(id: number): Promise<Generation | null> {
 
 <template>
   <MainLayout>
+    <NyanOverlay :actif="generating || regenerating" />
     <ConstraintsModal
       :show="showConstraintsModal"
       @close="showConstraintsModal = false"
