@@ -81,6 +81,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET           | `/timetable-entries/:id`                                        | fait |                                                                                    |
 | POST          | `/weeks/:weekId/timetable-entries`                              | fait | Ajoute un cours à la main                                                          |
 | PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille ou retire un cours ; un refus liste ses raisons dans `details` |
+| POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée              |
 | GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                   |
 | GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                       |
 | GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                        |
