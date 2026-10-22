@@ -1,0 +1,177 @@
+"""
+Éviter les trous dans l'emploi du temps des groupes d'étudiants.
+
+Cette règle est une préférence flexible (soft constraint / best-effort) :
+- Pour chaque groupe d'étudiants et pour chaque jour, les créneaux libres situés
+  entre le premier et le dernier cours de la journée sont comptabilisés comme des trous.
+- Elle cherche à compacter la journée des étudiants en minimisant ces créneaux vides.
+- La pause déjeuner réglementaire (créneaux de midi interdits) n'est pas considérée comme un trou.
+- Si des contraintes fortes (disponibilités des enseignants, capacité des salles) imposent
+  des trous dans la journée, le solveur place quand même les cours (« fait sans ») au lieu
+  d'échouer.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from typing import Any, DefaultDict, Dict, List, Set, Tuple
+
+from ortools.sat.python import cp_model
+
+from models.cours import Cours
+from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES, creneaux, duree_en_creneaux, jours
+from orchestration.modele import ModeleEdt
+from orchestration.options import Options
+
+# Pénalité par demi-heure de trou entre le premier et le dernier cours d'un groupe dans une journée
+POIDS_TROUS_GROUPE = 8
+
+
+def est_eviter_trous_active(options: Options) -> bool:
+    """Indique si la préférence d'évitement des trous pour les groupes est activée."""
+    return bool(getattr(options, "pref_eviter_trous", False))
+
+
+def ajouter_penalites_eviter_trous(modele: ModeleEdt, options: Options) -> None:
+    """
+    Construit les variables de pénalité de trous pour chaque groupe et chaque jour.
+
+    Un créneau t est un trou pour un groupe si :
+    - Il n'est pas occupé par un cours du groupe (cours régulier ou fixé).
+    - Il n'est pas dans la pause déjeuner réglementaire (PAUSE_INDICES).
+    - Il y a au moins un cours du groupe avant t dans la journée.
+    - Il y a au moins un cours du groupe après t dans la journée.
+    """
+    if not est_eviter_trous_active(options):
+        return
+
+    # Parcourir chaque (groupe_nom, id_jour) présent dans l'occupation des groupes
+    for (groupe_nom, id_jour), slot_vars in modele.group_time_usage.items():
+        # Vérifier si ce groupe a au moins un cours potentiel ce jour-là
+        a_un_creneau_possible = any(len(vars_in_slot) > 0 for vars_in_slot in slot_vars)
+        if not a_un_creneau_possible:
+            continue
+
+        occ_vars: List[Any] = []
+        for t in range(CRANEAUX_COUNT):
+            vars_in_slot = slot_vars[t]
+            if not vars_in_slot:
+                occ_vars.append(modele.model.NewConstant(0))
+            elif len(vars_in_slot) == 1:
+                occ_vars.append(vars_in_slot[0])
+            else:
+                # Créer une variable booléenne représentant l'occupation du créneau
+                # La contrainte pas_de_chevauchement garantit sum(vars_in_slot) <= 1
+                occ_t = modele.model.NewBoolVar(f"occ_{groupe_nom}_{id_jour}_{t}")
+                modele.model.Add(occ_t == sum(vars_in_slot))
+                occ_vars.append(occ_t)
+
+        # actif_avant[t] = 1 s'il y a un cours au créneau t ou avant
+        actif_avant: List[Any] = []
+        for t in range(CRANEAUX_COUNT):
+            if t == 0:
+                actif_avant.append(occ_vars[0])
+            else:
+                prefix = modele.model.NewBoolVar(f"act_av_{groupe_nom}_{id_jour}_{t}")
+                modele.model.AddMaxEquality(prefix, [actif_avant[t - 1], occ_vars[t]])
+                actif_avant.append(prefix)
+
+        # actif_apres[t] = 1 s'il y a un cours au créneau t ou après
+        actif_apres: List[Any] = [None] * CRANEAUX_COUNT
+        for t in range(CRANEAUX_COUNT - 1, -1, -1):
+            if t == CRANEAUX_COUNT - 1:
+                actif_apres[t] = occ_vars[t]
+            else:
+                suffix = modele.model.NewBoolVar(f"act_ap_{groupe_nom}_{id_jour}_{t}")
+                modele.model.AddMaxEquality(suffix, [actif_apres[t + 1], occ_vars[t]])
+                actif_apres[t] = suffix
+
+        # Un créneau t est un trou si :
+        # - t n'est pas dans la pause déjeuner
+        # - il est encadré par des cours : actif_avant[t - 1] == 1 et actif_apres[t + 1] == 1
+        # - il n'est pas occupé : occ_vars[t] == 0
+        for t in range(1, CRANEAUX_COUNT - 1):
+            if t in PAUSE_INDICES:
+                continue
+
+            dans_plage = modele.model.NewBoolVar(f"plage_{groupe_nom}_{id_jour}_{t}")
+            modele.model.AddMinEquality(dans_plage, [actif_avant[t - 1], actif_apres[t + 1]])
+
+            trou_var = modele.model.NewBoolVar(f"trou_{groupe_nom}_{id_jour}_{t}")
+            # trou_var = 1 <=> dans_plage == 1 et non(occ_vars[t]) == 1
+            modele.model.AddMinEquality(trou_var, [dans_plage, occ_vars[t].Not()])
+
+            modele.penalites.trous_groupes.append(trou_var)
+
+
+def analyser_trous_groupes(
+    events: List[Dict[str, Any]],
+    cours: List[Cours],
+) -> List[str]:
+    """
+    Rapporte les trous constatés dans l'emploi du temps des groupes et produit un bilan best-effort.
+    """
+    messages: List[str] = []
+    cours_by_id = {c.id: c for c in cours}
+
+    # Indexer par (groupe, dayIndex) la liste des créneaux occupés
+    occupation: DefaultDict[Tuple[str, int], Set[int]] = defaultdict(set)
+
+    for evt in events:
+        day_idx = evt.get("dayIndex")
+        if day_idx is None:
+            continue
+        c = cours_by_id.get(evt.get("slotId"))
+        if not c:
+            continue
+        start_idx = evt.get("startIndex")
+        duration = evt.get("duration")  # en nombre de créneaux ou calculer depuis startTime / endTime
+        if start_idx is None:
+            continue
+        duree_creneaux = duration if duration is not None else duree_en_creneaux(c.duree)
+
+        groupes_cours: Set[str] = set()
+        for g in c.groupes:
+            groupes_cours.add(g.nom)
+            for sg in g.get_all_sous_groupes():
+                groupes_cours.add(sg.nom)
+
+        for g_nom in groupes_cours:
+            for s in range(start_idx, start_idx + duree_creneaux):
+                occupation[(g_nom, day_idx)].add(s)
+
+    total_trous = 0
+    details_par_groupe_jour: List[str] = []
+
+    for (g_nom, day_idx), slots_occupes in sorted(occupation.items()):
+        if len(slots_occupes) < 2:
+            continue
+        min_slot = min(slots_occupes)
+        max_slot = max(slots_occupes)
+
+        trous_slots = [
+            s
+            for s in range(min_slot + 1, max_slot)
+            if s not in slots_occupes and s not in PAUSE_INDICES
+        ]
+
+        if trous_slots:
+            total_trous += len(trous_slots)
+            jour_nom = jours[day_idx].value if day_idx < len(jours) else f"Jour {day_idx}"
+            heures_str = f"{len(trous_slots) * 0.5:.1f}".rstrip("0").rstrip(".")
+            msg = (
+                f"[Trous groupes] Groupe {g_nom} le {jour_nom} : {heures_str}h de trou "
+                f"({len(trous_slots)} créneau(x) libre(s) entre premier et dernier cours)."
+            )
+            details_par_groupe_jour.append(msg)
+            print(msg)
+
+    messages.extend(details_par_groupe_jour)
+    if total_trous > 0:
+        bilan = f"[Trous groupes] Bilan best-effort : {total_trous} créneau(x) de 30 min de trou constatés pour les groupes."
+    else:
+        bilan = "[Trous groupes] Bilan best-effort : 0 trou dans la journée des groupes (journées compactes)."
+
+    messages.append(bilan)
+    print(bilan)
+    return messages

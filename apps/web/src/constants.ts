@@ -14,4 +14,4 @@ export const MESSAGES = {
   EMPTY_SEMESTER_SELECTION_ERROR_MESSAGE: 'Sélectionnez au moins un semestre',
 };
 
-export const TIMETABLE_GENERATION_TIMEOUT = 120000; // 120 seconds
+export const TIMETABLE_GENERATION_TIMEOUT = 360000; // 360 seconds (covers sequential processing of multiple promotions)
