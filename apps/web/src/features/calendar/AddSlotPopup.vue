@@ -82,7 +82,7 @@ const initialState = {
   duration: 60,
   isEvaluation: false,
   isAutonomous: false,
-  selectedType: 'CM',
+  selectedType: popupData.value?.subgroupId ? 'TP' : popupData.value?.groupId ? 'TD' : 'CM',
 };
 
 const hasChanges = computed(() => {
@@ -104,7 +104,7 @@ const resetForm = () => {
   duration.value = 60;
   isEvaluation.value = false;
   isAutonomous.value = false;
-  selectedType.value = 'CM';
+  selectedType.value = popupData.value?.subgroupId ? 'TP' : popupData.value?.groupId ? 'TD' : 'CM';
   roomIdToAdd.value = '';
   teacherIdToAdd.value = '';
   groupOrSubgroupIdToAdd.value = '';
@@ -236,6 +236,13 @@ const availableRoomOptions = computed(() => {
   return roomOptions.value.filter((room) => !selectedRoomIds.value.includes(room.id));
 });
 
+const slotTypesOptions = computed(() => {
+  if (popupData.value?.subgroupId) return [courseTypeSchema.enum.TP, courseTypeSchema.enum.SAE];
+  if (popupData.value?.groupId) return [courseTypeSchema.enum.TD, courseTypeSchema.enum.TP, courseTypeSchema.enum.SAE];
+
+  return slotTypes;
+});
+
 const handleAddRoom = () => {
   if (roomIdToAdd.value === '' || roomIdToAdd.value === null) {
     return;
@@ -357,6 +364,15 @@ const canSubmit = computed(() => {
   return selectedTeachingId.value !== '' && duration.value > 0;
 });
 
+const showGroupAndSubgroupSelect = computed(() => {
+  const hasOptions = groupAndSubgroupOptions.value.length > 0 || subgroupOptions.value.length > 0;
+  const slotIsCM = selectedType.value === courseTypeSchema.enum.CM;
+  const slotIsTD = selectedType.value === courseTypeSchema.enum.TD;
+  const slotIsForGroup = Boolean(popupData.value?.groupId) && !popupData.value?.subgroupId;
+
+  return hasOptions && !slotIsCM && !(slotIsTD && slotIsForGroup);
+});
+
 const createSlot = async () => {
   timeError.value = null;
 
@@ -416,7 +432,7 @@ const createSlot = async () => {
         </div>
 
         <!-- Sélectionner un groupe/sous-groupe -->
-        <div v-if="(groupAndSubgroupOptions.length || subgroupOptions.length) && selectedType !== 'CM'" class="space-y-3">
+        <div v-if="showGroupAndSubgroupSelect" class="space-y-3">
           <div class="flex items-center justify-between gap-2">
             <label class="block text-sm font-medium text-gray-700">{{ groupAndSubgroupOptions.length ? 'Groupe / Sous-groupe' : 'Sous-groupe'}}</label>
           </div>
@@ -482,7 +498,7 @@ const createSlot = async () => {
             name="type"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           >
-            <option v-for="type in slotTypes" :key="type" :value="type">
+            <option v-for="type in slotTypesOptions" :key="type" :value="type">
               {{ type }}
             </option>
           </select>
