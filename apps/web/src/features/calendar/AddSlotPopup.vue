@@ -72,6 +72,7 @@ const groupOrSubgroupIdToAdd = ref<{ id: number; isGroup: boolean} | ''>('');
 const groupsAndSubgroupsLoading = ref(false);
 
 const timeError = ref<string | null>(null);
+const createSlotError = ref<string | null>(null);
 
 const slotTypes = courseTypeSchema.options;
 
@@ -375,6 +376,7 @@ const showGroupAndSubgroupSelect = computed(() => {
 
 const createSlot = async () => {
   timeError.value = null;
+  createSlotError.value = null;
 
   if (!popupData.value || !canSubmit.value) return;
 
@@ -411,7 +413,7 @@ const createSlot = async () => {
     emit('slot-created');
   } catch (error: unknown) {
     console.error('Erreur lors de la création du créneau:', error);
-    alert(`Erreur: ${errorMessage(error)}`);
+    createSlotError.value = `Erreur: ${errorMessage(error)}`;
   }
 };
 </script>
@@ -677,6 +679,7 @@ const createSlot = async () => {
     </template>
 
     <template #footer>
+      <p v-if="createSlotError" class="text-xs text-rose-600 pb-3">{{ createSlotError }}</p>
       <button
         type="submit"
         :form="formId"
