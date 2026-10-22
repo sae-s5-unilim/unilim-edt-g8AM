@@ -77,9 +77,7 @@ const tableConflict = computed(() => {
   return validateAvailabilitiesList(
     itemsToCheck.flatMap((item) => {
       if (item.is_recurring && item.week_ids && item.week_ids.length > 0) {
-        return item.week_ids.map((wId) =>
-          fromLegacyAvailability({ ...item, week_id: wId }),
-        );
+        return item.week_ids.map((wId) => fromLegacyAvailability({ ...item, week_id: wId }));
       }
       return [fromLegacyAvailability(item)];
     }),
@@ -104,9 +102,7 @@ const emitUpdate = () => {
   const conflict = validateAvailabilitiesList(
     localAvailabilities.value.flatMap((item) => {
       if (item.is_recurring && item.week_ids && item.week_ids.length > 0) {
-        return item.week_ids.map((wId) =>
-          fromLegacyAvailability({ ...item, week_id: wId }),
-        );
+        return item.week_ids.map((wId) => fromLegacyAvailability({ ...item, week_id: wId }));
       }
       return [fromLegacyAvailability(item)];
     }),
@@ -422,9 +418,7 @@ const submitAvailability = (isRecurring: boolean) => {
               >
                 Sem. {{ availability.week_ids.map(getWeekNumber).join(', ') }}
               </span>
-              <span v-else class="text-gray-500">
-                Toutes
-              </span>
+              <span v-else class="text-gray-500"> Toutes </span>
             </td>
             <td v-else class="border-b border-gray-200 px-3 py-2 text-xs">
               Sem. {{ getWeekNumber(availability.week_id) }}
@@ -593,14 +587,8 @@ const submitAvailability = (isRecurring: boolean) => {
                 class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 @change="handleRecurringWeekSelect"
               >
-                <option value="" disabled selected>
-                  Sélectionner une semaine
-                </option>
-                <option
-                  v-for="w in availableRecurringWeeks"
-                  :key="w.value"
-                  :value="w.value"
-                >
+                <option value="" disabled selected>Sélectionner une semaine</option>
+                <option v-for="w in availableRecurringWeeks" :key="w.value" :value="w.value">
                   {{ w.label }}
                 </option>
               </select>
@@ -632,7 +620,8 @@ const submitAvailability = (isRecurring: boolean) => {
               </button>
             </div>
             <p v-else class="text-xs text-gray-500 italic">
-              Toutes les semaines (par défaut). Vous pouvez sélectionner des semaines spécifiques dans la liste ci-dessus.
+              Toutes les semaines (par défaut). Vous pouvez sélectionner des semaines spécifiques
+              dans la liste ci-dessus.
             </p>
           </div>
 
