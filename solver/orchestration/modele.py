@@ -54,6 +54,7 @@ class Penalites:
     indispo_souhaitee: List[cp_model.IntVar] = field(default_factory=list)
     changement_salle_enseignant: List[Any] = field(default_factory=list)
     changement_salle_groupe: List[Any] = field(default_factory=list)
+    trous_groupes: List[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -138,6 +139,6 @@ class ModeleEdt:
     def resoudre(self) -> Tuple[cp_model.CpSolver, Any]:
         print("Résolution...")
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = 30.0  # Laisse le temps au solveur de trouver une solution complète
+        solver.parameters.max_time_in_seconds = 60.0  # 60s par promotion pour un temps total raisonnable
         status = solver.Solve(self.model)
         return solver, status

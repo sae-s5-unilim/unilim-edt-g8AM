@@ -1358,14 +1358,16 @@ async function performGeneration(constraints: string[]) {
     // Suivre l'avancement de toutes les demandes
     const results = await Promise.all(
       createdResults.map(async ({ promo, ticket }) => {
-        const generation = await followGeneration(ticket.id);
-        return { promo, generation };
+        const { generation, lastStatus } = await followGeneration(ticket.id);
+        return { promo, generation, lastStatus };
       }),
     );
 
-    const missingSolver = results.some(
-      (r) => r.generation === null && derniereDemande.value?.status === 'PENDING',
+    const hasAnyCompletedOrRunning = results.some(
+      (r) => r.generation !== null || r.lastStatus === 'RUNNING',
     );
+    const missingSolver =
+      !hasAnyCompletedOrRunning && results.every((r) => r.lastStatus === 'PENDING');
     if (missingSolver) {
       generateError.value = {
         count: 0,
@@ -1458,17 +1460,21 @@ async function performGeneration(constraints: string[]) {
  * Relit la demande jusqu'à ce qu'elle aboutisse. Renvoie null si elle tourne encore au bout du
  * délai d'attente : le travail continue côté serveur, seul l'écran cesse d'attendre.
  */
-async function followGeneration(id: number): Promise<Generation | null> {
+async function followGeneration(
+  id: number,
+): Promise<{ generation: Generation | null; lastStatus: string | null }> {
   const deadline = Date.now() + TIMETABLE_GENERATION_TIMEOUT;
+  let lastStatus: string | null = null;
   while (Date.now() < deadline) {
     const { data } = await api.get<Generation>(`/generations/${id}`);
+    lastStatus = data.status;
     derniereDemande.value = data;
     if (data.status === 'DONE' || data.status === 'FAILED') {
-      return data;
+      return { generation: data, lastStatus: data.status };
     }
     await wait(1500);
   }
-  return null;
+  return { generation: null, lastStatus };
 }
 </script>
 
