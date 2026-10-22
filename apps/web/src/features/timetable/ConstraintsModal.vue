@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import { heavyConstraintsWarning } from './generationConstraints';
+import { incompatibleConstraints, withoutIncompatible } from './generationConstraints';
 
 interface Constraint {
   id: string;
@@ -21,7 +21,8 @@ const props = defineProps<{
   disabledConstraints?: Record<string, string>;
 }>();
 
-const disabledReason = (constraintId: string): string | undefined =>
+// Raison venant de l'écran appelant : la contrainte ne peut pas s'appliquer à cette génération.
+const externalReason = (constraintId: string): string | undefined =>
   props.disabledConstraints?.[constraintId];
 
 const emit = defineEmits<{
@@ -35,7 +36,11 @@ const loading = ref(false);
 
 // Les contraintes obligatoires sont toujours appliquées : seules les préférences se choisissent.
 const preferences = computed(() => constraints.value.filter((c) => c.preference));
-const warning = computed(() => heavyConstraintsWarning(selectedConstraints.value));
+// Deux préférences qui s'excluent (les deux « même salle ») : la seconde est grisée avec sa raison.
+const incompatible = computed(() => incompatibleConstraints(selectedConstraints.value));
+
+const disabledReason = (constraintId: string): string | undefined =>
+  externalReason(constraintId) ?? incompatible.value[constraintId];
 
 onMounted(async () => {
   try {
@@ -45,9 +50,11 @@ onMounted(async () => {
 
     // Initialize selectedConstraints with the preferences that are enabled by default
     selectedConstraints.value = new Set(
-      response.data
-        .filter((c) => c.preference && c.enabled && !disabledReason(c.id))
-        .map((c) => c.id),
+      withoutIncompatible(
+        response.data
+          .filter((c) => c.preference && c.enabled && !externalReason(c.id))
+          .map((c) => c.id),
+      ),
     );
   } catch (error) {
     console.error('Erreur lors du chargement des contraintes:', error);
@@ -66,7 +73,7 @@ watch(
     }
     for (const constraintId of Object.keys(previouslyDisabled ?? {})) {
       const constraint = constraints.value.find((c) => c.id === constraintId);
-      if (!disabled?.[constraintId] && constraint?.enabled) {
+      if (!disabled?.[constraintId] && constraint?.enabled && !incompatible.value[constraintId]) {
         selectedConstraints.value.add(constraintId);
       }
     }
@@ -94,7 +101,7 @@ const handleClose = () => {
 
 const selectAll = () => {
   selectedConstraints.value = new Set(
-    preferences.value.filter((c) => !disabledReason(c.id)).map((c) => c.id),
+    withoutIncompatible(preferences.value.filter((c) => !externalReason(c.id)).map((c) => c.id)),
   );
 };
 
@@ -180,15 +187,6 @@ const deselectAll = () => {
           </div>
         </div>
       </div>
-
-      <!-- Avertissement : sélection lourde pour le générateur -->
-      <p
-        v-if="warning"
-        class="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-        role="alert"
-      >
-        {{ warning }}
-      </p>
 
       <!-- Footer -->
       <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">

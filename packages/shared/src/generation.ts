@@ -152,7 +152,7 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     name: 'Même salle pour un groupe',
     description:
       "Favorise le maintien d'un groupe d'étudiants dans la même salle pour ses cours consécutifs.",
-    enabled: true,
+    enabled: false,
     preference: true,
   },
   {

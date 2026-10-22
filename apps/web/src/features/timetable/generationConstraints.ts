@@ -20,23 +20,48 @@ export function buildConstraintMap(
   );
 }
 
-/** Les deux préférences « même salle » : les cocher ensemble alourdit beaucoup la résolution. */
+/** Les deux préférences « même salle » : les cocher ensemble rend la résolution beaucoup trop longue. */
 const SAME_ROOM_TEACHER = 'USE_PREF_TEACHER_SAME_ROOM';
 const SAME_ROOM_GROUP = 'USE_PREF_GROUP_SAME_ROOM';
 
+/** Préférences qui ne se cochent pas ensemble : chacune pointe vers celle qu'elle exclut. */
+const INCOMPATIBLE: Readonly<Record<string, string>> = {
+  [SAME_ROOM_TEACHER]: SAME_ROOM_GROUP,
+  [SAME_ROOM_GROUP]: SAME_ROOM_TEACHER,
+};
+
+const NAMES: Readonly<Record<string, string>> = {
+  [SAME_ROOM_TEACHER]: 'Même salle pour un enseignant',
+  [SAME_ROOM_GROUP]: 'Même salle pour un groupe',
+};
+
 /**
- * Message d'avertissement quand la sélection est lourde pour le solveur, sinon `null`. Il n'empêche
- * pas de générer : il prévient seulement que la génération peut être bien plus longue, voire ne pas
- * aboutir.
+ * Préférences à griser parce qu'une préférence incompatible est déjà cochée, avec la raison à
+ * afficher. Les deux « même salle » ne se génèrent pas ensemble : le solveur y passe un temps
+ * démesuré, souvent sans aboutir.
  */
-export function heavyConstraintsWarning(selected: Iterable<string>): string | null {
-  const chosen = new Set(selected);
-  if (chosen.has(SAME_ROOM_TEACHER) && chosen.has(SAME_ROOM_GROUP)) {
-    return (
-      'Attention : « Même salle pour un enseignant » et « Même salle pour un groupe » cochées ' +
-      'ensemble alourdissent beaucoup la génération. Elle peut être bien plus longue, voire ne ' +
-      'pas aboutir. Décochez-en une pour une génération plus rapide.'
-    );
+export function incompatibleConstraints(selected: Iterable<string>): Record<string, string> {
+  const reasons: Record<string, string> = {};
+  for (const id of new Set(selected)) {
+    const excluded = INCOMPATIBLE[id];
+    if (!excluded) continue;
+    reasons[excluded] =
+      `Impossible avec « ${NAMES[id]} » : générer avec les deux ensemble prend un temps ` +
+      'démesuré, souvent sans aboutir. Décochez-la pour choisir celle-ci.';
   }
-  return null;
+  return reasons;
+}
+
+/**
+ * Garde, dans l'ordre, les préférences qui ne sont pas incompatibles avec une préférence déjà
+ * retenue : « Tout sélectionner » ne doit pas cocher deux préférences qui s'excluent.
+ */
+export function withoutIncompatible(ids: Iterable<string>): string[] {
+  const kept: string[] = [];
+  for (const id of ids) {
+    const excluded = INCOMPATIBLE[id];
+    if (excluded && kept.includes(excluded)) continue;
+    kept.push(id);
+  }
+  return kept;
 }
