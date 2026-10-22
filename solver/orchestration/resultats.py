@@ -17,6 +17,7 @@ from orchestration.grille import HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, 
 from orchestration.indisponibilites import Indisponibilites
 from orchestration.modele import CoursFixe, ModeleEdt
 from orchestration.options import Options
+from planning.autonomie import peut_etre_en_autonomie
 from salles.jumelage import CODE_JUMELAGE
 from salles.stabilite_enseignant import analyser_changements_salles_enseignants, est_stabilite_active
 from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
@@ -56,6 +57,8 @@ def evenement(
             promotion_id = groupe.id
 
     ens_list = enseignants if enseignants is not None else c.enseignants
+    # Placé sans enseignant : en autonomie, cochée à la main ou décidée par la génération
+    en_autonomie = not ens_list and (c.is_autonomous or peut_etre_en_autonomie(c))
 
     return {
         "slotId": c.id,  # Gardé pour compatibilité/debug
@@ -74,6 +77,7 @@ def evenement(
         "isNeutralized": getattr(c, 'is_neutralized', False),
         "isEvaluation": getattr(c, 'is_evaluation', False),
         "isReplaced": getattr(c, 'is_replaced', False),
+        "isAutonomous": en_autonomie,
     }
 
 

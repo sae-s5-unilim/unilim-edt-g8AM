@@ -161,6 +161,7 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
     cmRequiresComputers: t.cmRequiresComputers,
     tdRequiresComputers: t.tdRequiresComputers,
     tpRequiresComputers: t.tpRequiresComputers,
+    allowsAutonomy: t.allowsAutonomy,
   };
 };
 
@@ -177,6 +178,7 @@ export function fromLegacyTeaching(t: Partial<Teaching>) {
     cmRequiresComputers: t.cmRequiresComputers ?? t.cm_requires_computers ?? false,
     tdRequiresComputers: t.tdRequiresComputers ?? t.td_requires_computers ?? false,
     tpRequiresComputers: t.tpRequiresComputers ?? t.tp_requires_computers ?? true,
+    allowsAutonomy: t.allowsAutonomy ?? false,
   };
 }
 
