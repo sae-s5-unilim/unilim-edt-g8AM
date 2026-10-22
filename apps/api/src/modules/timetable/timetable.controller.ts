@@ -75,6 +75,14 @@ export class TimetableController {
     return this.timetable.remove(id);
   }
 
+  /** Supprime tous les cours non verrouillés d'une semaine (nettoyage ou annulation de génération). */
+  @Delete('weeks/:weekId/timetable-entries')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  clearWeek(@Param('weekId', IdPipe) weekId: number): Promise<void> {
+    return this.timetable.clearWeek(weekId);
+  }
+
   /** Nombre de cours en attente d'une semaine, par public : alimente les pastilles du sélecteur. */
   @Get('weeks/:weekId/waiting-counts')
   waitingCounts(@Param('weekId', IdPipe) weekId: number): Promise<WaitingCounts> {

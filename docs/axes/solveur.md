@@ -29,10 +29,16 @@ Invariants :
 - Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
-  (`GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  (`TIMEOUT`, `INFEASIBLE`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  En cas de délai de calcul dépassé sans solution, les cours reçoivent le code explicite `TIMEOUT`
+  (au lieu d'être faussement présentés comme un conflit global).
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
+- Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
+  `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
+  « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le
+  détail des pénalités par préférence active (`preference_scores`), restitués à l'écran dans un bilan dédié.
 
 ## Où est le code
 

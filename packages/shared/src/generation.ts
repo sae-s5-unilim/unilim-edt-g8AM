@@ -233,6 +233,13 @@ export const generationErrorSchema = z.object({
   reason: z.string(),
 });
 
+export interface PreferenceScore {
+  name: string;
+  score: number;
+  count?: number;
+  unit?: string;
+}
+
 export interface Generation {
   id: number;
   weekId: number;
@@ -246,6 +253,16 @@ export interface Generation {
   placedCount: number | null;
   /** Motif d'un échec du worker (données manquantes, erreur inattendue). */
   failureReason: string | null;
+  /** Statut brut du solveur CP-SAT (OPTIMAL, FEASIBLE, INFEASIBLE, TIMEOUT, UNKNOWN). */
+  solverStatus?: string | null;
+  /** Libellé affichable pour le statut (optimal, meilleur trouvé dans le temps imparti, aucune solution). */
+  solverStatusLabel?: string | null;
+  /** Durée de résolution par le solveur en secondes. */
+  durationSeconds?: number | null;
+  /** Valeur de la fonction objectif CP-SAT. */
+  objectiveValue?: number | null;
+  /** Score et détail par préférence. */
+  preferenceScores?: Record<string, PreferenceScore> | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
