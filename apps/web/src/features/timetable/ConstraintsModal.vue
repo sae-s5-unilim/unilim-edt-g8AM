@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { api } from '@/api/client';
 
 interface Constraint {
@@ -9,9 +9,17 @@ interface Constraint {
   enabled: boolean;
 }
 
-defineProps<{
+const props = defineProps<{
   show: boolean;
+  /**
+   * Contraintes qui ne peuvent pas s'appliquer à cette génération, avec la raison affichée :
+   * leur case est grisée et décochée.
+   */
+  disabledConstraints?: Record<string, string>;
 }>();
+
+const disabledReason = (constraintId: string): string | undefined =>
+  props.disabledConstraints?.[constraintId];
 
 const emit = defineEmits<{
   close: [];
@@ -29,7 +37,9 @@ onMounted(async () => {
     constraints.value = response.data;
 
     // Initialize selectedConstraints with constraints that are enabled by default
-    selectedConstraints.value = new Set(response.data.filter((c) => c.enabled).map((c) => c.id));
+    selectedConstraints.value = new Set(
+      response.data.filter((c) => c.enabled && !disabledReason(c.id)).map((c) => c.id),
+    );
   } catch (error) {
     console.error('Erreur lors du chargement des contraintes:', error);
   } finally {
@@ -37,7 +47,26 @@ onMounted(async () => {
   }
 });
 
+// Une contrainte qui devient indisponible est décochée ; redevenue disponible, elle reprend sa
+// valeur par défaut.
+watch(
+  () => props.disabledConstraints,
+  (disabled, previouslyDisabled) => {
+    for (const constraintId of Object.keys(disabled ?? {})) {
+      selectedConstraints.value.delete(constraintId);
+    }
+    for (const constraintId of Object.keys(previouslyDisabled ?? {})) {
+      const constraint = constraints.value.find((c) => c.id === constraintId);
+      if (!disabled?.[constraintId] && constraint?.enabled) {
+        selectedConstraints.value.add(constraintId);
+      }
+    }
+  },
+  { immediate: true },
+);
+
 const toggleConstraint = (constraintId: string) => {
+  if (disabledReason(constraintId)) return;
   if (selectedConstraints.value.has(constraintId)) {
     selectedConstraints.value.delete(constraintId);
   } else {
@@ -55,7 +84,9 @@ const handleClose = () => {
 };
 
 const selectAll = () => {
-  selectedConstraints.value = new Set(constraints.value.map((c) => c.id));
+  selectedConstraints.value = new Set(
+    constraints.value.filter((c) => !disabledReason(c.id)).map((c) => c.id),
+  );
 };
 
 const deselectAll = () => {
@@ -113,6 +144,7 @@ const deselectAll = () => {
             v-for="constraint in constraints"
             :key="constraint.id"
             class="constraint-item"
+            :class="{ 'constraint-item--disabled': disabledReason(constraint.id) }"
             @click="toggleConstraint(constraint.id)"
           >
             <input
@@ -120,6 +152,7 @@ const deselectAll = () => {
               name="constraints"
               :value="constraint.id"
               :checked="selectedConstraints.has(constraint.id)"
+              :disabled="Boolean(disabledReason(constraint.id))"
               class="constraint-checkbox"
               @click.stop="toggleConstraint(constraint.id)"
             />
@@ -129,6 +162,9 @@ const deselectAll = () => {
               </div>
               <div class="constraint-description">
                 {{ constraint.description }}
+              </div>
+              <div v-if="disabledReason(constraint.id)" class="constraint-disabled-reason">
+                {{ disabledReason(constraint.id) }}
               </div>
             </div>
           </div>
@@ -192,6 +228,26 @@ const deselectAll = () => {
   cursor: pointer;
   accent-color: black;
   flex-shrink: 0;
+}
+
+.constraint-item--disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.constraint-item--disabled:hover {
+  border-color: transparent;
+  background: white;
+}
+
+.constraint-item--disabled .constraint-checkbox {
+  cursor: not-allowed;
+}
+
+.constraint-disabled-reason {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: #b45309;
 }
 
 .constraint-content {

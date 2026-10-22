@@ -11,7 +11,13 @@ import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
-import { getEdtGroups, getEdtWeeks, getWaitingCounts } from '@/services/timetableService';
+import {
+  getEdtGroups,
+  getEdtWeeks,
+  getWaitingCounts,
+  hasPlacedCourses,
+} from '@/services/timetableService';
+import { previousWeek } from '@/features/timetable/previousWeek';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
@@ -316,6 +322,8 @@ const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
 const generateTooRestrictive = ref(false);
 const showConstraintsModal = ref(false);
+// Contraintes impossibles pour la génération demandée, avec leur raison (case grisée).
+const disabledGenerationConstraints = ref<Record<string, string>>({});
 const isRegenerateMode = ref(false);
 const selectedConstraints = ref<string[]>([]);
 const schoolYears = ref<SchoolYear[]>([]);
@@ -333,6 +341,40 @@ const selectedSchoolYearName = computed(() => {
 
 const selectedWeekId = computed(() => {
   return weeks.value[selectedWeekIndex.value]?.id ?? null;
+});
+
+/**
+ * « Mêmes créneaux que la semaine précédente » n'a rien à reproduire en semaine 1, ni quand la
+ * semaine précédente n'a aucun cours placé : la case est alors grisée dans la fenêtre des
+ * contraintes. Vérifié à chaque ouverture, la semaine précédente ayant pu être générée entre-temps.
+ */
+const SAME_AS_PREVIOUS_WEEK = 'USE_PREF_SAME_AS_PREVIOUS_WEEK';
+
+async function refreshDisabledGenerationConstraints() {
+  const previous = previousWeek(weeks.value, weeks.value[selectedWeekIndex.value]);
+  if (!previous) {
+    disabledGenerationConstraints.value = {
+      [SAME_AS_PREVIOUS_WEEK]: 'Pas de semaine précédente : c’est la première semaine de l’année.',
+    };
+    return;
+  }
+  try {
+    const promotionIds = yearGroups.value.map((promotion) => promotion.id);
+    const generated = await hasPlacedCourses(previous.id, promotionIds);
+    disabledGenerationConstraints.value = generated
+      ? {}
+      : {
+          [SAME_AS_PREVIOUS_WEEK]: `La semaine ${previous.week_number} n’a pas encore d’emploi du temps.`,
+        };
+  } catch (error) {
+    // Sans réponse, on laisse la case disponible : le solveur ignore une semaine vide.
+    console.error('Erreur lors de la vérification de la semaine précédente :', error);
+    disabledGenerationConstraints.value = {};
+  }
+}
+
+watch(showConstraintsModal, (visible) => {
+  if (visible) void refreshDisabledGenerationConstraints();
 });
 
 const selectedWeekName = computed(() => {
@@ -1483,6 +1525,7 @@ async function followGeneration(
     <NyanOverlay :actif="generating || regenerating" />
     <ConstraintsModal
       :show="showConstraintsModal"
+      :disabled-constraints="disabledGenerationConstraints"
       @close="showConstraintsModal = false"
       @generate="performGeneration"
     />
