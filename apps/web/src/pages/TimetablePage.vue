@@ -1783,7 +1783,7 @@ async function followGeneration(
                 class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
                 style="background-color: #a0ffa0"
               />
-              <span class="hidden sm:inline">Situation d'Apprentissage et d'Évaluation</span>
+              <span class="hidden sm:inline">Situation d'Apprentissage Évaluée</span>
               <span class="sm:hidden">SAE</span>
             </li>
           </ul>
