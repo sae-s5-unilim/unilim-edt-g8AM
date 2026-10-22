@@ -4,6 +4,7 @@ import { RoomAvailabilityInput } from '@/types/models/rooms';
 import FormField from '@/ui/form/FormField.vue';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import FormButton from '@/ui/FormButton.vue';
+import IconButton from '@/ui/IconButton.vue';
 import { findAvailabilityConflict, validateAvailabilitiesList } from '@unilim-edt/shared';
 import { fromLegacyAvailability } from '@/services/adapters';
 
@@ -432,19 +433,28 @@ const submitAvailability = (isRecurring: boolean) => {
               {{ availability.available_from }} - {{ availability.available_to }}
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-center">
-              <div class="flex gap-1 justify-center">
-                <FormButton
-                  class="bg-blue-500 text-white text-xs px-2 py-1"
+              <div class="flex gap-1.5 justify-center items-center">
+                <IconButton
+                  icon-class="Pencil"
+                  bg-color="#E8DEF8"
+                  has-shadow
+                  padding="w-8 h-8"
+                  rounded="rounded-lg"
+                  :icon-size="16"
+                  title="Modifier"
                   @click="editAvailability(index)"
-                >
-                  ✏️
-                </FormButton>
-                <FormButton
-                  class="bg-red-500 text-white text-xs px-2 py-1"
+                />
+                <IconButton
+                  icon-class="Trash"
+                  bg-color="#FDE8E8"
+                  icon-color="#DC2626"
+                  has-shadow
+                  padding="w-8 h-8"
+                  rounded="rounded-lg"
+                  :icon-size="16"
+                  title="Supprimer"
                   @click="removeAvailability(index)"
-                >
-                  🗑️
-                </FormButton>
+                />
               </div>
             </td>
           </tr>
