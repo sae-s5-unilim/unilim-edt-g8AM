@@ -1,14 +1,12 @@
 /**
  * Blague : pendant une génération d'EDT, un chat arc-en-ciel traverse l'écran en musique.
  *
- * Désactivée tant que `VITE_BLAGUE_NYAN=1` n'est pas posée au lancement ou à la construction du
- * front. Le chat est dessiné dans `NyanOverlay.vue` et l'air est composé ici avec WebAudio :
- * aucun fichier image ni audio n'est ajouté au dépôt. Pour retirer la blague, supprimer ce
- * fichier, `NyanOverlay.vue` et leurs deux lignes dans `TimetablePage.vue`.
- *
- * Avec `VITE_BLAGUE_NYAN_LOCAL=1`, on cherche en plus `public/blague-locale/nyan.gif` et
- * `nyan.mp3` : des fichiers que chacun dépose chez soi, jamais versionnés (droits d'auteur).
- * S'ils manquent, on retombe sur le chat et l'air d'origine.
+ * Blague TEMPORAIRE, voulue par le responsable du groupe : active par défaut, avec les fichiers
+ * `public/blague-locale/nyan.gif` et `nyan.mp3` (protégés par le droit d'auteur) versionnés.
+ * À RETIRER avant tout déploiement du pivot et avant le rendu final. Le chat de repli est dessiné
+ * dans `NyanOverlay.vue` et l'air de repli est composé ici avec WebAudio.
+ * Pour retirer la blague : supprimer ce fichier, `NyanOverlay.vue`, `public/blague-locale/` et
+ * leurs deux lignes dans `TimetablePage.vue`.
  */
 
 export const IMAGE_LOCALE = '/blague-locale/nyan.gif';
@@ -30,7 +28,10 @@ interface EnvNyan {
   VITE_BLAGUE_NYAN_LOCAL?: string;
 }
 
-/** Lit le réglage depuis l'environnement Vite ; tout ce qui n'est pas « 1 » laisse la blague éteinte. */
+/**
+ * TEMPORAIRE (branche de blague, jamais fusionnée) : la blague et les fichiers locaux sont actifs
+ * par défaut ; `VITE_BLAGUE_NYAN=0` et `VITE_BLAGUE_NYAN_LOCAL=0` les éteignent.
+ */
 export function lireReglage(env: EnvNyan): ReglageNyan {
   const demande = Number(env.VITE_BLAGUE_NYAN_VOLUME);
   const volume =
@@ -40,9 +41,9 @@ export function lireReglage(env: EnvNyan): ReglageNyan {
         ? Math.min(1, Math.max(0, demande))
         : VOLUME_PAR_DEFAUT;
   return {
-    actif: env.VITE_BLAGUE_NYAN === '1',
+    actif: env.VITE_BLAGUE_NYAN !== '0',
     volume,
-    local: env.VITE_BLAGUE_NYAN_LOCAL === '1',
+    local: env.VITE_BLAGUE_NYAN_LOCAL !== '0',
   };
 }
 
