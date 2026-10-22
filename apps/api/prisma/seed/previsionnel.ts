@@ -250,6 +250,17 @@ export function codeOfTeaching(teaching: Pick<TeachingRef, 'title' | 'period'>):
   return title.split(/\s+/)[0]!;
 }
 
+/**
+ * Titres des enseignements du CSV que le référentiel de l'ancienne application ne connaît pas.
+ * Sans cette table, un code inconnu prend son code pour titre (« EE1A »). Les EE sont les
+ * questionnaires de fin de semestre, un par année.
+ */
+export const KNOWN_TITLES: Readonly<Record<string, string>> = {
+  EE1A: 'Questionnaire de fin de semestre (BUT1)',
+  EE2A: 'Questionnaire de fin de semestre (BUT2)',
+  EE3A: 'Questionnaire de fin de semestre (BUT3)',
+};
+
 export type TeachingMatch =
   | { kind: 'exact' | 'parcours'; base: TeachingRef }
   | { kind: 'variante'; base: TeachingRef; letter: string }
@@ -422,7 +433,7 @@ export function convert(input: Input): Output {
       year,
       period: base?.period ?? periodOf(code),
       apogeeCode: code,
-      title: base ? `${base.title}${suffix}` : code,
+      title: base ? `${base.title}${suffix}` : (KNOWN_TITLES[code] ?? code),
       cm: volume(code, 'CM'),
       td: volume(code, 'TD'),
       tp: volume(code, 'TP'),

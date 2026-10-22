@@ -5,6 +5,7 @@ import {
   convert,
   diagnose,
   isPlaceholderTeacher,
+  KNOWN_TITLES,
   makeAcronym,
   matchTeaching,
   parseCsv,
@@ -271,10 +272,20 @@ describe('convert', () => {
     expect(teachingRooms).toEqual({ TIN01A1R: { TD: ['R50'] } });
     expect(teachings.map((t) => t.apogeeCode).sort()).toEqual(['EE1A', 'TIN01A1R']);
     expect(teachings.find((t) => t.apogeeCode === 'EE1A')).toMatchObject({
-      title: 'EE1A',
+      title: 'Questionnaire de fin de semestre (BUT1)',
       period: null,
       td: [2, null],
     });
+  });
+
+  it('donne leur titre aux questionnaires de fin de semestre, et le code aux autres inconnus', () => {
+    expect(KNOWN_TITLES).toEqual({
+      EE1A: 'Questionnaire de fin de semestre (BUT1)',
+      EE2A: 'Questionnaire de fin de semestre (BUT2)',
+      EE3A: 'Questionnaire de fin de semestre (BUT3)',
+    });
+    const { teachings } = convert(base([...rows, 'Abed;Walid;Vacataire;1;4;S4.St;0;2;0;11']));
+    expect(teachings.find((t) => t.apogeeCode === 'S4.St')?.title).toBe('S4.St');
   });
 
   it("n'étend l'année qu'au nombre de semaines demandé", () => {
