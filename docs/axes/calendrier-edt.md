@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-22 (`main` à 982b6f2). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-22 (`main` à 76c3ada). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -30,7 +30,10 @@
 
 - Ajout à la main : `POST /weeks/:weekId/timetable-entries` ; déplacement possible :
   `GET /weeks/:weekId/placement-options` ; vérification d'un créneau :
-  `POST /slots/check-availability`.
+  `POST /slots/check-availability`. Dans la fenêtre de modification d'un cours placé, un enseignant
+  occupé à cet horaire est listé grisé (« Occupé ») et ne peut pas être assigné : la fenêtre
+  revérifie avant d'enregistrer, et l'API refuse de toute façon (`… a déjà un cours à ce moment`).
+  `endTime` de cette vérification est en minutes d'horloge (`endTimeFor`, `busyTeachers.ts`).
 - Les journées vont de 8 h à 19 h 30 et les créneaux se calent sur 30 minutes. L'API refuse une
   durée qui n'est pas un multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
