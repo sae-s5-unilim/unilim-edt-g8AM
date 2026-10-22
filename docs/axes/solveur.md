@@ -56,6 +56,12 @@ renommer demande de modifier `solver/`. Une contrainte (obligatoire) se distingu
 (souhaitable, pénalisée). Les règles « un cours à la fois par salle, par enseignant et par groupe »
 sont toujours appliquées et ne se désactivent pas.
 
+Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), **seules les
+préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
+sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). La fenêtre
+avertit quand « Même salle pour un enseignant » et « Même salle pour un groupe » sont cochées
+ensemble : la génération peut être bien plus longue, voire ne pas aboutir.
+
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;
 la semaine 1 n'en a pas) garde si possible le même jour et la même heure. Un cours est reconnu d'une

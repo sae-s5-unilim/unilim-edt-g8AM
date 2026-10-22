@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import {
-  GENERATION_CONSTRAINTS,
   type Generation,
   type Teacher,
   type TimetableEntry,
@@ -23,6 +22,7 @@ import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
 import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
+import { buildConstraintMap } from '@/features/timetable/generationConstraints';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
@@ -1316,13 +1316,6 @@ function regenerateEdt() {
   showConstraintsModal.value = true;
 }
 
-/** Contraintes cochées dans la fenêtre -> objet attendu par l'API. */
-function toConstraintMap(selected: string[]): Record<string, boolean> {
-  return Object.fromEntries(
-    GENERATION_CONSTRAINTS.map((constraint) => [constraint.id, selected.includes(constraint.id)]),
-  );
-}
-
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Dernier état relu de la demande, pour distinguer « pas commencée » de « toujours en cours ». */
@@ -1368,7 +1361,7 @@ async function performGeneration(constraints: string[]) {
   }
 
   try {
-    const constraintMap = toConstraintMap(constraints);
+    const constraintMap = buildConstraintMap(constraints);
 
     // Déposer les demandes de génération pour chaque promotion de l'année
     const createdResults = await Promise.all(
