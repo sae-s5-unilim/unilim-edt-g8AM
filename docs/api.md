@@ -22,7 +22,7 @@ modifications sont réservées à l'administrateur (`ADMIN`) sauf mention contra
 | POST    | `/users`                    | ADMIN    | fait | Crée un compte (sans mot de passe pour l'instant)     |
 | PATCH   | `/users/:id`                | ADMIN    | fait |                                                       |
 | DELETE  | `/users/:id`                | ADMIN    | fait |                                                       |
-| POST    | `/users/:id/reset-password` | ADMIN    | 501  | Mot de passe provisoire envoyé par mail               |
+| POST    | `/users/:id/reset-password` | ADMIN    | fait | Mot de passe provisoire envoyé par mail               |
 
 Se connecter dépose un cookie de session signé (`edt_session`, `HttpOnly`, `SameSite=Lax`,
 12 h). Un compte qui n'a qu'un mot de passe provisoire (création ou réinitialisation) doit
@@ -81,6 +81,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET           | `/timetable-entries/:id`                                        | fait |                                                                                    |
 | POST          | `/weeks/:weekId/timetable-entries`                              | fait | Ajoute un cours à la main                                                          |
 | PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille ou retire un cours ; un refus liste ses raisons dans `details` |
+| POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée              |
 | GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                   |
 | GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                       |
 | GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                        |
@@ -100,6 +101,11 @@ cours posés. Tout utilisateur connecté peut les lire.
 Un cours verrouillé (`isLocked`) n'est ni déplacé ni effacé par la génération automatique.
 Seul un cours posé dans la grille peut l'être (400 sinon) ; le remettre en attente le
 déverrouille.
+
+Un placement qui n'enfreint que l'indisponibilité (stricte) d'un enseignant répond **409** « Placement
+à confirmer », avec les règles dans `details` : renvoyé avec `force: true`, il est enregistré. Toute
+autre règle enfreinte répond 400, même avec `force`. `placement-options` marque ces créneaux dans
+`forceable`.
 
 Un cours en attente (sans jour ni heure) que la génération n'a pas pu placer porte le motif du
 refus (`unplacedReason`), effacé dès qu'il est posé. `waiting-counts` compte chaque cours en

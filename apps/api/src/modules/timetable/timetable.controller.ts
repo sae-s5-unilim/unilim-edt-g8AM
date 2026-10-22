@@ -61,6 +61,13 @@ export class TimetableController {
     return this.timetable.update(id, body);
   }
 
+  /** Duplique un cours et le met dans la zone d'attente. */
+  @Post('/timetable-entries/:id/duplicate')
+  @Roles('ADMIN')
+  duplicate(@Param('id', IdPipe) id: number): Promise<TimetableEntry> {
+    return this.timetable.duplicate(id);
+  }
+
   @Delete('timetable-entries/:id')
   @Roles('ADMIN')
   @HttpCode(204)

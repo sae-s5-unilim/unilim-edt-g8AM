@@ -1,6 +1,6 @@
 # Axe Auth et utilisateurs
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-21 (`main` à f6dd965). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 

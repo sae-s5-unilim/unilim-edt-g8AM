@@ -26,6 +26,9 @@ const openEditPopup = () => {
 };
 
 const teacherCodeDisplay = computed(() => {
+  if (props.content.isAutonomous) {
+    return '/';
+  }
   if (!props.content.teacherCodes || props.content.teacherCodes.length === 0) {
     return '—';
   }

@@ -2,6 +2,7 @@
 import type { AvailabilityConflicts } from '@unilim-edt/shared';
 import { computed, ref, watch, useId } from 'vue';
 import { api, errorMessage, errorDetails } from '@/api/client';
+import { addPendingId } from '@/features/calendar/pendingSelection';
 import { indexToWeekday } from '@/services/adapters';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
@@ -10,9 +11,15 @@ import { useRoute } from 'vue-router';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { SlotType } from '@/types/models/calendars';
+import { toPlacementPayload } from '@/services/adapters';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
+import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
+import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 
 const calendarStore = useCalendarStore();
+// Une modification qui enfreint une règle qu'on peut passer outre (enseignant indisponible) est
+// soumise à confirmation avant d'être enregistrée.
+const placementConfirmation = useConfirmPlacement();
 const showPopup = computed(() => calendarStore.showingEditCalendarPopup);
 
 const formId = useId();
@@ -45,6 +52,28 @@ watch(isEvaluation, (newVal) => {
     isAutonomous.value = false;
   }
 });
+
+const previousTeacherIdsBeforeAutonomous = ref<number[]>([]);
+
+watch(isAutonomous, (newVal) => {
+  if (newVal) {
+    isEvaluation.value = false;
+    if (teachersError.value && teachersError.value.includes('enseignant')) {
+      teachersError.value = null;
+    }
+    if (selectedTeacherIds.value.length > 0) {
+      previousTeacherIdsBeforeAutonomous.value = [...selectedTeacherIds.value];
+      selectedTeacherIds.value = [];
+    }
+  } else {
+    if (
+      selectedTeacherIds.value.length === 0 &&
+      previousTeacherIdsBeforeAutonomous.value.length > 0
+    ) {
+      selectedTeacherIds.value = [...previousTeacherIdsBeforeAutonomous.value];
+    }
+  }
+});
 const showConfirmation = ref(false);
 const showDeleteConfirmation = ref(false);
 const conflictWarnings = ref<string[]>([]);
@@ -70,6 +99,7 @@ const roomsLoading = ref(false);
 const roomsError = ref<string | null>(null);
 
 const timeError = ref<string | null>(null);
+const apiError = ref<string | null>(null);
 const timeErrorDetails = ref<string[]>([]);
 
 const teachersSelectionChanged = computed(() => {
@@ -289,19 +319,10 @@ const groupedRoomOptions = computed(() => {
 });
 
 const handleAddTeacher = () => {
-  const rawValue = teacherIdToAdd.value;
-  if (rawValue === '' || rawValue === null || rawValue === undefined) {
-    return;
-  }
+  const withPending = addPendingId(selectedTeacherIds.value, teacherIdToAdd.value);
 
-  const teacherId = Number(rawValue);
-
-  if (
-    Number.isInteger(teacherId) &&
-    teacherId > 0 &&
-    !selectedTeacherIds.value.includes(teacherId)
-  ) {
-    selectedTeacherIds.value = [...selectedTeacherIds.value, teacherId];
+  if (withPending !== selectedTeacherIds.value) {
+    selectedTeacherIds.value = withPending;
 
     // Trigger availability check immediately
     if (checkConflictsTimeout.value) clearTimeout(checkConflictsTimeout.value);
@@ -313,13 +334,7 @@ const handleAddTeacher = () => {
 };
 
 const handleAddRoom = () => {
-  if (roomIdToAdd.value === '' || roomIdToAdd.value === null) {
-    return;
-  }
-  const roomId = Number(roomIdToAdd.value);
-  if (!Number.isNaN(roomId) && !selectedRoomIds.value.includes(roomId)) {
-    selectedRoomIds.value = [...selectedRoomIds.value, roomId];
-  }
+  selectedRoomIds.value = addPendingId(selectedRoomIds.value, roomIdToAdd.value);
   roomIdToAdd.value = '';
 };
 
@@ -342,6 +357,7 @@ watch(
         false
       );
       isAutonomous.value = initialIsAutonomous.value;
+      previousTeacherIdsBeforeAutonomous.value = [];
       initialIsLocked.value = !!(data.slot.isLocked ?? false);
       isLocked.value = initialIsLocked.value;
       initialDuration.value = data.slot.hours.toString();
@@ -366,6 +382,7 @@ watch(
       isEvaluation.value = false;
       initialIsAutonomous.value = false;
       isAutonomous.value = false;
+      previousTeacherIdsBeforeAutonomous.value = [];
       initialIsLocked.value = false;
       isLocked.value = false;
       initialDuration.value = '';
@@ -486,6 +503,11 @@ const cancelClose = () => {
 const updateSlot = async () => {
   if (!popupData.value) return;
 
+  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
+  // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
+  if (!isAutonomous.value) handleAddTeacher();
+  handleAddRoom();
+
   timeError.value = null;
   timeErrorDetails.value = [];
   const parsedDuration = parseFloat(slotDuration.value);
@@ -502,7 +524,7 @@ const updateSlot = async () => {
   }
 
   teachersError.value = null;
-  if (!selectedTeacherIds.value.length) {
+  if (!isAutonomous.value && !selectedTeacherIds.value.length) {
     console.error('Aucun enseignant sélectionné pour le créneau.');
     teachersError.value = 'Sélectionnez au moins un enseignant.';
     return;
@@ -511,14 +533,20 @@ const updateSlot = async () => {
   try {
     if (!isPrevisional.value && popupData.value.slot.timetableId) {
       // Créneau de l'emploi du temps : l'API attend des minutes entières.
-      await api.patch(`/timetable-entries/${popupData.value.slot.timetableId}`, {
+      const url = `/timetable-entries/${popupData.value.slot.timetableId}`;
+      const body = {
         durationMinutes: Math.round(parsedDuration * 60),
         isEvaluation: isEvaluation.value,
         isAutonomous: isAutonomous.value,
         isLocked: isLocked.value,
         teacherIds: selectedTeacherIds.value,
         roomIds: selectedRoomIds.value,
-      });
+      };
+      const saved = await placementConfirmation.saveWithConfirmation((force) =>
+        api.patch(url, force ? { ...body, force } : body),
+      );
+      // L'utilisateur a renoncé : la fenêtre reste ouverte avec ses modifications.
+      if (!saved) return;
     } else {
       // Créneau du calendrier prévisionnel. Les salles ne se choisissent pas ici :
       // elles découlent de l'enseignement et du type de cours (voir #126).
@@ -544,8 +572,32 @@ const deleteSlot = () => {
   showDeleteConfirmation.value = true;
 };
 
+const duplicateSlot = async () => {
+  if (!popupData.value || isPrevisional.value) return;
+  apiError.value = null;
+
+  const { slot } = popupData.value;
+
+  if (!slot.timetableId) {
+    console.error('timetableId manquant : impossible de dupliquer le cours');
+    apiError.value = "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
+    return;
+  }
+
+  try {
+    await api.post(`/timetable-entries/${slot.timetableId}/duplicate`);
+
+    calendarStore.hideEditCalendarPopup();
+    emit('slot-updated');
+  } catch (error) {
+    console.error('Erreur lors de la duplication du créneau:', error);
+    apiError.value = "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
+  }
+};
+
 const confirmDelete = async () => {
   if (!popupData.value) return;
+  apiError.value = null;
 
   const { slot } = popupData.value;
 
@@ -562,6 +614,7 @@ const confirmDelete = async () => {
     emit('slot-updated');
   } catch (error) {
     console.error('Erreur lors de la suppression du créneau:', error);
+    apiError.value = "Une erreur s'est produite lors de la suppression. Veuillez réessayer.";
   }
 };
 
@@ -571,23 +624,26 @@ const cancelDelete = () => {
 
 const moveToWaitingZone = async () => {
   if (!popupData.value?.slot) return;
-  const slotAny = popupData.value.slot as any;
+  const slot = popupData.value.slot;
+  apiError.value = null;
 
-  if (!slotAny.timetableId) {
+  if (!slot.timetableId) {
     console.error('Missing timetableId cant move to waiting zone');
     return;
   }
 
   try {
-    await api.patch(`/timetable-entries/${slotAny.timetableId}`, {
-      dayIndex: null,
-      startTime: null,
-    });
+    await api.patch(
+      `/timetable-entries/${slot.timetableId}`,
+      toPlacementPayload({ dayIndex: null, startTime: null }),
+    );
 
     calendarStore.hideEditCalendarPopup();
     emit('slot-updated');
   } catch (error) {
     console.error("Erreur lors du déplacement en zone d'attente:", error);
+    apiError.value =
+      "Une erreur s'est produite lors du déplacement en zone d'attente. Veuillez réessayer.";
   }
 };
 
@@ -651,20 +707,30 @@ const slotTypeLabel = computed(() => {
                 ✕
               </button>
             </div>
-            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500"
-              >Aucun professeur sélectionné.</span
-            >
+            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500">
+              {{
+                isAutonomous
+                  ? 'Aucun professeur sélectionné (cours en autonomie).'
+                  : 'Aucun professeur sélectionné.'
+              }}
+            </span>
           </div>
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model.number="teacherIdToAdd"
               name="teacher_to_add"
-              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
-              :disabled="teachersLoading"
+              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+              :disabled="teachersLoading || isAutonomous"
             >
               <option value="" disabled>
-                {{ teachersLoading ? 'Chargement...' : 'Sélectionner un professeur' }}
+                {{
+                  isAutonomous
+                    ? 'Cours en autonomie (aucun professeur)'
+                    : teachersLoading
+                      ? 'Chargement...'
+                      : 'Sélectionner un professeur'
+                }}
               </option>
               <optgroup label="Disponibles">
                 <option
@@ -688,15 +754,19 @@ const slotTypeLabel = computed(() => {
             </select>
             <button
               type="button"
-              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50"
-              :disabled="teacherIdToAdd === ''"
+              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="teacherIdToAdd === '' || isAutonomous"
               @click="handleAddTeacher"
             >
               Ajouter
             </button>
           </div>
           <p class="text-xs text-gray-500">
-            Supprimez/ajoutez les enseignants pour refléter le bon binôme.
+            {{
+              isAutonomous
+                ? "Ce cours est en autonomie : aucun enseignant n'est assigné."
+                : 'Supprimez/ajoutez les enseignants pour refléter le bon binôme.'
+            }}
           </p>
           <p v-if="teachersError" class="text-xs text-rose-600">{{ teachersError }}</p>
         </div>
@@ -850,6 +920,7 @@ const slotTypeLabel = computed(() => {
           <p class="text-xs text-gray-500">
             La génération automatique ne déplacera pas ce cours et ne le supprimera pas.
           </p>
+          <p v-if="apiError" class="text-xs text-rose-600">{{ apiError }}</p>
         </div>
       </form>
     </template>
@@ -868,13 +939,20 @@ const slotTypeLabel = computed(() => {
         >
           Enregistrer
         </button>
-        <button
-          v-if="!isPrevisional"
-          class="w-full py-3 px-4 rounded-lg transition-colors bg-amber-500 text-white hover:bg-amber-600"
-          @click="moveToWaitingZone"
-        >
-          Mettre en attente
-        </button>
+        <div v-if="!isPrevisional" class="flex flex-row gap-2">
+          <button
+            class="w-full py-3 px-4 rounded-lg transition-colors bg-amber-500 text-white hover:bg-amber-600"
+            @click="moveToWaitingZone"
+          >
+            Mettre en attente
+          </button>
+          <button
+            class="w-full py-3 px-4 rounded-lg transition-colors bg-purple-500 text-white hover:bg-purple-600"
+            @click="duplicateSlot"
+          >
+            Dupliquer
+          </button>
+        </div>
         <button
           class="w-full py-3 px-4 rounded-lg transition-colors bg-red-500 text-white hover:bg-red-600"
           @click="deleteSlot"
@@ -891,6 +969,13 @@ const slotTypeLabel = computed(() => {
     @cancel="cancelClose"
   />
 
+  <ConfirmViolationsPopup
+    v-if="placementConfirmation.reasons.value"
+    :show="true"
+    :reasons="placementConfirmation.reasons.value"
+    @confirm="placementConfirmation.confirm"
+    @cancel="placementConfirmation.cancel"
+  />
   <DeleteConfirmationPopup
     v-if="showDeleteConfirmation"
     :show="showDeleteConfirmation"

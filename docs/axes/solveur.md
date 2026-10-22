@@ -41,6 +41,7 @@ Invariants :
 | Boucle du worker, lecture, écriture            | `solver/worker.py`, `repository.py`, `writer.py`                        |
 | Cœur OR-Tools, point d'entrée                  | `solver/generation.py` (`do_generation`)                                |
 | Étapes (variables, contraintes, préférences…)  | `solver/orchestration/`                                                 |
+| Optimisation et préférences (trous groupes)    | `solver/optimisation/`                                                  |
 | Objets manipulés                               | `solver/models/`                                                        |
 | Contraintes de salles (jumelage, optimisation) | `solver/salles/`                                                        |
 | Règles du planning (verrou, régularité)        | `solver/planning/`                                                      |
