@@ -122,9 +122,10 @@ const selectedGroupDisplay = computed(() =>
   formatSelectedGroupDisplay(props.modelValue, props.years),
 );
 
+// Choisir un groupe ne replie plus la liste : on enchaîne souvent plusieurs choix, et le bouton
+// « Masquer » suffit pour la fermer.
 function handleSelectGroup(group: string) {
   selectGroup(group);
-  isExpanded.value = false;
 }
 </script>
 
