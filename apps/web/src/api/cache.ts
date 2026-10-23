@@ -239,6 +239,7 @@ export class ApiCacheManager {
       this.invalidate(/teachers/);
       this.invalidate(/years.*teachers/);
       this.invalidate(/teachings.*teachers/);
+      this.invalidate(/service/);
     } else if (/^\/teachings/.test(cleanUrl)) {
       this.invalidate(/teachings/);
       this.invalidate(/years.*teachings/);
@@ -253,6 +254,7 @@ export class ApiCacheManager {
       this.invalidate(/planning/);
       this.invalidate(/generations/);
       this.invalidate(/stats/);
+      this.invalidate(/service/);
     } else {
       // Invalidation générique par préfixe
       const prefix = cleanUrl.split('/')[1];
