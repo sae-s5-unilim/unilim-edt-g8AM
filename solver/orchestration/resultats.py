@@ -12,7 +12,7 @@ from models.cours import Cours
 from models.enseignant import Enseignant
 from models.groupe import TypeGroupe
 from models.salle import Salle
-from orchestration.diagnostics import diagnostiquer_cours
+from orchestration.diagnostics import charges_enseignants, diagnostiquer_cours
 from orchestration.grille import HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, heure_fin, heure_fin_bornee, jours
 from orchestration.indisponibilites import Indisponibilites
 from orchestration.modele import CoursFixe, ModeleEdt
@@ -103,6 +103,7 @@ def lire_resultat(
     errors: List[Dict[str, Any]] = []
     cours_places: Set[int] = set()  # Pour tracker les cours qui ont été placés
     cours = modele.cours
+    charges = charges_enseignants(cours)
 
     if status in [cp_model.OPTIMAL, cp_model.FEASIBLE]:
         edt_json.extend(_evenements_une_salle(modele, solver, salles, cours_places))
@@ -129,7 +130,7 @@ def lire_resultat(
             if id_cours in modele.jumelage_motifs:
                 continue
 
-            code, reason = diagnostiquer_cours(c, salles, indispos, options)
+            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
             errors.append(erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None))
             cours_places.add(id_cours)
 
@@ -144,7 +145,7 @@ def lire_resultat(
     for id_cours, c in enumerate(cours):
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
-            code, reason = diagnostiquer_cours(c, salles, indispos, options)
+            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
             errors.append(erreur(c, code, reason))
 
     return {"events": edt_json, "errors": errors}
