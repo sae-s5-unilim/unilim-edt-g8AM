@@ -22,6 +22,7 @@ from salles.jumelage import CODE_JUMELAGE
 from salles.stabilite_enseignant import analyser_changements_salles_enseignants, est_stabilite_active
 from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
 from optimisation.eviter_trous import analyser_trous_groupes, est_eviter_trous_active
+from orchestration.preferences import calculer_scores_preferences
 
 # Trace de mise au point : un fichier n'est écrit que si SOLVER_DEBUG_FILE le demande.
 # L'ancien solveur écrivait « edt.json » à chaque résolution, dans son dossier courant.
@@ -102,12 +103,33 @@ def lire_resultat(
     salles: List[Salle],
     indispos: Indisponibilites,
     options: Options,
+    duration_seconds: float = 0.0,
 ) -> Dict[str, Any]:
     edt_json: List[Dict[str, Any]] = []
     errors: List[Dict[str, Any]] = []
     cours_places: Set[int] = set()  # Pour tracker les cours qui ont été placés
     cours = modele.cours
     charges = charges_enseignants(cours)
+
+    # Identifier le statut CP-SAT et son libellé explicite
+    if status == cp_model.OPTIMAL:
+        status_name = "OPTIMAL"
+        status_label = "optimal"
+    elif status == cp_model.FEASIBLE:
+        status_name = "FEASIBLE"
+        status_label = "meilleur trouvé dans le temps imparti"
+    elif status == cp_model.INFEASIBLE:
+        status_name = "INFEASIBLE"
+        status_label = "aucune solution"
+    elif status == cp_model.UNKNOWN:
+        status_name = "TIMEOUT"
+        status_label = "aucune solution"
+    else:
+        status_name = "UNKNOWN"
+        status_label = "aucune solution"
+
+    objective_value: Optional[float] = None
+    preference_scores: Dict[str, Any] = {}
 
     if status in [cp_model.OPTIMAL, cp_model.FEASIBLE]:
         edt_json.extend(_evenements_une_salle(modele, solver, salles, cours_places))
@@ -121,6 +143,12 @@ def lire_resultat(
             analyser_cours_tardifs(edt_json, cours)
         if est_eviter_trous_active(options):
             analyser_trous_groupes(edt_json, cours)
+
+        try:
+            objective_value = float(solver.ObjectiveValue())
+        except Exception:
+            objective_value = None
+        preference_scores = calculer_scores_preferences(modele, solver, options)
     else:
         # Aucune solution : chaque cours à placer reçoit son diagnostic
         fixed_course_ids = modele.fixed_course_ids
@@ -135,6 +163,14 @@ def lire_resultat(
                 continue
 
             code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
+            # Éviter de présenter un timeout comme un conflit global
+            if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
+                code = "TIMEOUT"
+                reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({duration_seconds}s) sans trouver de solution admissible."
+            elif status == cp_model.INFEASIBLE and code == "GLOBAL_CONFLICT":
+                code = "INFEASIBLE"
+                reason = f"{c.id} ({c.nom_groupe}) : Contraintes insolubles (aucune combinaison admissible n'existe)."
+
             errors.append(erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None))
             cours_places.add(id_cours)
 
@@ -150,9 +186,23 @@ def lire_resultat(
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
             code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
+            if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
+                code = "TIMEOUT"
+                reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({duration_seconds}s) sans trouver de solution admissible."
+            elif status == cp_model.INFEASIBLE and code == "GLOBAL_CONFLICT":
+                code = "INFEASIBLE"
+                reason = f"{c.id} ({c.nom_groupe}) : Contraintes insolubles (aucune combinaison admissible n'existe)."
             errors.append(erreur(c, code, reason))
 
-    return {"events": edt_json, "errors": errors}
+    return {
+        "events": edt_json,
+        "errors": errors,
+        "status": status_name,
+        "statusLabel": status_label,
+        "duration": duration_seconds,
+        "objectiveValue": objective_value,
+        "preferenceScores": preference_scores,
+    }
 
 
 def _evenements_une_salle(

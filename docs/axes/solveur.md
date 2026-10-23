@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-10-22 (`main` à 42326cb). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à d1ccc92). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -29,7 +29,10 @@ Invariants :
 - Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
-  (`GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  (`TIMEOUT`, `INFEASIBLE`, `GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`,
+  `NOT_SCHEDULED`…) et une explication.
+  En cas de délai de calcul dépassé sans solution, les cours reçoivent le code explicite `TIMEOUT`
+  (au lieu d'être faussement présentés comme un conflit global).
   Quand l'enseignant d'un cours a plus d'heures à donner que son plafond hebdomadaire (15 h
   chercheur, 20 h vacataire, 35 h personnel), le code est `TEACHER_HOURS_LIMIT` et le motif nomme
   l'enseignant et son plafond (`orchestration/diagnostics.py`) ; sans cela le motif serait un
@@ -37,6 +40,15 @@ Invariants :
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
+- Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
+  `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
+  « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le
+  détail des pénalités par préférence active (`preference_scores`), restitués à l'écran dans un bilan dédié.
+- **Une génération qui échoue ne supprime rien** : si le solveur est absent, si le délai d'attente de
+  l'écran est dépassé, si une promotion échoue ou en cas d'erreur, l'écran relit l'emploi du temps
+  enregistré et affiche le motif (`showStoredTimetable` dans `TimetablePage.vue`). Une promotion qui
+  échoue n'emporte pas les autres. Il n'existe pas de route qui vide une semaine : ne pas en ajouter
+  pour « nettoyer » après un échec, elle effacerait aussi les autres promotions et les cours posés à la main.
 
 ## Où est le code
 
