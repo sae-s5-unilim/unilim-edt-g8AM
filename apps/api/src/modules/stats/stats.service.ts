@@ -1,14 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   WEEKDAY_LABELS,
   type StatLine,
   type TeacherHoursRow,
   type TeacherService as TeacherServiceHours,
+  type YearService,
+  type YearServiceQuery,
   type YearStats,
   type YearStatsQuery,
 } from '@unilim-edt/shared';
 import type { CourseType, Prisma, Weekday } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { buildYearService } from './year-service';
 
 const TOP = 10;
 const WEEKDAY_ORDER: Weekday[] = [
@@ -186,5 +189,93 @@ export class StatsService {
       hours,
       totalHours: toHours(entries.reduce((total, entry) => total + entry.durationMinutes, 0)),
     };
+  }
+
+  /**
+   * Service de tous les enseignants d'une année, par ressource et par semaine (page Service).
+   * Seuls les cours placés comptent. Un cours sans enseignant à lui prend ceux de son créneau
+   * prévisionnel et le remplaçant, comme l'EDT (`timetable.service.ts`).
+   */
+  async yearService(yearId: number, query: YearServiceQuery): Promise<YearService> {
+    const year = await this.prisma.year.findUniqueOrThrow({
+      where: { id: yearId },
+      select: { id: true, weeks: { select: { id: true, number: true, name: true } } },
+    });
+    if (query.teachingId !== undefined) {
+      const teaching = await this.prisma.teaching.findFirst({
+        where: { id: query.teachingId, yearId },
+        select: { id: true },
+      });
+      if (!teaching) throw new NotFoundException('Ressource introuvable pour cette année');
+    }
+
+    const [teachers, entries] = await Promise.all([
+      this.prisma.teacher.findMany({
+        where: { yearId },
+        select: {
+          id: true,
+          status: true,
+          user: { select: { acronym: true, firstName: true, lastName: true } },
+          teachings: {
+            select: {
+              courseType: true,
+              hours: true,
+              teaching: { select: { id: true, title: true, apogeeCode: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.timetableEntry.findMany({
+        where: { week: { yearId }, weekday: { not: null } },
+        select: {
+          weekId: true,
+          courseType: true,
+          durationMinutes: true,
+          teaching: { select: { id: true, title: true, apogeeCode: true } },
+          promotion: { select: { name: true } },
+          teachers: { select: { teacherId: true } },
+          slot: {
+            select: { substituteTeacherId: true, teachers: { select: { teacherId: true } } },
+          },
+        },
+      }),
+    ]);
+
+    return buildYearService({
+      yearId: year.id,
+      weeks: year.weeks,
+      teachingId: query.teachingId,
+      teachers: teachers.map((teacher) => ({
+        id: teacher.id,
+        acronym: teacher.user.acronym,
+        firstName: teacher.user.firstName,
+        lastName: teacher.user.lastName,
+        status: teacher.status,
+        planned: teacher.teachings.map((link) => ({
+          teachingId: link.teaching.id,
+          title: link.teaching.title,
+          apogeeCode: link.teaching.apogeeCode,
+          courseType: link.courseType,
+          hours: link.hours === null ? null : Number(link.hours),
+        })),
+      })),
+      entries: entries.map((entry) => {
+        const own = entry.teachers.map((link) => link.teacherId);
+        const fromSlot = [
+          ...(entry.slot?.teachers.map((link) => link.teacherId) ?? []),
+          ...(entry.slot?.substituteTeacherId == null ? [] : [entry.slot.substituteTeacherId]),
+        ];
+        return {
+          weekId: entry.weekId,
+          teachingId: entry.teaching.id,
+          title: entry.teaching.title,
+          apogeeCode: entry.teaching.apogeeCode,
+          promotion: entry.promotion.name,
+          courseType: entry.courseType,
+          durationMinutes: entry.durationMinutes,
+          teacherIds: [...new Set(own.length > 0 ? own : fromSlot)],
+        };
+      }),
+    });
   }
 }

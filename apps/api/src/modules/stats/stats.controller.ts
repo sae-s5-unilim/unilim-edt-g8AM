@@ -1,9 +1,12 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import {
   teacherHoursQuerySchema,
+  yearServiceQuerySchema,
   yearStatsQuerySchema,
   type TeacherHoursQuery,
   type TeacherHoursRow,
+  type YearService,
+  type YearServiceQuery,
   type YearStats,
   type YearStatsQuery,
 } from '@unilim-edt/shared';
@@ -40,5 +43,18 @@ export class StatsController {
     @Query(new ZodValidationPipe(teacherHoursQuerySchema)) query: TeacherHoursQuery,
   ): Promise<TeacherHoursRow[]> {
     return this.stats.teacherHours(yearId, query.weekIds);
+  }
+
+  /**
+   * Service de tous les enseignants de l'année, par ressource et par semaine (page Service,
+   * #384). `?teachingId=` ne garde qu'une ressource.
+   */
+  @Get('years/:yearId/service')
+  @Roles('ADMIN', 'SUPERVISOR')
+  yearService(
+    @Param('yearId', IdPipe) yearId: number,
+    @Query(new ZodValidationPipe(yearServiceQuerySchema)) query: YearServiceQuery,
+  ): Promise<YearService> {
+    return this.stats.yearService(yearId, query);
   }
 }
