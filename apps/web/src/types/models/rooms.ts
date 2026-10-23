@@ -1,4 +1,4 @@
-import type { AvailabilityNature } from '@unilim-edt/shared';
+import type { AvailabilityKind, AvailabilityNature } from '@unilim-edt/shared';
 import { Item } from '@/types/models/utils';
 
 export type RoomAvailability = Item & {
@@ -9,6 +9,7 @@ export type RoomAvailability = Item & {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
 };
@@ -21,6 +22,7 @@ export type RoomAvailabilityInput = {
   available_from: string;
   available_to: string;
   is_recurring?: boolean;
+  kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
 };

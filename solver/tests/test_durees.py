@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import datetime
 
-from typing import Any
-
 import pytest
 
 from generation import do_generation, duree_en_creneaux
@@ -38,7 +36,7 @@ def minutes_entre(debut: str, fin: str) -> int:
     return int((datetime.datetime.strptime(fin, fmt) - datetime.datetime.strptime(debut, fmt)).total_seconds() // 60)
 
 
-def generer(minutes: int) -> dict[str, Any]:
+def generer(minutes: int):
     groupe = Groupe(1, "BUT1 G1", 20)
     enseignant = Enseignant(1, "ABC", "Nom", "Prénom")
     cours = Cours(1, Matiere(1, "R101", "Réseaux"), [groupe], TypeCours.TD, [enseignant], minutes / 60)

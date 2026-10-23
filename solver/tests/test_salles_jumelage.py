@@ -44,11 +44,7 @@ def cours_jumele(
     )
 
 
-def generer(
-    cours: List[Cours],
-    salles: List[Salle],
-    indispos_salles: Optional[List[IndisponibiliteSalle]] = None,
-) -> Dict[str, Any]:
+def generer(cours: List[Cours], salles: List[Salle], indispos_salles=None) -> Dict[str, Any]:
     return do_generation(cours, salles, [], indispos_salles or [], constraints={})
 
 
@@ -119,13 +115,7 @@ def test_un_nombre_de_salles_absent_ou_nul_vaut_une_salle() -> None:
 
 
 def test_le_nombre_de_salles_est_lu_selon_le_type_du_creneau() -> None:
-    row: Dict[str, Any] = {
-        "course_type": "TD",
-        "cm_rooms_count": 1,
-        "td_rooms_count": 2,
-        "tp_rooms_count": 1,
-        "sae_rooms_count": 1,
-    }
+    row = {"course_type": "TD", "cm_rooms_count": 1, "td_rooms_count": 2, "tp_rooms_count": 1, "sae_rooms_count": 1}
     assert _rooms_count(row) == 2
     assert _rooms_count({**row, "course_type": "CM"}) == 1
     assert _rooms_count({"course_type": "TP"}) == 1

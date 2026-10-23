@@ -236,6 +236,7 @@ export type UpdateAvailabilitySeries = z.input<typeof updateAvailabilitySeriesSc
 export interface AvailabilityConflictCheckItem {
   id?: number;
   weekId?: number | null;
+  weekIds?: number[];
   recurrent?: boolean;
   kind?: AvailabilityKind;
   weekday: Weekday;
@@ -298,9 +299,11 @@ export function checkAvailabilityConflict(
   if (isRecurrentA !== isRecurrentB) {
     return null;
   }
-  const weekA = a.weekId ?? null;
-  const weekB = b.weekId ?? null;
-  if (!isRecurrentA && !isRecurrentB && weekA !== weekB) {
+  const weeksA =
+    a.weekIds && a.weekIds.length > 0 ? a.weekIds : a.weekId != null ? [a.weekId] : null;
+  const weeksB =
+    b.weekIds && b.weekIds.length > 0 ? b.weekIds : b.weekId != null ? [b.weekId] : null;
+  if (weeksA !== null && weeksB !== null && !weeksA.some((w) => weeksB.includes(w))) {
     return null;
   }
   const startA = timeToMinutes(a.startTime);

@@ -12,7 +12,7 @@ Tests de la préférence flexible « Éviter 17 h 30 - 19 h 30 » (USE_PREF_17_1
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import List
 
 from generation import do_generation
 from models.cours import Cours, TypeCours
@@ -22,6 +22,7 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from orchestration.grille import jours
 from orchestration.resultats import analyser_cours_tardifs
 
 ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean")
@@ -101,7 +102,7 @@ def test_pref_17_19h_prioritaire_sur_confort_salle() -> None:
     c2 = cours_simple(2, duree=2.0)
 
     # Bloquer toutes les autres journées pour forcer c2 sur le lundi
-    indispos_ens: List[IndisponibiliteEnseignant] = []
+    indispos_ens = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI]:
         indispos_ens.append(
             IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30")
@@ -143,7 +144,7 @@ def test_pref_17_19h_prioritaire_sur_confort_salle() -> None:
 
 def test_analyser_cours_tardifs_remonte_le_bilan() -> None:
     # Vérifie que la fonction de rapportage produit le bilan attendu
-    events: List[Dict[str, Any]] = [
+    events = [
         {"slotId": 1, "dayIndex": 0, "startTime": "17:30", "endTime": "19:30"},
         {"slotId": 2, "dayIndex": 1, "startTime": "10:00", "endTime": "12:00"},
     ]
