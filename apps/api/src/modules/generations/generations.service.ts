@@ -7,6 +7,7 @@ import {
   type CreateGeneration,
   type Generation,
   type GenerationConstraint,
+  type PreferenceScore,
 } from '@unilim-edt/shared';
 import type { Generation as GenerationRow } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -48,7 +49,7 @@ function toGeneration(row: GenerationRow): Generation {
     solverStatusLabel: row.solverStatusLabel ?? null,
     durationSeconds: row.durationSeconds ?? null,
     objectiveValue: row.objectiveValue ?? null,
-    preferenceScores: (row.preferenceScores as Record<string, any>) ?? null,
+    preferenceScores: (row.preferenceScores as Record<string, PreferenceScore> | null) ?? null,
     createdAt: row.createdAt.toISOString(),
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
