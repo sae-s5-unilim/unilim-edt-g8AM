@@ -126,6 +126,7 @@ def write_timetable(
                     weekday = EXCLUDED.weekday,
                     start_time = EXCLUDED.start_time,
                     duration_minutes = EXCLUDED.duration_minutes,
+                    is_autonomous = EXCLUDED.is_autonomous,
                     unplaced_reason = NULL,
                     updated_at = now()
                 RETURNING id
@@ -143,7 +144,8 @@ def write_timetable(
                     slot["duration_minutes"],
                     slot["is_neutralized"],
                     slot["is_evaluation"],
-                    slot["is_autonomous"],
+                    # Coché sur le créneau, ou décidé par la génération (cours sans enseignant)
+                    slot["is_autonomous"] or bool(event.get("isAutonomous")),
                     slot["is_replaced"],
                 ),
             )

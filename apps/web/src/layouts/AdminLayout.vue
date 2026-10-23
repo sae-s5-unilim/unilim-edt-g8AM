@@ -180,15 +180,18 @@ async function saveApogeeCodes() {
   <MainLayout>
     <div class="flex flex-col gap-3 sm:gap-5 h-full min-h-0">
       <div
-        class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 sm:px-2 pt-0 flex-shrink-0"
+        class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 md:gap-y-5 px-1 sm:px-2 pt-0 flex-shrink-0"
       >
-        <div class="flex-1 min-w-0 max-w-full overflow-x-auto md:overflow-visible">
+        <!-- Dès 768 px les onglets ne rétrécissent plus sous leur contenu (le bouton « masquer »
+             dépasse de leur bord, ils ne peuvent donc pas défiler) : sans place, le groupe de droite
+             passe à la ligne au lieu d'être recouvert (#376). -->
+        <div class="flex-1 min-w-0 md:min-w-max max-w-full overflow-x-auto md:overflow-visible">
           <HeaderMenu
             v-if="!isReaderOrExtended && getCurrentSubmenu()"
             :items="getCurrentSubmenu()!"
           />
         </div>
-        <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0 self-end sm:self-auto">
+        <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0 self-end sm:self-auto ml-auto">
           <Filter
             :selected-item-name="selectedYear"
             :has-border="true"

@@ -414,16 +414,6 @@ export class TimetableService {
     await this.prisma.timetableEntry.delete({ where: { id } });
   }
 
-  /** Supprime tous les cours non verrouillés d'une semaine (en cas d'échec ou d'annulation). */
-  async clearWeek(weekId: number): Promise<void> {
-    await this.prisma.timetableEntry.deleteMany({
-      where: {
-        weekId,
-        isLocked: false,
-      },
-    });
-  }
-
   /**
    * Nombre de cours en attente (sans jour ni heure) d'une semaine, par public.
    *

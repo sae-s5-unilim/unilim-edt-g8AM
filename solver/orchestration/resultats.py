@@ -12,11 +12,12 @@ from models.cours import Cours
 from models.enseignant import Enseignant
 from models.groupe import TypeGroupe
 from models.salle import Salle
-from orchestration.diagnostics import diagnostiquer_cours
+from orchestration.diagnostics import charges_enseignants, diagnostiquer_cours
 from orchestration.grille import HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, heure_fin, heure_fin_bornee, jours
 from orchestration.indisponibilites import Indisponibilites
 from orchestration.modele import CoursFixe, ModeleEdt
 from orchestration.options import Options
+from planning.autonomie import peut_etre_en_autonomie
 from salles.jumelage import CODE_JUMELAGE
 from salles.stabilite_enseignant import analyser_changements_salles_enseignants, est_stabilite_active
 from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
@@ -57,6 +58,8 @@ def evenement(
             promotion_id = groupe.id
 
     ens_list = enseignants if enseignants is not None else c.enseignants
+    # Placé sans enseignant : en autonomie, cochée à la main ou décidée par la génération
+    en_autonomie = not ens_list and (c.is_autonomous or peut_etre_en_autonomie(c))
 
     return {
         "slotId": c.id,  # Gardé pour compatibilité/debug
@@ -75,6 +78,7 @@ def evenement(
         "isNeutralized": getattr(c, 'is_neutralized', False),
         "isEvaluation": getattr(c, 'is_evaluation', False),
         "isReplaced": getattr(c, 'is_replaced', False),
+        "isAutonomous": en_autonomie,
     }
 
 
@@ -105,6 +109,7 @@ def lire_resultat(
     errors: List[Dict[str, Any]] = []
     cours_places: Set[int] = set()  # Pour tracker les cours qui ont été placés
     cours = modele.cours
+    charges = charges_enseignants(cours)
 
     # Identifier le statut CP-SAT et son libellé explicite
     if status == cp_model.OPTIMAL:
@@ -157,7 +162,7 @@ def lire_resultat(
             if id_cours in modele.jumelage_motifs:
                 continue
 
-            code, reason = diagnostiquer_cours(c, salles, indispos, options)
+            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
             # Éviter de présenter un timeout comme un conflit global
             if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
                 code = "TIMEOUT"
@@ -180,7 +185,7 @@ def lire_resultat(
     for id_cours, c in enumerate(cours):
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
-            code, reason = diagnostiquer_cours(c, salles, indispos, options)
+            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
             if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
                 code = "TIMEOUT"
                 reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({duration_seconds}s) sans trouver de solution admissible."

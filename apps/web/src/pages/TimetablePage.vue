@@ -1366,12 +1366,23 @@ const totalPromosCount = computed(() => {
 });
 
 /**
+ * Retire l'écran de génération et relit l'emploi du temps enregistré de la semaine. Une génération
+ * qui échoue (solveur absent, délai dépassé, erreur) ne supprime rien : on affiche ce qui existe.
+ */
+async function showStoredTimetable(weekId: number) {
+  generating.value = false;
+  regenerating.value = false;
+  await loadEventsForSelection(true, weekId).catch(() => {});
+}
+
+/**
  * Demande une génération et suit son avancement.
  *
  * L'API dépose une demande et répond aussitôt : c'est le worker qui résout, puis écrit les
  * cours placés. On relit donc la demande jusqu'à ce qu'elle soit terminée, au lieu d'attendre
  * une réponse qui ne viendrait pas avant plusieurs minutes.
- * Les emplois du temps n'apparaissent qu'une fois les 3 promotions entièrement prêtes.
+ * Les emplois du temps n'apparaissent qu'une fois toutes les promotions traitées. Rien n'est jamais
+ * supprimé ici : quand une génération échoue, l'écran relit ce que la base contient.
  */
 async function performGeneration(constraints: string[]) {
   selectedConstraints.value = constraints;
@@ -1448,10 +1459,7 @@ async function performGeneration(constraints: string[]) {
     const missingSolver =
       !hasAnyCompletedOrRunning && results.every((r) => r.lastStatus === 'PENDING');
     if (missingSolver) {
-      await api.delete(`/weeks/${weekId}/timetable-entries`).catch(() => {});
-      events.value = [];
-      stagedEvents.value = [];
-      generationSummary.value = null;
+      await showStoredTimetable(weekId);
       generateError.value = {
         count: 0,
         items: [
@@ -1467,39 +1475,19 @@ async function performGeneration(constraints: string[]) {
 
     const timedOut = results.some((r) => r.generation === null);
     if (timedOut) {
-      await api.delete(`/weeks/${weekId}/timetable-entries`).catch(() => {});
-      events.value = [];
-      stagedEvents.value = [];
-      generationSummary.value = null;
+      await showStoredTimetable(weekId);
       generateError.value = {
         count: 0,
         items: [
           {
             slotInfo: 'Calcul trop long',
             reason:
-              "Le calcul a dépassé le délai imparti. L'ensemble des 3 promotions doit aboutir : aucun emploi du temps partiel n'a été conservé.",
+              "Le calcul a dépassé le délai d'attente de l'écran et se poursuit pour certaines promotions. L'emploi du temps affiché est celui déjà enregistré : rouvrez cet écran dans un moment pour voir le résultat.",
           },
         ],
       };
       return;
     }
-
-    // Vérifier si toutes les promotions sont bien terminées (ou sans créneau prévisionnel)
-    const isPromoAcceptable = (generation: Generation | null) => {
-      if (!generation) return false;
-      if (generation.status === 'DONE') return true;
-      if (
-        generation.status === 'FAILED' &&
-        generation.failureReason ===
-          'Aucun créneau prévisionnel à placer pour cette promotion cette semaine.'
-      ) {
-        return true;
-      }
-      return false;
-    };
-
-    const allPromotionsDone =
-      results.length === promotions.length && results.every((r) => isPromoAcceptable(r.generation));
 
     let totalPlaced = 0;
     const allErrors: Array<{ slotInfo: string; reason: string }> = [];
@@ -1532,33 +1520,29 @@ async function performGeneration(constraints: string[]) {
       }
     }
 
-    // Règle : les 3 promotions doivent toutes avoir abouti (ou n'avoir aucun créneau prévisionnel).
-    // Si l'une des 3 promotions échoue (solveur absent, crash, etc.), rien n'est conservé.
-    if (!allPromotionsDone || totalPlaced === 0) {
-      await api.delete(`/weeks/${weekId}/timetable-entries`).catch(() => {});
-      events.value = [];
-      stagedEvents.value = [];
-      generationSummary.value = null;
-      generateTooRestrictive.value = totalPlaced === 0;
-
+    // Aucun cours placé : on le dit, et l'écran relit ce que la base contient (rien n'est supprimé).
+    if (totalPlaced === 0) {
+      await showStoredTimetable(weekId);
+      generateTooRestrictive.value = true;
       generateError.value = {
         count: allErrors.length,
         items:
           allErrors.length > 0
             ? allErrors
-            : [
-                {
-                  slotInfo: 'Génération incomplète',
-                  reason:
-                    "Les 3 promotions doivent obligatoirement aboutir ensemble. Une promotion n'a pas pu être traitée, aucun emploi du temps n'a été conservé.",
-                },
-              ],
+            : [{ slotInfo: 'Aucun cours placé', reason: 'Essayez avec moins de restrictions.' }],
       };
       return;
     }
 
-    const promoLabels = promotions.map((p) => p.label).join(', ');
-    generateSuccess.value = `${totalPlaced} cours placés pour l'ensemble des 3 promotions (${promoLabels}).`;
+    // Une promotion peut échouer sans emporter les autres : ses erreurs sont affichées plus bas, et
+    // les promotions qui ont abouti gardent leur emploi du temps.
+    const doneLabels = results
+      .filter((r) => r.generation?.status === 'DONE')
+      .map((r) => r.promo.label);
+    const allDone = doneLabels.length === promotions.length;
+    generateSuccess.value = allDone
+      ? `${totalPlaced} cours placés pour l'ensemble des promotions (${doneLabels.join(', ')}).`
+      : `${totalPlaced} cours placés pour les promotions terminées (${doneLabels.join(', ')}).`;
 
     // Construire le résumé détaillé de la résolution (statut CP-SAT, durée, scores par préférence)
     const validGenerations = results
@@ -1641,15 +1625,10 @@ async function performGeneration(constraints: string[]) {
       };
     }
 
-    // Les trois promotions sont terminées : on retire l'état de génération et on charge les emplois du temps de la semaine sélectionnée
-    generating.value = false;
-    regenerating.value = false;
-    await loadEventsForSelection(true, weekId);
+    // Toutes les promotions sont traitées : on retire l'état de génération et on charge les emplois du temps de la semaine sélectionnée
+    await showStoredTimetable(weekId);
   } catch (error) {
-    await api.delete(`/weeks/${weekId}/timetable-entries`).catch(() => {});
-    events.value = [];
-    stagedEvents.value = [];
-    generationSummary.value = null;
+    await showStoredTimetable(weekId);
     generateError.value = {
       count: 1,
       items: [{ slotInfo: 'Erreur', reason: errorMessage(error) }],
@@ -2151,7 +2130,7 @@ async function followGeneration(
             'timetable-export--landscape': isExportingPdf && orientation === 'horizontal',
           }"
         >
-          <!-- Écran de progression pendant la génération : aucun EDT n'apparaît tant que les 3 promotions ne sont pas complètement chargées -->
+          <!-- Écran de progression pendant la génération : aucun EDT n'apparaît tant que toutes les promotions ne sont pas traitées -->
           <div
             v-if="generating || regenerating"
             class="flex-1 flex flex-col items-center justify-center py-20 px-6 bg-slate-50/80 rounded-xl border border-slate-200 text-center"
@@ -2172,8 +2151,8 @@ async function followGeneration(
               }}
             </h3>
             <p class="text-sm text-slate-500 max-w-md mb-6">
-              Les emplois du temps apparaîtront uniquement lorsque les 3 promotions seront
-              entièrement chargées.
+              Les emplois du temps apparaîtront uniquement lorsque toutes les promotions seront
+              traitées.
             </p>
 
             <!-- Barre de progression -->

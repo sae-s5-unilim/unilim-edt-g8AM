@@ -23,6 +23,12 @@ import {
   Weekday,
 } from '../../src/generated/prisma/enums';
 
+/**
+ * Les SAÉ et le Portfolio ont souvent lieu sans enseignant : dans ce jeu de démo, ils peuvent être
+ * placés en autonomie. Dans l'application, c'est une case de la fiche de l'enseignement.
+ */
+const AUTONOMOUS_TEACHING = /^(SAÉ|SAE|Portfolio)/i;
+
 // ---------------------------------------------------------------------------
 // Format des fichiers de données
 // ---------------------------------------------------------------------------
@@ -336,6 +342,7 @@ async function main(): Promise<void> {
               tdHoursContinued: t.td[1],
               tpHoursInitial: t.tp[0],
               tpHoursContinued: t.tp[1],
+              allowsAutonomy: AUTONOMOUS_TEACHING.test(t.title),
             },
           });
           teachingIds.set(`${t.year}|${t.apogeeCode}`, teaching.id);

@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-10-22 (`main` à e62ceef). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à d1ccc92). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -29,9 +29,14 @@ Invariants :
 - Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
-  (`TIMEOUT`, `INFEASIBLE`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  (`TIMEOUT`, `INFEASIBLE`, `GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`,
+  `NOT_SCHEDULED`…) et une explication.
   En cas de délai de calcul dépassé sans solution, les cours reçoivent le code explicite `TIMEOUT`
   (au lieu d'être faussement présentés comme un conflit global).
+  Quand l'enseignant d'un cours a plus d'heures à donner que son plafond hebdomadaire (15 h
+  chercheur, 20 h vacataire, 35 h personnel), le code est `TEACHER_HOURS_LIMIT` et le motif nomme
+  l'enseignant et son plafond (`orchestration/diagnostics.py`) ; sans cela le motif serait un
+  « conflit global » qui ne dit pas la cause (#347).
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
@@ -39,6 +44,11 @@ Invariants :
   `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
   « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le
   détail des pénalités par préférence active (`preference_scores`), restitués à l'écran dans un bilan dédié.
+- **Une génération qui échoue ne supprime rien** : si le solveur est absent, si le délai d'attente de
+  l'écran est dépassé, si une promotion échoue ou en cas d'erreur, l'écran relit l'emploi du temps
+  enregistré et affiche le motif (`showStoredTimetable` dans `TimetablePage.vue`). Une promotion qui
+  échoue n'emporte pas les autres. Il n'existe pas de route qui vide une semaine : ne pas en ajouter
+  pour « nettoyer » après un échec, elle effacerait aussi les autres promotions et les cours posés à la main.
 
 ## Où est le code
 
@@ -64,9 +74,11 @@ sont toujours appliquées et ne se désactivent pas.
 
 Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), **seules les
 préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
-sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). La fenêtre
-avertit quand « Même salle pour un enseignant » et « Même salle pour un groupe » sont cochées
-ensemble : la génération peut être bien plus longue, voire ne pas aboutir.
+sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). Les deux
+préférences « Même salle pour un enseignant » et « Même salle pour un groupe » sont **incompatibles** :
+cocher l'une grise l'autre avec la raison (la génération avec les deux prend un temps démesuré, souvent
+sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`). Seule la fenêtre
+l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
 
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;
@@ -77,6 +89,14 @@ libre, fin de journée…). `repository.load_previous_week_slots` lit l'emploi d
 semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes, la case est grisée en
 semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
 `timetableService.hasPlacedCourses`).
+
+**Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
+un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
+autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de son statut, ou heures
+prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est alors une configuration
+d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
+pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
+est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans

@@ -49,6 +49,10 @@ POIDS_INDISPO_SOUHAITEE = 50
 # place vide dans une salle ; elle départage deux placements équivalents, sans l'emporter sur
 # le jeudi après-midi libre (8) ou la fin de journée (100).
 POIDS_SEMAINE_PRECEDENTE = 1
+# Un cours placé en autonomie alors qu'il avait un enseignant : l'enseignant reste prioritaire, le
+# repli ne sert que s'il ne peut pas faire le cours. Plus lourd que toutes les préférences d'un
+# cours (sinon l'autonomie servirait à éviter un jeudi après-midi), bien moins qu'un cours non placé.
+POIDS_AUTONOMIE_DE_SECOURS = 500
 
 
 def collecter_penalites(
@@ -134,6 +138,7 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_CM_MATIN * sum(p.cm_matin)
         + POIDS_INDISPO_SOUHAITEE * sum(p.indispo_souhaitee)
         + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
+        + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
     )
 
 

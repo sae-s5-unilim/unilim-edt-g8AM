@@ -9,6 +9,7 @@ import { Teaching } from '@/types/models/teachings';
 export type TeacherAvailability = Item & {
   teacher_id: number;
   week_id: number | null;
+  week_ids?: number[];
   day_id_enum: '0' | '1' | '2' | '3' | '4' | '5'; // 0=Lundi, 1=Mardi, ..., 5=Samedi
   available_from: string; // Format HH:MM
   available_to: string; // Format HH:MM
@@ -21,6 +22,7 @@ export type TeacherAvailability = Item & {
 export type TeacherAvailabilityInput = {
   id?: number;
   week_id: number | null;
+  week_ids?: number[];
   day_id_enum: '0' | '1' | '2' | '3' | '4' | '5';
   available_from: string;
   available_to: string;
