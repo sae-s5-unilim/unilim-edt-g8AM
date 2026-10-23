@@ -26,14 +26,29 @@
 import Icon from '@/ui/Icon.vue';
 import * as icons from 'lucide-vue-next';
 
-defineProps<{
-  iconClass: keyof typeof icons;
-  bgColor?: string;
-  iconColor?: string;
-  small?: boolean;
-  hasShadow?: boolean;
-  disabled?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    iconClass: keyof typeof icons;
+    bgColor?: string;
+    iconColor?: string;
+    small?: boolean;
+    hasShadow?: boolean;
+    disabled?: boolean;
+    rounded?: string;
+    iconSize?: number;
+    padding?: string;
+  }>(),
+  {
+    bgColor: undefined,
+    iconColor: undefined,
+    small: false,
+    hasShadow: false,
+    disabled: false,
+    rounded: undefined,
+    iconSize: undefined,
+    padding: undefined,
+  },
+);
 </script>
 
 <template>
@@ -47,20 +62,22 @@ defineProps<{
     - shadow-md: ombre conditionnelle
   -->
   <button
+    type="button"
     :class="[
       'icon-button flex justify-center items-center cursor-pointer text-black brightness-100 transition-brightness duration-300 hover:brightness-75',
-      small ? 'p-2 rounded-full' : 'p-4 rounded-xl',
+      props.padding ?? (props.small ? 'p-2' : 'p-4'),
+      props.rounded ?? (props.small ? 'rounded-full' : 'rounded-xl'),
       {
-        'shadow-md': hasShadow,
-        'brightness-75 pointer-events-none': disabled,
+        'shadow-md': props.hasShadow,
+        'brightness-75 pointer-events-none': props.disabled,
       },
     ]"
-    :style="{ 'background-color': bgColor }"
+    :style="{ 'background-color': props.bgColor }"
   >
     <Icon
-      :name="iconClass"
-      :size="small ? 16 : 24"
-      :color="iconColor ?? 'black'"
+      :name="props.iconClass"
+      :size="props.iconSize ?? (props.small ? 16 : 24)"
+      :color="props.iconColor ?? 'black'"
       :stroke-width="2"
     />
   </button>
