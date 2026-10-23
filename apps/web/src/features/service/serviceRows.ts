@@ -176,3 +176,45 @@ export function weekRanges(numbers: number[]): string {
   }
   return parts.join(', ');
 }
+
+export interface WeekReportRow {
+  teacher: TeacherYearService;
+  /** Ce que l'enseignant a fait cette semaine ; absent s'il n'a pas eu cours. */
+  week: TeacherYearService['weeks'][number] | undefined;
+  /** Équivalent TD cumulé à la fin de la semaine. */
+  cumulative: number;
+}
+
+/**
+ * Compte rendu d'une semaine : qui a eu cours (trié par heures décroissantes) et qui n'en a pas
+ * eu. Le cumul porte sur tout le service, jusqu'à cette semaine comprise.
+ */
+export function weekReport(
+  teachers: TeacherYearService[],
+  weekNumber: number,
+): { active: WeekReportRow[]; idle: TeacherYearService[] } {
+  const rows = teachers.map((teacher) => ({
+    teacher,
+    week: teacher.weeks.find((w) => w.weekNumber === weekNumber),
+    cumulative:
+      Math.round(
+        teacher.weeks
+          .filter((w) => w.weekNumber <= weekNumber)
+          .reduce((sum, w) => sum + w.hours.equivalentTd, 0) * 10,
+      ) / 10,
+  }));
+  return {
+    active: rows
+      .filter((row) => row.week !== undefined)
+      .sort((a, b) => (b.week?.hours.equivalentTd ?? 0) - (a.week?.hours.equivalentTd ?? 0)),
+    idle: rows.filter((row) => row.week === undefined).map((row) => row.teacher),
+  };
+}
+
+/** Semaines de l'année où au moins un des enseignants a eu cours. */
+export const busyWeekNumbers = (teachers: TeacherYearService[]): number[] =>
+  [...new Set(teachers.flatMap((t) => t.weeks.map((w) => w.weekNumber)))].sort((a, b) => a - b);
+
+/** Teinte d'une case de la vue d'ensemble, de 0 (rien) à 4 (12 h et plus). */
+export const heatLevel = (equivalentTd: number): 0 | 1 | 2 | 3 | 4 =>
+  equivalentTd === 0 ? 0 : equivalentTd < 4 ? 1 : equivalentTd < 8 ? 2 : equivalentTd < 12 ? 3 : 4;

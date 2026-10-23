@@ -40,7 +40,9 @@ court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId
 façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
 gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
 `features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
-par semaine) : ce détail sert aussi de page à l'enseignant connecté.
+par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
+le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
+des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
 L'API la réserve à `ADMIN` et `SUPERVISOR` ; le menu ne la montre qu'à l'administrateur (#389 pour
 la vue d'un enseignant). Règle de calcul (#383) : voir `docs/axes/calendrier-edt.md`.
 
