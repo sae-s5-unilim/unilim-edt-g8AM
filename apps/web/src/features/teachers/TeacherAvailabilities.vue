@@ -175,7 +175,7 @@ const editAvailability = (index: number) => {
   if (!item.nature) {
     item.nature = 'STRICT';
   }
-  selectedDays.value = [item.day_id_enum as '0' | '1' | '2' | '3' | '4' | '5'];
+  selectedDays.value = [item.day_id_enum];
   if (item.week_ids && item.week_ids.length > 0) {
     selectedWeeks.value = [...item.week_ids];
   } else if (item.is_recurring) {
@@ -652,7 +652,7 @@ const submitAvailability = (isRecurring: boolean) => {
             <div v-if="isNewAvailability" class="grid grid-cols-6 gap-1.5 pt-1">
               <button
                 v-for="d in daysOfWeek"
-                :key="d.value"
+                :key="String(d.value)"
                 type="button"
                 :class="[
                   'py-2 rounded-lg text-xs font-semibold border transition-all text-center',
@@ -687,7 +687,11 @@ const submitAvailability = (isRecurring: boolean) => {
                 @change="handleRecurringWeekSelect"
               >
                 <option value="" disabled selected>Sélectionner une semaine</option>
-                <option v-for="w in availableRecurringWeeks" :key="w.value" :value="w.value">
+                <option
+                  v-for="w in availableRecurringWeeks"
+                  :key="String(w.value)"
+                  :value="w.value"
+                >
                   {{ w.label }}
                 </option>
               </select>

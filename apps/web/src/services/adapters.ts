@@ -44,7 +44,6 @@ export interface LegacyAvailability {
 export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id: number } => ({
   id: a.id,
   week_id: a.weekId,
-  week_ids: a.weekId !== null ? [a.weekId] : [],
   day_id_enum: String(WEEKDAYS.indexOf(a.weekday)) as DayIdEnum,
   available_from: a.startTime,
   available_to: a.endTime,

@@ -38,7 +38,16 @@ const props = withDefaults(
     iconSize?: number;
     padding?: string;
   }>(),
-  {},
+  {
+    bgColor: undefined,
+    iconColor: undefined,
+    small: false,
+    hasShadow: false,
+    disabled: false,
+    rounded: undefined,
+    iconSize: undefined,
+    padding: undefined,
+  },
 );
 </script>
 
