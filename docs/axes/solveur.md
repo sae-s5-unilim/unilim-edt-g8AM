@@ -78,6 +78,14 @@ semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes,
 semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
 `timetableService.hasPlacedCourses`).
 
+**Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
+un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
+autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de son statut, ou heures
+prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est alors une configuration
+d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
+pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
+est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
+
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans
 `solver/tests/`, puis mettre à jour ce fichier. Le suivi du catalogue (ce qui est fait, manquant,
