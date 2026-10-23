@@ -45,6 +45,8 @@ export interface YearServiceInput {
   teachers: ServiceTeacher[];
   entries: ServiceEntry[];
   teachingId?: number;
+  /** Ne rendre que cet enseignant (un enseignant connecté ne voit que lui-même). */
+  onlyTeacherId?: number;
 }
 
 /** Arrondi au dixième, comme le reste des statistiques. */
@@ -101,6 +103,7 @@ export function buildYearService(input: YearServiceInput): YearService {
 
   const teachers: TeacherYearService[] = [];
   for (const teacher of input.teachers) {
+    if (input.onlyTeacherId !== undefined && teacher.id !== input.onlyTeacherId) continue;
     const all = input.entries.filter((entry) => entry.teacherIds.includes(teacher.id));
     const mine = all.filter((entry) => keep(entry.teachingId));
     const planned = teacher.planned.filter((link) => keep(link.teachingId));
@@ -163,6 +166,7 @@ export function buildYearService(input: YearServiceInput): YearService {
 
   return {
     yearId: input.yearId,
+    scope: input.onlyTeacherId === undefined ? 'all' : 'self',
     equivalence: SERVICE_EQUIVALENCE,
     weeks: [...input.weeks]
       .sort((a, b) => a.number - b.number)

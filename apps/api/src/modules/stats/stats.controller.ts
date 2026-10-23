@@ -10,6 +10,7 @@ import {
   type YearStats,
   type YearStatsQuery,
 } from '@unilim-edt/shared';
+import { Me, type CurrentUser } from '../../common/auth/current-user';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
@@ -46,15 +47,16 @@ export class StatsController {
   }
 
   /**
-   * Service de tous les enseignants de l'année, par ressource et par semaine (page Service,
-   * #384). `?teachingId=` ne garde qu'une ressource.
+   * Service des enseignants de l'année, par ressource et par semaine (page Service, #384).
+   * `?teachingId=` ne garde qu'une ressource. ADMIN et SUPERVISOR voient tout le monde ; un
+   * lecteur ne voit que lui-même s'il est enseignant de l'année, sinon 403 (#389).
    */
   @Get('years/:yearId/service')
-  @Roles('ADMIN', 'SUPERVISOR')
   yearService(
     @Param('yearId', IdPipe) yearId: number,
     @Query(new ZodValidationPipe(yearServiceQuerySchema)) query: YearServiceQuery,
+    @Me() me: CurrentUser,
   ): Promise<YearService> {
-    return this.stats.yearService(yearId, query);
+    return this.stats.yearService(yearId, query, me);
   }
 }

@@ -57,7 +57,10 @@
   autres règles (ouverture, pause, chevauchements, salle indisponible) restent des refus.
 - `/years/:yearId/teacher-hours` (réservé à `ADMIN` et `SUPERVISOR`) rend les cours bruts ; c'est
   le front (`pages/statsExport.ts`) qui les additionne pour l'export CSV des heures dues.
-- **Service des enseignants** (`GET /years/:yearId/service`, `ADMIN` et `SUPERVISOR`, #384) : calcul
+- **Service des enseignants** (`GET /years/:yearId/service`, #384) : `ADMIN` et `SUPERVISOR` voient tout
+  le monde (`scope: 'all'`) ; un `VIEWER` enseignant de l'année ne reçoit que lui-même (`scope: 'self'`),
+  un `VIEWER` qui ne l'est pas reçoit 403 (#389). Réponse jamais gardée par le navigateur (`/service`
+  dans `common/http/cache-control.interceptor.ts`), puisqu'elle dépend de la personne connectée. Calcul
   dans `stats/year-service.ts` (fonction pure, testée). Seuls les cours **placés** comptent (un cours
   en attente n'a pas de jour) ; un cours sans enseignant à lui prend ceux de son créneau et le
   remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD et service

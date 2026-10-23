@@ -45,8 +45,12 @@ le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et 
 des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
 Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
 d'un enseignant garde toujours tout son service (réponse sans filtre).
-L'API la réserve à `ADMIN` et `SUPERVISOR` ; le menu ne la montre qu'à l'administrateur (#389 pour
-la vue d'un enseignant). Règle de calcul (#383) : voir `docs/axes/calendrier-edt.md`.
+Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
+enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui interroge
+`/years/:yearId/teachers/user/:userId`) ; un lecteur qui n'est pas enseignant ne la voit pas, et
+l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
+détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
+`docs/axes/calendrier-edt.md`.
 
 ## Lancer
 

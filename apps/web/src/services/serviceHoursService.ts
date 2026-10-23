@@ -1,4 +1,5 @@
-import type { YearService } from '@unilim-edt/shared';
+import type { Teacher, YearService } from '@unilim-edt/shared';
+import { isAxiosError } from 'axios';
 import { api, rejectWithMessage } from '@/api/client';
 
 export const useServiceHoursService = () => {
@@ -12,5 +13,17 @@ export const useServiceHoursService = () => {
       .then((response) => response.data)
       .catch(rejectWithMessage);
 
-  return { getYearService };
+  /**
+   * Le compte est-il enseignant de cette année ? `GET /api/years/:yearId/teachers/user/:userId`
+   * répond 404 sinon. Sert à montrer « Service » à un lecteur enseignant (#389).
+   */
+  const isTeacherOfYear = (yearId: number, userId: number): Promise<boolean> =>
+    api
+      .get<Teacher>(`/years/${yearId}/teachers/user/${userId}`)
+      .then(() => true)
+      .catch((error: unknown) =>
+        isAxiosError(error) && error.response?.status === 404 ? false : rejectWithMessage(error),
+      );
+
+  return { getYearService, isTeacherOfYear };
 };

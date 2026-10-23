@@ -105,6 +105,8 @@ export interface TeacherYearService {
 
 export interface YearService {
   yearId: number;
+  /** `self` : la réponse ne contient que l'enseignant connecté (rôle lecteur, #389). */
+  scope: 'all' | 'self';
   equivalence: Record<CourseType, number>;
   /** Toutes les semaines de l'année, pour afficher aussi celles sans cours. */
   weeks: { weekId: number; weekNumber: number; weekName: string }[];
