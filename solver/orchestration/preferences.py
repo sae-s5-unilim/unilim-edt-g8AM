@@ -19,6 +19,7 @@ from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
 from salles.stabilite_enseignant import POIDS_CHANGEMENT_SALLE_ENSEIGNANT, ajouter_penalites_stabilite_enseignant
 from salles.stabilite_groupe import POIDS_CHANGEMENT_SALLE_GROUPE, ajouter_penalites_stabilite_groupe
 from optimisation.eviter_trous import POIDS_TROUS_GROUPE, ajouter_penalites_eviter_trous
+from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
 ########################
 # Poids de chaque pénalité dans l'objectif. Négatif : la situation est récompensée.
 ########################
@@ -78,7 +79,11 @@ def cours_non_places(modele: ModeleEdt) -> List[Any]:
         if id_cours not in fixed_course_ids and vars_list
     ]
 
-def construire_objectif(modele: ModeleEdt, options: Options) -> None:
+def construire_objectif(
+    modele: ModeleEdt,
+    options: Options,
+    cm_futurs: Optional[Set[int]] = None,
+) -> None:
     print("Ajout des préférences...")
     if options.pref_courses_morning:
         print("- Favoriser les cours le matin")
@@ -98,10 +103,13 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         print("- Mêmes créneaux que la semaine précédente")
     if options.pref_eviter_trous:
         print("- Éviter les trous dans la journée pour les groupes")
+    if options.pref_cm_before_td_tp:
+        print("- Placer les CM avant les TD et TP d'une même ressource")
 
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
     ajouter_penalites_eviter_trous(modele, options)
+    ajouter_penalites_ordre_cm_td_tp(modele, options, cm_futurs)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -115,6 +123,7 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_CHANGEMENT_SALLE_ENSEIGNANT * sum(p.changement_salle_enseignant)
         + POIDS_CHANGEMENT_SALLE_GROUPE * sum(p.changement_salle_groupe)
         + POIDS_TROUS_GROUPE * sum(p.trous_groupes)
+        + POIDS_ORDRE_CM_TD_TP * sum(p.cm_avant_td_tp)
         + POIDS_TARDIFS * sum(p.tardifs)
         + POIDS_DEBUT * sum(p.debut)
         + POIDS_TROUS * sum(p.trous)

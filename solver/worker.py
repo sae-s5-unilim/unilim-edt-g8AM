@@ -180,6 +180,8 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
 
     # Pour reproduire, si possible, les créneaux de la semaine précédente
     previous_week_slots = repository.load_previous_week_slots(conn, week_id, promotion_id)
+    # Pour respecter l'ordre pédagogique CM avant TD/TP d'une semaine à l'autre
+    future_cm_teachings = repository.load_future_cm_teachings(conn, week_id, promotion_id)
 
     result = do_generation(
         courses,
@@ -188,6 +190,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         room_unavailabilities,
         constraints=constraints,
         creneaux_precedents=previous_week_slots,
+        cm_futurs=future_cm_teachings,
     )
     events = result.get("events", [])
     raw_errors = result.get("errors", [])

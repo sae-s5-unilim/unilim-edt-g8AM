@@ -33,6 +33,7 @@ export const generationConstraintIds = [
   'USE_PREF_GROUP_SAME_ROOM',
   'USE_PREF_EVITER_TROUS',
   'USE_PREF_SAME_AS_PREVIOUS_WEEK',
+  'USE_PREF_CM_BEFORE_TD_TP',
 ] as const;
 
 export const generationConstraintIdSchema = z.enum(generationConstraintIds);
@@ -168,6 +169,14 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     name: 'Mêmes créneaux que la semaine précédente',
     description:
       'Reprend, quand rien d’autre ne départage, le jour et l’heure qu’avait chaque cours la semaine précédente.',
+    enabled: true,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_CM_BEFORE_TD_TP',
+    name: 'CM avant TD et TP',
+    description:
+      'Pour chaque ressource, place les cours magistraux (CM) avant les travaux dirigés (TD) et pratiques (TP).',
     enabled: true,
     preference: true,
   },

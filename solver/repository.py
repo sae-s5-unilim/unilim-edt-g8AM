@@ -618,3 +618,55 @@ def week_year_id(conn: Connection, week_id: int) -> int:
         if row is None:
             raise LookupError(f"Semaine {week_id} introuvable.")
         return row["year_id"]
+
+
+def load_future_cm_teachings(conn: Connection, week_id: int, promotion_id: int) -> Set[int]:
+    """
+    Identifiants des enseignements dont le CM n'a pas encore eu lieu pour cette promotion
+    (aucun CM placé dans une semaine antérieure de l'année) et qui ont un CM prévu ou
+    reporté dans une semaine future de la même année.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT year_id, number FROM weeks WHERE id = %s", (week_id,))
+        current_week = cur.fetchone()
+        if current_week is None:
+            return set()
+
+        year_id = current_week["year_id"]
+        week_number = current_week["number"]
+
+        # Enseignements ayant déjà eu au moins un CM placé dans les semaines antérieures
+        cur.execute(
+            """
+            SELECT DISTINCT te.teaching_id
+              FROM timetable_entries te
+              JOIN weeks w ON w.id = te.week_id
+             WHERE w.year_id = %s
+               AND w.number < %s
+               AND te.promotion_id = %s
+               AND te.course_type = 'CM'
+               AND te.weekday IS NOT NULL
+               AND te.start_time IS NOT NULL
+            """,
+            (year_id, week_number, promotion_id),
+        )
+        past_cm_teachings = {row["teaching_id"] for row in cur.fetchall()}
+
+        # Enseignements ayant un CM prévu dans les semaines futures de la même année
+        cur.execute(
+            """
+            SELECT DISTINCT s.teaching_id
+              FROM slots s
+              JOIN weeks w ON w.id = s.week_id
+         LEFT JOIN groups g ON g.id = s.group_id
+            WHERE w.year_id = %s
+              AND w.number > %s
+              AND s.course_type = 'CM'
+              AND COALESCE(s.promotion_id, g.promotion_id) = %s
+            """,
+            (year_id, week_number, promotion_id),
+        )
+        future_cm_teachings = {row["teaching_id"] for row in cur.fetchall()}
+
+    return future_cm_teachings - past_cm_teachings
+

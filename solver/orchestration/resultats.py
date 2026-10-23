@@ -21,6 +21,7 @@ from salles.jumelage import CODE_JUMELAGE
 from salles.stabilite_enseignant import analyser_changements_salles_enseignants, est_stabilite_active
 from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
 from optimisation.eviter_trous import analyser_trous_groupes, est_eviter_trous_active
+from optimisation.ordre_cm_td_tp import analyser_ordre_cm_td_tp, est_ordre_cm_td_tp_active
 
 # Trace de mise au point : un fichier n'est écrit que si SOLVER_DEBUG_FILE le demande.
 # L'ancien solveur écrivait « edt.json » à chaque résolution, dans son dossier courant.
@@ -116,6 +117,8 @@ def lire_resultat(
             analyser_cours_tardifs(edt_json, cours)
         if est_eviter_trous_active(options):
             analyser_trous_groupes(edt_json, cours)
+        if est_ordre_cm_td_tp_active(options):
+            analyser_ordre_cm_td_tp(edt_json, cours)
     else:
         # Aucune solution : chaque cours à placer reçoit son diagnostic
         fixed_course_ids = modele.fixed_course_ids

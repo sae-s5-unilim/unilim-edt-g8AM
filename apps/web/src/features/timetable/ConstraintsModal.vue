@@ -37,24 +37,52 @@ const loading = ref(false);
 const preferences = computed(() => constraints.value.filter((c) => c.preference));
 const warning = computed(() => heavyConstraintsWarning(selectedConstraints.value));
 
-onMounted(async () => {
+const initialized = ref(false);
+
+const loadConstraints = async () => {
   try {
     loading.value = true;
-    const response = await api.get<Constraint[]>('/generation/constraints');
+    const response = await api.get<Constraint[]>('/generation/constraints', {
+      cache: false,
+      forceRefresh: true,
+    });
     constraints.value = response.data;
 
-    // Initialize selectedConstraints with the preferences that are enabled by default
-    selectedConstraints.value = new Set(
-      response.data
-        .filter((c) => c.preference && c.enabled && !disabledReason(c.id))
-        .map((c) => c.id),
-    );
+    // Initialize selectedConstraints on first load with the preferences that are enabled by default
+    if (!initialized.value) {
+      selectedConstraints.value = new Set(
+        response.data
+          .filter((c) => c.preference && c.enabled && !disabledReason(c.id))
+          .map((c) => c.id),
+      );
+      initialized.value = true;
+    } else {
+      // Ensure any newly added preference that is enabled by default is also checked if not present
+      for (const c of response.data) {
+        if (c.preference && c.enabled && !disabledReason(c.id) && !selectedConstraints.value.has(c.id) && !constraints.value.some((old) => old.id === c.id)) {
+          selectedConstraints.value.add(c.id);
+        }
+      }
+    }
   } catch (error) {
     console.error('Erreur lors du chargement des contraintes:', error);
   } finally {
     loading.value = false;
   }
+};
+
+onMounted(() => {
+  void loadConstraints();
 });
+
+watch(
+  () => props.show,
+  (visible) => {
+    if (visible) {
+      void loadConstraints();
+    }
+  },
+);
 
 // Une contrainte qui devient indisponible est décochée ; redevenue disponible, elle reprend sa
 // valeur par défaut.

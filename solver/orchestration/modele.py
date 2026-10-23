@@ -56,6 +56,7 @@ class Penalites:
     changement_salle_groupe: List[Any] = field(default_factory=list)
     regularite: List[cp_model.IntVar] = field(default_factory=list)
     trous_groupes: List[Any] = field(default_factory=list)
+    cm_avant_td_tp: List[Any] = field(default_factory=list)
 
 
 @dataclass
