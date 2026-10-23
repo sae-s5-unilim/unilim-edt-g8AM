@@ -1465,8 +1465,6 @@ async function performGeneration(constraints: string[]) {
         items: allErrors,
       };
     }
-
-    await loadEventsForSelection();
   } catch (error) {
     generateError.value = {
       count: 1,
@@ -1475,6 +1473,9 @@ async function performGeneration(constraints: string[]) {
   } finally {
     generating.value = false;
     regenerating.value = false;
+    // Quelle que soit l'issue (erreur, délai dépassé, rien de placé), le solveur a pu écrire des
+    // cours en attente : les badges et la liste doivent être relus (#375).
+    await loadEventsForSelection();
   }
 }
 
