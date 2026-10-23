@@ -34,6 +34,8 @@ export interface CacheRule {
 export const DEFAULT_CACHE_RULES: CacheRule[] = [
   // Données de configuration et référentiels stables
   { pattern: /^\/labels(\/|$|\?)/, ttl: 15 * 60 * 1000, persist: true },
+  // Le service suit les cours placés : jamais gardé (il passerait sinon par la règle /years).
+  { pattern: /^\/years\/\d+\/service(\/|$|\?)/, ttl: 0 },
   { pattern: /^\/years(\/|$|\?)/, ttl: 15 * 60 * 1000, persist: true },
   { pattern: /^\/course-type-styles(\/|$|\?)/, ttl: 30 * 60 * 1000, persist: true },
   { pattern: /^\/roles(\/|$|\?)/, ttl: 30 * 60 * 1000, persist: true },

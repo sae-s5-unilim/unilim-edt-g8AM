@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   formatHours,
   progressPercent,
+  serviceSummary,
   serviceTotals,
   teachingCode,
   visibleTeachers,
+  weekRanges,
+  weekRows,
 } from './serviceRows';
 
 const teacher = (over: Partial<TeacherYearService>): TeacherYearService => ({
@@ -95,5 +98,54 @@ describe('formatHours', () => {
   it('écrit les heures à la française', () => {
     expect(formatHours(4.5)).toBe('4,5');
     expect(formatHours(12)).toBe('12');
+  });
+});
+
+describe('weekRows et serviceSummary', () => {
+  const yearWeeks = [1, 2, 3].map((n) => ({ weekId: 10 + n, weekNumber: n, weekName: `S${n}` }));
+  const week = (n: number, eq: number) => ({
+    weekId: 10 + n,
+    weekNumber: n,
+    weekName: `S${n}`,
+    hours: { CM: 0, TD: eq, TP: 0, SAE: 0, total: eq, equivalentTd: eq },
+    teachings: [{ teachingId: 1, equivalentTd: eq }],
+  });
+
+  it('garde toutes les semaines, cumule, et repère la semaine du dépassement', () => {
+    const t = teacher({
+      dueHours: 5,
+      serviceEquivalentTd: 8,
+      extraHours: 3,
+      weeks: [week(1, 4), week(3, 4)],
+    });
+    const rows = weekRows(t, yearWeeks);
+    expect(rows.map((r) => [r.weekNumber, r.equivalentTd, r.cumulative, r.crossesDue])).toEqual([
+      [1, 4, 4, false],
+      [2, 0, 4, false],
+      [3, 4, 8, true],
+    ]);
+    expect(serviceSummary(t, rows)).toBe(
+      'Dépassement de 3 h par rapport au service dû, atteint en semaine 3 : heures complémentaires.',
+    );
+  });
+
+  it('dit ce qui reste, ou qu’il n’y a pas de service dû', () => {
+    const inside = teacher({ dueHours: 192, serviceEquivalentTd: 100.5, extraHours: 0 });
+    expect(serviceSummary(inside, [])).toBe('Dans le service dû : reste 91,5 h équivalent TD.');
+    const contractor = teacher({
+      status: 'CONTRACTOR',
+      dueHours: null,
+      serviceEquivalentTd: 12,
+      extraHours: null,
+    });
+    expect(serviceSummary(contractor, [])).toBe('Pas de service dû : 12 h équivalent TD faites.');
+  });
+});
+
+describe('weekRanges', () => {
+  it('regroupe les semaines qui se suivent', () => {
+    expect(weekRanges([2, 5, 6, 7, 8, 38])).toBe('2, 5 à 8, 38');
+    expect(weekRanges([3, 4])).toBe('3, 4');
+    expect(weekRanges([])).toBe('');
   });
 });

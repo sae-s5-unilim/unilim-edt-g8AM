@@ -220,9 +220,9 @@ describe('GET /years/:yearId/service', () => {
     expect(t1.teachings.find((t) => t.teachingId === teaching2)?.planned).toEqual([
       { courseType: 'TD', hours: 12 },
     ]);
-    expect(t1.teachings.find((t) => t.teachingId === teaching1)?.otherTeacherIds).toEqual([
-      teacher2,
-    ]);
+    expect(
+      t1.teachings.find((t) => t.teachingId === teaching1)?.otherTeachers.map((t) => t.teacherId),
+    ).toEqual([teacher2]);
     expect(t1.weeks.map((w) => [w.weekNumber, w.hours.equivalentTd])).toEqual([
       [1, 3],
       [2, 1.5],

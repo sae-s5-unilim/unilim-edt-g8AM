@@ -92,7 +92,7 @@ describe('buildYearService', () => {
     const byId = new Map(result.teachers.map((t) => [t.teacherId, t]));
     expect(byId.get(1)?.hours.total).toBe(2);
     expect(byId.get(2)?.hours.total).toBe(2);
-    expect(byId.get(1)?.teachings[0]?.otherTeacherIds).toEqual([2]);
+    expect(byId.get(1)?.teachings[0]?.otherTeachers.map((t) => t.lastName)).toEqual(['Dumont']);
     expect(result.teachers.map((t) => t.lastName)).toEqual(['Dumont', 'Lenoir']);
   });
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import type { TeacherStatus, TeacherYearService, YearService } from '@unilim-edt/shared';
 import MainLayout from '@/layouts/MainLayout.vue';
 import { useYearsStore } from '@/stores/yearsStore';
 import { useServiceHoursService } from '@/services/serviceHoursService';
+import TeacherServiceDrawer from '@/features/service/TeacherServiceDrawer.vue';
 import {
   STATUS_LABELS,
   formatHours,
@@ -17,8 +18,7 @@ import {
 
 /**
  * Page Service (#385) : où en est chaque enseignant par rapport à son service dû, et sur quelles
- * ressources il intervient. Le détail, la vue par semaine et le filtre par ressource viennent
- * avec #386, #387 et #388.
+ * ressources il intervient. Un clic sur un enseignant ouvre son détail (#386).
  */
 const yearsStore = useYearsStore();
 const serviceHours = useServiceHoursService();
@@ -35,6 +35,26 @@ const sortKey = ref<SortKey>('progress');
 const sortDirection = ref<1 | -1>(-1);
 
 const statusOptions = Object.entries(STATUS_LABELS) as [TeacherStatus, string][];
+
+/** Enseignant dont le détail est ouvert, et l'onglet à montrer. */
+const selectedId = ref<number | null>(null);
+const detailTab = ref<'teachings' | 'weeks'>('teachings');
+const selected = computed(
+  () => data.value?.teachers.find((t) => t.teacherId === selectedId.value) ?? null,
+);
+const yearName = computed(() => years.value.find((y) => y.id === yearId.value)?.name ?? '');
+
+function openDetail(teacherId: number, tab: 'teachings' | 'weeks' = 'teachings'): void {
+  detailTab.value = tab;
+  selectedId.value = teacherId;
+}
+async function closeDetail(): Promise<void> {
+  const id = selectedId.value;
+  selectedId.value = null;
+  await nextTick();
+  // Le focus revient sur l'enseignant d'où l'on venait.
+  document.querySelector<HTMLButtonElement>(`[data-teacher-id="${id}"]`)?.focus();
+}
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -239,11 +259,22 @@ function gaugeClass(teacher: TeacherYearService): string {
                   Aucun enseignant ne correspond.
                 </td>
               </tr>
-              <tr v-for="teacher in teachers" :key="teacher.teacherId" class="hover:bg-gray-50">
+              <tr
+                v-for="teacher in teachers"
+                :key="teacher.teacherId"
+                class="cursor-pointer hover:bg-gray-50"
+                @click="openDetail(teacher.teacherId)"
+              >
                 <td class="px-3 py-2 whitespace-nowrap">
-                  <span class="font-semibold text-gray-900"
-                    >{{ teacher.firstName }} {{ teacher.lastName }}</span
+                  <button
+                    type="button"
+                    class="font-semibold text-gray-900 underline-offset-2 hover:underline"
+                    :data-teacher-id="teacher.teacherId"
+                    :aria-label="`Détail du service de ${teacher.firstName} ${teacher.lastName}`"
+                    @click.stop="openDetail(teacher.teacherId)"
                   >
+                    {{ teacher.firstName }} {{ teacher.lastName }}
+                  </button>
                   <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">{{
                     teacher.acronym
                   }}</span>
@@ -319,6 +350,14 @@ function gaugeClass(teacher: TeacherYearService): string {
           </table>
         </div>
       </template>
+      <TeacherServiceDrawer
+        v-if="selected && data"
+        :teacher="selected"
+        :year-weeks="data.weeks"
+        :year-name="yearName"
+        :initial-tab="detailTab"
+        @close="closeDetail"
+      />
     </div>
   </MainLayout>
 </template>
