@@ -62,9 +62,11 @@ sont toujours appliquées et ne se désactivent pas.
 
 Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), **seules les
 préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
-sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). La fenêtre
-avertit quand « Même salle pour un enseignant » et « Même salle pour un groupe » sont cochées
-ensemble : la génération peut être bien plus longue, voire ne pas aboutir.
+sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). Les deux
+préférences « Même salle pour un enseignant » et « Même salle pour un groupe » sont **incompatibles** :
+cocher l'une grise l'autre avec la raison (la génération avec les deux prend un temps démesuré, souvent
+sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`). Seule la fenêtre
+l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
 
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;
