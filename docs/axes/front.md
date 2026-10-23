@@ -43,6 +43,8 @@ gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
 par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
 le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
 des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
+Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
+d'un enseignant garde toujours tout son service (réponse sans filtre).
 L'API la réserve à `ADMIN` et `SUPERVISOR` ; le menu ne la montre qu'à l'administrateur (#389 pour
 la vue d'un enseignant). Règle de calcul (#383) : voir `docs/axes/calendrier-edt.md`.
 
