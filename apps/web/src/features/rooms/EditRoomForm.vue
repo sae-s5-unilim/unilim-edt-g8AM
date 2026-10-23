@@ -145,7 +145,9 @@ const handleEdit = () => {
 
   resetError();
 
-  const conflict = validateAvailabilitiesList(availabilities.value.map(fromLegacyAvailability));
+  const conflict = validateAvailabilitiesList(
+    availabilities.value.map((a) => ({ ...fromLegacyAvailability(a), weekIds: a.week_ids })),
+  );
   if (conflict) {
     setError(new Error(conflict.reason));
     return;
