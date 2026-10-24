@@ -7,6 +7,7 @@ import {
   type TimetableEntry,
   type UpdateTimetableEntry,
   type WaitingCounts,
+  courseTypeSchema,
 } from '@unilim-edt/shared';
 import {
   type AvailabilityRule,
@@ -17,7 +18,6 @@ import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { Weekday } from '../../generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
-import { courseTypeSchema } from '@unilim-edt/shared';
 
 const ENTRY_INCLUDE = {
   teaching: { select: { id: true, title: true, apogeeCode: true } },
@@ -218,15 +218,22 @@ export class TimetableService {
 
     assertDurationOnGrid(input.durationMinutes);
 
-    if (courseTypeSchema.enum.CM == input.courseType && (input.subgroupId != null || input.groupId != null)) {
+    const goupIsDefine = input.groupId == null;
+    const subgoupIsDefine = input.subgroupId == null;
+
+    if (courseTypeSchema.enum.CM === input.courseType && (!goupIsDefine || !subgoupIsDefine)) {
       throw new BadRequestException(
-        `On ne peut pas attribuer un cours CM à un groupe ou à un sous-groupe.`,
+        'On ne peut pas attribuer un cours CM à un groupe ou à un sous-groupe.',
       );
     }
 
-    if (courseTypeSchema.enum.TD == input.courseType && input.subgroupId != null) {
+    if (courseTypeSchema.enum.TD === input.courseType && !subgoupIsDefine) {
+      throw new BadRequestException('On ne peut pas attribuer un cours TD à un sous-groupe.');
+    }
+
+    if (courseTypeSchema.enum.TP === input.courseType && !subgoupIsDefine) {
       throw new BadRequestException(
-        `On ne peut pas attribuer un cours TD à un sous-groupe.`,
+        'On ne peut pas attribuer un cours TP à une promotion ou à un groupe.',
       );
     }
 
@@ -714,7 +721,11 @@ function assertDurationOnGrid(durationMinutes: number): void {
 }
 
 /** Refuse un créneau hors de la grille ou qui enfreint une règle, une phrase par règle dans `details`. */
-function assertPlacementAllowed(context: PlacementContext, weekday: Weekday, startTime: Date): void {
+function assertPlacementAllowed(
+  context: PlacementContext,
+  weekday: Weekday,
+  startTime: Date,
+): void {
   const startMinutes = toMinutes(startTime);
   // La grille avance par demi-heure : un autre horaire n'y figure pas
   if (startMinutes % SLOT_MINUTES) {

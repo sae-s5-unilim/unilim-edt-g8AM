@@ -11,9 +11,9 @@ import { usePromotionService } from '@/services/groups/promotionService';
 import { Teaching } from '@/types/models/teachings';
 import { Period } from '@/types/models/periods';
 import TeachingSearchSelect from './TeachingSearchSelect.vue';
-import { Teacher } from '@/types/models/teachers.js';
+import { type Teacher } from '@/types/models/teachers.js';
 import { useGroupService } from '@/services/groups/groupService.js';
-import { Group } from '@/types/models/groups.js';
+import { type Subgroup, type Group } from '@/types/models/groups.js';
 import { useSubgroupService } from '@/services/groups/subgroupService.js';
 import { courseTypeSchema } from '@unilim-edt/shared';
 
@@ -62,13 +62,13 @@ const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
 const teachersLoading = ref(false);
 const teachersError = ref<string | null>(null);
 const teacherIdToAdd = ref<number | ''>('');
-  
+
 const subgroupIdToAdd = ref<number | ''>('');
 const subgroupOptions = ref<Array<{ id: number; name: string }>>([]);
 const subgroupsLoading = ref(false);
 
-const groupAndSubgroupOptions = ref<Array<{ id: number; name: string, subgroup: Group[] }>>([]);
-const groupOrSubgroupIdToAdd = ref<{ id: number; isGroup: boolean} | ''>('');
+const groupAndSubgroupOptions = ref<Array<{ id: number; name: string; subgroup: Subgroup[] }>>([]);
+const groupOrSubgroupIdToAdd = ref<{ id: number; isGroup: boolean } | ''>('');
 const groupsAndSubgroupsLoading = ref(false);
 
 const timeError = ref<string | null>(null);
@@ -187,11 +187,11 @@ const fetchGroupAndSubgroupOptions = async (forceRefresh = false) => {
       .then((groups: Group[]) => {
         groupAndSubgroupOptions.value = Array.isArray(groups)
           ? groups.map((group: Group) => ({
-            id: group.id,
-            name: group.name,
-            subgroup: group.subgroups ?? []
-          }))
-          : []
+              id: group.id,
+              name: group.name,
+              subgroup: group.subgroups ?? [],
+            }))
+          : [];
       })
       .catch((error: unknown) => {
         console.error('Impossible de charger les groupes', error);
@@ -207,14 +207,19 @@ const fetchSubgroupOptions = async (forceRefresh = false) => {
   subgroupsLoading.value = true;
   try {
     await subgroupService
-      .getSubgroups(popupData.value?.groupId, popupData.value?.promotionId, popupData.value?.yearId, forceRefresh)
+      .getSubgroups(
+        popupData.value?.groupId,
+        popupData.value?.promotionId,
+        popupData.value?.yearId,
+        forceRefresh,
+      )
       .then((subgroups: Group[]) => {
         subgroupOptions.value = Array.isArray(subgroups)
           ? subgroups.map((group: Group) => ({
-            id: group.id,
-            name: group.name
-          }))
-          : []
+              id: group.id,
+              name: group.name,
+            }))
+          : [];
       })
       .catch((error: unknown) => {
         console.error('Impossible de charger les sous-groupes', error);
@@ -239,9 +244,14 @@ const availableRoomOptions = computed(() => {
 
 const slotTypesOptions = computed(() => {
   if (popupData.value?.subgroupId) return [courseTypeSchema.enum.TP, courseTypeSchema.enum.SAE];
-  if (popupData.value?.groupId) return [courseTypeSchema.enum.TD, courseTypeSchema.enum.TP, courseTypeSchema.enum.SAE];
+  if (popupData.value?.groupId)
+    return [courseTypeSchema.enum.TD, courseTypeSchema.enum.TP, courseTypeSchema.enum.SAE];
 
   return slotTypes;
+});
+
+const slotTypeIsSAE = computed(() => {
+  return selectedType.value === courseTypeSchema.enum.SAE;
 });
 
 const handleAddRoom = () => {
@@ -315,7 +325,7 @@ watch(
     groupAndSubgroupOptions.value = [];
     subgroupOptions.value = [];
     if (promotionId) fetchPeriods(promotionId);
-    
+
     const groupId = popupData.value?.groupId;
     const subgroupId = popupData.value?.subgroupId;
     if (promotionId && !groupId && !subgroupId) void fetchGroupAndSubgroupOptions();
@@ -386,14 +396,22 @@ const createSlot = async () => {
     return;
   }
 
-  const groupId = (groupOrSubgroupIdToAdd.value !== '' && groupOrSubgroupIdToAdd.value.isGroup) ? groupOrSubgroupIdToAdd.value.id : null;
-  const subgroupId = (groupOrSubgroupIdToAdd.value !== '' && !groupOrSubgroupIdToAdd.value.isGroup) ? groupOrSubgroupIdToAdd.value.id : null;
-  
+  const groupId =
+    groupOrSubgroupIdToAdd.value !== '' && groupOrSubgroupIdToAdd.value.isGroup
+      ? groupOrSubgroupIdToAdd.value.id
+      : null;
+  const subgroupId =
+    groupOrSubgroupIdToAdd.value !== '' && !groupOrSubgroupIdToAdd.value.isGroup
+      ? groupOrSubgroupIdToAdd.value.id
+      : subgroupIdToAdd.value !== ''
+        ? subgroupIdToAdd.value
+        : null;
+
   try {
     const payload = {
       promotionId: popupData.value.promotionId,
-      groupId: groupId ?? popupData.value.groupId ?? null,
-      subgroupId: subgroupId ?? popupData.value.subgroupId ?? null,
+      groupId: groupId,
+      subgroupId: subgroupId,
       teachingId: selectedTeachingId.value,
       durationMinutes: duration.value,
       courseType: selectedType.value,
@@ -436,7 +454,9 @@ const createSlot = async () => {
         <!-- Sélectionner un groupe/sous-groupe -->
         <div v-if="showGroupAndSubgroupSelect" class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700">{{ groupAndSubgroupOptions.length ? 'Groupe / Sous-groupe' : 'Sous-groupe'}}</label>
+            <label class="block text-sm font-medium text-gray-700"
+              >{{ groupAndSubgroupOptions.length ? 'Groupe / Sous-groupe' : 'Sous-groupe' }}
+            </label>
           </div>
 
           <div class="flex flex-col gap-2 w-full">
@@ -446,29 +466,29 @@ const createSlot = async () => {
               name="group_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="groupsAndSubgroupsLoading"
-              required
+              :required="!slotTypeIsSAE ? true : undefined"
             >
-              <option value="" disabled selected>
-                {{ groupsAndSubgroupsLoading ? 'Chargement...' : 'Sélectionner un groupe/sous-groupe' }}
+              <option value="" :disabled="!slotTypeIsSAE ? true : undefined">
+                {{
+                  slotTypeIsSAE
+                    ? 'Toute la promomotion'
+                    : groupsAndSubgroupsLoading
+                      ? 'Chargement...'
+                      : 'Sélectionner un groupe/sous-groupe'
+                }}
               </option>
-              <div
-                v-for="group in groupAndSubgroupOptions"
-                :key="group.id"
-                :value="group.id"
-              >
-                <option 
-                  :key="group.id"
-                  :value="{id: group.id, isGroup:true}">
+              <template v-for="group in groupAndSubgroupOptions" :key="group.id">
+                <option :value="{ id: group.id, isGroup: true }">
                   {{ group.name }}
                 </option>
                 <option
                   v-for="subgroup in group.subgroup"
                   :key="subgroup.id"
-                  :value="{id: subgroup.id, isGroup:false}"
+                  :value="{ id: subgroup.id, isGroup: false }"
                 >
                   {{ subgroup.name }}
                 </option>
-              </div>
+              </template>
             </select>
             <select
               v-if="subgroupOptions.length"
@@ -476,16 +496,18 @@ const createSlot = async () => {
               name="subgroup_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="subgroupsLoading"
-              required
+              :required="!slotTypeIsSAE ? true : undefined"
             >
-              <option value="" disabled selected>
-                {{ subgroupsLoading ? 'Chargement...' : 'Sélectionner un sous-groupe' }}
+              <option value="" :disabled="!slotTypeIsSAE ? true : undefined">
+                {{
+                  slotTypeIsSAE
+                    ? 'Tout le groupe'
+                    : subgroupsLoading
+                      ? 'Chargement...'
+                      : 'Sélectionner un sous-groupe'
+                }}
               </option>
-              <option
-                v-for="subgroup in subgroupOptions"
-                :key="subgroup.id"
-                :value="subgroup.id"
-              >
+              <option v-for="subgroup in subgroupOptions" :key="subgroup.id" :value="subgroup.id">
                 {{ subgroup.name }}
               </option>
             </select>
