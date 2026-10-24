@@ -71,8 +71,6 @@ const groupAndSubgroupOptions = ref<Array<{ id: number; name: string; subgroup: 
 const groupOrSubgroupIdToAdd = ref<{ id: number; isGroup: boolean } | ''>('');
 const groupsAndSubgroupsLoading = ref(false);
 
-const slotTypeIsSAE = ref(false);
-
 const timeError = ref<string | null>(null);
 const createSlotError = ref<string | null>(null);
 
@@ -112,7 +110,6 @@ const resetForm = () => {
   teacherIdToAdd.value = '';
   groupOrSubgroupIdToAdd.value = '';
   subgroupIdToAdd.value = '';
-  slotTypeIsSAE.value = false;
 };
 
 const fetchTeachings = async () => {
@@ -205,30 +202,26 @@ const fetchGroupAndSubgroupOptions = async (forceRefresh = false) => {
 
 const fetchSubgroupOptions = async (forceRefresh = false) => {
   subgroupsLoading.value = true;
-  try {
-    await subgroupService
-      .getSubgroups(
-        popupData.value?.groupId,
-        popupData.value?.promotionId,
-        popupData.value?.yearId,
-        forceRefresh,
-      )
-      .then((subgroups: Group[]) => {
-        subgroupOptions.value = Array.isArray(subgroups)
-          ? subgroups.map((group: Group) => ({
-              id: group.id,
-              name: group.name,
-            }))
-          : [];
-      })
-      .catch((error: unknown) => {
-        console.error('Impossible de charger les sous-groupes', error);
-      });
-  } catch (error) {
-    console.error('Erreur lors du chargement des sous-groupes:', error);
-  } finally {
-    subgroupsLoading.value = false;
-  }
+  await subgroupService
+    .getSubgroups(
+      popupData.value?.groupId,
+      popupData.value?.promotionId,
+      popupData.value?.yearId,
+      forceRefresh,
+    )
+    .then((subgroups: Group[]) => {
+      subgroupOptions.value = Array.isArray(subgroups)
+        ? subgroups.map((group: Group) => ({
+            id: group.id,
+            name: group.name,
+          }))
+        : [];
+    })
+    .catch((error: unknown) => {
+      console.error('Erreur lors du chargement des sous-groupes:', error);
+    });
+
+  subgroupsLoading.value = false;
 };
 
 const selectedRoomsDetails = computed(() => {
@@ -250,9 +243,15 @@ const slotTypesOptions = computed(() => {
   return slotTypes;
 });
 
-const selectedTypeChanged = () => {
-  slotTypeIsSAE.value = selectedType.value === courseTypeSchema.enum.SAE;
+const slotTypeIsSAE = computed(() => {
+  return selectedType.value === courseTypeSchema.enum.SAE;
+});
 
+// Vue d'une promotion : un TD vise un groupe, un TP vise un sous-groupe
+const groupOptionDisabled = computed(() => selectedType.value === courseTypeSchema.enum.TP);
+const subgroupOptionDisabled = computed(() => selectedType.value === courseTypeSchema.enum.TD);
+
+const selectedTypeChanged = () => {
   if (selectedType.value === courseTypeSchema.enum.CM) {
     groupOrSubgroupIdToAdd.value = '';
     subgroupIdToAdd.value = '';
@@ -260,6 +259,16 @@ const selectedTypeChanged = () => {
 
   if (selectedType.value === courseTypeSchema.enum.TD) {
     subgroupIdToAdd.value = '';
+  }
+
+  // Une sélection qui ne correspond plus au type serait envoyée sans être visible
+  const selection = groupOrSubgroupIdToAdd.value;
+  if (
+    selection !== '' &&
+    ((groupOptionDisabled.value && selection.isGroup) ||
+      (subgroupOptionDisabled.value && !selection.isGroup))
+  ) {
+    groupOrSubgroupIdToAdd.value = '';
   }
 }
 
@@ -353,7 +362,7 @@ watch(
   { immediate: true },
 );
 
-// Quand on selectionne qu'un sous-groupe, il n'y a aucun choix (groupe ou sous-groupe) à faire
+// Sur la vue d'un sous-groupe, il n'y a pas de groupe ni de sous-groupe à choisir
 watch(
   () => popupData.value?.subgroupId,
   () => {
@@ -478,25 +487,30 @@ const createSlot = async () => {
               name="group_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="groupsAndSubgroupsLoading"
-              :required="!slotTypeIsSAE ? true : undefined"
+              :required="!slotTypeIsSAE"
             >
-              <option value="" :disabled="!slotTypeIsSAE ? true : undefined">
+              <option value="" :disabled="!slotTypeIsSAE">
                 {{
                   slotTypeIsSAE
-                    ? 'Toute la promomotion'
+                    ? 'Toute la promotion'
                     : groupsAndSubgroupsLoading
                       ? 'Chargement...'
-                      : 'Sélectionner un groupe/sous-groupe'
+                      : groupOptionDisabled
+                        ? 'Sélectionner un sous-groupe'
+                        : subgroupOptionDisabled
+                          ? 'Sélectionner un groupe'
+                          : 'Sélectionner un groupe/sous-groupe'
                 }}
               </option>
               <template v-for="group in groupAndSubgroupOptions" :key="group.id">
-                <option :value="{ id: group.id, isGroup: true }">
+                <option :value="{ id: group.id, isGroup: true }" :disabled="groupOptionDisabled">
                   {{ group.name }}
                 </option>
                 <option
                   v-for="subgroup in group.subgroup"
                   :key="subgroup.id"
                   :value="{ id: subgroup.id, isGroup: false }"
+                  :disabled="subgroupOptionDisabled"
                 >
                   {{ subgroup.name }}
                 </option>
@@ -508,9 +522,9 @@ const createSlot = async () => {
               name="subgroup_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="subgroupsLoading"
-              :required="!slotTypeIsSAE ? true : undefined"
+              :required="!slotTypeIsSAE"
             >
-              <option value="" :disabled="!slotTypeIsSAE ? true : undefined">
+              <option value="" :disabled="!slotTypeIsSAE">
                 {{
                   slotTypeIsSAE
                     ? 'Tout le groupe'
