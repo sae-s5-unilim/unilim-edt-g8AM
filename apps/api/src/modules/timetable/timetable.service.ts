@@ -229,7 +229,7 @@ export class TimetableService {
 
     if (courseTypeSchema.enum.TD === input.courseType && !groupIsDefine) {
       throw new BadRequestException(
-        'On ne peut pas attribuer un cours TD à une promotion ou à un sous-groupe.'
+        'On ne peut pas attribuer un cours TD à une promotion ou à un sous-groupe.',
       );
     }
 

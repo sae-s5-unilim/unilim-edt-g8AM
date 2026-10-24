@@ -341,9 +341,9 @@ describe('TimetableService', () => {
       await expect(service.create(10, newEntry({ groupId: null }))).rejects.toThrow(
         BadRequestException,
       );
-      await expect(
-        service.create(10, newEntry({ groupId: null, subgroupId: 6 })),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.create(10, newEntry({ groupId: null, subgroupId: 6 }))).rejects.toThrow(
+        BadRequestException,
+      );
       expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
     });
 
@@ -361,7 +361,10 @@ describe('TimetableService', () => {
       prisma.group.findUniqueOrThrow.mockResolvedValue({ promotionId: 9 });
       await expect(service.create(10, newEntry())).rejects.toThrow(BadRequestException);
 
-      prisma.subgroup.findUniqueOrThrow.mockResolvedValue({ groupId: 2, group: { promotionId: 9 } });
+      prisma.subgroup.findUniqueOrThrow.mockResolvedValue({
+        groupId: 2,
+        group: { promotionId: 9 },
+      });
       await expect(
         service.create(10, newEntry({ courseType: 'TP', groupId: null, subgroupId: 6 })),
       ).rejects.toThrow(BadRequestException);
@@ -377,9 +380,8 @@ describe('TimetableService', () => {
     it('accepte un cours posé sur un créneau libre, sans écarter de cours de la semaine', async () => {
       await service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:00' }));
       // Le cours n'existe pas encore : aucun identifiant n'est exclu de la comparaison
-      expect(prisma.timetableEntry.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: expect.not.objectContaining({ id: expect.anything() }) }),
-      );
+      const [query] = prisma.timetableEntry.findMany.mock.calls[0] as [{ where: object }];
+      expect(query.where).not.toHaveProperty('id');
       expect(prisma.timetableEntry.create).toHaveBeenCalled();
     });
 

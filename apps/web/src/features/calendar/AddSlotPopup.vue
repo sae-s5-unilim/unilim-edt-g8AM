@@ -181,7 +181,7 @@ const fetchPeriods = (promotionId: number, forceRefresh = false) => {
 
 const fetchGroupAndSubgroupOptions = async (forceRefresh = false) => {
   groupsAndSubgroupsLoading.value = true;
-  
+
   await groupService
     .getGroups(popupData.value?.promotionId, popupData.value?.yearId, forceRefresh)
     .then((groups: Group[]) => {
@@ -270,7 +270,7 @@ const selectedTypeChanged = () => {
   ) {
     groupOrSubgroupIdToAdd.value = '';
   }
-}
+};
 
 const handleAddRoom = () => {
   if (roomIdToAdd.value === '' || roomIdToAdd.value === null) {
@@ -548,7 +548,7 @@ const createSlot = async () => {
             name="type"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
             @change="selectedTypeChanged()"
-            >
+          >
             <option v-for="type in slotTypesOptions" :key="type" :value="type">
               {{ type }}
             </option>
