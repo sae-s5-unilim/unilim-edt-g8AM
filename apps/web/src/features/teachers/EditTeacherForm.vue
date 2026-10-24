@@ -16,8 +16,9 @@ import {
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
 import { useErrorMessage } from '@/composables/useErrorMessage';
-import { validateAvailabilitiesList } from '@unilim-edt/shared';
+import { validateAvailabilitiesList, type Week } from '@unilim-edt/shared';
 import { fromLegacyAvailability } from '@/services/adapters';
+import { api } from '@/api/client';
 
 const props = defineProps<{
   teacher: Teacher;
@@ -51,7 +52,7 @@ const availabilities = ref<TeacherAvailabilityInput[]>(
     available_to: a.available_to,
     week_id: a.week_id,
     week_ids: a.week_ids,
-    is_recurring: a.is_recurring ?? false,
+    is_recurring: a.is_recurring ?? a.week_id === null,
     kind: a.kind ?? 'UNAVAILABLE',
     nature: a.nature ?? 'STRICT',
     series_id: a.series_id ?? null,
@@ -60,7 +61,19 @@ const availabilities = ref<TeacherAvailabilityInput[]>(
 
 const weekOptions = ref<SelectOption[]>([]);
 
-onMounted(() => {
+onMounted(async () => {
+  try {
+    const { data } = await api.get<Week[]>(`/years/${props.yearId}/weeks`);
+    if (data?.length) {
+      weekOptions.value = data.map((w) => ({
+        label: `Semaine ${w.number}`,
+        value: w.id,
+      }));
+      return;
+    }
+  } catch {
+    // Repli sur 52 semaines si le chargement échoue
+  }
   weekOptions.value = Array.from({ length: 52 }, (_, i) => ({
     label: `Semaine ${i + 1}`,
     value: i + 1,
@@ -97,7 +110,7 @@ watch(
         available_to: a.available_to,
         week_id: a.week_id,
         week_ids: a.week_ids,
-        is_recurring: a.is_recurring ?? false,
+        is_recurring: a.is_recurring ?? a.week_id === null,
         kind: a.kind ?? 'UNAVAILABLE',
         nature: a.nature ?? 'STRICT',
         series_id: a.series_id ?? null,
@@ -152,7 +165,9 @@ watch(selectedStatus, (value) => {
 const handleEdit = async () => {
   resetError();
   try {
-    const conflict = validateAvailabilitiesList(availabilities.value.map(fromLegacyAvailability));
+    const conflict = validateAvailabilitiesList(
+      availabilities.value.map((a) => ({ ...fromLegacyAvailability(a), weekIds: a.week_ids })),
+    );
     if (conflict) {
       setError(new Error(conflict.reason));
       return;

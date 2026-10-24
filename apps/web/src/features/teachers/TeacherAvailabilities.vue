@@ -276,7 +276,9 @@ const toggleRecurring = (index: number) => {
     availability.week_id = (props.weeks[0]?.value as number) ?? null;
   }
 
-  emitUpdate();
+  if (editingIndex.value !== index) {
+    emitUpdate();
+  }
 };
 
 const submitAvailability = (isRecurring: boolean) => {
@@ -308,15 +310,23 @@ const submitAvailability = (isRecurring: boolean) => {
   }
 
   // Vérification de conflits pour chacun des jours sélectionnés
+  const candidateWeekIds = current.is_recurring
+    ? selectedWeeks.value.length > 0
+      ? [...selectedWeeks.value]
+      : undefined
+    : undefined;
   const otherIntervals = localAvailabilities.value
     .filter((_, idx) => idx !== editingIndex.value)
-    .map(fromLegacyAvailability);
+    .map((a) => ({ ...fromLegacyAvailability(a), weekIds: a.week_ids }));
 
   for (const d of daysToApply) {
-    const candidateItem = fromLegacyAvailability({
-      ...current,
-      day_id_enum: d,
-    });
+    const candidateItem = {
+      ...fromLegacyAvailability({
+        ...current,
+        day_id_enum: d,
+      }),
+      weekIds: candidateWeekIds,
+    };
     const conflict = findAvailabilityConflict(candidateItem, otherIntervals);
     if (conflict) {
       hasErrorAvailability.value = true;
