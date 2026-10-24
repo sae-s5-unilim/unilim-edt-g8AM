@@ -112,6 +112,7 @@ const resetForm = () => {
   teacherIdToAdd.value = '';
   groupOrSubgroupIdToAdd.value = '';
   subgroupIdToAdd.value = '';
+  slotTypeIsSAE.value = false;
 };
 
 const fetchTeachings = async () => {
@@ -183,26 +184,23 @@ const fetchPeriods = (promotionId: number, forceRefresh = false) => {
 
 const fetchGroupAndSubgroupOptions = async (forceRefresh = false) => {
   groupsAndSubgroupsLoading.value = true;
-  try {
-    await groupService
-      .getGroups(popupData.value?.promotionId, popupData.value?.yearId, forceRefresh)
-      .then((groups: Group[]) => {
-        groupAndSubgroupOptions.value = Array.isArray(groups)
-          ? groups.map((group: Group) => ({
-              id: group.id,
-              name: group.name,
-              subgroup: group.subgroups ?? [],
-            }))
-          : [];
-      })
-      .catch((error: unknown) => {
-        console.error('Impossible de charger les groupes', error);
-      });
-  } catch (error) {
-    console.error('Erreur lors du chargement des groupes:', error);
-  } finally {
-    groupsAndSubgroupsLoading.value = false;
-  }
+  
+  await groupService
+    .getGroups(popupData.value?.promotionId, popupData.value?.yearId, forceRefresh)
+    .then((groups: Group[]) => {
+      groupAndSubgroupOptions.value = Array.isArray(groups)
+        ? groups.map((group: Group) => ({
+            id: group.id,
+            name: group.name,
+            subgroup: group.subgroups ?? [],
+          }))
+        : [];
+    })
+    .catch((error: unknown) => {
+      console.error('Erreur lors du chargement des groupes:', error);
+    });
+
+  groupsAndSubgroupsLoading.value = false;
 };
 
 const fetchSubgroupOptions = async (forceRefresh = false) => {
@@ -257,6 +255,10 @@ const selectedTypeChanged = () => {
 
   if (selectedType.value === courseTypeSchema.enum.CM) {
     groupOrSubgroupIdToAdd.value = '';
+    subgroupIdToAdd.value = '';
+  }
+
+  if (selectedType.value === courseTypeSchema.enum.TD) {
     subgroupIdToAdd.value = '';
   }
 }
@@ -351,7 +353,7 @@ watch(
   { immediate: true },
 );
 
-// on affiche rien
+// Quand on selectionne qu'un sous-groupe, il n'y a aucun choix (groupe ou sous-groupe) à faire
 watch(
   () => popupData.value?.subgroupId,
   () => {
@@ -403,15 +405,18 @@ const createSlot = async () => {
     return;
   }
 
-  const groupId =
-    groupOrSubgroupIdToAdd.value !== '' && groupOrSubgroupIdToAdd.value.isGroup
-      ? groupOrSubgroupIdToAdd.value.id
-      : null;
+  const selection = groupOrSubgroupIdToAdd.value;
   const subgroupId =
-    groupOrSubgroupIdToAdd.value !== '' && !groupOrSubgroupIdToAdd.value.isGroup
-      ? groupOrSubgroupIdToAdd.value.id
+    selection !== '' && !selection.isGroup
+      ? selection.id
       : subgroupIdToAdd.value !== ''
         ? subgroupIdToAdd.value
+        : (popupData.value.subgroupId ?? null);
+  const groupId =
+    selection !== '' && selection.isGroup
+      ? selection.id
+      : subgroupId === null
+        ? (popupData.value.groupId ?? null)
         : null;
 
   try {

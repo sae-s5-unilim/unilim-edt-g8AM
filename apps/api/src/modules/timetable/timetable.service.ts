@@ -218,20 +218,22 @@ export class TimetableService {
 
     assertDurationOnGrid(input.durationMinutes);
 
-    const goupIsDefine = input.groupId == null;
-    const subgoupIsDefine = input.subgroupId == null;
+    const groupIsDefine = input.groupId != null;
+    const subgroupIsDefine = input.subgroupId != null;
 
-    if (courseTypeSchema.enum.CM === input.courseType && (!goupIsDefine || !subgoupIsDefine)) {
+    if (courseTypeSchema.enum.CM === input.courseType && (groupIsDefine || subgroupIsDefine)) {
       throw new BadRequestException(
         'On ne peut pas attribuer un cours CM à un groupe ou à un sous-groupe.',
       );
     }
 
-    if (courseTypeSchema.enum.TD === input.courseType && !subgoupIsDefine) {
-      throw new BadRequestException('On ne peut pas attribuer un cours TD à un sous-groupe.');
+    if (courseTypeSchema.enum.TD === input.courseType && !groupIsDefine && subgroupIsDefine) {
+      throw new BadRequestException(
+        'On ne peut pas attribuer un cours TD à une promotion ou à un sous-groupe.'
+      );
     }
 
-    if (courseTypeSchema.enum.TP === input.courseType && !subgoupIsDefine) {
+    if (courseTypeSchema.enum.TP === input.courseType && groupIsDefine && !subgroupIsDefine) {
       throw new BadRequestException(
         'On ne peut pas attribuer un cours TP à une promotion ou à un groupe.',
       );
