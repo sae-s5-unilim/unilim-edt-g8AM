@@ -71,6 +71,8 @@ const groupAndSubgroupOptions = ref<Array<{ id: number; name: string; subgroup: 
 const groupOrSubgroupIdToAdd = ref<{ id: number; isGroup: boolean } | ''>('');
 const groupsAndSubgroupsLoading = ref(false);
 
+const slotTypeIsSAE = ref(false);
+
 const timeError = ref<string | null>(null);
 const createSlotError = ref<string | null>(null);
 
@@ -250,9 +252,14 @@ const slotTypesOptions = computed(() => {
   return slotTypes;
 });
 
-const slotTypeIsSAE = computed(() => {
-  return selectedType.value === courseTypeSchema.enum.SAE;
-});
+const selectedTypeChanged = () => {
+  slotTypeIsSAE.value = selectedType.value === courseTypeSchema.enum.SAE;
+
+  if (selectedType.value === courseTypeSchema.enum.CM) {
+    groupOrSubgroupIdToAdd.value = '';
+    subgroupIdToAdd.value = '';
+  }
+}
 
 const handleAddRoom = () => {
   if (roomIdToAdd.value === '' || roomIdToAdd.value === null) {
@@ -521,7 +528,8 @@ const createSlot = async () => {
             v-model="selectedType"
             name="type"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
-          >
+            @change="selectedTypeChanged()"
+            >
             <option v-for="type in slotTypesOptions" :key="type" :value="type">
               {{ type }}
             </option>
