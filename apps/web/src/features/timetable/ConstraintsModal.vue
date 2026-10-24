@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import { heavyConstraintsWarning } from './generationConstraints';
+import { incompatibleConstraints, withoutIncompatible } from './generationConstraints';
 
 interface Constraint {
   id: string;
@@ -21,7 +21,8 @@ const props = defineProps<{
   disabledConstraints?: Record<string, string>;
 }>();
 
-const disabledReason = (constraintId: string): string | undefined =>
+// Raison venant de l'écran appelant : la contrainte ne peut pas s'appliquer à cette génération.
+const externalReason = (constraintId: string): string | undefined =>
   props.disabledConstraints?.[constraintId];
 
 const emit = defineEmits<{
@@ -35,54 +36,32 @@ const loading = ref(false);
 
 // Les contraintes obligatoires sont toujours appliquées : seules les préférences se choisissent.
 const preferences = computed(() => constraints.value.filter((c) => c.preference));
-const warning = computed(() => heavyConstraintsWarning(selectedConstraints.value));
+// Deux préférences qui s'excluent (les deux « même salle ») : la seconde est grisée avec sa raison.
+const incompatible = computed(() => incompatibleConstraints(selectedConstraints.value));
 
-const initialized = ref(false);
+const disabledReason = (constraintId: string): string | undefined =>
+  externalReason(constraintId) ?? incompatible.value[constraintId];
 
-const loadConstraints = async () => {
+onMounted(async () => {
   try {
     loading.value = true;
-    const response = await api.get<Constraint[]>('/generation/constraints', {
-      cache: false,
-      forceRefresh: true,
-    });
+    const response = await api.get<Constraint[]>('/generation/constraints');
     constraints.value = response.data;
 
-    // Initialize selectedConstraints on first load with the preferences that are enabled by default
-    if (!initialized.value) {
-      selectedConstraints.value = new Set(
+    // Initialize selectedConstraints with the preferences that are enabled by default
+    selectedConstraints.value = new Set(
+      withoutIncompatible(
         response.data
-          .filter((c) => c.preference && c.enabled && !disabledReason(c.id))
+          .filter((c) => c.preference && c.enabled && !externalReason(c.id))
           .map((c) => c.id),
-      );
-      initialized.value = true;
-    } else {
-      // Ensure any newly added preference that is enabled by default is also checked if not present
-      for (const c of response.data) {
-        if (c.preference && c.enabled && !disabledReason(c.id) && !selectedConstraints.value.has(c.id) && !constraints.value.some((old) => old.id === c.id)) {
-          selectedConstraints.value.add(c.id);
-        }
-      }
-    }
+      ),
+    );
   } catch (error) {
     console.error('Erreur lors du chargement des contraintes:', error);
   } finally {
     loading.value = false;
   }
-};
-
-onMounted(() => {
-  void loadConstraints();
 });
-
-watch(
-  () => props.show,
-  (visible) => {
-    if (visible) {
-      void loadConstraints();
-    }
-  },
-);
 
 // Une contrainte qui devient indisponible est décochée ; redevenue disponible, elle reprend sa
 // valeur par défaut.
@@ -94,7 +73,7 @@ watch(
     }
     for (const constraintId of Object.keys(previouslyDisabled ?? {})) {
       const constraint = constraints.value.find((c) => c.id === constraintId);
-      if (!disabled?.[constraintId] && constraint?.enabled) {
+      if (!disabled?.[constraintId] && constraint?.enabled && !incompatible.value[constraintId]) {
         selectedConstraints.value.add(constraintId);
       }
     }
@@ -122,7 +101,7 @@ const handleClose = () => {
 
 const selectAll = () => {
   selectedConstraints.value = new Set(
-    preferences.value.filter((c) => !disabledReason(c.id)).map((c) => c.id),
+    withoutIncompatible(preferences.value.filter((c) => !externalReason(c.id)).map((c) => c.id)),
   );
 };
 
@@ -208,15 +187,6 @@ const deselectAll = () => {
           </div>
         </div>
       </div>
-
-      <!-- Avertissement : sélection lourde pour le générateur -->
-      <p
-        v-if="warning"
-        class="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-        role="alert"
-      >
-        {{ warning }}
-      </p>
 
       <!-- Footer -->
       <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">

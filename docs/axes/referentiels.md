@@ -1,6 +1,6 @@
 # Axe Référentiels
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-22 (`main` à 42326cb). Mettre à jour cette ligne à chaque relecture.
 
 Années, périodes et semaines, promotions → groupes → sous-groupes, salles, enseignants,
 enseignements, libellés, couleurs des types de cours.
@@ -26,6 +26,9 @@ enseignements, libellés, couleurs des types de cours.
   interprétées par `apps/api/src/common/availability.ts` (voir `donnees.md`).
 - Un enseignement peut exiger des salles informatiques (champ ajouté par une migration d'octobre) ;
   le solveur le lit : voir `solveur.md`.
+- Un enseignement peut **avoir lieu en autonomie** (`allowsAutonomy`, case « Peut avoir lieu en
+  autonomie » de la page des enseignements) : SAÉ, Portfolio. Désactivé par défaut ; le jeu de démo
+  le coche pour les titres « SAÉ », « SAE » et « Portfolio ». Effet sur la génération : `solveur.md`.
 
 ## Pièges connus
 

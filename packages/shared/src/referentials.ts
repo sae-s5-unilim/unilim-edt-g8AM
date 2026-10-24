@@ -411,6 +411,11 @@ export interface Teaching {
   cmRequiresComputers: boolean;
   tdRequiresComputers: boolean;
   tpRequiresComputers: boolean;
+  /**
+   * Un cours de cet enseignement peut avoir lieu sans enseignant (SAÉ, Portfolio) : la génération
+   * le place en autonomie s'il n'a pas d'enseignant ou si son enseignant a atteint ses heures.
+   */
+  allowsAutonomy: boolean;
 }
 
 const hourVolumeSchema = z.object({
@@ -437,6 +442,10 @@ export const createTeachingSchema = z.object({
     .boolean()
     .nullish()
     .transform((v) => v ?? true),
+  allowsAutonomy: z
+    .boolean()
+    .nullish()
+    .transform((v) => v ?? false),
 });
 export type CreateTeaching = z.input<typeof createTeachingSchema>;
 export const updateTeachingSchema = z.object({
@@ -449,6 +458,7 @@ export const updateTeachingSchema = z.object({
   cmRequiresComputers: z.boolean().optional(),
   tdRequiresComputers: z.boolean().optional(),
   tpRequiresComputers: z.boolean().optional(),
+  allowsAutonomy: z.boolean().optional(),
 });
 export type UpdateTeaching = z.input<typeof updateTeachingSchema>;
 

@@ -64,8 +64,9 @@ def do_generation(
     construire_objectif(modele, options, cm_futurs)
 
     solver, status = modele.resoudre()
-    resultat = lire_resultat(modele, solver, status, salles, indispos, options)
+    duration_seconds = round((datetime.datetime.now() - tic).total_seconds(), 2)
+    resultat = lire_resultat(modele, solver, status, salles, indispos, options, duration_seconds=duration_seconds)
     ecrire_trace(resultat)
 
-    print(f"Durée totale : {datetime.datetime.now() - tic}")
+    print(f"Durée totale : {duration_seconds}s (statut : {resultat.get('statusLabel')})")
     return resultat

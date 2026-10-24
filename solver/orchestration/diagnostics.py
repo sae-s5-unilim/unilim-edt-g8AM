@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from models.cours import Cours
 from models.jours import Jour
 from models.salle import Salle
+from orchestration.contraintes import LIMITE_PAR_DEFAUT, STATUS_LIMITS
 from orchestration.grille import MOTIF_DUREE_INVALIDE, creneaux, duree_en_creneaux, jours, pause_interdite
 from orchestration.indisponibilites import Indisponibilites, plage_touche
 from orchestration.options import Options
@@ -14,15 +15,58 @@ from salles.jumelage import est_jumele
 from salles.optimisation import est_promotion_complete, est_un_amphi
 
 
+# Statut de l'enseignant tel qu'on l'écrit dans un motif
+LIBELLES_STATUT: Dict[str, str] = {
+    "RESEARCHER": "chercheur",
+    "CONTRACTOR": "vacataire",
+    "STAFF": "personnel",
+    "OTHER": "autre statut",
+}
+
+
+def charges_enseignants(cours: List[Cours]) -> Dict[int, float]:
+    """
+    Heures demandées par enseignant dans cette génération, en heures. Seuls comptent les cours dont
+    l'enseignant est déjà connu : c'est ce que compte aussi la limite horaire hebdomadaire.
+    """
+    charges: Dict[int, float] = {}
+    for c in cours:
+        for e in c.enseignants:
+            charges[e.id] = charges.get(e.id, 0.0) + c.duree
+    return charges
+
+
+def _plafond_depasse(c: Cours, charges: Optional[Dict[int, float]], options: Options) -> Optional[str]:
+    """
+    Motif du blocage quand un enseignant du cours a plus d'heures à donner que son plafond hebdomadaire :
+    tous ses cours ne peuvent alors pas être placés, et le solveur en laisse certains de côté.
+    """
+    if not charges or not options.constraint_teacher_hours_limit:
+        return None
+    for e in c.enseignants:
+        plafond = STATUS_LIMITS.get(e.status, LIMITE_PAR_DEFAUT) / 60
+        demandees = charges.get(e.id, 0.0)
+        if demandees > plafond:
+            statut = LIBELLES_STATUT.get(e.status, "autre statut")
+            return (
+                f"{c.id} ({c.nom_groupe}) : Bloqué par le PLAFOND HORAIRE de {e.code} "
+                f"({demandees:g} h de cours demandées cette semaine pour un plafond de {plafond:g} h, "
+                f"{statut}) : tous ses cours ne peuvent pas être placés."
+            )
+    return None
+
+
 def diagnostiquer_cours(
     c: Cours,
     salles: List[Salle],
     indispos: Indisponibilites,
     options: Options,
+    charges: Optional[Dict[int, float]] = None,
 ) -> Tuple[str, str]:
     """
     Détermine la raison précise pour laquelle un cours ne peut pas être placé.
-    Renvoie un tuple (code, reason).
+    Renvoie un tuple (code, reason). `charges` : les heures demandées par enseignant (`charges_enseignants`),
+    pour reconnaître un enseignant qui dépasse son plafond horaire.
     """
     duree_c = duree_en_creneaux(c.duree)
     if duree_c <= 0:
@@ -155,6 +199,11 @@ def diagnostiquer_cours(
                 "NOT_SCHEDULED",
                 f"{c.id} ({c.nom_groupe}) : Bloqué par INDISPO ENSEIGNANT (Agenda prof complet ou incompatible). Enseignants indisponibles: {details_str}",
             )
+
+    # --- TEST 8 : PLAFOND HORAIRE DE L'ENSEIGNANT ---
+    motif_plafond = _plafond_depasse(c, charges, options)
+    if candidats and motif_plafond:
+        return ("TEACHER_HOURS_LIMIT", motif_plafond)
 
     if len(candidats) > 0:
         return (

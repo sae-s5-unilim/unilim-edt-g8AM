@@ -10,7 +10,7 @@ Le vocabulaire des modèles reste celui du solveur (Cours, Groupe, Salle...), po
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from psycopg import Connection
 
@@ -203,7 +203,9 @@ def load_courses(
                    s.group_id,
                    s.subgroup_id,
                    s.is_autonomous,
+                   s.is_evaluation,
                    t.id   AS teaching_id,
+                   t.allows_autonomy,
                    t.apogee_code,
                    t.title,
                    t.cm_rooms_count,
@@ -327,12 +329,21 @@ def load_courses(
 
         is_autonomous = bool(row.get("is_autonomous", False))
 
+        allows_autonomy = bool(row.get("allows_autonomy", False))
+
         possible_teachers: Optional[List[Enseignant]] = None
         heures_max: Dict[int, float] = {}
-        if not teachers and not is_autonomous:
+        if not teachers and not is_autonomous and not allows_autonomy:
             key = (row["teaching_id"], row["course_type"])
             possible_teachers = list(teachers_by_teaching_and_type.get(key, []))
             for ens in possible_teachers:
+                h_limit = hours_by_teacher_teaching_type.get((ens.id, row["teaching_id"], row["course_type"]))
+                if h_limit is not None:
+                    heures_max[ens.id] = h_limit
+        elif teachers and allows_autonomy:
+            # Un cours qui peut passer en autonomie le fait quand son enseignant a atteint les heures
+            # prévues pour lui sur cette ressource : ces heures doivent donc être connues du solveur.
+            for ens in teachers:
                 h_limit = hours_by_teacher_teaching_type.get((ens.id, row["teaching_id"], row["course_type"]))
                 if h_limit is not None:
                     heures_max[ens.id] = h_limit
@@ -353,6 +364,8 @@ def load_courses(
                 is_autonomous=is_autonomous,
                 enseignants_possibles=possible_teachers,
                 heures_max_par_enseignant=heures_max if heures_max else None,
+                autonomie_possible=allows_autonomy,
+                est_evaluation=bool(row.get("is_evaluation", False)),
             )
         )
     return courses

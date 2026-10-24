@@ -52,7 +52,6 @@ export const DEFAULT_CACHE_RULES: CacheRule[] = [
   { pattern: /^\/teachers(\/|$|\?)/, ttl: 2 * 60 * 1000 },
   { pattern: /^\/teachings(\/|$|\?)/, ttl: 2 * 60 * 1000 },
   { pattern: /^\/generations(\/|$|\?)/, ttl: 30 * 1000 },
-  { pattern: /^\/generation\/constraints(\/|$|\?)/, ttl: 0 },
 ];
 
 export const DEFAULT_TTL = 2 * 60 * 1000; // 2 minutes par défaut

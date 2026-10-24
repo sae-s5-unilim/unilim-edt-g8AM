@@ -430,6 +430,8 @@ describe('Année, promotions, groupes, enseignements', () => {
     expect(teaching.cmRequiresComputers).toBe(false);
     expect(teaching.tdRequiresComputers).toBe(false);
     expect(teaching.tpRequiresComputers).toBe(true);
+    // Par défaut, un enseignement ne peut pas avoir lieu sans enseignant
+    expect(teaching.allowsAutonomy).toBe(false);
 
     // Test avec valeurs explicitement null / non renseignées pour s'assurer du fallback automatique
     const teachingWithNulls = (
@@ -460,6 +462,14 @@ describe('Année, promotions, groupes, enseignements', () => {
     expect(bodyOf<Teaching>(patched).tpRequiresComputers).toBe(false);
     expect(bodyOf<Teaching>(patched).tdRequiresComputers).toBe(true);
     expect(bodyOf<Teaching>(patched).cmRequiresComputers).toBe(false);
+
+    const autonomous = await request(server)
+      .patch(`/api/teachings/${teaching.id}`)
+      .send({ allowsAutonomy: true })
+      .expect(200);
+    expect(bodyOf<Teaching>(autonomous).allowsAutonomy).toBe(true);
+    // Les autres réglages ne bougent pas
+    expect(bodyOf<Teaching>(autonomous).tdRequiresComputers).toBe(true);
 
     const adminUser = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
     const teacherRes = await request(server)
