@@ -227,17 +227,19 @@ export class TimetableService {
       );
     }
 
-    if (courseTypeSchema.enum.TD === input.courseType && !groupIsDefine && subgroupIsDefine) {
+    if (courseTypeSchema.enum.TD === input.courseType && !groupIsDefine) {
       throw new BadRequestException(
         'On ne peut pas attribuer un cours TD à une promotion ou à un sous-groupe.'
       );
     }
 
-    if (courseTypeSchema.enum.TP === input.courseType && groupIsDefine && !subgroupIsDefine) {
+    if (courseTypeSchema.enum.TP === input.courseType && !subgroupIsDefine) {
       throw new BadRequestException(
         'On ne peut pas attribuer un cours TP à une promotion ou à un groupe.',
       );
     }
+
+    await this.assertAudienceInPromotion(input);
 
     const weekday = input.weekday ?? null;
     const startTime = input.startTime == null ? null : fromTimeOfDay(input.startTime);
@@ -521,6 +523,29 @@ export class TimetableService {
       },
       timetableId,
     );
+  }
+
+  /** Le groupe ou le sous-groupe visé doit appartenir à la promotion du cours. */
+  private async assertAudienceInPromotion(input: CreateTimetableEntry): Promise<void> {
+    if (input.groupId != null) {
+      const group = await this.prisma.group.findUniqueOrThrow({
+        where: { id: input.groupId },
+        select: { promotionId: true },
+      });
+      if (group.promotionId !== input.promotionId) {
+        throw new BadRequestException("Le groupe n'appartient pas à la promotion indiquée.");
+      }
+    }
+
+    if (input.subgroupId != null) {
+      const subgroup = await this.prisma.subgroup.findUniqueOrThrow({
+        where: { id: input.subgroupId },
+        select: { group: { select: { promotionId: true } } },
+      });
+      if (subgroup.group.promotionId !== input.promotionId) {
+        throw new BadRequestException("Le sous-groupe n'appartient pas à la promotion indiquée.");
+      }
+    }
   }
 
   /** Contexte de placement d'un cours pas encore créé, décrit par le corps de la requête. */
