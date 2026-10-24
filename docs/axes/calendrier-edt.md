@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-21 (`main` à 12f66e9). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-24 (`feat/165-choisir-groupe-creation-cours-edt` à b305951). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -39,6 +39,13 @@
   qui n'y touche pas (cocher « évaluation ») n'est pas revérifiée. Un refus répond 400 avec une phrase
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
+- `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
+  quand le cours est créé directement dans la grille, avec les enseignants et salles envoyés ; un
+  cours créé en attente n'est pas vérifié.
+- Le type d'un cours ajouté à la main fixe son public, comme pour un créneau prévisionnel : un CM
+  vise toute la promotion, un TD un groupe, un TP un sous-groupe, une SAE n'importe quel public. Le
+  groupe ou le sous-groupe doit appartenir à `promotionId`. L'API refuse le reste en 400 ; la
+  fenêtre d'ajout (`AddSlotPopup.vue`) ne propose que les types et publics permis.
 - Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
 - Les heures dues et l'export des heures enseignants se calculent en **équivalent TD**
   (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
