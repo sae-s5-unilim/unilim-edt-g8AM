@@ -45,10 +45,12 @@ describe('adapters - availabilities', () => {
     expect(grouped[0]).toEqual({
       id: 101,
       week_id: null,
+      week_ids: [1, 2, 3],
       day_id_enum: '1', // Mardi
       available_from: '17:30',
       available_to: '19:30',
       is_recurring: true,
+      kind: 'UNAVAILABLE',
       series_id: 'serie-uuid-1',
       nature: 'STRICT',
     });

@@ -119,13 +119,14 @@ def write_timetable(
                     subgroup_id, weekday, start_time, duration_minutes,
                     is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
                 ) VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
                     now(), now()
                 )
                 ON CONFLICT (slot_id) DO UPDATE SET
                     weekday = EXCLUDED.weekday,
                     start_time = EXCLUDED.start_time,
                     duration_minutes = EXCLUDED.duration_minutes,
+                    is_autonomous = EXCLUDED.is_autonomous,
                     unplaced_reason = NULL,
                     updated_at = now()
                 RETURNING id
@@ -143,7 +144,8 @@ def write_timetable(
                     slot["duration_minutes"],
                     slot["is_neutralized"],
                     slot["is_evaluation"],
-                    slot["is_autonomous"],
+                    # Coché sur le créneau, ou décidé par la génération (cours sans enseignant)
+                    slot["is_autonomous"] or bool(event.get("isAutonomous")),
                     slot["is_replaced"],
                 ),
             )
@@ -203,7 +205,7 @@ def _mettre_en_attente(cur: Any, week_id: int, slot: Dict[str, Any], item: Dict[
             week_id, slot_id, teaching_id, course_type, promotion_id, group_id, subgroup_id,
             duration_minutes, is_neutralized, is_evaluation, is_autonomous, is_replaced,
             unplaced_reason, created_at, updated_at
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+        ) VALUES (%s, %s, %s, %s::course_type, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
         RETURNING id
         """,
         (

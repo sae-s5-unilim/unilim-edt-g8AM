@@ -32,6 +32,9 @@ class Cours:
     is_autonomous: bool = False
     enseignants_possibles: Optional[List[Enseignant]] = None
     heures_max_par_enseignant: Optional[Dict[int, float]] = None
+    # L'enseignement autorise un cours sans enseignant (SAÉ, Portfolio) : voir planning.autonomie
+    autonomie_possible: bool = False
+    est_evaluation: bool = False
 
     @property
     def a_choisir_enseignant(self) -> bool:

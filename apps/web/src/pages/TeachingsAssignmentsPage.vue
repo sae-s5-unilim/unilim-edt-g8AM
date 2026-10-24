@@ -205,6 +205,30 @@ async function toggleComputersRequirement(teaching: ApiTeaching, type: 'CM' | 'T
   }
 }
 
+// Autoriser ou non qu'un cours de cet enseignement ait lieu sans enseignant (SAÉ, Portfolio)
+async function toggleAutonomy(teaching: ApiTeaching) {
+  savingTeachingIds.value.add(teaching.id);
+  try {
+    const res = await api.patch<ApiTeaching>(`/teachings/${teaching.id}`, {
+      allowsAutonomy: !teaching.allowsAutonomy,
+    });
+
+    const index = teachings.value.findIndex((t) => t.id === teaching.id);
+    if (index !== -1) {
+      teachings.value[index] = res.data;
+    }
+
+    savedNoticeTeachingIds.value.add(teaching.id);
+    setTimeout(() => {
+      savedNoticeTeachingIds.value.delete(teaching.id);
+    }, 2000);
+  } catch (err) {
+    alert(`Erreur lors de la mise à jour de l’autonomie : ${errorMessage(err)}`);
+  } finally {
+    savingTeachingIds.value.delete(teaching.id);
+  }
+}
+
 // Libellé de période
 function getPeriodLabel(periodId: number | null): string {
   if (periodId === null) return 'Annuel';
@@ -515,6 +539,37 @@ function getPeriodLabel(periodId: number | null): string {
                   <span>TP</span>
                 </button>
               </div>
+            </div>
+
+            <!-- Autonomie : un cours sans enseignant (ou dont l'enseignant a atteint ses heures)
+                 est placé quand même par la génération -->
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <Icon name="Users" :size="15" class="text-slate-400" />
+                <span>Peut avoir lieu en autonomie :</span>
+              </div>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                :class="
+                  teaching.allowsAutonomy
+                    ? 'bg-emerald-100 border-emerald-300 text-emerald-800 shadow-xs'
+                    : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                "
+                :title="
+                  teaching.allowsAutonomy
+                    ? 'Sans enseignant disponible, la génération place le cours en autonomie (cliquer pour désactiver)'
+                    : 'Un cours sans enseignant reste en attente (cliquer pour autoriser l’autonomie)'
+                "
+                @click="toggleAutonomy(teaching)"
+              >
+                <Icon
+                  :name="teaching.allowsAutonomy ? 'Check' : 'X'"
+                  :size="11"
+                  :stroke-width="2.5"
+                />
+                <span>{{ teaching.allowsAutonomy ? 'Oui' : 'Non' }}</span>
+              </button>
             </div>
           </div>
 

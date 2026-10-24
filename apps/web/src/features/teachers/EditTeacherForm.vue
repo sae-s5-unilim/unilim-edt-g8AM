@@ -50,8 +50,11 @@ const availabilities = ref<TeacherAvailabilityInput[]>(
     available_from: a.available_from,
     available_to: a.available_to,
     week_id: a.week_id,
+    week_ids: a.week_ids,
     is_recurring: a.is_recurring ?? false,
     kind: a.kind ?? 'UNAVAILABLE',
+    nature: a.nature ?? 'STRICT',
+    series_id: a.series_id ?? null,
   })) || [],
 );
 
@@ -93,8 +96,11 @@ watch(
         available_from: a.available_from,
         available_to: a.available_to,
         week_id: a.week_id,
+        week_ids: a.week_ids,
         is_recurring: a.is_recurring ?? false,
         kind: a.kind ?? 'UNAVAILABLE',
+        nature: a.nature ?? 'STRICT',
+        series_id: a.series_id ?? null,
       })) || [];
     isSyncingFromProps.value = false;
   },
@@ -153,12 +159,26 @@ const handleEdit = async () => {
     }
 
     const cleanedAvailabilities = availabilities.value.map(
-      ({ day_id_enum, available_from, available_to, week_id, kind }) => ({
+      ({
         day_id_enum,
         available_from,
         available_to,
         week_id,
+        week_ids,
+        is_recurring,
         kind,
+        nature,
+        series_id,
+      }) => ({
+        day_id_enum,
+        available_from,
+        available_to,
+        week_id,
+        week_ids,
+        is_recurring: is_recurring ?? week_id === null,
+        kind,
+        nature,
+        series_id,
       }),
     );
 

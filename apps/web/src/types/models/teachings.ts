@@ -35,6 +35,8 @@ export type Teaching = Item &
     cmRequiresComputers?: boolean;
     tdRequiresComputers?: boolean;
     tpRequiresComputers?: boolean;
+    /** Un cours peut avoir lieu sans enseignant (SAÉ, Portfolio). */
+    allowsAutonomy?: boolean;
   };
 
 export interface MCCCFormInput {
