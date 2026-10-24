@@ -56,6 +56,8 @@ class Penalites:
     changement_salle_groupe: List[Any] = field(default_factory=list)
     regularite: List[cp_model.IntVar] = field(default_factory=list)
     trous_groupes: List[Any] = field(default_factory=list)
+    # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
+    jours_presence_enseignant: List[Any] = field(default_factory=list)
 
 
 @dataclass
