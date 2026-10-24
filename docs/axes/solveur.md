@@ -57,7 +57,7 @@ Invariants :
 | Boucle du worker, lecture, écriture            | `solver/worker.py`, `repository.py`, `writer.py`                        |
 | Cœur OR-Tools, point d'entrée                  | `solver/generation.py` (`do_generation`)                                |
 | Étapes (variables, contraintes, préférences…)  | `solver/orchestration/`                                                 |
-| Optimisation et préférences (trous groupes)    | `solver/optimisation/`                                                  |
+| Optimisation (trous groupes, jours enseignant) | `solver/optimisation/`                                                  |
 | Objets manipulés                               | `solver/models/`                                                        |
 | Contraintes de salles (jumelage, optimisation) | `solver/salles/`                                                        |
 | Règles du planning (verrou, régularité)        | `solver/planning/`                                                      |
@@ -89,6 +89,14 @@ libre, fin de journée…). `repository.load_previous_week_slots` lit l'emploi d
 semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes, la case est grisée en
 semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
 `timetableService.hasPlacedCourses`).
+
+**Regrouper les cours des enseignants** (`USE_PREF_TEACHER_FEW_DAYS`,
+`optimisation/regrouper_jours_enseignant.py`) : pour chaque enseignant et chaque jour, une variable
+« présent » vaut 1 s'il a au moins un cours ce jour-là. Chaque jour de présence coûte **50**, et
+**120** pour un vacataire (statut `CONTRACTOR`) : pour lui éviter de revenir, le solveur accepte
+une demi-heure après 17h30 (100), ce qu'il ne fait pas pour un permanent. Les cours déjà placés
+comptent (un jour où l'enseignant vient déjà ne coûte rien de plus). Le bilan des jours de présence
+par enseignant est écrit dans les journaux du worker.
 
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en

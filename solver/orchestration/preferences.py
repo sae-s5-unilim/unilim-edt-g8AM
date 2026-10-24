@@ -16,6 +16,7 @@ from orchestration.grille import (
 from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
+from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
 from salles.stabilite_enseignant import (
     POIDS_CHANGEMENT_SALLE_ENSEIGNANT,
     ajouter_penalites_stabilite_enseignant,
@@ -114,10 +115,13 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         print("- Mêmes créneaux que la semaine précédente")
     if options.pref_eviter_trous:
         print("- Éviter les trous dans la journée pour les groupes")
+    if options.pref_teacher_few_days:
+        print("- Regrouper les cours des enseignants sur peu de jours")
 
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
     ajouter_penalites_eviter_trous(modele, options)
+    ajouter_penalites_jours_presence(modele, options)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -138,6 +142,7 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_CM_MATIN * sum(p.cm_matin)
         + POIDS_INDISPO_SOUHAITEE * sum(p.indispo_souhaitee)
         + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
+        + sum(p.jours_presence_enseignant)
         + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
     )
 
