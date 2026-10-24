@@ -90,6 +90,15 @@ semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes,
 semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
 `timetableService.hasPlacedCourses`).
 
+**CM avant TD et TP** (`USE_PREF_CM_BEFORE_TD_TP`, `optimisation/ordre_cm_td_tp.py`) : pour chaque
+ressource (enseignement), assure l'ordre pédagogique en plaçant le cours magistral (CM) avant les
+travaux dirigés (TD) et pratiques (TP). Dans la semaine courante, le CM doit se terminer avant ou au
+début du TD/TP. Poids **100** par inversion. Contrainte flexible : elle n'empêche jamais de placer un
+cours. D'une semaine à l'autre, un TD/TP dont le CM n'a pas encore eu lieu et est prévu plus tard
+(`repository.load_future_cm_teachings`) compte comme une inversion dans le bilan, mais cela ne change
+pas son placement (la pénalité est la même quel que soit le créneau) : l'ordre entre semaines reste à
+faire (#265).
+
 **Regrouper les cours des enseignants** (`USE_PREF_TEACHER_FEW_DAYS`,
 `optimisation/regrouper_jours_enseignant.py`) : pour chaque enseignant et chaque jour, une variable
 « présent » vaut 1 s'il a au moins un cours ce jour-là. Chaque jour de présence coûte **50**, et

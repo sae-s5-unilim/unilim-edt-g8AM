@@ -22,6 +22,7 @@ from salles.jumelage import CODE_JUMELAGE
 from salles.stabilite_enseignant import analyser_changements_salles_enseignants, est_stabilite_active
 from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
 from optimisation.eviter_trous import analyser_trous_groupes, est_eviter_trous_active
+from optimisation.ordre_cm_td_tp import analyser_ordre_cm_td_tp, est_ordre_cm_td_tp_active
 from optimisation.regrouper_jours_enseignant import analyser_jours_presence_enseignants, est_regroupement_actif
 from orchestration.preferences import calculer_scores_preferences
 
@@ -144,6 +145,8 @@ def lire_resultat(
             analyser_cours_tardifs(edt_json, cours)
         if est_eviter_trous_active(options):
             analyser_trous_groupes(edt_json, cours)
+        if est_ordre_cm_td_tp_active(options):
+            analyser_ordre_cm_td_tp(edt_json, cours)
         if est_regroupement_actif(options):
             analyser_jours_presence_enseignants(edt_json, cours)
 

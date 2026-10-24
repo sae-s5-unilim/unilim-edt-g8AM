@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, List
+from typing import Any, List, Optional, Set
 
 from models.cours import Cours
 from orchestration.grille import (
@@ -16,6 +16,7 @@ from orchestration.grille import (
 from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
+from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
 from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
 from salles.stabilite_enseignant import (
     POIDS_CHANGEMENT_SALLE_ENSEIGNANT,
@@ -95,7 +96,11 @@ def cours_non_places(modele: ModeleEdt) -> List[Any]:
         if id_cours not in fixed_course_ids and vars_list
     ]
 
-def construire_objectif(modele: ModeleEdt, options: Options) -> None:
+def construire_objectif(
+    modele: ModeleEdt,
+    options: Options,
+    cm_futurs: Optional[Set[int]] = None,
+) -> None:
     print("Ajout des préférences...")
     if options.pref_courses_morning:
         print("- Favoriser les cours le matin")
@@ -115,12 +120,15 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         print("- Mêmes créneaux que la semaine précédente")
     if options.pref_eviter_trous:
         print("- Éviter les trous dans la journée pour les groupes")
+    if options.pref_cm_before_td_tp:
+        print("- Placer les CM avant les TD et TP d'une même ressource")
     if options.pref_teacher_few_days:
         print("- Regrouper les cours des enseignants sur peu de jours")
 
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
     ajouter_penalites_eviter_trous(modele, options)
+    ajouter_penalites_ordre_cm_td_tp(modele, options, cm_futurs)
     ajouter_penalites_jours_presence(modele, options)
 
     if modele.penalites.indispo_souhaitee:
@@ -135,6 +143,7 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_CHANGEMENT_SALLE_ENSEIGNANT * sum(p.changement_salle_enseignant)
         + POIDS_CHANGEMENT_SALLE_GROUPE * sum(p.changement_salle_groupe)
         + POIDS_TROUS_GROUPE * sum(p.trous_groupes)
+        + POIDS_ORDRE_CM_TD_TP * sum(p.cm_avant_td_tp)
         + POIDS_TARDIFS * sum(p.tardifs)
         + POIDS_DEBUT * sum(p.debut)
         + POIDS_TROUS * sum(p.trous)
@@ -246,6 +255,15 @@ def calculer_scores_preferences(
             "score": count * POIDS_SEMAINE_PRECEDENTE,
             "count": count,
             "unit": "différence(s)",
+        }
+
+    if options.pref_cm_before_td_tp:
+        count = val_sum(p.cm_avant_td_tp)
+        scores["USE_PREF_CM_BEFORE_TD_TP"] = {
+            "name": "CM avant TD et TP",
+            "score": count * POIDS_ORDRE_CM_TD_TP,
+            "count": count,
+            "unit": "inversion(s) CM / TD-TP",
         }
 
     if p.amphi:
