@@ -97,6 +97,7 @@ semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/tim
 une demi-heure après 17h30 (100), ce qu'il ne fait pas pour un permanent. Les cours déjà placés
 comptent (un jour où l'enseignant vient déjà ne coûte rien de plus). Le bilan des jours de présence
 par enseignant est écrit dans les journaux du worker.
+
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
 autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de son statut, ou heures
