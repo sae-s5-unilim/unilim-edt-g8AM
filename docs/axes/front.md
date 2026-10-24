@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-22 (`main` à c43a62e). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à 8cc71df). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -31,6 +31,23 @@ deuxième domaine s'en sert.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
+
+## Thème de la maquette (refonte #401)
+
+La refonte du front suit la maquette du groupe, lot par lot (sous-issues de #401), pour éviter les
+conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer à l'écran :
+
+- `src/css/theme.ts` : couleurs nommées, toutes reprises de l'application. `brand` (rose du bouton
+  principal, `brand-ink` pour du texte rose), `edit` (violet), `success` (vert, **texte foncé**),
+  `danger` (rouge, texte blanc), `course-cm|td|tp|sae` (et `-bar`), `ink` (texte). Rayons `ctl` et
+  `card`, ombres `card` et `pop`. `theme.spec.ts` vérifie les contrastes (WCAG AA).
+- `tailwind.config.js` les expose : `bg-brand`, `text-brand-ink`, `rounded-card`, `shadow-pop`…
+- `css/app.css` (`@layer components`) : `.btn` + `.btn-primary|edit|success|danger|ghost`,
+  `.btn-sm`, `.btn-icon`, `.btn-close`, `.card`, `.page-head`, `.page-title`, `.state-empty`,
+  `.banner-error`, `.badge-course` + `.badge-course-cm|td|tp|sae`. Tailwind ne les met dans le CSS
+  que lorsqu'une page s'en sert.
+- **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
+  cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
 
 ## Lancer
 
