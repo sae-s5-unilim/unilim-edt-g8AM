@@ -218,3 +218,42 @@ export const busyWeekNumbers = (teachers: TeacherYearService[]): number[] =>
 /** Teinte d'une case de la vue d'ensemble, de 0 (rien) à 4 (12 h et plus). */
 export const heatLevel = (equivalentTd: number): 0 | 1 | 2 | 3 | 4 =>
   equivalentTd === 0 ? 0 : equivalentTd < 4 ? 1 : equivalentTd < 8 ? 2 : equivalentTd < 12 ? 3 : 4;
+
+export interface TeachingOption {
+  teachingId: number;
+  title: string;
+  code: string;
+}
+
+/**
+ * Ressources de l'année pour le filtre, groupées par promotion (« Sans cours placé » quand aucune
+ * n'est connue), triées par code.
+ */
+export function teachingOptions(
+  teachers: TeacherYearService[],
+): { promotion: string; options: TeachingOption[] }[] {
+  const byId = new Map<number, { title: string; promotions: Set<string> }>();
+  for (const teacher of teachers) {
+    for (const t of teacher.teachings) {
+      const entry = byId.get(t.teachingId) ?? { title: t.title, promotions: new Set<string>() };
+      t.promotions.forEach((p) => entry.promotions.add(p));
+      byId.set(t.teachingId, entry);
+    }
+  }
+  const groups = new Map<string, TeachingOption[]>();
+  for (const [teachingId, { title, promotions }] of byId) {
+    const promotion = [...promotions].sort()[0] ?? 'Sans cours placé';
+    groups.set(promotion, [
+      ...(groups.get(promotion) ?? []),
+      { teachingId, title, code: teachingCode(title) },
+    ]);
+  }
+  return [...groups]
+    .sort(([a], [b]) =>
+      a === 'Sans cours placé' ? 1 : b === 'Sans cours placé' ? -1 : a.localeCompare(b, 'fr'),
+    )
+    .map(([promotion, options]) => ({
+      promotion,
+      options: options.sort((a, b) => a.code.localeCompare(b.code, 'fr', { numeric: true })),
+    }));
+}

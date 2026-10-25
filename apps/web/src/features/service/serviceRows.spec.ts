@@ -8,6 +8,7 @@ import {
   serviceSummary,
   serviceTotals,
   teachingCode,
+  teachingOptions,
   visibleTeachers,
   weekRanges,
   weekReport,
@@ -179,5 +180,34 @@ describe('weekReport', () => {
   it('liste les semaines avec cours, et gradue la vue d’ensemble', () => {
     expect(busyWeekNumbers([a, b, c])).toEqual([1, 2]);
     expect([0, 2, 5, 9, 12].map(heatLevel)).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+describe('teachingOptions', () => {
+  const ressource = (teachingId: number, title: string, promotions: string[]) => ({
+    teachingId,
+    title,
+    apogeeCode: '',
+    promotions,
+    hours: { CM: 0, TD: 0, TP: 0, SAE: 0, total: 0, equivalentTd: 0 },
+    planned: [],
+    otherTeachers: [],
+  });
+
+  it('regroupe les ressources par promotion, sans doublon, triées par code', () => {
+    const groups = teachingOptions([
+      teacher({
+        teachings: [ressource(2, 'R1.10 Anglais', ['BUT1']), ressource(9, 'R3.01 Web', ['BUT2'])],
+      }),
+      teacher({
+        teachings: [ressource(1, 'R1.02 Web', ['BUT1']), ressource(5, 'R4.01 Archi', [])],
+      }),
+      teacher({ teachings: [ressource(2, 'R1.10 Anglais', ['BUT1'])] }),
+    ]);
+    expect(groups.map((g) => [g.promotion, g.options.map((o) => o.code)])).toEqual([
+      ['BUT1', ['R1.02', 'R1.10']],
+      ['BUT2', ['R3.01']],
+      ['Sans cours placé', ['R4.01']],
+    ]);
   });
 });

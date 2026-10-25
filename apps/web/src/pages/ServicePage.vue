@@ -15,20 +15,27 @@ import {
   statusLabel,
   teachingCode,
   busyWeekNumbers,
+  teachingOptions,
   visibleTeachers,
   type SortKey,
 } from '@/features/service/serviceRows';
 
 /**
  * Page Service (#385) : où en est chaque enseignant par rapport à son service dû, et sur quelles
- * ressources il intervient. Un clic sur un enseignant ouvre son détail (#386).
+ * ressources il intervient. Un clic sur un enseignant ouvre son détail (#386). Le filtre par
+ * ressource (#388) recharge la page pour cette seule ressource ; le détail garde tout le service.
  */
 const yearsStore = useYearsStore();
 const serviceHours = useServiceHoursService();
 
 const years = computed(() => yearsStore.years);
 const yearId = ref<number | null>(null);
+/** Tout le service de l'année : sert au détail et à la liste des ressources. */
 const data = ref<YearService | null>(null);
+/** Ressource choisie dans le filtre, et le service limité à elle. */
+const teachingId = ref<number | null>(null);
+const filtered = ref<YearService | null>(null);
+const shown = computed(() => (teachingId.value === null ? data.value : filtered.value));
 const loading = ref(false);
 const loadError = ref('');
 
@@ -81,6 +88,10 @@ async function load(): Promise<void> {
     yearId.value ??= yearsStore.selectedYearId ?? yearsStore.years[0]?.id ?? null;
     if (yearId.value === null) return;
     data.value = await serviceHours.getYearService(yearId.value);
+    filtered.value =
+      teachingId.value === null
+        ? null
+        : await serviceHours.getYearService(yearId.value, teachingId.value);
     resetWeek();
     loadError.value = '';
   } catch (error) {
@@ -94,17 +105,41 @@ onMounted(load);
 
 async function changeYear(): Promise<void> {
   if (yearId.value !== null) yearsStore.selectYear(yearId.value);
+  teachingId.value = null;
+  await load();
+}
+
+const teachingGroups = computed(() => teachingOptions(data.value?.teachers ?? []));
+const teachingTitle = computed(
+  () =>
+    teachingGroups.value.flatMap((g) => g.options).find((o) => o.teachingId === teachingId.value)
+      ?.title ?? '',
+);
+const teachingPromotions = computed(() =>
+  teachingGroups.value
+    .filter((g) => g.options.some((o) => o.teachingId === teachingId.value))
+    .map((g) => g.promotion),
+);
+async function chooseTeaching(id: number | null): Promise<void> {
+  teachingId.value = id;
+  selectedId.value = null;
   await load();
 }
 
 const teachers = computed<TeacherYearService[]>(() =>
   visibleTeachers(
-    data.value?.teachers ?? [],
+    shown.value?.teachers ?? [],
     { query: query.value, status: status.value },
     { key: sortKey.value, direction: sortDirection.value },
   ),
 );
 const totals = computed(() => serviceTotals(teachers.value));
+/** Avec une ressource choisie, l'équivalent TD affiché est celui de la ressource. */
+const shownEquivalentTd = computed(() =>
+  teachingId.value === null
+    ? totals.value.equivalentTd
+    : Math.round(teachers.value.reduce((sum, t) => sum + t.hours.equivalentTd, 0) * 10) / 10,
+);
 /** Une année sans aucun cours placé : rien à montrer, on le dit. */
 const noPlacedCourse = computed(
   () => data.value !== null && data.value.teachers.every((t) => t.hours.total === 0),
@@ -232,14 +267,66 @@ function gaugeClass(teacher: TeacherYearService): string {
               {{ label }}
             </option>
           </select>
+          <select
+            :value="teachingId ?? ''"
+            aria-label="Ressource"
+            class="block w-full sm:w-72 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+            @change="
+              chooseTeaching(
+                ($event.target as HTMLSelectElement).value === ''
+                  ? null
+                  : Number(($event.target as HTMLSelectElement).value),
+              )
+            "
+          >
+            <option value="">Toutes les ressources</option>
+            <optgroup
+              v-for="group in teachingGroups"
+              :key="group.promotion"
+              :label="group.promotion"
+            >
+              <option v-for="o in group.options" :key="o.teachingId" :value="o.teachingId">
+                {{ o.title }}
+              </option>
+            </optgroup>
+          </select>
+        </div>
+
+        <div
+          v-if="teachingId !== null"
+          class="flex flex-col gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 sm:flex-row sm:items-start"
+        >
+          <div class="flex-1">
+            <p class="font-semibold">
+              {{ teachingTitle
+              }}{{ teachingPromotions.length ? ` · ${teachingPromotions.join(', ')}` : '' }}
+            </p>
+            <p>
+              {{ teachers.length }} enseignant{{ teachers.length > 1 ? 's' : '' }} :
+              {{ teachers.map((t) => `${t.firstName} ${t.lastName}`).join(', ') || 'aucun' }}.
+            </p>
+            <p>
+              Les colonnes CM, TD, TP et Éq. TD ne comptent que cette ressource ; l’avancement porte
+              sur tout le service de l’enseignant.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="self-start rounded-md border border-blue-300 bg-white px-3 py-1.5 font-semibold"
+            @click="chooseTeaching(null)"
+          >
+            Retirer le filtre
+          </button>
         </div>
 
         <template v-if="view === 'teachers'">
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="rounded-lg bg-white p-4 shadow-sm">
-              <p class="text-xs font-semibold text-gray-500">Équivalent TD réalisé</p>
+              <p class="text-xs font-semibold text-gray-500">
+                Équivalent TD réalisé{{ teachingId !== null ? ' sur la ressource' : '' }}
+              </p>
               <p class="text-2xl font-bold text-gray-900">
-                {{ formatHours(totals.equivalentTd) }} <span class="text-sm font-normal">h</span>
+                {{ formatHours(shownEquivalentTd) }} <span class="text-sm font-normal">h</span>
               </p>
             </div>
             <div class="rounded-lg bg-white p-4 shadow-sm">
@@ -273,7 +360,9 @@ function gaugeClass(teacher: TeacherYearService): string {
                     </button>
                   </th>
                   <th scope="col" class="px-3 py-2 text-left">Statut</th>
-                  <th scope="col" class="px-3 py-2 text-left">Ressources</th>
+                  <th scope="col" class="px-3 py-2 text-left">
+                    {{ teachingId === null ? 'Ressources' : 'Ressource' }}
+                  </th>
                   <th
                     v-for="column in columns"
                     :key="column.key"
@@ -433,6 +522,7 @@ function gaugeClass(teacher: TeacherYearService): string {
         :initial-tab="detailTab"
         :highlighted-week-id="highlightedWeekId"
         @close="closeDetail"
+        @open-teaching="chooseTeaching"
       />
     </div>
   </MainLayout>
