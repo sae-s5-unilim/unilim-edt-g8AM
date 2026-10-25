@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-10-22 (`main` à 42326cb). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à d1ccc92). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -29,7 +29,10 @@ Invariants :
 - Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
-  (`GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  (`TIMEOUT`, `INFEASIBLE`, `GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`,
+  `NOT_SCHEDULED`…) et une explication.
+  En cas de délai de calcul dépassé sans solution, les cours reçoivent le code explicite `TIMEOUT`
+  (au lieu d'être faussement présentés comme un conflit global).
   Quand l'enseignant d'un cours a plus d'heures à donner que son plafond hebdomadaire (15 h
   chercheur, 20 h vacataire, 35 h personnel), le code est `TEACHER_HOURS_LIMIT` et le motif nomme
   l'enseignant et son plafond (`orchestration/diagnostics.py`) ; sans cela le motif serait un
@@ -37,6 +40,15 @@ Invariants :
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
+- Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
+  `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
+  « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le
+  détail des pénalités par préférence active (`preference_scores`), restitués à l'écran dans un bilan dédié.
+- **Une génération qui échoue ne supprime rien** : si le solveur est absent, si le délai d'attente de
+  l'écran est dépassé, si une promotion échoue ou en cas d'erreur, l'écran relit l'emploi du temps
+  enregistré et affiche le motif (`showStoredTimetable` dans `TimetablePage.vue`). Une promotion qui
+  échoue n'emporte pas les autres. Il n'existe pas de route qui vide une semaine : ne pas en ajouter
+  pour « nettoyer » après un échec, elle effacerait aussi les autres promotions et les cours posés à la main.
 
 ## Où est le code
 
@@ -45,7 +57,7 @@ Invariants :
 | Boucle du worker, lecture, écriture            | `solver/worker.py`, `repository.py`, `writer.py`                        |
 | Cœur OR-Tools, point d'entrée                  | `solver/generation.py` (`do_generation`)                                |
 | Étapes (variables, contraintes, préférences…)  | `solver/orchestration/`                                                 |
-| Optimisation et préférences (trous groupes)    | `solver/optimisation/`                                                  |
+| Optimisation (trous groupes, jours enseignant) | `solver/optimisation/`                                                  |
 | Objets manipulés                               | `solver/models/`                                                        |
 | Contraintes de salles (jumelage, optimisation) | `solver/salles/`                                                        |
 | Règles du planning (verrou, régularité)        | `solver/planning/`                                                      |
@@ -77,6 +89,23 @@ libre, fin de journée…). `repository.load_previous_week_slots` lit l'emploi d
 semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes, la case est grisée en
 semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
 `timetableService.hasPlacedCourses`).
+
+**CM avant TD et TP** (`USE_PREF_CM_BEFORE_TD_TP`, `optimisation/ordre_cm_td_tp.py`) : pour chaque
+ressource (enseignement), assure l'ordre pédagogique en plaçant le cours magistral (CM) avant les
+travaux dirigés (TD) et pratiques (TP). Dans la semaine courante, le CM doit se terminer avant ou au
+début du TD/TP. Poids **100** par inversion. Contrainte flexible : elle n'empêche jamais de placer un
+cours. D'une semaine à l'autre, un TD/TP dont le CM n'a pas encore eu lieu et est prévu plus tard
+(`repository.load_future_cm_teachings`) compte comme une inversion dans le bilan, mais cela ne change
+pas son placement (la pénalité est la même quel que soit le créneau) : l'ordre entre semaines reste à
+faire (#265).
+
+**Regrouper les cours des enseignants** (`USE_PREF_TEACHER_FEW_DAYS`,
+`optimisation/regrouper_jours_enseignant.py`) : pour chaque enseignant et chaque jour, une variable
+« présent » vaut 1 s'il a au moins un cours ce jour-là. Chaque jour de présence coûte **50**, et
+**120** pour un vacataire (statut `CONTRACTOR`) : pour lui éviter de revenir, le solveur accepte
+une demi-heure après 17h30 (100), ce qu'il ne fait pas pour un permanent. Les cours déjà placés
+comptent (un jour où l'enseignant vient déjà ne coûte rien de plus). Le bilan des jours de présence
+par enseignant est écrit dans les journaux du worker.
 
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en

@@ -119,7 +119,7 @@ def write_timetable(
                     subgroup_id, weekday, start_time, duration_minutes,
                     is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
                 ) VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
                     now(), now()
                 )
                 ON CONFLICT (slot_id) DO UPDATE SET
@@ -205,7 +205,7 @@ def _mettre_en_attente(cur: Any, week_id: int, slot: Dict[str, Any], item: Dict[
             week_id, slot_id, teaching_id, course_type, promotion_id, group_id, subgroup_id,
             duration_minutes, is_neutralized, is_evaluation, is_autonomous, is_replaced,
             unplaced_reason, created_at, updated_at
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+        ) VALUES (%s, %s, %s, %s::course_type, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
         RETURNING id
         """,
         (
