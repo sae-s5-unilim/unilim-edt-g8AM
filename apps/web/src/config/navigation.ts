@@ -41,7 +41,6 @@ export const sidebarMenuItems: MenuItem[] = [
     iconClass: 'NotebookText',
     label: 'Service',
     route: 'service',
-    disable: true,
   },
   {
     iconClass: 'Settings',
