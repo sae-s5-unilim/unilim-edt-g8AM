@@ -55,12 +55,34 @@ export const useTeacherService = () => {
         await api.patch(`/teachers/${teacher.id}`, { status: teacher.status });
       }
 
-      const current = await api.get<Availability[]>(`/teachers/${teacher.id}/availabilities`);
+      const current = await api.get<Availability[]>(`/teachers/${teacher.id}/availabilities`, {
+        cache: false,
+      });
+      const deletedSeries = new Set<string>();
       for (const a of current.data) {
-        await api.delete(`/teacher-availabilities/${a.id}`);
+        if (a.seriesId) {
+          if (!deletedSeries.has(a.seriesId)) {
+            deletedSeries.add(a.seriesId);
+            await api.delete(`/teacher-availabilities/series/${a.seriesId}`);
+          }
+        } else {
+          await api.delete(`/teacher-availabilities/${a.id}`);
+        }
       }
       for (const a of teacher.availabilities ?? []) {
-        await api.post(`/teachers/${teacher.id}/availabilities`, fromLegacyAvailability(a));
+        if (a.is_recurring && a.week_ids && a.week_ids.length > 0) {
+          const seriesId = a.series_id || crypto.randomUUID();
+          for (const w of a.week_ids) {
+            await api.post(`/teachers/${teacher.id}/availabilities`, {
+              ...fromLegacyAvailability(a),
+              weekId: w,
+              recurrent: true,
+              seriesId,
+            });
+          }
+        } else {
+          await api.post(`/teachers/${teacher.id}/availabilities`, fromLegacyAvailability(a));
+        }
       }
       return await getTeacher(teacher.id);
     } catch (error) {
