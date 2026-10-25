@@ -47,6 +47,7 @@ const handleDrag = (event: DragEvent) => {
     <SelectionnableButton
       class="w-full"
       :name="item.name"
+      :detail="item.detail"
       :selected
       @click="handleSelect"
       @dragstart="handleDrag"
