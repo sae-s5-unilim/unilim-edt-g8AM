@@ -1,0 +1,324 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import type { TeacherStatus, TeacherYearService, YearService } from '@unilim-edt/shared';
+import MainLayout from '@/layouts/MainLayout.vue';
+import { useYearsStore } from '@/stores/yearsStore';
+import { useServiceHoursService } from '@/services/serviceHoursService';
+import {
+  STATUS_LABELS,
+  formatHours,
+  progressPercent,
+  serviceTotals,
+  statusLabel,
+  teachingCode,
+  visibleTeachers,
+  type SortKey,
+} from '@/features/service/serviceRows';
+
+/**
+ * Page Service (#385) : où en est chaque enseignant par rapport à son service dû, et sur quelles
+ * ressources il intervient. Le détail, la vue par semaine et le filtre par ressource viennent
+ * avec #386, #387 et #388.
+ */
+const yearsStore = useYearsStore();
+const serviceHours = useServiceHoursService();
+
+const years = computed(() => yearsStore.years);
+const yearId = ref<number | null>(null);
+const data = ref<YearService | null>(null);
+const loading = ref(false);
+const loadError = ref('');
+
+const query = ref('');
+const status = ref<TeacherStatus | ''>('');
+const sortKey = ref<SortKey>('progress');
+const sortDirection = ref<1 | -1>(-1);
+
+const statusOptions = Object.entries(STATUS_LABELS) as [TeacherStatus, string][];
+
+async function load(): Promise<void> {
+  loading.value = true;
+  try {
+    if (!yearsStore.isLoaded || yearsStore.years.length === 0) await yearsStore.fetchYears();
+    yearId.value ??= yearsStore.selectedYearId ?? yearsStore.years[0]?.id ?? null;
+    if (yearId.value === null) return;
+    data.value = await serviceHours.getYearService(yearId.value);
+    loadError.value = '';
+  } catch (error) {
+    data.value = null;
+    loadError.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(load);
+
+async function changeYear(): Promise<void> {
+  if (yearId.value !== null) yearsStore.selectYear(yearId.value);
+  await load();
+}
+
+const teachers = computed<TeacherYearService[]>(() =>
+  visibleTeachers(
+    data.value?.teachers ?? [],
+    { query: query.value, status: status.value },
+    { key: sortKey.value, direction: sortDirection.value },
+  ),
+);
+const totals = computed(() => serviceTotals(teachers.value));
+/** Une année sans aucun cours placé : rien à montrer, on le dit. */
+const noPlacedCourse = computed(
+  () => data.value !== null && data.value.teachers.every((t) => t.hours.total === 0),
+);
+
+function sortBy(key: SortKey): void {
+  if (sortKey.value === key) {
+    sortDirection.value = sortDirection.value === 1 ? -1 : 1;
+  } else {
+    sortKey.value = key;
+    sortDirection.value = key === 'name' ? 1 : -1;
+  }
+}
+const ariaSort = (key: SortKey): 'ascending' | 'descending' | 'none' =>
+  sortKey.value !== key ? 'none' : sortDirection.value === 1 ? 'ascending' : 'descending';
+
+const columns: { key: SortKey; label: string; numeric: boolean }[] = [
+  { key: 'due', label: 'Dû', numeric: true },
+  { key: 'CM', label: 'CM', numeric: true },
+  { key: 'TD', label: 'TD', numeric: true },
+  { key: 'TP', label: 'TP / SAÉ', numeric: true },
+  { key: 'equivalentTd', label: 'Éq. TD', numeric: true },
+];
+
+const MAX_CHIPS = 3;
+const teachingTooltip = (t: TeacherYearService['teachings'][number]): string =>
+  `${t.title} · ${formatHours(t.hours.equivalentTd)} h éq. TD`;
+
+function gaugeClass(teacher: TeacherYearService): string {
+  const percent = progressPercent(teacher) ?? 0;
+  if ((teacher.extraHours ?? 0) > 0) return 'bg-orange-300';
+  if (percent >= 95) return 'bg-green-300';
+  return 'bg-blue-300';
+}
+</script>
+
+<template>
+  <MainLayout>
+    <div class="py-6 flex flex-col gap-5">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Service des enseignants</h2>
+        <div class="flex items-center gap-2">
+          <label for="service-year" class="text-sm font-medium text-gray-700 whitespace-nowrap"
+            >Année :</label
+          >
+          <select
+            id="service-year"
+            v-model="yearId"
+            class="block w-full md:w-36 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+            @change="changeYear"
+          >
+            <option v-for="year in years" :key="year.id" :value="year.id">{{ year.name }}</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="text-sm text-gray-600">
+        Calculé à partir des cours placés dans l’emploi du temps. Service dû et équivalences TD
+        provisoires (CM × 1,5, TD × 1, TP et SAÉ × 2/3 ; 384 h pour un poste, 192 h pour un
+        chercheur, pas de dû pour un intervenant), en attendant la règle de l’IUT.
+      </p>
+
+      <p v-if="loadError" role="alert" class="rounded bg-yellow-50 p-3 text-sm text-yellow-800">
+        {{ loadError }}
+      </p>
+
+      <p v-if="loading && !data" class="text-sm text-gray-500">Chargement du service…</p>
+
+      <div
+        v-else-if="noPlacedCourse"
+        class="rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center"
+      >
+        <h3 class="font-semibold text-gray-800">Aucun cours placé pour cette année</h3>
+        <p class="mt-1 text-sm text-gray-600">
+          Le service se calcule à partir des cours placés dans l’emploi du temps.
+        </p>
+      </div>
+
+      <template v-else-if="data">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-lg bg-white p-4 shadow-sm">
+            <p class="text-xs font-semibold text-gray-500">Équivalent TD réalisé</p>
+            <p class="text-2xl font-bold text-gray-900">
+              {{ formatHours(totals.equivalentTd) }} <span class="text-sm font-normal">h</span>
+            </p>
+          </div>
+          <div class="rounded-lg bg-white p-4 shadow-sm">
+            <p class="text-xs font-semibold text-gray-500">Service dû</p>
+            <p class="text-2xl font-bold text-gray-900">
+              {{ formatHours(totals.due) }} <span class="text-sm font-normal">h</span>
+            </p>
+          </div>
+          <div class="rounded-lg bg-white p-4 shadow-sm">
+            <p class="text-xs font-semibold text-gray-500">Heures complémentaires</p>
+            <p class="text-2xl font-bold text-gray-900">
+              {{ formatHours(totals.extra) }} <span class="text-sm font-normal">h</span>
+            </p>
+          </div>
+          <div class="rounded-lg bg-white p-4 shadow-sm">
+            <p class="text-xs font-semibold text-gray-500">Enseignants en dépassement</p>
+            <p class="text-2xl font-bold text-gray-900">
+              {{ totals.overCount }}
+              <span class="text-sm font-normal">/ {{ teachers.length }}</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input
+            v-model="query"
+            type="search"
+            placeholder="Rechercher un enseignant…"
+            aria-label="Rechercher un enseignant"
+            class="block w-full sm:w-64 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+          />
+          <select
+            v-model="status"
+            aria-label="Statut"
+            class="block w-full sm:w-48 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+          >
+            <option value="">Tous les statuts</option>
+            <option v-for="[value, label] in statusOptions" :key="value" :value="value">
+              {{ label }}
+            </option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto rounded-lg bg-white shadow-sm">
+          <table class="min-w-full text-sm" aria-label="Service des enseignants">
+            <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+              <tr>
+                <th scope="col" class="px-3 py-2 text-left" :aria-sort="ariaSort('name')">
+                  <button type="button" class="font-semibold uppercase" @click="sortBy('name')">
+                    Enseignant
+                  </button>
+                </th>
+                <th scope="col" class="px-3 py-2 text-left">Statut</th>
+                <th scope="col" class="px-3 py-2 text-left">Ressources</th>
+                <th
+                  v-for="column in columns"
+                  :key="column.key"
+                  scope="col"
+                  class="px-3 py-2 text-right whitespace-nowrap"
+                  :aria-sort="ariaSort(column.key)"
+                >
+                  <button type="button" class="font-semibold uppercase" @click="sortBy(column.key)">
+                    {{ column.label }}
+                    <span v-if="sortKey === column.key" aria-hidden="true">{{
+                      sortDirection === 1 ? '▲' : '▼'
+                    }}</span>
+                  </button>
+                </th>
+                <th scope="col" class="px-3 py-2 text-left" :aria-sort="ariaSort('progress')">
+                  <button type="button" class="font-semibold uppercase" @click="sortBy('progress')">
+                    Avancement
+                    <span v-if="sortKey === 'progress'" aria-hidden="true">{{
+                      sortDirection === 1 ? '▲' : '▼'
+                    }}</span>
+                  </button>
+                </th>
+                <th scope="col" class="px-3 py-2 text-right" :aria-sort="ariaSort('extra')">
+                  <button type="button" class="font-semibold uppercase" @click="sortBy('extra')">
+                    Compl.
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              <tr v-if="teachers.length === 0">
+                <td colspan="10" class="px-3 py-6 text-center text-gray-500">
+                  Aucun enseignant ne correspond.
+                </td>
+              </tr>
+              <tr v-for="teacher in teachers" :key="teacher.teacherId" class="hover:bg-gray-50">
+                <td class="px-3 py-2 whitespace-nowrap">
+                  <span class="font-semibold text-gray-900"
+                    >{{ teacher.firstName }} {{ teacher.lastName }}</span
+                  >
+                  <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">{{
+                    teacher.acronym
+                  }}</span>
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-gray-700">
+                  {{ statusLabel(teacher.status) }}
+                </td>
+                <td class="px-3 py-2">
+                  <div class="flex gap-1 whitespace-nowrap">
+                    <span
+                      v-for="t in teacher.teachings.slice(0, MAX_CHIPS)"
+                      :key="t.teachingId"
+                      class="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-900"
+                      :title="teachingTooltip(t)"
+                      >{{ teachingCode(t.title) }}</span
+                    >
+                    <span
+                      v-if="teacher.teachings.length > MAX_CHIPS"
+                      class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600"
+                      :title="
+                        teacher.teachings
+                          .slice(MAX_CHIPS)
+                          .map((t) => teachingCode(t.title))
+                          .join(', ')
+                      "
+                      >+{{ teacher.teachings.length - MAX_CHIPS }}</span
+                    >
+                    <span v-if="teacher.teachings.length === 0" class="text-gray-400">—</span>
+                  </div>
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">
+                  {{ teacher.dueHours === null ? '—' : `${teacher.dueHours} h` }}
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">
+                  {{ formatHours(teacher.hours.CM) }}
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">
+                  {{ formatHours(teacher.hours.TD) }}
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">
+                  {{ formatHours(teacher.hours.TP + teacher.hours.SAE) }}
+                </td>
+                <td class="px-3 py-2 text-right font-semibold tabular-nums">
+                  {{ formatHours(teacher.hours.equivalentTd) }}
+                </td>
+                <td class="px-3 py-2">
+                  <div
+                    v-if="progressPercent(teacher) !== null"
+                    class="flex min-w-40 items-center gap-2"
+                  >
+                    <div class="h-2.5 flex-1 overflow-hidden rounded bg-gray-200">
+                      <div
+                        :class="['h-full', gaugeClass(teacher)]"
+                        :style="{ width: `${Math.min(100, progressPercent(teacher) ?? 0)}%` }"
+                      ></div>
+                    </div>
+                    <span class="w-12 text-right text-xs font-semibold tabular-nums"
+                      >{{ progressPercent(teacher) }} %</span
+                    >
+                  </div>
+                  <span v-else class="text-xs text-gray-500">Pas de service dû</span>
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">
+                  <span
+                    v-if="(teacher.extraHours ?? 0) > 0"
+                    class="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800"
+                    >+{{ formatHours(teacher.extraHours ?? 0) }} h</span
+                  >
+                  <span v-else class="text-gray-400">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </div>
+  </MainLayout>
+</template>

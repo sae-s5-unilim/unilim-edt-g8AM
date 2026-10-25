@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-22 (`main` à c43a62e). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à 9566b3a). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -31,6 +31,15 @@ deuxième domaine s'en sert.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
+
+## Page Service
+
+`pages/ServicePage.vue` (#385), avec `features/service/serviceRows.ts` (filtre, tri, totaux, code
+court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
+écritures sur les cours placés et les enseignants vident le cache de cette route (`api/cache.ts`).
+L'API la réserve à `ADMIN` et `SUPERVISOR` ; le menu ne la montre qu'à l'administrateur (#389 pour
+la vue d'un enseignant). Le service dû et les équivalences sont provisoires : voir
+`docs/axes/calendrier-edt.md`.
 
 ## Lancer
 
