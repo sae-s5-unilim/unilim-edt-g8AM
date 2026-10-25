@@ -1,13 +1,16 @@
 import type { TeacherYearService } from '@unilim-edt/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  busyWeekNumbers,
   formatHours,
+  heatLevel,
   progressPercent,
   serviceSummary,
   serviceTotals,
   teachingCode,
   visibleTeachers,
   weekRanges,
+  weekReport,
   weekRows,
 } from './serviceRows';
 
@@ -147,5 +150,34 @@ describe('weekRanges', () => {
     expect(weekRanges([2, 5, 6, 7, 8, 38])).toBe('2, 5 à 8, 38');
     expect(weekRanges([3, 4])).toBe('3, 4');
     expect(weekRanges([])).toBe('');
+  });
+});
+
+describe('weekReport', () => {
+  const week = (n: number, eq: number) => ({
+    weekId: 10 + n,
+    weekNumber: n,
+    weekName: `S${n}`,
+    hours: { CM: 0, TD: eq, TP: 0, SAE: 0, total: eq, equivalentTd: eq },
+    teachings: [{ teachingId: 1, equivalentTd: eq }],
+  });
+  const a = teacher({ teacherId: 1, weeks: [week(1, 2), week(2, 6)] });
+  const b = teacher({ teacherId: 2, weeks: [week(2, 9)] });
+  const c = teacher({ teacherId: 3, weeks: [week(1, 3)] });
+
+  it('sépare qui a eu cours de qui n’en a pas eu, avec le cumul à la fin de la semaine', () => {
+    const report = weekReport([a, b, c], 2);
+    expect(
+      report.active.map((r) => [r.teacher.teacherId, r.week?.hours.equivalentTd, r.cumulative]),
+    ).toEqual([
+      [2, 9, 9],
+      [1, 6, 8],
+    ]);
+    expect(report.idle.map((t) => t.teacherId)).toEqual([3]);
+  });
+
+  it('liste les semaines avec cours, et gradue la vue d’ensemble', () => {
+    expect(busyWeekNumbers([a, b, c])).toEqual([1, 2]);
+    expect([0, 2, 5, 9, 12].map(heatLevel)).toEqual([0, 1, 2, 3, 4]);
   });
 });
