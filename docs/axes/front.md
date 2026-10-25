@@ -38,8 +38,7 @@ deuxième domaine s'en sert.
 court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
 écritures sur les cours placés et les enseignants vident le cache de cette route (`api/cache.ts`).
 L'API la réserve à `ADMIN` et `SUPERVISOR` ; le menu ne la montre qu'à l'administrateur (#389 pour
-la vue d'un enseignant). Le service dû et les équivalences sont provisoires : voir
-`docs/axes/calendrier-edt.md`.
+la vue d'un enseignant). Règle de calcul (#383) : voir `docs/axes/calendrier-edt.md`.
 
 ## Lancer
 

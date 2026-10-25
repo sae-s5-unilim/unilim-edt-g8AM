@@ -11,8 +11,8 @@ import { queryIdSchema, type CourseType } from './common.js';
 import type { TeacherStatus } from './referentials.js';
 
 /**
- * Coefficients d'équivalence TD. Provisoires : ce sont ceux de l'export CSV des heures dues
- * (`apps/web/src/pages/statsExport.ts`), en attendant la décision de #383.
+ * Coefficients d'équivalence TD, règle de l'IUT validée par l'équipe (#383). L'export CSV des
+ * heures dues (`apps/web/src/pages/statsExport.ts`) utilise les mêmes.
  */
 export const SERVICE_EQUIVALENCE: Record<CourseType, number> = {
   CM: 1.5,
@@ -22,9 +22,9 @@ export const SERVICE_EQUIVALENCE: Record<CourseType, number> = {
 };
 
 /**
- * Service dû par statut, en heures équivalent TD. Provisoire en attendant #383 : 192 h pour un
- * enseignant-chercheur et 384 h pour un enseignant du second degré (services statutaires
- * nationaux). Un vacataire ou un statut inconnu n'a pas de service dû (`null`).
+ * Service dû par statut, en heures équivalent TD (#383) : 384 h pour un poste, 192 h pour un
+ * chercheur. Il se fixe par statut, pas enseignant par enseignant. Un intervenant n'a pas de
+ * service dû, pas plus qu'un statut « Autre » ou non renseigné (`null`).
  */
 export const SERVICE_DUE_BY_STATUS: Record<TeacherStatus, number | null> = {
   RESEARCHER: 192,

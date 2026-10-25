@@ -123,9 +123,9 @@ function gaugeClass(teacher: TeacherYearService): string {
       </div>
 
       <p class="text-sm text-gray-600">
-        Calculé à partir des cours placés dans l’emploi du temps. Service dû et équivalences TD
-        provisoires (CM × 1,5, TD × 1, TP et SAÉ × 2/3 ; 384 h pour un poste, 192 h pour un
-        chercheur, pas de dû pour un intervenant), en attendant la règle de l’IUT.
+        Calculé à partir des cours placés dans l’emploi du temps, en équivalent TD (CM × 1,5, TD ×
+        1, TP et SAÉ × 2/3). Service dû : 384 h pour un poste, 192 h pour un chercheur, aucun pour
+        un intervenant.
       </p>
 
       <p v-if="loadError" role="alert" class="rounded bg-yellow-50 p-3 text-sm text-yellow-800">

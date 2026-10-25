@@ -62,8 +62,9 @@
   en attente n'a pas de jour) ; un cours sans enseignant à lui prend ceux de son créneau et le
   remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD et service
   dû par statut : constantes `SERVICE_EQUIVALENCE` et `SERVICE_DUE_BY_STATUS` de
-  `packages/shared/src/service.ts`, **provisoires** en attendant #383 (mêmes coefficients que
-  l'export CSV). `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
+  `packages/shared/src/service.ts`, règle validée par l'équipe (#383) : CM × 1,5, TD × 1, TP et
+  SAÉ × 2/3 ; dû **par statut** (poste 384 h, chercheur 192 h, intervenant et autre : aucun).
+  L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
