@@ -36,7 +36,11 @@ deuxième domaine s'en sert.
 
 `pages/ServicePage.vue` (#385), avec `features/service/serviceRows.ts` (filtre, tri, totaux, code
 court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
-écritures sur les cours placés et les enseignants vident le cache de cette route (`api/cache.ts`).
+écritures sur les cours placés et les enseignants vident le cache de cette route, qui n'est de toute
+façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
+gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
+`features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
+par semaine) : ce détail sert aussi de page à l'enseignant connecté.
 L'API la réserve à `ADMIN` et `SUPERVISOR` ; le menu ne la montre qu'à l'administrateur (#389 pour
 la vue d'un enseignant). Règle de calcul (#383) : voir `docs/axes/calendrier-edt.md`.
 

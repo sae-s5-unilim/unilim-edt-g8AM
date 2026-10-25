@@ -101,3 +101,78 @@ export function serviceTotals(teachers: TeacherYearService[]): {
     overCount: teachers.filter((t) => (t.extraHours ?? 0) > 0).length,
   };
 }
+
+export interface WeekRow {
+  weekId: number;
+  weekNumber: number;
+  weekName: string;
+  equivalentTd: number;
+  /** Équivalent TD cumulé depuis le début de l'année, cette semaine comprise. */
+  cumulative: number;
+  teachings: { teachingId: number; equivalentTd: number }[];
+  /** Vrai la semaine où le cumul dépasse le service dû pour la première fois. */
+  crossesDue: boolean;
+}
+
+/**
+ * Les semaines de l'année pour un enseignant, dans l'ordre, avec le cumul. Une semaine sans cours
+ * reste dans la liste (à 0 h) : le graphique montre toute l'année.
+ */
+export function weekRows(
+  teacher: TeacherYearService,
+  yearWeeks: { weekId: number; weekNumber: number; weekName: string }[],
+): WeekRow[] {
+  const byWeek = new Map(teacher.weeks.map((week) => [week.weekId, week]));
+  let cumulative = 0;
+  let crossed = false;
+  return [...yearWeeks]
+    .sort((a, b) => a.weekNumber - b.weekNumber)
+    .map((week) => {
+      const done = byWeek.get(week.weekId);
+      const equivalentTd = done?.hours.equivalentTd ?? 0;
+      cumulative = Math.round((cumulative + equivalentTd) * 10) / 10;
+      const crossesDue =
+        !crossed &&
+        teacher.dueHours !== null &&
+        teacher.dueHours > 0 &&
+        cumulative > teacher.dueHours;
+      if (crossesDue) crossed = true;
+      return { ...week, equivalentTd, cumulative, teachings: done?.teachings ?? [], crossesDue };
+    });
+}
+
+/** Phrase du bandeau de détail : reste à faire, dépassement, ou pas de service dû. */
+export function serviceSummary(teacher: TeacherYearService, rows: WeekRow[]): string {
+  if (teacher.dueHours === null) {
+    return `Pas de service dû : ${formatHours(teacher.serviceEquivalentTd)} h équivalent TD faites.`;
+  }
+  if ((teacher.extraHours ?? 0) > 0) {
+    const week = rows.find((row) => row.crossesDue);
+    return `Dépassement de ${formatHours(teacher.extraHours ?? 0)} h par rapport au service dû${
+      week ? `, atteint en semaine ${week.weekNumber}` : ''
+    } : heures complémentaires.`;
+  }
+  const left = Math.round((teacher.dueHours - teacher.serviceEquivalentTd) * 10) / 10;
+  return `Dans le service dû : reste ${formatHours(left)} h équivalent TD.`;
+}
+
+/** Part d'une ressource dans tout le service de l'enseignant, en pourcentage. */
+export const sharePercent = (teacher: TeacherYearService, equivalentTd: number): number =>
+  teacher.serviceEquivalentTd > 0
+    ? Math.round((equivalentTd / teacher.serviceEquivalentTd) * 100)
+    : 0;
+
+/** Numéros de semaine en plages : [2, 5, 6, 7] -> « 2, 5 à 7 ». */
+export function weekRanges(numbers: number[]): string {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = sorted[i];
+    let end = start;
+    while (sorted[i + 1] === end + 1) end = sorted[++i];
+    parts.push(
+      end - start >= 2 ? `${start} à ${end}` : end === start ? `${start}` : `${start}, ${end}`,
+    );
+  }
+  return parts.join(', ');
+}

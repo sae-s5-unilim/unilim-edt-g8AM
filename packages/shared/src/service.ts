@@ -50,6 +50,13 @@ export interface ServiceHours {
   equivalentTd: number;
 }
 
+export interface ServiceTeacherName {
+  teacherId: number;
+  acronym: string;
+  firstName: string;
+  lastName: string;
+}
+
 /** Ce qu'un enseignant a fait sur une ressource. */
 export interface ServiceTeaching {
   teachingId: number;
@@ -64,7 +71,7 @@ export interface ServiceTeaching {
    */
   planned: { courseType: CourseType; hours: number | null }[];
   /** Les autres enseignants qui ont des cours placés sur cette ressource. */
-  otherTeacherIds: number[];
+  otherTeachers: ServiceTeacherName[];
 }
 
 /** Ce qu'un enseignant a fait une semaine. */

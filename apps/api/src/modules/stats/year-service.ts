@@ -3,6 +3,7 @@ import {
   SERVICE_EQUIVALENCE,
   type CourseType,
   type ServiceHours,
+  type ServiceTeacherName,
   type ServiceTeaching,
   type ServiceWeek,
   type TeacherStatus,
@@ -89,6 +90,12 @@ export function buildYearService(input: YearServiceInput): YearService {
     entry.teacherIds.forEach((id) => ids.add(id));
     teachersByTeaching.set(entry.teachingId, ids);
   }
+  const names = new Map<number, ServiceTeacherName>(
+    input.teachers.map((t) => [
+      t.id,
+      { teacherId: t.id, acronym: t.acronym, firstName: t.firstName, lastName: t.lastName },
+    ]),
+  );
   const keep = (teachingId: number): boolean =>
     input.teachingId === undefined || teachingId === input.teachingId;
 
@@ -114,9 +121,10 @@ export function buildYearService(input: YearServiceInput): YearService {
         promotions: [...new Set(entries.map((entry) => entry.promotion))].sort(),
         hours: hoursOf(entries),
         planned: links.map((link) => ({ courseType: link.courseType, hours: link.hours })),
-        otherTeacherIds: [...(teachersByTeaching.get(teachingId) ?? [])]
+        otherTeachers: [...(teachersByTeaching.get(teachingId) ?? [])]
           .filter((id) => id !== teacher.id)
-          .sort((a, b) => a - b),
+          .flatMap((id) => names.get(id) ?? [])
+          .sort((a, b) => a.lastName.localeCompare(b.lastName)),
       };
     });
     teachings.sort((a, b) => b.hours.equivalentTd - a.hours.equivalentTd);
