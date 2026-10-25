@@ -39,16 +39,37 @@ async function replaceAvailabilities(
 ): Promise<void> {
   const current = await api.get<Availability[]>(`/rooms/${roomId}/availabilities`, {
     params: { yearId },
+    cache: false,
   });
+  const deletedSeries = new Set<string>();
   for (const a of current.data) {
-    await api.delete(`/room-availabilities/${a.id}`);
+    if (a.seriesId) {
+      if (!deletedSeries.has(a.seriesId)) {
+        deletedSeries.add(a.seriesId);
+        await api.delete(`/room-availabilities/series/${a.seriesId}`);
+      }
+    } else {
+      await api.delete(`/room-availabilities/${a.id}`);
+    }
   }
   for (const a of availabilities) {
-    await api.post(`/rooms/${roomId}/availabilities`, {
-      ...fromLegacyAvailability(a),
-      yearId,
-      recurrent: a.is_recurring ?? false,
-    });
+    if (a.is_recurring && a.week_ids && a.week_ids.length > 0) {
+      const seriesId = a.series_id || crypto.randomUUID();
+      for (const w of a.week_ids) {
+        await api.post(`/rooms/${roomId}/availabilities`, {
+          ...fromLegacyAvailability(a),
+          yearId,
+          weekId: w,
+          recurrent: true,
+          seriesId,
+        });
+      }
+    } else {
+      await api.post(`/rooms/${roomId}/availabilities`, {
+        ...fromLegacyAvailability(a),
+        yearId,
+      });
+    }
   }
 }
 
