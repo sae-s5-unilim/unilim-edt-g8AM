@@ -122,18 +122,30 @@ def finish(
     placed_count: Optional[int] = None,
     errors: Optional[List[Dict[str, Any]]] = None,
     failure_reason: Optional[str] = None,
+    solver_status: Optional[str] = None,
+    solver_status_label: Optional[str] = None,
+    duration_seconds: Optional[float] = None,
+    objective_value: Optional[float] = None,
+    preference_scores: Optional[Dict[str, Any]] = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE generations"
             "   SET status = %s::generation_status, placed_count = %s, errors = %s,"
-            "       failure_reason = %s, finished_at = now()"
+            "       failure_reason = %s, solver_status = %s, solver_status_label = %s,"
+            "       duration_seconds = %s, objective_value = %s, preference_scores = %s,"
+            "       finished_at = now()"
             " WHERE id = %s",
             (
                 status,
                 placed_count,
                 json.dumps(errors) if errors is not None else None,
                 failure_reason,
+                solver_status,
+                solver_status_label,
+                duration_seconds,
+                objective_value,
+                json.dumps(preference_scores) if preference_scores is not None else None,
                 generation_id,
             ),
         )
@@ -180,6 +192,8 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
 
     # Pour reproduire, si possible, les créneaux de la semaine précédente
     previous_week_slots = repository.load_previous_week_slots(conn, week_id, promotion_id)
+    # Pour respecter l'ordre pédagogique CM avant TD/TP d'une semaine à l'autre
+    future_cm_teachings = repository.load_future_cm_teachings(conn, week_id, promotion_id)
 
     result = do_generation(
         courses,
@@ -188,9 +202,15 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         room_unavailabilities,
         constraints=constraints,
         creneaux_precedents=previous_week_slots,
+        cm_futurs=future_cm_teachings,
     )
     events = result.get("events", [])
     raw_errors = result.get("errors", [])
+    solver_status = result.get("status")
+    solver_status_label = result.get("statusLabel")
+    duration_seconds = result.get("duration")
+    objective_value = result.get("objectiveValue")
+    preference_scores = result.get("preferenceScores")
 
     course_types = {course.id: course.type for course in courses}
     placed = writer_write(conn, week_id, promotion_id, events, raw_errors, replace=from_scratch)
@@ -200,6 +220,11 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         "done",
         placed_count=placed,
         errors=normalize_errors(raw_errors, course_types),
+        solver_status=solver_status,
+        solver_status_label=solver_status_label,
+        duration_seconds=duration_seconds,
+        objective_value=objective_value,
+        preference_scores=preference_scores,
     )
     logger.info(
         "Demande %s terminée : %s cours placés, %s non placés.",
@@ -235,9 +260,17 @@ def run_once(conn: psycopg.Connection) -> bool:
     try:
         process(conn, ticket)
     except Exception as error:  # le worker ne doit jamais mourir sur une demande
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         logger.exception("Demande %s en échec.", ticket["id"])
-        finish(conn, ticket["id"], "failed", failure_reason=str(error)[:500])
+        try:
+            finish(conn, ticket["id"], "failed", failure_reason=str(error)[:500])
+        except Exception:
+            pass
+        if isinstance(error, psycopg.Error):
+            raise
     return True
 
 
@@ -267,11 +300,11 @@ def main() -> int:
         try:
             with connect() as conn:
                 work(conn)
-        except psycopg.OperationalError as error:
+        except (psycopg.OperationalError, psycopg.Error) as error:
             if _stopping:
                 break
             logger.warning(
-                "Base indisponible (%s). Nouvelle tentative dans %s s.",
+                "Base indisponible ou connexion réinitialisée (%s). Nouvelle tentative dans %s s.",
                 str(error).strip().splitlines()[0],
                 RECONNECT_SECONDS,
             )

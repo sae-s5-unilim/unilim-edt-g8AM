@@ -65,15 +65,16 @@ export class RoomsService {
     const isRecurring = input.weekId === null || input.recurrent;
     const seriesId = isRecurring ? (input.seriesId ?? randomUUID()) : null;
 
-    const weekIds = isRecurring
-      ? (
-          await this.prisma.week.findMany({
-            where: { yearId: input.yearId },
-            select: { id: true },
-            orderBy: { number: 'asc' },
-          })
-        ).map((week) => week.id)
-      : [input.weekId as number];
+    const weekIds =
+      isRecurring && input.weekId === null
+        ? (
+            await this.prisma.week.findMany({
+              where: { yearId: input.yearId },
+              select: { id: true },
+              orderBy: { number: 'asc' },
+            })
+          ).map((week) => week.id)
+        : [input.weekId as number];
 
     const existing = await this.prisma.roomAvailability.findMany({
       where: { roomId, yearId: input.yearId },
@@ -83,6 +84,7 @@ export class RoomsService {
       const conflict = findAvailabilityConflict(
         {
           weekId,
+          recurrent: isRecurring,
           kind: input.kind,
           weekday: input.weekday,
           startTime: input.startTime,
@@ -154,6 +156,7 @@ export class RoomsService {
         const conflict = findAvailabilityConflict(
           {
             weekId: row.weekId,
+            recurrent: true,
             kind: input.kind,
             weekday: input.weekday,
             startTime: input.startTime,

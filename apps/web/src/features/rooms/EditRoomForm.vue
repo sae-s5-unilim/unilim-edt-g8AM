@@ -109,7 +109,11 @@ const loadRoom = async () => {
         available_from: a.available_from,
         available_to: a.available_to,
         week_id: a.week_id,
-        is_recurring: a.is_recurring ?? false,
+        week_ids: a.week_ids,
+        is_recurring: a.is_recurring ?? a.week_id === null,
+        kind: a.kind ?? 'UNAVAILABLE',
+        nature: a.nature ?? 'STRICT',
+        series_id: a.series_id ?? null,
       })) || [];
 
     hasLoadedInitialValue.value = true;
@@ -141,18 +145,35 @@ const handleEdit = () => {
 
   resetError();
 
-  const conflict = validateAvailabilitiesList(availabilities.value.map(fromLegacyAvailability));
+  const conflict = validateAvailabilitiesList(
+    availabilities.value.map((a) => ({ ...fromLegacyAvailability(a), weekIds: a.week_ids })),
+  );
   if (conflict) {
     setError(new Error(conflict.reason));
     return;
   }
 
   const cleanedAvailabilities = availabilities.value.map(
-    ({ day_id_enum, available_from, available_to, week_id }) => ({
+    ({
       day_id_enum,
       available_from,
       available_to,
       week_id,
+      week_ids,
+      is_recurring,
+      kind,
+      nature,
+      series_id,
+    }) => ({
+      day_id_enum,
+      available_from,
+      available_to,
+      week_id,
+      week_ids,
+      is_recurring: is_recurring ?? week_id === null,
+      kind,
+      nature,
+      series_id,
     }),
   );
 

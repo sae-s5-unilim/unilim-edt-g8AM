@@ -29,6 +29,8 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
     "USE_PREF_GROUP_SAME_ROOM": False,
     "USE_PREF_SAME_AS_PREVIOUS_WEEK": True,
     "USE_PREF_EVITER_TROUS": True,
+    "USE_PREF_CM_BEFORE_TD_TP": True,
+    "USE_PREF_TEACHER_FEW_DAYS": True,
 }
 
 
@@ -66,6 +68,8 @@ class Options:
     pref_group_same_room: bool
     pref_same_as_previous_week: bool
     pref_eviter_trous: bool
+    pref_cm_before_td_tp: bool
+    pref_teacher_few_days: bool
 
     @classmethod
     def depuis_demande(cls, constraints: Optional[Dict[str, bool]]) -> "Options":

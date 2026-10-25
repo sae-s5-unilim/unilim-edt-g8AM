@@ -55,7 +55,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET, POST          | `/years/:yearId/teachers`                         | fait | Un enseignant = un compte + une année                       |
 | GET                | `/years/:yearId/teachers/user/:userId`            | fait | Enseignant lié à un compte sur une année                    |
 | GET                | `/years/:yearId/teachers/:teacherId/active-weeks` | fait | Identifiants des semaines où l'enseignant a des cours posés |
-| GET, DELETE        | `/teachers/:id`                                   | fait |                                                             |
+| GET, PATCH, DELETE | `/teachers/:id`                                   | fait |                                                             |
 | GET, PUT           | `/teachers/:id/teachings`                         | fait | Enseignements rattachés par type et heures                  |
 | GET, POST          | `/teachers/:id/availabilities`                    | fait |                                                             |
 | DELETE             | `/teacher-availabilities/:id`                     | fait |                                                             |
