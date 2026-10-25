@@ -1,75 +1,114 @@
 <template>
   <AdminLayout>
-    <div class="container mx-auto p-3 sm:p-6">
-      <div class="flex justify-between items-center mb-4 sm:mb-6">
-        <h1 class="text-xl sm:text-2xl font-bold">Gestion des Utilisateurs</h1>
-        <IconButton
-          icon-class="UserPlus"
-          bg-color="#007AFF"
-          icon-color="white"
-          tooltip="Ajouter un utilisateur"
-          @click="openCreateModal"
+    <div class="flex flex-col gap-4 py-2">
+      <div class="page-head">
+        <h1 class="page-title">Gestion des utilisateurs</h1>
+        <button type="button" class="btn btn-primary" @click="openCreateModal">
+          <Icon name="UserPlus" :size="16" />
+          Ajouter un utilisateur
+        </button>
+      </div>
+
+      <!-- Filtres (maquette, #404) : ne changent que l'affichage, la liste vient toujours de l'API -->
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          v-model="query"
+          type="search"
+          placeholder="Rechercher (nom, identifiant, e-mail)…"
+          aria-label="Rechercher un utilisateur"
+          :class="[inputClass, 'w-full sm:w-72']"
         />
+        <select v-model="roleFilter" aria-label="Rôle" :class="[inputClass, 'w-full sm:w-48']">
+          <option value="">Tous les rôles</option>
+          <option v-for="role in roles" :key="role.id" :value="role.id">{{ role.name }}</option>
+        </select>
+        <button
+          type="button"
+          :aria-pressed="onlyWithoutPassword"
+          :class="[
+            'btn btn-sm',
+            onlyWithoutPassword ? 'bg-amber-100 border-amber-400 text-amber-900' : '',
+          ]"
+          @click="onlyWithoutPassword = !onlyWithoutPassword"
+        >
+          Sans mot de passe ({{ withoutPasswordCount }})
+        </button>
       </div>
 
       <!-- Table des utilisateurs -->
-      <div class="bg-white shadow-md rounded-lg overflow-x-auto w-full">
-        <table class="min-w-full divide-y divide-gray-200">
-          <thead class="bg-gray-50">
+      <div class="card overflow-x-auto w-full">
+        <table class="min-w-full divide-y divide-slate-200 text-sm" aria-label="Utilisateurs">
+          <thead class="bg-slate-50">
             <tr>
               <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                scope="col"
+                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
               >
                 Nom d'utilisateur
               </th>
               <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                scope="col"
+                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
               >
                 Acronyme
               </th>
               <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                scope="col"
+                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
               >
                 Nom
               </th>
               <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                scope="col"
+                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
               >
                 Email
               </th>
               <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                scope="col"
+                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
               >
                 Rôle
               </th>
               <th
-                class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                scope="col"
+                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
               >
                 Actions
               </th>
             </tr>
           </thead>
-          <tbody class="bg-white divide-y divide-gray-200">
-            <tr
-              v-for="user in users"
-              :key="user.id"
-              :class="{ 'bg-yellow-50': !user.has_password }"
-            >
-              <td class="px-6 py-4 whitespace-nowrap">
-                {{ user.username }}
+          <tbody class="bg-white divide-y divide-slate-100">
+            <tr v-if="visibleUsers.length === 0">
+              <td colspan="6" class="px-4 py-6 text-center text-ink-muted">
+                Aucun utilisateur ne correspond.
               </td>
-              <td class="px-6 py-4 whitespace-nowrap">
+            </tr>
+            <tr
+              v-for="user in visibleUsers"
+              :key="user.id"
+              :class="{ 'bg-amber-50/60': !user.has_password }"
+            >
+              <td class="px-4 py-3 whitespace-nowrap">
+                <span class="font-semibold text-ink">{{ user.username }}</span>
+                <span
+                  v-if="!user.has_password"
+                  class="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900"
+                  >Mot de passe à définir</span
+                >
+              </td>
+              <td class="px-4 py-3 whitespace-nowrap">
                 <span
                   class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800"
                 >
                   {{ user.acronym }}
                 </span>
               </td>
-              <td class="px-6 py-4 whitespace-nowrap">{{ user.firstname }} {{ user.lastname }}</td>
-              <td class="px-6 py-4 whitespace-nowrap">
+              <td class="px-4 py-3 whitespace-nowrap">{{ user.firstname }} {{ user.lastname }}</td>
+              <td class="px-4 py-3 whitespace-nowrap">
                 {{ user.email }}
               </td>
-              <td class="px-6 py-4 whitespace-nowrap">
+              <td class="px-4 py-3 whitespace-nowrap">
                 <span
                   class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
                   :class="getRoleClass(user.role.name)"
@@ -77,39 +116,40 @@
                   {{ user.role.name }}
                 </span>
               </td>
-              <td class="px-6 py-4 whitespace-nowrap text-sm space-x-2">
-                <div class="flex gap-2">
+              <td class="px-4 py-3 whitespace-nowrap">
+                <div class="flex gap-1.5">
                   <IconButton
-                    icon-class="Edit2"
-                    bg-color="#007AFF"
-                    icon-color="white"
+                    icon-class="Pencil"
+                    :bg-color="themeColors.edit.DEFAULT"
                     small
-                    tooltip="Modifier"
+                    :title="`Modifier ${user.username}`"
+                    :aria-label="`Modifier ${user.username}`"
                     @click="openEditModal(user)"
                   />
                   <IconButton
-                    icon-class="KeyRound"
-                    :bg-color="user.has_password ? '#007AFF' : '#FF9500'"
+                    icon-class="Lock"
+                    :bg-color="user.has_password ? '#dbeafe' : '#fde68a'"
                     :disabled="user.is_admin"
-                    icon-color="white"
                     small
-                    tooltip="Gérer le mot de passe"
+                    :title="`Mot de passe de ${user.username}`"
+                    :aria-label="`Mot de passe de ${user.username}`"
                     @click="confirmResetPwd(user)"
                   />
                   <IconButton
                     icon-class="BookOpen"
-                    bg-color="#34C759"
-                    icon-color="white"
+                    bg-color="#dcfce7"
                     small
-                    tooltip="Affectations aux enseignements"
+                    :title="`Affectations aux enseignements`"
+                    :aria-label="`Affectations aux enseignements de ${user.username}`"
                     @click="$router.push('/configurations/enseignements')"
                   />
                   <IconButton
                     icon-class="Trash2"
-                    bg-color="#FF3B30"
-                    icon-color="white"
+                    bg-color="#fde8e8"
+                    :icon-color="themeColors.danger.DEFAULT"
                     small
-                    tooltip="Supprimer"
+                    :title="`Supprimer ${user.username}`"
+                    :aria-label="`Supprimer ${user.username}`"
                     :disabled="user.is_admin"
                     @click="confirmDelete(user)"
                   />
@@ -129,17 +169,17 @@
       >
         <form class="space-y-4" @submit.prevent="handleSubmit">
           <div>
-            <label class="block text-sm font-medium text-gray-700">Nom d'utilisateur</label>
+            <label class="block text-[13px] font-semibold text-ink">Nom d'utilisateur</label>
             <input
               v-model="form.username"
               type="text"
               required
-              class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700"
+            <label class="block text-[13px] font-semibold text-ink"
               >Acronyme (2 à 3 caractères)</label
             >
             <input
@@ -148,46 +188,46 @@
               required
               minlength="2"
               maxlength="3"
-              class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700">Prénom</label>
+            <label class="block text-[13px] font-semibold text-ink">Prénom</label>
             <input
               v-model="form.firstname"
               type="text"
               required
-              class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700">Nom</label>
+            <label class="block text-[13px] font-semibold text-ink">Nom</label>
             <input
               v-model="form.lastname"
               type="text"
               required
-              class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-gray-700">Email</label>
+            <label class="block text-[13px] font-semibold text-ink">Email</label>
             <input
               v-model="form.email"
               type="email"
               required
-              class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
 
           <div v-if="!form.is_admin">
-            <label class="block text-sm font-medium text-gray-700">Rôle</label>
+            <label class="block text-[13px] font-semibold text-ink">Rôle</label>
             <select
               v-model="form.role_id"
               required
-              class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
             >
               <option v-for="role in getRolesWithUser(editingUser)" :key="role.id" :value="role.id">
                 {{ role.name }}
@@ -195,18 +235,9 @@
             </select>
           </div>
 
-          <div class="mt-6 flex justify-end space-x-3">
-            <button
-              type="button"
-              class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
-              @click="closeModal"
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700"
-            >
+          <div class="mt-6 flex flex-wrap justify-end gap-2">
+            <button type="button" class="btn" @click="closeModal">Annuler</button>
+            <button type="submit" class="btn btn-primary">
               {{ editingUser ? 'Modifier' : 'Ajouter' }}
             </button>
           </div>
@@ -220,23 +251,15 @@
         title="Confirmer la création d'un administrateur"
         @close="closeAdminConfirm"
       >
-        <p class="text-sm text-gray-500 mb-4">
+        <p class="text-sm text-ink-muted mb-4">
           Un administrateur peut tout modifier dans l'application, y compris les utilisateurs et
           leurs droits. Êtes-vous sûr de vouloir créer
           {{ form.firstname }} {{ form.lastname }} comme administrateur ?
         </p>
 
-        <div class="flex justify-end space-x-3">
-          <button
-            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
-            @click="closeAdminConfirm"
-          >
-            Annuler
-          </button>
-          <button
-            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
-            @click="confirmAdminCreation"
-          >
+        <div class="flex flex-wrap justify-end gap-2">
+          <button class="btn" @click="closeAdminConfirm">Annuler</button>
+          <button class="btn btn-danger" @click="confirmAdminCreation">
             Créer l'administrateur
           </button>
         </div>
@@ -249,23 +272,13 @@
         title="Confirmer la suppression"
         @close="closeDeleteModal"
       >
-        <p class="text-sm text-gray-500 mb-4">
+        <p class="text-sm text-ink-muted mb-4">
           Êtes-vous sûr de vouloir supprimer cet utilisateur ? Cette action est irréversible.
         </p>
 
-        <div class="flex justify-end space-x-3">
-          <button
-            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
-            @click="closeDeleteModal"
-          >
-            Annuler
-          </button>
-          <button
-            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
-            @click="deleteUser"
-          >
-            Supprimer
-          </button>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button class="btn" @click="closeDeleteModal">Annuler</button>
+          <button class="btn btn-danger" @click="deleteUser">Supprimer</button>
         </div>
       </Popup>
 
@@ -276,23 +289,15 @@
         title="Confirmer la réinitialisation"
         @close="closeResetPwdModal"
       >
-        <p class="text-sm text-gray-500 mb-4">
+        <p class="text-sm text-ink-muted mb-4">
           Êtes-vous sûr de vouloir réinitialiser le mot de passe de l'utilisateur
           {{ userToResetPwd.firstname }} {{ userToResetPwd.lastname }} ? Cette action est
           irréversible.
         </p>
 
-        <div class="flex justify-end space-x-3">
-          <button
-            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
-            @click="closeResetPwdModal"
-          >
-            Annuler
-          </button>
-          <button
-            class="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700"
-            @click="resetPassword(userToResetPwd.id)"
-          >
+        <div class="flex flex-wrap justify-end gap-2">
+          <button class="btn" @click="closeResetPwdModal">Annuler</button>
+          <button class="btn btn-danger" @click="resetPassword(userToResetPwd.id)">
             Réinitialiser
           </button>
         </div>
@@ -302,10 +307,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
+import Icon from '@/ui/Icon.vue';
+import { themeColors } from '@/css/theme';
+import { filterUsers } from '@/features/users/userFilters';
 import { ROLE_LABELS } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
@@ -335,6 +343,21 @@ const toBody = (f) => ({
 });
 
 const users = ref([]);
+
+// Filtres de l'écran (maquette, #404).
+const query = ref('');
+const roleFilter = ref('');
+const onlyWithoutPassword = ref(false);
+const visibleUsers = computed(() =>
+  filterUsers(users.value, {
+    query: query.value,
+    role: roleFilter.value,
+    withoutPassword: onlyWithoutPassword.value,
+  }),
+);
+const withoutPasswordCount = computed(() => users.value.filter((u) => !u.has_password).length);
+const inputClass =
+  'rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500';
 const roles = ref([]);
 const isModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
