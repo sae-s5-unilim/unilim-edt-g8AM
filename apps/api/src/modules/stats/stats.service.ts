@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   WEEKDAY_LABELS,
   type StatLine,
@@ -10,6 +10,7 @@ import {
   type YearStatsQuery,
 } from '@unilim-edt/shared';
 import type { CourseType, Prisma, Weekday } from '../../generated/prisma/client';
+import type { CurrentUser } from '../../common/auth/current-user';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildYearService } from './year-service';
 
@@ -194,13 +195,31 @@ export class StatsService {
   /**
    * Service de tous les enseignants d'une année, par ressource et par semaine (page Service).
    * Seuls les cours placés comptent. Un cours sans enseignant à lui prend ceux de son créneau
-   * prévisionnel et le remplaçant, comme l'EDT (`timetable.service.ts`).
+   * prévisionnel et le remplaçant, comme l'EDT (`timetable.service.ts`). Un lecteur (`VIEWER`) ne
+   * reçoit que son propre service, et seulement s'il est enseignant de l'année (#389).
    */
-  async yearService(yearId: number, query: YearServiceQuery): Promise<YearService> {
+  async yearService(
+    yearId: number,
+    query: YearServiceQuery,
+    me: Pick<CurrentUser, 'id' | 'role'>,
+  ): Promise<YearService> {
     const year = await this.prisma.year.findUniqueOrThrow({
       where: { id: yearId },
       select: { id: true, weeks: { select: { id: true, number: true, name: true } } },
     });
+    let onlyTeacherId: number | undefined;
+    if (me.role === 'VIEWER') {
+      const self = await this.prisma.teacher.findFirst({
+        where: { yearId, userId: me.id },
+        select: { id: true },
+      });
+      if (!self) {
+        throw new ForbiddenException(
+          'Le service est réservé aux enseignants de l’année, aux responsables et aux administrateurs',
+        );
+      }
+      onlyTeacherId = self.id;
+    }
     if (query.teachingId !== undefined) {
       const teaching = await this.prisma.teaching.findFirst({
         where: { id: query.teachingId, yearId },
@@ -245,6 +264,7 @@ export class StatsService {
       yearId: year.id,
       weeks: year.weeks,
       teachingId: query.teachingId,
+      onlyTeacherId,
       teachers: teachers.map((teacher) => ({
         id: teacher.id,
         acronym: teacher.user.acronym,

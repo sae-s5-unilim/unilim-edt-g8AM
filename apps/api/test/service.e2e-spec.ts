@@ -26,6 +26,7 @@ const prof2 = `svc-prof2-${tag}`;
 
 let asAdmin: INestApplication<App>;
 let asViewer: INestApplication<App>;
+let asProf2: INestApplication<App>;
 
 /** 0 tant que les données n'existent pas : un nettoyage après échec ne touche aucune ligne. */
 let yearId = 0;
@@ -188,6 +189,7 @@ beforeAll(async () => {
 
   asAdmin = await createTestApp(admin);
   asViewer = await createTestApp(viewer);
+  asProf2 = await createTestApp(prof2);
 });
 
 afterAll(async () => {
@@ -198,6 +200,7 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { username: { in: [admin, viewer, prof1, prof2] } } });
   await asAdmin?.close();
   await asViewer?.close();
+  await asProf2?.close();
   await prisma.$disconnect();
 });
 
@@ -209,6 +212,7 @@ const service = async (query = ''): Promise<YearService> =>
 describe('GET /years/:yearId/service', () => {
   it('rend le service de chaque enseignant, par ressource et par semaine', async () => {
     const body = await service();
+    expect(body.scope).toBe('all');
     expect(body.weeks.map((w) => w.weekNumber)).toEqual([1, 2, 3]);
     const byId = new Map(body.teachers.map((t) => [t.teacherId, t]));
 
@@ -252,7 +256,21 @@ describe('GET /years/:yearId/service', () => {
       .expect(400);
   });
 
-  it('est réservée aux administrateurs et aux responsables', async () => {
+  it("refuse un lecteur qui n'est pas enseignant de l'année", async () => {
     await request(asViewer.getHttpServer()).get(`/api/years/${yearId}/service`).expect(403);
+  });
+
+  it('ne montre à un enseignant connecté que son propre service', async () => {
+    const res = await request(asProf2.getHttpServer())
+      .get(`/api/years/${yearId}/service`)
+      .expect(200);
+    // La réponse dépend de la personne connectée : le navigateur ne doit pas la garder.
+    expect(res.headers['cache-control']).toContain('no-store');
+    const body = bodyOf<YearService>(res);
+    expect(body.scope).toBe('self');
+    expect(body.teachers.map((t) => t.teacherId)).toEqual([teacher2]);
+    expect(body.teachers[0]?.hours.total).toBe(5);
+    // Un enseignant d'une autre année n'y a pas droit.
+    await request(asProf2.getHttpServer()).get(`/api/years/${otherYearId}/service`).expect(403);
   });
 });

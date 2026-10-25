@@ -165,4 +165,19 @@ describe('buildYearService', () => {
     expect(result.weeks.map((w) => w.weekNumber)).toEqual([1, 2]);
     expect(result.teachers).toEqual([]);
   });
+
+  it("ne rend que l'enseignant demandé, avec ses co-enseignants nommés", () => {
+    const result = buildYearService({
+      yearId: 1,
+      weeks,
+      onlyTeacherId: 2,
+      teachers: [teacher(1, 'Lenoir', 'STAFF'), teacher(2, 'Dumont', 'RESEARCHER')],
+      entries: [entry({ teacherIds: [1, 2] })],
+    });
+    expect(result.scope).toBe('self');
+    expect(result.teachers.map((t) => t.teacherId)).toEqual([2]);
+    expect(result.teachers[0]?.teachings[0]?.otherTeachers.map((t) => t.lastName)).toEqual([
+      'Lenoir',
+    ]);
+  });
 });

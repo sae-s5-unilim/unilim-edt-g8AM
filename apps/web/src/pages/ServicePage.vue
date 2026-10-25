@@ -5,6 +5,7 @@ import MainLayout from '@/layouts/MainLayout.vue';
 import { useYearsStore } from '@/stores/yearsStore';
 import { useServiceHoursService } from '@/services/serviceHoursService';
 import TeacherServiceDrawer from '@/features/service/TeacherServiceDrawer.vue';
+import TeacherServiceDetail from '@/features/service/TeacherServiceDetail.vue';
 import ServiceWeekReport from '@/features/service/ServiceWeekReport.vue';
 import ServiceYearOverview from '@/features/service/ServiceYearOverview.vue';
 import {
@@ -36,6 +37,10 @@ const data = ref<YearService | null>(null);
 const teachingId = ref<number | null>(null);
 const filtered = ref<YearService | null>(null);
 const shown = computed(() => (teachingId.value === null ? data.value : filtered.value));
+/** Un enseignant connecté ne reçoit que lui-même : la page devient « Mon service » (#389). */
+const self = computed(() =>
+  data.value?.scope === 'self' ? (data.value.teachers[0] ?? null) : null,
+);
 const loading = ref(false);
 const loadError = ref('');
 
@@ -180,9 +185,12 @@ function gaugeClass(teacher: TeacherYearService): string {
   <MainLayout>
     <div class="py-6 flex flex-col gap-5">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Service des enseignants</h2>
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+          {{ self ? 'Mon service' : 'Service des enseignants' }}
+        </h2>
         <div class="flex flex-wrap items-center gap-3">
           <div
+            v-if="!self"
             class="inline-flex rounded-md border border-gray-300 bg-white p-0.5"
             role="group"
             aria-label="Vue"
@@ -237,6 +245,14 @@ function gaugeClass(teacher: TeacherYearService): string {
       </p>
 
       <p v-if="loading && !data" class="text-sm text-gray-500">Chargement du service…</p>
+
+      <section
+        v-else-if="self && data"
+        class="max-w-3xl rounded-lg bg-gray-50"
+        :aria-label="`Service de ${self.firstName} ${self.lastName}`"
+      >
+        <TeacherServiceDetail :teacher="self" :year-weeks="data.weeks" />
+      </section>
 
       <div
         v-else-if="noPlacedCourse"
