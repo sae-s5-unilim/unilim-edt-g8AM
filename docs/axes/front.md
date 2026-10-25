@@ -52,6 +52,8 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   dessus seulement** (`ui/popup/dialogStack.ts`), en émettant le même `close` que la croix.
   `FormButton` a la forme `.btn` ; la couleur passée par la page (`bg-…`) reste prioritaire.
   `ui/navigation/` n'est pas touché : il relève de la coque (#405).
+- Lot 2 (#404), Groupes : le guide d'ajout se masque ; le choix est gardé dans le navigateur
+  (`localStorage`, clé `edt_groupes_guide_masque`, lecture protégée si le stockage est indisponible).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
 
