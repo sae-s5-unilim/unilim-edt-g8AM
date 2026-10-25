@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-22 (`main` à 173bc60). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à 9566b3a). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -21,8 +21,8 @@
 ## Où est le code
 
 - API : `apps/api/src/modules/{calendar,timetable,stats}`. Routes : `docs/api.md`, section
-  « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats}.ts`.
-- Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`.
+  « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats,service}.ts`.
+- Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
 
@@ -55,8 +55,15 @@
   `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).
   Les grilles laissent déposer un cours sur une case `forceable` de `placement-options`. Toutes les
   autres règles (ouverture, pause, chevauchements, salle indisponible) restent des refus.
-- Les heures dues et l'export des heures enseignants se calculent en **équivalent TD**
-  (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
+- `/years/:yearId/teacher-hours` (réservé à `ADMIN` et `SUPERVISOR`) rend les cours bruts ; c'est
+  le front (`pages/statsExport.ts`) qui les additionne pour l'export CSV des heures dues.
+- **Service des enseignants** (`GET /years/:yearId/service`, `ADMIN` et `SUPERVISOR`, #384) : calcul
+  dans `stats/year-service.ts` (fonction pure, testée). Seuls les cours **placés** comptent (un cours
+  en attente n'a pas de jour) ; un cours sans enseignant à lui prend ceux de son créneau et le
+  remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD et service
+  dû par statut : constantes `SERVICE_EQUIVALENCE` et `SERVICE_DUE_BY_STATUS` de
+  `packages/shared/src/service.ts`, **provisoires** en attendant #383 (mêmes coefficients que
+  l'export CSV). `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
