@@ -83,6 +83,8 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   (champ facultatif de `Item`, affiché par `SelectionnableButton`). Les listes la remplissent avec
   `teacherListDetail` (acronyme · statut), `roomListDetail` (places · postes) et `teachingListDetail`
   (volumes CM · TD · TP de la formation initiale).
+- Lot 2 (#404), Affectations : compteur de résultats, « Réessayer » en cas d'erreur, pastilles
+  `.badge-course-*`, bascules PC et autonomie avec `aria-pressed` (elles enregistrent tout de suite).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
 
