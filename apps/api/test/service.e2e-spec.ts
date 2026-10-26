@@ -11,7 +11,7 @@ import { createTestApp, unique } from './helpers';
 const bodyOf = <T>(res: { body: unknown }): T => res.body as T;
 
 /**
- * Service des enseignants (#384) : un enseignant à deux ressources, une ressource partagée, un
+ * Service des enseignants : un enseignant à deux ressources, une ressource partagée, un
  * cours qui prend ses enseignants dans son créneau prévisionnel, et un cours en attente qui ne
  * compte pas.
  */

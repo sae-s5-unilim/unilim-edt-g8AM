@@ -3,7 +3,7 @@ import type { Teaching } from '@/types/models/teachings';
 const hours = (n: number): string => `${n.toLocaleString('fr-FR')} h`;
 
 /**
- * Ligne sous l'intitulé dans la liste (maquette, #404) : volumes de la formation initiale,
+ * Ligne sous l'intitulé dans la liste (maquette) : volumes de la formation initiale,
  * « CM 10 h · TD 12 h · TP 16 h » (les types à 0 h sont omis).
  */
 export function teachingListDetail(

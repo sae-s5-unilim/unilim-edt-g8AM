@@ -6,11 +6,7 @@ body {
   margin: 0 !important;
 }
 
-/*
- * Styles communs de la maquette (#402). Ils n'apparaissent dans le CSS final qu'une fois utilisés
- * dans une page (fonctionnement normal de Tailwind) : les ajouter ne change rien à l'écran.
- * Couleurs : src/css/theme.ts. Pour le code neuf, préférer ces classes aux couleurs écrites en dur.
- */
+/* Styles communs de la maquette. Couleurs : src/css/theme.ts. */
 @layer components {
   /* Boutons : 36 px de haut, un rôle par couleur. */
   .btn {

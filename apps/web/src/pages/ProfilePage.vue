@@ -6,7 +6,7 @@ import { useApiForm } from '@/composables/useApiForm';
 import { useAuthStore } from '@/stores/authStore';
 
 /**
- * Profil (maquette, #404) : carte du compte à gauche, changement de mot de passe à droite. Les
+ * Profil (maquette) : carte du compte à gauche, changement de mot de passe à droite. Les
  * règles du mot de passe restent celles de l'API ; la page n'ajoute que des aides à la saisie
  * (affichage des mots de passe, verrouillage majuscules, concordance des deux saisies).
  */

@@ -4,7 +4,7 @@ import type { TeacherYearService, YearService } from '@unilim-edt/shared';
 import TeacherServiceDetail from './TeacherServiceDetail.vue';
 import { statusLabel } from './serviceRows';
 
-/** Panneau de détail à droite de la page Service (#386). Échap ou le voile le ferment. */
+/** Panneau de détail à droite de la page Service. Échap ou le voile le ferment. */
 const props = defineProps<{
   teacher: TeacherYearService;
   yearWeeks: YearService['weeks'];

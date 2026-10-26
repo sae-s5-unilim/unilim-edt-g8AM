@@ -12,7 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits(['close']);
 
-// Même habillage que PopupComponent (#403) ; Échap ferme comme la croix.
+// Même habillage que PopupComponent ; Échap ferme comme la croix.
 const titleId = useId();
 useDialogEscape(
   computed(() => props.show),

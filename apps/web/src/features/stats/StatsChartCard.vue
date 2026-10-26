@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { formatShare, statsTotal, type StatRow } from './statsRows';
 
 /**
- * Carte de graphique de la page Statistiques (maquette, #404) : le graphique, ou le même contenu
+ * Carte de graphique de la page Statistiques (maquette) : le graphique, ou le même contenu
  * en tableau (accessible, copiable). Le graphique est fourni par la page.
  */
 const props = withDefaults(

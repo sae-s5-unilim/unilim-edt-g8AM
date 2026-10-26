@@ -4,7 +4,7 @@ import type { TeacherYearService, YearService } from '@unilim-edt/shared';
 import { formatHours, heatLevel } from './serviceRows';
 
 /**
- * Vue d'ensemble des semaines (#387) : une ligne par enseignant, une case par semaine, plus
+ * Vue d'ensemble des semaines : une ligne par enseignant, une case par semaine, plus
  * foncée quand il y a plus d'heures. Un numéro de semaine ouvre son compte rendu, un nom ouvre
  * le détail de l'enseignant.
  */

@@ -8,7 +8,7 @@ const STATUS_LABELS: Record<TeacherStatus, string> = {
   OTHER: 'Autre',
 };
 
-/** Ligne sous le nom dans la liste (maquette, #404) : « JL · Poste ». */
+/** Ligne sous le nom dans la liste (maquette) : « JL · Poste ». */
 export function teacherListDetail(teacher: Pick<Teacher, 'acronym' | 'status'>): string {
   const status = teacher.status ? STATUS_LABELS[teacher.status] : 'Statut non défini';
   return [teacher.acronym, status].filter(Boolean).join(' · ');

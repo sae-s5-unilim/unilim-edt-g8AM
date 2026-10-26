@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Mise en page des écrans de connexion et de mot de passe personnel (maquette, #404) : logo réduit,
+ * Mise en page des écrans de connexion et de mot de passe personnel (maquette) : logo réduit,
  * carte centrée, pied de page. Le formulaire est fourni par la page.
  */
 defineProps<{ title: string; subtitle?: string }>();

@@ -1,6 +1,6 @@
 /**
  * Contrat de l'API pour la page Service : le service de chaque enseignant d'une année, par
- * ressource et par semaine (#384).
+ * ressource et par semaine.
  *
  * Seuls les cours **placés** comptent (un cours en zone d'attente n'a pas de jour). Un cours
  * avec plusieurs enseignants compte en entier pour chacun d'eux. Les heures sont arrondies au
@@ -11,7 +11,7 @@ import { queryIdSchema, type CourseType } from './common.js';
 import type { TeacherStatus } from './referentials.js';
 
 /**
- * Coefficients d'équivalence TD, règle de l'IUT validée par l'équipe (#383). L'export CSV des
+ * Coefficients d'équivalence TD, règle de l'IUT validée par l'équipe. L'export CSV des
  * heures dues (`apps/web/src/pages/statsExport.ts`) utilise les mêmes.
  */
 export const SERVICE_EQUIVALENCE: Record<CourseType, number> = {
@@ -22,7 +22,7 @@ export const SERVICE_EQUIVALENCE: Record<CourseType, number> = {
 };
 
 /**
- * Service dû par statut, en heures équivalent TD (#383) : 384 h pour un poste, 192 h pour un
+ * Service dû par statut, en heures équivalent TD : 384 h pour un poste, 192 h pour un
  * chercheur. Il se fixe par statut, pas enseignant par enseignant. Un intervenant n'a pas de
  * service dû, pas plus qu'un statut « Autre » ou non renseigné (`null`).
  */
@@ -105,7 +105,7 @@ export interface TeacherYearService {
 
 export interface YearService {
   yearId: number;
-  /** `self` : la réponse ne contient que l'enseignant connecté (rôle lecteur, #389). */
+  /** `self` : la réponse ne contient que l'enseignant connecté (rôle lecteur). */
   scope: 'all' | 'self';
   equivalence: Record<CourseType, number>;
   /** Toutes les semaines de l'année, pour afficher aussi celles sans cours. */

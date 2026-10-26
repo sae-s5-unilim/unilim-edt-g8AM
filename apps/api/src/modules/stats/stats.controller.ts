@@ -47,9 +47,9 @@ export class StatsController {
   }
 
   /**
-   * Service des enseignants de l'année, par ressource et par semaine (page Service, #384).
+   * Service des enseignants de l'année, par ressource et par semaine (page Service).
    * `?teachingId=` ne garde qu'une ressource. ADMIN et SUPERVISOR voient tout le monde ; un
-   * lecteur ne voit que lui-même s'il est enseignant de l'année, sinon 403 (#389).
+   * lecteur ne voit que lui-même s'il est enseignant de l'année, sinon 403.
    */
   @Get('years/:yearId/service')
   yearService(

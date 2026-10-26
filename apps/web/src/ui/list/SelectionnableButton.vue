@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineProps<{
   name: string;
-  /** Ligne d'information sous le nom (maquette, #404). */
+  /** Ligne d'information sous le nom (maquette). */
   detail?: string;
   selected?: boolean;
 }>();

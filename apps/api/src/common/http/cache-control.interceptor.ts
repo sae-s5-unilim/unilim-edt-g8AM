@@ -6,7 +6,7 @@ import { Observable } from 'rxjs';
  * Optimise la durée de vie du cache HTTP (en-tête Cache-Control) :
  * - Requêtes GET sur les ressources : cache privé avec durée de vie de 120s et revalidation en arrière-plan
  * - Requêtes sensibles (/auth/me, /health) : pas de cache
- * - Service des enseignants : pas de cache, la réponse dépend de la personne connectée (#389)
+ * - Service des enseignants : pas de cache, la réponse dépend de la personne connectée
  * - Requêtes de mutation (POST, PUT, PATCH, DELETE) : no-store
  */
 @Injectable()

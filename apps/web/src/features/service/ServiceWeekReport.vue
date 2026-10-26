@@ -10,7 +10,7 @@ import {
 } from './serviceRows';
 
 /**
- * Compte rendu d'une semaine (#387) : qui a eu cours, sur quelles ressources, et où en est chacun
+ * Compte rendu d'une semaine : qui a eu cours, sur quelles ressources, et où en est chacun
  * à la fin de la semaine.
  */
 const props = defineProps<{

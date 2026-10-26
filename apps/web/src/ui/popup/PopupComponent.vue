@@ -11,7 +11,7 @@ const props = defineProps<{
 
 const emit = defineEmits(['close']);
 
-// Fenêtre de la maquette (#403) : titre relié à la fenêtre pour les lecteurs d'écran, Échap ferme
+// Fenêtre de la maquette : titre relié à la fenêtre pour les lecteurs d'écran, Échap ferme
 // comme la croix (même événement « close », donc même confirmation éventuelle).
 const titleId = useId();
 useDialogEscape(

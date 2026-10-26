@@ -66,7 +66,7 @@ export function buildTeacherHoursCsv(
         totalEqTD: 0,
       };
 
-      // Équivalent TD (règle de la page Service, #383). Calculé, pas encore écrit dans le CSV.
+      // Équivalent TD (règle de la page Service). Calculé, pas encore écrit dans le CSV.
       if (ligne.courseType === 'CM') {
         summary[key].cm += hours;
         summary[key].totalEqTD += hours * SERVICE_EQUIVALENCE.CM;

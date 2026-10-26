@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { themeColors } from './theme';
 
-/** Rapport de contraste WCAG 2.1 entre deux couleurs « #rrggbb ». */
 function contrast(foreground: string, background: string): number {
   const luminance = (hex: string): number => {
     const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -15,7 +14,6 @@ function contrast(foreground: string, background: string): number {
 }
 
 const WHITE = '#ffffff';
-/** Niveau AA pour du texte normal. */
 const AA = 4.5;
 
 describe('couleurs de la maquette', () => {
