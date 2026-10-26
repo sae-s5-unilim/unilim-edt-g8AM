@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { updateTimetableEntrySchema } from './timetable.js';
 
-describe('updateTimetableEntrySchema : public du cours (#165)', () => {
+describe('updateTimetableEntrySchema : public du cours', () => {
   it('accepte un changement de groupe', () => {
     expect(updateTimetableEntrySchema.safeParse({ groupId: 3, subgroupId: null }).success).toBe(
       true,

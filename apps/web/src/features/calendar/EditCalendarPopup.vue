@@ -18,6 +18,7 @@ import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import AudienceSelect from '@/features/calendar/AudienceSelect.vue';
 import {
+  audienceOptionsForType,
   audienceValue,
   parseAudience,
   PROMOTION_AUDIENCE,
@@ -44,7 +45,7 @@ const emit = defineEmits<{
 const slotDuration = ref('');
 const initialDuration = ref('');
 
-// Public du cours (#165) : seulement pour un cours de l'emploi du temps, dans sa promotion
+// Public du cours : seulement pour un cours de l'emploi du temps, dans sa promotion et selon son type
 const promotionService = usePromotionService();
 const audienceOptions = ref<AudienceOption[]>([]);
 const audience = ref<string>(PROMOTION_AUDIENCE);
@@ -59,7 +60,7 @@ const loadAudienceOptions = (promotionId: number | undefined) => {
   void promotionService
     .getAudienceOptions(promotionId)
     .then((options) => {
-      audienceOptions.value = options;
+      audienceOptions.value = audienceOptionsForType(options, String(popupData.value?.slot.type));
     })
     .catch((error) => {
       console.error('Erreur lors du chargement des groupes:', error);
@@ -598,7 +599,7 @@ const updateSlot = async () => {
         isLocked: isLocked.value,
         teacherIds: selectedTeacherIds.value,
         roomIds: selectedRoomIds.value,
-        // Le public n'est envoyé que s'il change : l'API revérifie alors le placement (#165)
+        // Le public n'est envoyé que s'il change : l'API revérifie alors le placement
         ...(audience.value !== initialAudience.value ? parseAudience(audience.value) : {}),
       };
       const saved = await placementConfirmation.saveWithConfirmation((force) =>
@@ -744,7 +745,7 @@ const slotTypeLabel = computed(() => {
           <p class="text-base font-semibold text-gray-700">{{ slotTypeLabel }}</p>
         </div>
         <!-- Public du cours : seulement pour un cours placé de l'emploi du temps -->
-        <div v-if="canChangeAudience">
+        <div v-if="canChangeAudience && audienceOptions.length > 1">
           <label class="block text-sm font-medium text-gray-700 mb-1">Public</label>
           <AudienceSelect v-model="audience" :options="audienceOptions" />
         </div>

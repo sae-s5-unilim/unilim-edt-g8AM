@@ -1,4 +1,4 @@
-import type { TeacherHoursRow } from '@unilim-edt/shared';
+import { SERVICE_EQUIVALENCE, type TeacherHoursRow } from '@unilim-edt/shared';
 
 export interface TeacherHoursDataByYear {
   yearId: number;
@@ -66,16 +66,16 @@ export function buildTeacherHoursCsv(
         totalEqTD: 0,
       };
 
-      // Équivalent TD : CM × 1,5, TD × 1, le reste (TP, SAÉ) × 2/3. Calculé, pas encore écrit dans le CSV.
+      // Équivalent TD (règle de la page Service, #383). Calculé, pas encore écrit dans le CSV.
       if (ligne.courseType === 'CM') {
         summary[key].cm += hours;
-        summary[key].totalEqTD += hours * 1.5;
+        summary[key].totalEqTD += hours * SERVICE_EQUIVALENCE.CM;
       } else if (ligne.courseType === 'TD') {
         summary[key].td += hours;
-        summary[key].totalEqTD += hours;
+        summary[key].totalEqTD += hours * SERVICE_EQUIVALENCE.TD;
       } else {
         summary[key].tp += hours;
-        summary[key].totalEqTD += hours * (2 / 3);
+        summary[key].totalEqTD += hours * SERVICE_EQUIVALENCE[ligne.courseType];
       }
 
       summary[key].total += hours;

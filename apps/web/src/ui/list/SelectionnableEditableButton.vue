@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SelectionnableButton from '@/ui/list/SelectionnableButton.vue';
 import IconButton from '@/ui/IconButton.vue';
+import { themeColors } from '@/css/theme';
 import { Item } from '@/types/models/utils';
 import { getCurrentInstance } from 'vue';
 
@@ -46,6 +47,7 @@ const handleDrag = (event: DragEvent) => {
     <SelectionnableButton
       class="w-full"
       :name="item.name"
+      :detail="item.detail"
       :selected
       @click="handleSelect"
       @dragstart="handleDrag"
@@ -54,16 +56,18 @@ const handleDrag = (event: DragEvent) => {
       v-if="hasListener('delete')"
       icon-class="Trash"
       bg-color="#FDE8E8"
-      icon-color="#DC2626"
-      has-shadow
+      :icon-color="themeColors.danger.DEFAULT"
+      aria-label="Supprimer"
+      title="Supprimer"
       @click="handleDelete"
     />
 
     <IconButton
       v-if="hasListener('edit')"
       icon-class="Pencil"
-      bg-color="#E8DEF8"
-      has-shadow
+      :bg-color="themeColors.edit.DEFAULT"
+      aria-label="Modifier"
+      title="Modifier"
       @click="handleEdit"
     />
   </div>

@@ -278,11 +278,22 @@ describe('Salles', () => {
     const weeksRes = await request(server).get(`/api/years/${year.id}/weeks`).expect(200);
     const weeks = bodyOf<Week[]>(weeksRes);
 
-    // Conflit direct : disponible le mardi semaine 1 de 08:00 à 18:00 (cas signalé par l'utilisateur)
-    const conflict = await request(server)
+    // Une règle exceptionnelle (sur une semaine précise) est autorisée même si elle chevauche une règle récurrente
+    await request(server)
       .post(`/api/teachers/${teacher.id}/availabilities`)
       .send({
         weekId: weeks[0]!.id,
+        weekday: 'TUESDAY',
+        startTime: '08:00',
+        endTime: '18:00',
+        kind: 'AVAILABLE',
+      })
+      .expect(201);
+
+    // Conflit direct entre deux règles récurrentes de type opposé : disponible le mardi de 08:00 à 18:00
+    const conflict = await request(server)
+      .post(`/api/teachers/${teacher.id}/availabilities`)
+      .send({
         weekday: 'TUESDAY',
         startTime: '08:00',
         endTime: '18:00',
@@ -430,6 +441,8 @@ describe('Année, promotions, groupes, enseignements', () => {
     expect(teaching.cmRequiresComputers).toBe(false);
     expect(teaching.tdRequiresComputers).toBe(false);
     expect(teaching.tpRequiresComputers).toBe(true);
+    // Par défaut, un enseignement ne peut pas avoir lieu sans enseignant
+    expect(teaching.allowsAutonomy).toBe(false);
 
     // Test avec valeurs explicitement null / non renseignées pour s'assurer du fallback automatique
     const teachingWithNulls = (
@@ -460,6 +473,14 @@ describe('Année, promotions, groupes, enseignements', () => {
     expect(bodyOf<Teaching>(patched).tpRequiresComputers).toBe(false);
     expect(bodyOf<Teaching>(patched).tdRequiresComputers).toBe(true);
     expect(bodyOf<Teaching>(patched).cmRequiresComputers).toBe(false);
+
+    const autonomous = await request(server)
+      .patch(`/api/teachings/${teaching.id}`)
+      .send({ allowsAutonomy: true })
+      .expect(200);
+    expect(bodyOf<Teaching>(autonomous).allowsAutonomy).toBe(true);
+    // Les autres réglages ne bougent pas
+    expect(bodyOf<Teaching>(autonomous).tdRequiresComputers).toBe(true);
 
     const adminUser = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
     const teacherRes = await request(server)

@@ -1,5 +1,5 @@
 /**
- * Public d'un cours de l'emploi du temps (#165) : la promotion entière, un groupe ou un sous-groupe
+ * Public d'un cours de l'emploi du temps : la promotion entière, un groupe ou un sous-groupe
  * de cette promotion. Les listes déroulantes le manipulent comme une valeur texte.
  */
 import type { Promotion } from '@unilim-edt/shared';
@@ -61,4 +61,24 @@ export function buildAudienceOptions(
     }
   }
   return options;
+}
+
+/**
+ * Les publics permis par le type d'un cours : un CM vise la promotion, un TD un groupe, un TP un
+ * sous-groupe, une SAE n'importe lequel (même règle que l'API).
+ */
+export function audienceOptionsForType(
+  options: AudienceOption[],
+  courseType: string,
+): AudienceOption[] {
+  switch (courseType) {
+    case 'CM':
+      return options.filter((option) => option.value === PROMOTION_AUDIENCE);
+    case 'TD':
+      return options.filter((option) => option.value.startsWith('group:'));
+    case 'TP':
+      return options.filter((option) => option.value.startsWith('subgroup:'));
+    default:
+      return options;
+  }
 }

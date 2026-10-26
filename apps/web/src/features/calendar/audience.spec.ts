@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { audienceValue, buildAudienceOptions, parseAudience, PROMOTION_AUDIENCE } from './audience';
+import {
+  audienceOptionsForType,
+  audienceValue,
+  buildAudienceOptions,
+  parseAudience,
+  PROMOTION_AUDIENCE,
+} from './audience';
 
 const promotion = {
   name: 'BUT1',
@@ -80,5 +86,26 @@ describe('buildAudienceOptions', () => {
 
   it('propose seulement la promotion quand elle n’a pas de groupe', () => {
     expect(buildAudienceOptions({ name: 'BUT3', groups: [] })).toHaveLength(1);
+  });
+});
+
+describe('audienceOptionsForType', () => {
+  const options = buildAudienceOptions(promotion);
+  const values = (type: string) => audienceOptionsForType(options, type).map((o) => o.value);
+
+  it('ne propose que la promotion à un CM', () => {
+    expect(values('CM')).toEqual([PROMOTION_AUDIENCE]);
+  });
+
+  it('ne propose que des groupes à un TD', () => {
+    expect(values('TD')).toEqual(['group:1', 'group:2']);
+  });
+
+  it('ne propose que des sous-groupes à un TP', () => {
+    expect(values('TP')).toEqual(['subgroup:11', 'subgroup:12', 'subgroup:21']);
+  });
+
+  it('propose tout à une SAE', () => {
+    expect(values('SAE')).toEqual(options.map((o) => o.value));
   });
 });

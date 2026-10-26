@@ -44,6 +44,10 @@ export type Item = {
    */
   name: string;
   /**
+   * Ligne d'information sous le nom dans les listes (acronyme et statut, capacités, volumes…).
+   */
+  detail?: string;
+  /**
    * La période de l'élément.
    */
   period?: Period;

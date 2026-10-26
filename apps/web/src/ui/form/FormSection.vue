@@ -8,13 +8,16 @@ const props = defineProps<{
 
 <template>
   <section
-    :class="['flex flex-col gap-3', props.bordered ? 'border border-gray-200 rounded-lg p-4' : '']"
+    :class="[
+      'flex flex-col gap-3',
+      props.bordered ? 'border border-slate-200 rounded-card p-4' : '',
+    ]"
   >
     <header v-if="props.title || props.description" class="flex flex-col gap-1">
-      <h3 v-if="props.title" class="text-base font-semibold text-gray-800">
+      <h3 v-if="props.title" class="text-base font-bold text-ink">
         {{ props.title }}
       </h3>
-      <p v-if="props.description" class="text-sm text-gray-500">
+      <p v-if="props.description" class="text-sm text-ink-muted">
         {{ props.description }}
       </p>
     </header>

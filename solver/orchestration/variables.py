@@ -16,6 +16,7 @@ from orchestration.indisponibilites import Indisponibilites
 from orchestration.modele import CoursFixe, ModeleEdt, Occupation
 from orchestration.options import Options
 from orchestration.preferences import collecter_penalites
+from planning.autonomie import est_autonomie_de_secours, peut_etre_en_autonomie
 from salles.jumelage import (
     contraindre_jumelage,
     creneau_jumelable,
@@ -44,14 +45,17 @@ def creer_variables(modele: ModeleEdt, salles: List[Salle], indispos: Indisponib
 def configurations_enseignants(cours_item: Cours) -> List[List[Enseignant]]:
     """
     Configurations d'enseignants possibles pour ce cours.
-    - S'il a déjà des enseignants assignés : [cours_item.enseignants]
-    - S'il est en autonomie : [[]]
+    - S'il a déjà des enseignants assignés : [cours_item.enseignants], plus [] (autonomie, en repli)
+      si son enseignement l'autorise
+    - S'il est en autonomie, ou sans enseignant alors que son enseignement l'autorise : [[]]
     - S'il n'a pas d'enseignant mais des enseignants autorisés : [[e] for e in cours_item.enseignants_possibles]
     - Sinon (sans enseignant et aucun autorisé) : []
     """
     if cours_item.enseignants:
+        if peut_etre_en_autonomie(cours_item):
+            return [cours_item.enseignants, []]
         return [cours_item.enseignants]
-    if cours_item.is_autonomous:
+    if cours_item.is_autonomous or peut_etre_en_autonomie(cours_item):
         return [[]]
     if cours_item.enseignants_possibles:
         return [[e] for e in cours_item.enseignants_possibles]
@@ -149,6 +153,8 @@ def _enregistrer_occupation(
         modele.enregistrer_variable_enseignant(e, id_cours, var)
     if teacher_codes and indispos.enseignant_evite(teacher_codes, id_jour, start_idx, slot_range.stop):
         modele.penalites.indispo_souhaitee.append(var)
+    if est_autonomie_de_secours(cours_item, ens_config):
+        modele.penalites.autonomie.append(var)
     modele.occuper_groupes(var, id_jour, modele.publics[id_cours], slot_range)
     collecter_penalites(modele.penalites, var, cours_item, id_jour, start_idx, slot_range, options)
 

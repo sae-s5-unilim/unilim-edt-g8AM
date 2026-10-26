@@ -19,6 +19,7 @@
 -->
 <script setup lang="ts">
 import IconButton from '@/ui/IconButton.vue';
+import { themeColors } from '@/css/theme';
 
 const emit = defineEmits(['previous', 'next']);
 
@@ -32,11 +33,23 @@ const props = defineProps<{
   <div
     :class="[
       'flex items-center justify-between gap-2',
-      { 'border border-black rounded-xl p-1 shadow-lg bg-gray-100': props.hasBorder },
+      { 'border border-slate-300 rounded-ctl p-1 bg-white': props.hasBorder },
     ]"
   >
-    <IconButton icon-class="ChevronLeft" bg-color="#FFD8E4" small @click="emit('previous')" />
-    <p>{{ selectedItemName }}</p>
-    <IconButton icon-class="ChevronRight" bg-color="#FFD8E4" small @click="emit('next')" />
+    <IconButton
+      icon-class="ChevronLeft"
+      :bg-color="themeColors.brand.DEFAULT"
+      small
+      aria-label="Précédent"
+      @click="emit('previous')"
+    />
+    <p class="text-sm font-semibold text-ink">{{ selectedItemName }}</p>
+    <IconButton
+      icon-class="ChevronRight"
+      :bg-color="themeColors.brand.DEFAULT"
+      small
+      aria-label="Suivant"
+      @click="emit('next')"
+    />
   </div>
 </template>

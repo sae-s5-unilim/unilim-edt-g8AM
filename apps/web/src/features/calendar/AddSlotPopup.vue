@@ -8,34 +8,26 @@ import { addPendingId } from '@/features/calendar/pendingSelection';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
-
 import { usePromotionService } from '@/services/groups/promotionService';
 import { Teaching } from '@/types/models/teachings';
 import { Period } from '@/types/models/periods';
 import TeachingSearchSelect from './TeachingSearchSelect.vue';
-import AudienceSelect from './AudienceSelect.vue';
-import {
-  audienceValue,
-  parseAudience,
-  PROMOTION_AUDIENCE,
-  type AudienceOption,
-} from '@/features/calendar/audience';
+import { type Teacher } from '@/types/models/teachers.js';
+import { useGroupService } from '@/services/groups/groupService.js';
+import { type Subgroup, type Group } from '@/types/models/groups.js';
+import { useSubgroupService } from '@/services/groups/subgroupService.js';
+import { courseTypeSchema } from '@unilim-edt/shared';
 
 const calendarStore = useCalendarStore();
 const promotionService = usePromotionService();
+const groupService = useGroupService();
+const subgroupService = useSubgroupService();
 const showPopup = computed(() => calendarStore.showingAddSlotPopup);
 
 const formId = useId();
 const popupData = computed(() => calendarStore.addSlotPopupData);
 
 const periods = ref<Array<Period>>([]);
-
-// Public du cours (#165) : par défaut celui qui est affiché, modifiable parmi la promotion
-const audienceOptions = ref<AudienceOption[]>([]);
-const audience = ref<string>(PROMOTION_AUDIENCE);
-const initialAudience = computed(() =>
-  audienceValue(popupData.value?.groupId, popupData.value?.subgroupId),
-);
 
 const emit = defineEmits<{
   (event: 'slot-created'): void;
@@ -94,9 +86,18 @@ const teachersLoading = ref(false);
 const teachersError = ref<string | null>(null);
 const teacherIdToAdd = ref<number | ''>('');
 
-const timeError = ref<string | null>(null);
+const subgroupIdToAdd = ref<number | ''>('');
+const subgroupOptions = ref<Array<{ id: number; name: string }>>([]);
+const subgroupsLoading = ref(false);
 
-const slotTypes = ['CM', 'TD', 'TP', 'SAE'];
+const groupAndSubgroupOptions = ref<Array<{ id: number; name: string; subgroup: Subgroup[] }>>([]);
+const groupOrSubgroupIdToAdd = ref<{ id: number; isGroup: boolean } | ''>('');
+const groupsAndSubgroupsLoading = ref(false);
+
+const timeError = ref<string | null>(null);
+const createSlotError = ref<string | null>(null);
+
+const slotTypes = courseTypeSchema.options;
 
 const initialState = {
   selectedTeachingId: '' as number | '',
@@ -105,7 +106,7 @@ const initialState = {
   duration: 60,
   isEvaluation: false,
   isAutonomous: false,
-  selectedType: 'CM',
+  selectedType: popupData.value?.subgroupId ? 'TP' : popupData.value?.groupId ? 'TD' : 'CM',
 };
 
 const hasChanges = computed(() => {
@@ -116,8 +117,7 @@ const hasChanges = computed(() => {
     duration.value !== initialState.duration ||
     isEvaluation.value !== initialState.isEvaluation ||
     isAutonomous.value !== initialState.isAutonomous ||
-    selectedType.value !== initialState.selectedType ||
-    audience.value !== initialAudience.value
+    selectedType.value !== initialState.selectedType
   );
 });
 
@@ -129,10 +129,11 @@ const resetForm = () => {
   duration.value = 60;
   isEvaluation.value = false;
   isAutonomous.value = false;
-  selectedType.value = 'CM';
+  selectedType.value = popupData.value?.subgroupId ? 'TP' : popupData.value?.groupId ? 'TD' : 'CM';
   roomIdToAdd.value = '';
   teacherIdToAdd.value = '';
-  audience.value = initialAudience.value;
+  groupOrSubgroupIdToAdd.value = '';
+  subgroupIdToAdd.value = '';
 };
 
 const fetchTeachings = async () => {
@@ -174,10 +175,10 @@ const fetchTeacherOptions = async () => {
     teachersError.value = null;
     const data = await useTeacherService().getTeachers(popupData.value.yearId);
     teacherOptions.value = Array.isArray(data)
-      ? data.map((teacher: any) => ({
+      ? data.map((teacher: Teacher) => ({
           id: teacher.id,
           name:
-            `${teacher.firstname ?? teacher.first_name ?? ''} ${teacher.lastname ?? teacher.last_name ?? ''}`.trim() ||
+            `${teacher.firstname ?? ''} ${teacher.lastname ?? ''}`.trim() ||
             teacher.name ||
             teacher.code ||
             `Prof ${teacher.id}`,
@@ -202,6 +203,51 @@ const fetchPeriods = (promotionId: number, forceRefresh = false) => {
     });
 };
 
+const fetchGroupAndSubgroupOptions = async (forceRefresh = false) => {
+  groupsAndSubgroupsLoading.value = true;
+
+  await groupService
+    .getGroups(popupData.value?.promotionId, popupData.value?.yearId, forceRefresh)
+    .then((groups: Group[]) => {
+      groupAndSubgroupOptions.value = Array.isArray(groups)
+        ? groups.map((group: Group) => ({
+            id: group.id,
+            name: group.name,
+            subgroup: group.subgroups ?? [],
+          }))
+        : [];
+    })
+    .catch((error: unknown) => {
+      console.error('Erreur lors du chargement des groupes:', error);
+    });
+
+  groupsAndSubgroupsLoading.value = false;
+};
+
+const fetchSubgroupOptions = async (forceRefresh = false) => {
+  subgroupsLoading.value = true;
+  await subgroupService
+    .getSubgroups(
+      popupData.value?.groupId,
+      popupData.value?.promotionId,
+      popupData.value?.yearId,
+      forceRefresh,
+    )
+    .then((subgroups: Group[]) => {
+      subgroupOptions.value = Array.isArray(subgroups)
+        ? subgroups.map((group: Group) => ({
+            id: group.id,
+            name: group.name,
+          }))
+        : [];
+    })
+    .catch((error: unknown) => {
+      console.error('Erreur lors du chargement des sous-groupes:', error);
+    });
+
+  subgroupsLoading.value = false;
+};
+
 const selectedRoomsDetails = computed(() => {
   return selectedRoomIds.value.map((id) => {
     const option = roomOptions.value.find((room) => room.id === id);
@@ -212,6 +258,43 @@ const selectedRoomsDetails = computed(() => {
 const availableRoomOptions = computed(() => {
   return roomOptions.value.filter((room) => !selectedRoomIds.value.includes(room.id));
 });
+
+const slotTypesOptions = computed(() => {
+  if (popupData.value?.subgroupId) return [courseTypeSchema.enum.TP, courseTypeSchema.enum.SAE];
+  if (popupData.value?.groupId)
+    return [courseTypeSchema.enum.TD, courseTypeSchema.enum.TP, courseTypeSchema.enum.SAE];
+
+  return slotTypes;
+});
+
+const slotTypeIsSAE = computed(() => {
+  return selectedType.value === courseTypeSchema.enum.SAE;
+});
+
+// Vue d'une promotion : un TD vise un groupe, un TP vise un sous-groupe
+const groupOptionDisabled = computed(() => selectedType.value === courseTypeSchema.enum.TP);
+const subgroupOptionDisabled = computed(() => selectedType.value === courseTypeSchema.enum.TD);
+
+const selectedTypeChanged = () => {
+  if (selectedType.value === courseTypeSchema.enum.CM) {
+    groupOrSubgroupIdToAdd.value = '';
+    subgroupIdToAdd.value = '';
+  }
+
+  if (selectedType.value === courseTypeSchema.enum.TD) {
+    subgroupIdToAdd.value = '';
+  }
+
+  // Une sélection qui ne correspond plus au type serait envoyée sans être visible
+  const selection = groupOrSubgroupIdToAdd.value;
+  if (
+    selection !== '' &&
+    ((groupOptionDisabled.value && selection.isGroup) ||
+      (subgroupOptionDisabled.value && !selection.isGroup))
+  ) {
+    groupOrSubgroupIdToAdd.value = '';
+  }
+};
 
 const handleAddRoom = () => {
   selectedRoomIds.value = addPendingId(selectedRoomIds.value, roomIdToAdd.value);
@@ -265,26 +348,38 @@ watch(
   { immediate: true },
 );
 
-const fetchAudiences = (promotionId: number) => {
-  void promotionService
-    .getAudienceOptions(promotionId)
-    .then((options) => {
-      audienceOptions.value = options;
-    })
-    .catch((error) => {
-      console.error('Erreur lors du chargement des groupes:', error);
-    });
-};
-
 watch(
   () => popupData.value?.promotionId,
   (promotionId) => {
     periods.value = [];
-    audienceOptions.value = [];
-    if (promotionId) {
-      fetchPeriods(promotionId);
-      fetchAudiences(promotionId);
-    }
+    groupAndSubgroupOptions.value = [];
+    subgroupOptions.value = [];
+    if (promotionId) fetchPeriods(promotionId);
+
+    const groupId = popupData.value?.groupId;
+    const subgroupId = popupData.value?.subgroupId;
+    if (promotionId && !groupId && !subgroupId) void fetchGroupAndSubgroupOptions();
+  },
+  { immediate: true },
+);
+
+watch(
+  () => popupData.value?.groupId,
+  (groupId) => {
+    groupAndSubgroupOptions.value = [];
+    subgroupOptions.value = [];
+    const subgroupId = popupData.value?.subgroupId;
+    if (groupId && !subgroupId) void fetchSubgroupOptions();
+  },
+  { immediate: true },
+);
+
+// Sur la vue d'un sous-groupe, il n'y a pas de groupe ni de sous-groupe à choisir
+watch(
+  () => popupData.value?.subgroupId,
+  () => {
+    groupAndSubgroupOptions.value = [];
+    subgroupOptions.value = [];
   },
   { immediate: true },
 );
@@ -310,8 +405,18 @@ const canSubmit = computed(() => {
   return selectedTeachingId.value !== '' && duration.value > 0;
 });
 
+const showGroupAndSubgroupSelect = computed(() => {
+  const hasOptions = groupAndSubgroupOptions.value.length > 0 || subgroupOptions.value.length > 0;
+  const slotIsCM = selectedType.value === courseTypeSchema.enum.CM;
+  const slotIsTD = selectedType.value === courseTypeSchema.enum.TD;
+  const slotIsForGroup = Boolean(popupData.value?.groupId) && !popupData.value?.subgroupId;
+
+  return hasOptions && !slotIsCM && !(slotIsTD && slotIsForGroup);
+});
+
 const createSlot = async () => {
   timeError.value = null;
+  createSlotError.value = null;
 
   // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
   // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
@@ -326,10 +431,25 @@ const createSlot = async () => {
     return;
   }
 
+  const selection = groupOrSubgroupIdToAdd.value;
+  const subgroupId =
+    selection !== '' && !selection.isGroup
+      ? selection.id
+      : subgroupIdToAdd.value !== ''
+        ? subgroupIdToAdd.value
+        : (popupData.value.subgroupId ?? null);
+  const groupId =
+    selection !== '' && selection.isGroup
+      ? selection.id
+      : subgroupId === null
+        ? (popupData.value.groupId ?? null)
+        : null;
+
   try {
     const payload = {
       promotionId: popupData.value.promotionId,
-      ...parseAudience(audience.value),
+      groupId: groupId,
+      subgroupId: subgroupId,
       teachingId: selectedTeachingId.value,
       durationMinutes: duration.value,
       courseType: selectedType.value,
@@ -349,7 +469,7 @@ const createSlot = async () => {
     emit('slot-created');
   } catch (error: unknown) {
     console.error('Erreur lors de la création du créneau:', error);
-    alert(`Erreur: ${errorMessage(error)}`);
+    createSlotError.value = `Erreur: ${errorMessage(error)}`;
   }
 };
 </script>
@@ -358,12 +478,6 @@ const createSlot = async () => {
   <Popup title="Ajouter un nouveau cours" :show="showPopup" @close="closePopup">
     <template #content>
       <form v-if="popupData" :id="formId" class="space-y-4" @submit.prevent="createSlot">
-        <!-- Public du cours : la promotion entière, un groupe ou un sous-groupe -->
-        <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Public</label>
-          <AudienceSelect v-model="audience" :options="audienceOptions" />
-        </div>
-
         <!-- Sélecteur de ressource -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>
@@ -375,6 +489,74 @@ const createSlot = async () => {
           <p v-if="teachingsError" class="text-xs text-rose-600 mt-1">{{ teachingsError }}</p>
         </div>
 
+        <!-- Sélectionner un groupe/sous-groupe -->
+        <div v-if="showGroupAndSubgroupSelect" class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-sm font-medium text-gray-700"
+              >{{ groupAndSubgroupOptions.length ? 'Groupe / Sous-groupe' : 'Sous-groupe' }}
+            </label>
+          </div>
+
+          <div class="flex flex-col gap-2 w-full">
+            <select
+              v-if="groupAndSubgroupOptions.length"
+              v-model="groupOrSubgroupIdToAdd"
+              name="group_to_add"
+              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+              :disabled="groupsAndSubgroupsLoading"
+              :required="!slotTypeIsSAE"
+            >
+              <option value="" :disabled="!slotTypeIsSAE">
+                {{
+                  slotTypeIsSAE
+                    ? 'Toute la promotion'
+                    : groupsAndSubgroupsLoading
+                      ? 'Chargement...'
+                      : groupOptionDisabled
+                        ? 'Sélectionner un sous-groupe'
+                        : subgroupOptionDisabled
+                          ? 'Sélectionner un groupe'
+                          : 'Sélectionner un groupe/sous-groupe'
+                }}
+              </option>
+              <template v-for="group in groupAndSubgroupOptions" :key="group.id">
+                <option :value="{ id: group.id, isGroup: true }" :disabled="groupOptionDisabled">
+                  {{ group.name }}
+                </option>
+                <option
+                  v-for="subgroup in group.subgroup"
+                  :key="subgroup.id"
+                  :value="{ id: subgroup.id, isGroup: false }"
+                  :disabled="subgroupOptionDisabled"
+                >
+                  {{ subgroup.name }}
+                </option>
+              </template>
+            </select>
+            <select
+              v-if="subgroupOptions.length"
+              v-model="subgroupIdToAdd"
+              name="subgroup_to_add"
+              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+              :disabled="subgroupsLoading"
+              :required="!slotTypeIsSAE"
+            >
+              <option value="" :disabled="!slotTypeIsSAE">
+                {{
+                  slotTypeIsSAE
+                    ? 'Tout le groupe'
+                    : subgroupsLoading
+                      ? 'Chargement...'
+                      : 'Sélectionner un sous-groupe'
+                }}
+              </option>
+              <option v-for="subgroup in subgroupOptions" :key="subgroup.id" :value="subgroup.id">
+                {{ subgroup.name }}
+              </option>
+            </select>
+          </div>
+        </div>
+
         <!-- Type de cours -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Type de cours</label>
@@ -382,8 +564,9 @@ const createSlot = async () => {
             v-model="selectedType"
             name="type"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
+            @change="selectedTypeChanged()"
           >
-            <option v-for="type in slotTypes" :key="type" :value="type">
+            <option v-for="type in slotTypesOptions" :key="type" :value="type">
               {{ type }}
             </option>
           </select>
@@ -579,6 +762,7 @@ const createSlot = async () => {
     </template>
 
     <template #footer>
+      <p v-if="createSlotError" class="text-xs text-rose-600 pb-3">{{ createSlotError }}</p>
       <button
         type="submit"
         :form="formId"

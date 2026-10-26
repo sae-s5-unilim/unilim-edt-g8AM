@@ -156,7 +156,7 @@ export const updateTimetableEntrySchema = z
     roomIds: z.array(idSchema).optional(),
     teacherIds: z.array(idSchema).optional(),
     /**
-     * Public du cours, dans sa promotion (#165). Pour le changer, envoyer les deux champs :
+     * Public du cours, dans sa promotion. Pour le changer, envoyer les deux champs :
      * `groupId` pour un groupe, `subgroupId` pour un sous-groupe, les deux à `null` pour la
      * promotion entière. Un seul des deux peut être renseigné. La promotion ne change pas.
      */

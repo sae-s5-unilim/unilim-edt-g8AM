@@ -55,7 +55,7 @@ export const usePromotionService = () => {
     }
   };
 
-  /** Les publics d'un cours de cette promotion : elle-même, ses groupes et ses sous-groupes (#165). */
+  /** Les publics d'un cours de cette promotion : elle-même, ses groupes et ses sous-groupes. */
   const getAudienceOptions = async (promotionId: number): Promise<AudienceOption[]> => {
     try {
       const promotion = (await api.get<ApiPromotion>(`/promotions/${promotionId}`)).data;

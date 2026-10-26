@@ -1,6 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { PlacementOptionsResponse, TimetableEntry, WaitingCounts } from '@unilim-edt/shared';
+import type {
+  ApiError,
+  PlacementOptionsResponse,
+  TimetableEntry,
+  WaitingCounts,
+} from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -360,6 +365,59 @@ describe('Ajouter un cours à la main', () => {
         durationMinutes: 90,
       })
       .expect(400);
+  });
+
+  it('impose le public correspondant au type de cours', async () => {
+    const post = (body: object) =>
+      request(asAdmin.getHttpServer())
+        .post(`/api/weeks/${weekId}/timetable-entries`)
+        .send({ promotionId, teachingId, durationMinutes: 60, ...body })
+        .expect(400);
+
+    // CM sur un groupe ou un sous-groupe
+    await post({ courseType: 'CM', groupId: groupAId });
+    await post({ courseType: 'CM', subgroupId });
+    // TD sur toute la promotion ou sur un sous-groupe
+    await post({ courseType: 'TD' });
+    await post({ courseType: 'TD', subgroupId });
+    // TP sur toute la promotion ou sur un groupe
+    await post({ courseType: 'TP' });
+    await post({ courseType: 'TP', groupId: groupAId });
+  });
+
+  it('refuse un groupe ou un sous-groupe d’une autre promotion', async () => {
+    const other = await prisma.promotion.create({ data: { yearId, name: `BUT2 ${tag}` } });
+
+    for (const body of [
+      { courseType: 'TD', groupId: groupAId },
+      { courseType: 'TP', subgroupId },
+    ]) {
+      await request(asAdmin.getHttpServer())
+        .post(`/api/weeks/${weekId}/timetable-entries`)
+        .send({ promotionId: other.id, teachingId, durationMinutes: 60, ...body })
+        .expect(400);
+    }
+
+    await prisma.promotion.delete({ where: { id: other.id } });
+  });
+
+  it('refuse un cours posé là où les étudiants ont déjà cours, en donnant la raison', async () => {
+    // Le TD du groupe A occupe le mardi de 10:00 à 12:00 : son sous-groupe n'est pas libre
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({
+        promotionId,
+        subgroupId,
+        teachingId,
+        courseType: 'TP',
+        durationMinutes: 60,
+        weekday: 'TUESDAY',
+        startTime: '10:00',
+      })
+      .expect(400);
+    expect(bodyOf<ApiError>(res).details?.map((detail) => detail.message)).toContain(
+      'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
+    );
   });
 
   it('autorise un cours en autonomie', async () => {
@@ -854,6 +912,64 @@ describe('Dupliquer un cours', () => {
   });
 });
 
+describe('Changer le public d’un cours', () => {
+  const add = async (body: object) =>
+    bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .post(`/api/weeks/${weekId}/timetable-entries`)
+        .send({ promotionId, teachingId, durationMinutes: 60, ...body })
+        .expect(201),
+    );
+  const patch = (id: number, body: object) =>
+    request(asAdmin.getHttpServer()).patch(`/api/timetable-entries/${id}`).send(body);
+  const remove = (id: number) =>
+    request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${id}`).expect(204);
+
+  it('place un TD dans un autre groupe de sa promotion', async () => {
+    const td = await add({ courseType: 'TD', groupId: groupAId });
+
+    const res = await patch(td.id, { groupId: groupBId, subgroupId: null }).expect(200);
+    expect(bodyOf<TimetableEntry>(res)).toMatchObject({ groupId: groupBId, subgroupId: null });
+
+    await remove(td.id);
+  });
+
+  it('impose le public correspondant au type de cours', async () => {
+    const td = await add({ courseType: 'TD', groupId: groupAId });
+    const tp = await add({ courseType: 'TP', subgroupId });
+    const cm = await add({ courseType: 'CM' });
+
+    // TD sur la promotion entière ou sur un sous-groupe
+    await patch(td.id, { groupId: null, subgroupId: null }).expect(400);
+    await patch(td.id, { groupId: null, subgroupId }).expect(400);
+    // TP sur la promotion entière ou sur un groupe
+    await patch(tp.id, { groupId: null, subgroupId: null }).expect(400);
+    await patch(tp.id, { groupId: groupBId, subgroupId: null }).expect(400);
+    // CM sur un groupe
+    await patch(cm.id, { groupId: groupAId, subgroupId: null }).expect(400);
+    // Un refus ne change rien
+    const unchanged = bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer()).get(`/api/timetable-entries/${td.id}`).expect(200),
+    );
+    expect(unchanged.groupId).toBe(groupAId);
+
+    await Promise.all([remove(td.id), remove(tp.id), remove(cm.id)]);
+  });
+
+  it('refuse un groupe d’une autre promotion et renvoie 404 pour un groupe inconnu', async () => {
+    const td = await add({ courseType: 'TD', groupId: groupAId });
+    const other = await prisma.promotion.create({ data: { yearId, name: `BUT3 ${tag}` } });
+    const foreign = await prisma.group.create({ data: { promotionId: other.id, name: 'Z' } });
+
+    await patch(td.id, { groupId: foreign.id, subgroupId: null }).expect(400);
+    await patch(td.id, { groupId: foreign.id + 100_000, subgroupId: null }).expect(404);
+
+    await remove(td.id);
+    await prisma.group.delete({ where: { id: foreign.id } });
+    await prisma.promotion.delete({ where: { id: other.id } });
+  });
+});
+
 describe('Cours en attente', () => {
   const create = async (body: object): Promise<TimetableEntry> =>
     bodyOf<TimetableEntry>(
@@ -875,7 +991,8 @@ describe('Cours en attente', () => {
       await create({ courseType: 'CM' }),
       await create({ courseType: 'TD', groupId: groupAId }),
       await create({ courseType: 'TD', groupId: groupAId }),
-      await create({ courseType: 'TP', groupId: groupAId }),
+      // Un TP vise un sous-groupe : la SAE est le troisième cours en attente du groupe
+      await create({ courseType: 'SAE', groupId: groupAId }),
       await create({ courseType: 'TP', subgroupId }),
       // Un cours posé dans la grille n'est pas en attente.
       await create({ courseType: 'TD', groupId: groupBId, weekday: 'FRIDAY', startTime: '08:00' }),

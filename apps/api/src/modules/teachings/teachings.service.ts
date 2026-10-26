@@ -40,6 +40,7 @@ const toTeaching = (t: TeachingRow, calc?: CalculatedTeachingVolume): Teaching =
   cmRequiresComputers: t.cmRequiresComputers,
   tdRequiresComputers: t.tdRequiresComputers,
   tpRequiresComputers: t.tpRequiresComputers,
+  allowsAutonomy: t.allowsAutonomy,
 });
 
 type HourFields = Pick<
@@ -213,6 +214,7 @@ export class TeachingsService {
         cmRequiresComputers: input.cmRequiresComputers ?? false,
         tdRequiresComputers: input.tdRequiresComputers ?? false,
         tpRequiresComputers: input.tpRequiresComputers ?? true,
+        allowsAutonomy: input.allowsAutonomy ?? false,
       },
     });
     return toTeaching(row);
@@ -235,6 +237,7 @@ export class TeachingsService {
         ...(input.tpRequiresComputers !== undefined
           ? { tpRequiresComputers: input.tpRequiresComputers }
           : {}),
+        ...(input.allowsAutonomy !== undefined ? { allowsAutonomy: input.allowsAutonomy } : {}),
       },
     });
     return toTeaching(row);

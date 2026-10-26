@@ -1,6 +1,8 @@
 <script setup lang="ts">
 defineProps<{
   name: string;
+  /** Ligne d'information sous le nom (maquette, #404). */
+  detail?: string;
   selected?: boolean;
 }>();
 
@@ -9,13 +11,18 @@ defineEmits(['dragstart']);
 
 <template>
   <button
+    type="button"
+    :aria-pressed="selected"
     :class="[
-      'selectionnable-button rounded-2xl p-4 shadow-lg text-left border-2',
-      selected ? 'bg-red-100 border-red-600 ' : 'bg-gray-100 border-transparent',
+      'selectionnable-button rounded-ctl px-3.5 py-3 text-left text-sm border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+      selected
+        ? 'bg-brand-tint border-brand-ink font-semibold'
+        : 'bg-white border-slate-200 hover:bg-slate-50',
     ]"
     draggable="true"
     @dragstart="$emit('dragstart', $event)"
   >
     <p>{{ name }}</p>
+    <p v-if="detail" class="mt-0.5 text-xs font-normal text-ink-muted">{{ detail }}</p>
   </button>
 </template>
