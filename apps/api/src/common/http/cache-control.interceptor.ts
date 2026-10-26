@@ -6,6 +6,7 @@ import { Observable } from 'rxjs';
  * Optimise la durée de vie du cache HTTP (en-tête Cache-Control) :
  * - Requêtes GET sur les ressources : cache privé avec durée de vie de 120s et revalidation en arrière-plan
  * - Requêtes sensibles (/auth/me, /health) : pas de cache
+ * - Service des enseignants : pas de cache, la réponse dépend de la personne connectée (#389)
  * - Requêtes de mutation (POST, PUT, PATCH, DELETE) : no-store
  */
 @Injectable()
@@ -28,7 +29,8 @@ export class CacheControlInterceptor implements NestInterceptor {
         url.includes('/weeks') ||
         url.includes('/planning') ||
         url.includes('/availabilities') ||
-        url.includes('/stats');
+        url.includes('/stats') ||
+        url.includes('/service');
 
       if (isDynamicResource) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
