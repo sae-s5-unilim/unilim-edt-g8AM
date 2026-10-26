@@ -1,55 +1,51 @@
 <!--
 /**
  * @component Filter
- * @description Composant de filtrage permettant de naviguer entre différentes valeurs avec des boutons précédent/suivant
- * 
+ * @description Sélecteur discret (maquette) : la valeur entre deux chevrons précédent/suivant.
+ *
  * @example Avec bordure
- * <Filter 
- *   :items="['Semestre 1', 'Semestre 2', 'Semestre 3']"
- *   hasBorder
- *   @change="handleFilterChange"
- * />
- * 
- * @example Sans bordure
- * <Filter 
- *   :items="['2023', '2024', '2025']"
- *   @change="handleFilterChange"
+ * <Filter
+ *   :selected-item-name="selectedYear"
+ *   has-border
+ *   label="Année"
+ *   @previous="handlePrevious"
+ *   @next="handleNext"
  * />
  */
 -->
 <script setup lang="ts">
-import IconButton from '@/ui/IconButton.vue';
-import { themeColors } from '@/css/theme';
+import Icon from '@/ui/Icon.vue';
 
 const emit = defineEmits(['previous', 'next']);
 
 const props = defineProps<{
   selectedItemName: string;
   hasBorder: boolean;
+  /** Ce que la valeur désigne (« Année »…), lu par les lecteurs d'écran. */
+  label?: string;
 }>();
+
+const arrowClass =
+  'flex h-full w-[34px] flex-none items-center justify-center text-ink-muted hover:bg-slate-100 hover:text-ink first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500';
 </script>
 
 <template>
   <div
+    role="group"
+    :aria-label="props.label"
     :class="[
-      'flex items-center justify-between gap-2',
-      { 'border border-slate-300 rounded-ctl p-1 bg-white': props.hasBorder },
+      'inline-flex h-9 items-center justify-between',
+      { 'rounded-ctl border border-slate-300 bg-white': props.hasBorder },
     ]"
   >
-    <IconButton
-      icon-class="ChevronLeft"
-      :bg-color="themeColors.brand.DEFAULT"
-      small
-      aria-label="Précédent"
-      @click="emit('previous')"
-    />
-    <p class="text-sm font-semibold text-ink">{{ selectedItemName }}</p>
-    <IconButton
-      icon-class="ChevronRight"
-      :bg-color="themeColors.brand.DEFAULT"
-      small
-      aria-label="Suivant"
-      @click="emit('next')"
-    />
+    <button type="button" :class="arrowClass" aria-label="Précédent" @click="emit('previous')">
+      <Icon name="ChevronLeft" :size="16" color="currentColor" />
+    </button>
+    <p class="min-w-24 flex-1 px-1.5 text-center text-[13.5px] font-semibold text-ink">
+      {{ selectedItemName }}
+    </p>
+    <button type="button" :class="arrowClass" aria-label="Suivant" @click="emit('next')">
+      <Icon name="ChevronRight" :size="16" color="currentColor" />
+    </button>
   </div>
 </template>
