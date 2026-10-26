@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-23 (`main` à 8cc71df). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-25 (`main` à b379cc6). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -31,6 +31,26 @@ deuxième domaine s'en sert.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
+
+## Page Service
+
+`pages/ServicePage.vue` (#385), avec `features/service/serviceRows.ts` (filtre, tri, totaux, code
+court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
+écritures sur les cours placés et les enseignants vident le cache de cette route, qui n'est de toute
+façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
+gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
+`features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
+par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
+le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
+des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
+Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
+d'un enseignant garde toujours tout son service (réponse sans filtre).
+Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
+enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui interroge
+`/years/:yearId/teachers/user/:userId`) ; un lecteur qui n'est pas enseignant ne la voit pas, et
+l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
+détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
+`docs/axes/calendrier-edt.md`.
 
 ## Thème de la maquette (refonte #401)
 

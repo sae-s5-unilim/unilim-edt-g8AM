@@ -104,7 +104,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/service',
-    component: () => import('@/pages/WorkInProgressPage.vue'),
+    component: () => import('@/pages/ServicePage.vue'),
     meta: {
       title: 'Service',
       description:
