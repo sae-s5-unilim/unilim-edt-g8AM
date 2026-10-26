@@ -99,8 +99,8 @@ const selectedPeriodName = computed(() => props.periods?.[selectedPeriodId.value
 </script>
 
 <template>
-  <div class="list-manager flex flex-col p-6 bg-white rounded-3xl shadow-lg h-full">
-    <h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
+  <div class="list-manager card flex flex-col p-5 h-full">
+    <h1 class="text-lg font-bold text-ink mb-3">{{ title }}</h1>
     <SearchBar
       placeholder="Rechercher..."
       :has-add
@@ -131,7 +131,7 @@ const selectedPeriodName = computed(() => props.periods?.[selectedPeriodId.value
         @delete="handleDelete"
       />
       <div v-else class="flex items-center justify-center" style="min-height: 150px">
-        <p>Aucun élément trouvé</p>
+        <p class="text-sm text-ink-muted">Aucun élément trouvé</p>
       </div>
     </div>
   </div>

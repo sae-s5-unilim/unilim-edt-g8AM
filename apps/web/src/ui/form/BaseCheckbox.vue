@@ -61,7 +61,7 @@ const handleFocus = (event: FocusEvent) => emit('focus', event);
       type="checkbox"
       :checked="checked"
       :class="[
-        'h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed',
+        'h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed',
         forwardedClass,
       ]"
       @change="updateValue"

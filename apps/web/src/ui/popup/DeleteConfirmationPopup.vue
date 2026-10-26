@@ -23,9 +23,9 @@ defineEmits(['cancel', 'delete']);
   >
     <div class="flex flex-col gap-4">
       <p>Êtes-vous sûr de vouloir supprimer cet élément ?</p>
-      <div class="flex justify-end gap-4">
-        <Button class="bg-gray-500 text-white" @click="$emit('cancel')">Annuler</Button>
-        <Button class="bg-red-500 text-white" @click="$emit('delete')">Supprimer</Button>
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button @click="$emit('cancel')">Annuler</Button>
+        <Button class="btn-danger" @click="$emit('delete')">Supprimer</Button>
       </div>
     </div>
   </Popup>

@@ -64,12 +64,12 @@ const props = withDefaults(
   <button
     type="button"
     :class="[
-      'icon-button flex justify-center items-center cursor-pointer text-black brightness-100 transition-brightness duration-300 hover:brightness-75',
+      'icon-button flex justify-center items-center cursor-pointer text-black border border-black/10 brightness-100 transition-[filter] duration-200 hover:brightness-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
       props.padding ?? (props.small ? 'p-2' : 'p-4'),
-      props.rounded ?? (props.small ? 'rounded-full' : 'rounded-xl'),
+      props.rounded ?? 'rounded-ctl',
       {
         'shadow-md': props.hasShadow,
-        'brightness-75 pointer-events-none': props.disabled,
+        'opacity-50 pointer-events-none': props.disabled,
       },
     ]"
     :style="{ 'background-color': props.bgColor }"

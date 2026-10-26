@@ -66,6 +66,12 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   `.btn-sm`, `.btn-icon`, `.btn-close`, `.card`, `.page-head`, `.page-title`, `.state-empty`,
   `.banner-error`, `.badge-course` + `.badge-course-cm|td|tp|sae`. Tailwind ne les met dans le CSS
   que lorsqu'une page s'en sert.
+- Lot 1 (#403) : les composants de `ui/` utilisent ce thème (fenêtres, boutons, champs, recherche,
+  filtre, listes) avec les mêmes propriétés et événements. Les fenêtres (`Popup`,
+  `PopupComponent`) sont des `role="dialog"` reliées à leur titre ; **Échap ferme la fenêtre du
+  dessus seulement** (`ui/popup/dialogStack.ts`), en émettant le même `close` que la croix.
+  `FormButton` a la forme `.btn` ; la couleur passée par la page (`bg-…`) reste prioritaire.
+  `ui/navigation/` n'est pas touché : il relève de la coque (#405).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
 

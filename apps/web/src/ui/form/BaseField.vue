@@ -37,9 +37,9 @@ const containerClasses = computed(() =>
 
 <template>
   <div :class="containerClasses">
-    <label v-if="label" :for="controlId" class="text-sm font-medium text-gray-700">
+    <label v-if="label" :for="controlId" class="text-[13px] font-semibold text-ink">
       {{ label }}
-      <span v-if="required" class="text-red-500">*</span>
+      <span v-if="required" class="text-red-700" aria-hidden="true">*</span>
     </label>
     <div class="flex-1 flex flex-col gap-1">
       <slot
@@ -48,10 +48,10 @@ const containerClasses = computed(() =>
         :hint-id="hintId"
         :error-id="errorId"
       />
-      <p v-if="hint" :id="hintId" class="text-xs text-gray-500">
+      <p v-if="hint" :id="hintId" class="text-xs text-ink-muted">
         {{ hint }}
       </p>
-      <p v-if="error" :id="errorId" class="text-xs text-red-500">
+      <p v-if="error" :id="errorId" class="text-xs text-red-700" role="alert">
         {{ error }}
       </p>
     </div>
