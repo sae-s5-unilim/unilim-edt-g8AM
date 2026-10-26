@@ -14,7 +14,7 @@ defineEmits(['dragstart']);
     type="button"
     :aria-pressed="selected"
     :class="[
-      'selectionnable-button rounded-ctl px-3.5 py-3 text-left text-sm border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+      'selectionnable-button rounded-ctl px-3 py-2 text-left text-sm border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
       selected
         ? 'bg-brand-tint border-brand-ink font-semibold'
         : 'bg-white border-slate-200 hover:bg-slate-50',

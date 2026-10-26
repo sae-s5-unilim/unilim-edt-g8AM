@@ -91,6 +91,14 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
 
+### Bilan après les lots 0 à 2 (#401)
+
+- Le sous-menu du haut (`ui/navigation/HeaderMenu.vue`) se replie en réduisant sa hauteur à zéro (rangée de grille
+  `1fr` → `0fr`) : plus de marge négative fixe. Le chevron est sous la carte (`aria-expanded`, `aria-controls`).
+- Les listes (`ui/list`) et la recherche (`ui/SearchBar.vue`) sont compactes comme la maquette : lignes plus basses,
+  boutons d'action et « + » de 32 px (`IconButton` en `small`).
+- Restent à faire : la coque et la navigation (#405, décision à prendre), le calendrier et l'EDT (#406, #407).
+
 ## Lancer
 
 `pnpm dev` (API et front, plus la base et le solveur en conteneurs) ou `pnpm dev:web` pour le front

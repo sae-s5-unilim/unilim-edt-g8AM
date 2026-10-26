@@ -54,7 +54,7 @@ onMounted(() => {
           EDT
         </div>
         <div class="flex flex-col">
-          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Unilim</span>
+          <span class="text-xs font-semibold text-ink-muted uppercase tracking-wider">Unilim</span>
           <span
             class="text-sm font-bold text-slate-800 leading-tight truncate max-w-[180px] sm:max-w-xs"
             >{{ currentTitle }}</span

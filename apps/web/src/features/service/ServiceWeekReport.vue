@@ -155,7 +155,7 @@ const cumulativePercent = (row: {
               <td class="px-3 py-2 whitespace-nowrap">
                 <button
                   type="button"
-                  class="font-semibold text-gray-900 underline-offset-2 hover:underline"
+                  class="-my-1 min-h-7 py-1 font-semibold text-gray-900 underline-offset-2 hover:underline"
                   :data-teacher-id="row.teacher.teacherId"
                   :aria-label="`Détail du service de ${row.teacher.firstName} ${row.teacher.lastName}`"
                   @click="emit('openTeacher', row.teacher.teacherId)"

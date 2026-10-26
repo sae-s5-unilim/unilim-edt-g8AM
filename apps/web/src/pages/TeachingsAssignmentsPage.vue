@@ -435,7 +435,7 @@ function getPeriodLabel(periodId: number | null): string {
 
             <!-- Volumes du Programme National (PN) selon la DA (CM=#ffff0c, TD=#ffbbb4, TP=#b4ffff) -->
             <div class="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
-              <span class="text-xs font-medium text-slate-400">Volumes PN :</span>
+              <span class="text-xs font-medium text-ink-muted">Volumes PN :</span>
               <span v-if="teaching.cm.initial > 0" class="badge-course badge-course-cm">
                 CM : {{ teaching.cm.initial }}h
               </span>
@@ -463,7 +463,7 @@ function getPeriodLabel(periodId: number | null): string {
                   :class="
                     teaching.cmRequiresComputers
                       ? 'border-yellow-400 text-slate-800 shadow-xs'
-                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                      : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
                   "
                   :style="
                     teaching.cmRequiresComputers ? { backgroundColor: themeColors.course.cm } : {}
@@ -491,7 +491,7 @@ function getPeriodLabel(periodId: number | null): string {
                   :class="
                     teaching.tdRequiresComputers
                       ? 'border-red-300 text-slate-800 shadow-xs'
-                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                      : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
                   "
                   :style="
                     teaching.tdRequiresComputers ? { backgroundColor: themeColors.course.td } : {}
@@ -519,7 +519,7 @@ function getPeriodLabel(periodId: number | null): string {
                   :class="
                     teaching.tpRequiresComputers
                       ? 'border-cyan-300 text-slate-800 shadow-xs'
-                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                      : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
                   "
                   :style="
                     teaching.tpRequiresComputers ? { backgroundColor: themeColors.course.tp } : {}
@@ -555,7 +555,7 @@ function getPeriodLabel(periodId: number | null): string {
                 :class="
                   teaching.allowsAutonomy
                     ? 'bg-emerald-100 border-emerald-300 text-emerald-800 shadow-xs'
-                    : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                    : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
                 "
                 :title="
                   teaching.allowsAutonomy
@@ -588,7 +588,7 @@ function getPeriodLabel(periodId: number | null): string {
             <!-- Si aucun enseignant -->
             <div
               v-if="getTeachersForTeaching(teaching.id).length === 0"
-              class="py-4 text-center text-xs text-slate-400 italic bg-white/70 rounded-xl border border-dashed border-slate-200"
+              class="py-4 text-center text-xs text-ink-muted italic bg-white/70 rounded-ctl border border-dashed border-slate-200"
             >
               Aucun enseignant associé dans l'emploi du temps prévisionnel.
             </div>
@@ -639,7 +639,7 @@ function getPeriodLabel(periodId: number | null): string {
                   </span>
                   <span
                     v-if="entry.types.size === 0"
-                    class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 border border-slate-200 text-slate-400 italic"
+                    class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 border border-slate-200 text-ink-muted italic"
                   >
                     Non renseigné
                   </span>

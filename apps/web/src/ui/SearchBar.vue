@@ -45,7 +45,7 @@ const emit = defineEmits(['importClick', 'addClick', 'input']);
 <template>
   <div
     v-if="!small"
-    class="search-bar flex items-center gap-2 border border-slate-300 rounded-ctl p-1 pl-5 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/30"
+    class="search-bar flex items-center gap-2 border border-slate-300 rounded-ctl p-1 pl-3 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/30"
   >
     <Icon name="Search" :stroke-width="2" color="#64748b" :size="20" />
     <input
@@ -61,6 +61,8 @@ const emit = defineEmits(['importClick', 'addClick', 'input']);
       :bg-color="themeColors.edit.DEFAULT"
       aria-label="Importer"
       title="Importer"
+      small
+      :icon-size="16"
       @click="emit('importClick')"
     />
     <IconButton
@@ -70,6 +72,8 @@ const emit = defineEmits(['importClick', 'addClick', 'input']);
       :bg-color="themeColors.brand.DEFAULT"
       aria-label="Ajouter"
       title="Ajouter"
+      small
+      :icon-size="16"
       @click="emit('addClick')"
     />
   </div>
