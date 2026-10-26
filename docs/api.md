@@ -79,12 +79,13 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET           | `/teachers/:id/service`                                         | fait | Service d'un enseignant (heures par type)                                          |
 | GET           | `/timetable-entries` (`?weekId=` + un public, ou `?teacherId=`) | fait | Cours placés d'une semaine, ou d'un enseignant                                     |
 | GET           | `/timetable-entries/:id`                                        | fait |                                                                                    |
-| POST          | `/weeks/:weekId/timetable-entries`                              | fait | Ajoute un cours à la main                                                          |
+| POST          | `/weeks/:weekId/timetable-entries`                              | fait | Ajoute un cours à la main ; posé, il passe les contrôles de placement (`details`)  |
 | PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille ou retire un cours ; un refus liste ses raisons dans `details` |
 | POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée              |
 | GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                   |
 | GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                       |
 | GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                        |
+| GET           | `/years/:yearId/service` (`?teachingId=`)                       | fait | Service par ressource et par semaine ; un lecteur enseignant n'a que le sien       |
 | GET           | `/weeks/:weekId/waiting-counts`                                 | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                      |
 
 Le public de `/timetable-entries` est obligatoire et unique : `promotionId`, `groupId` ou
