@@ -1,6 +1,8 @@
 <script setup lang="ts">
 defineProps<{
   name: string;
+  /** Ligne d'information sous le nom (maquette, #404). */
+  detail?: string;
   selected?: boolean;
 }>();
 
@@ -21,5 +23,6 @@ defineEmits(['dragstart']);
     @dragstart="$emit('dragstart', $event)"
   >
     <p>{{ name }}</p>
+    <p v-if="detail" class="mt-0.5 text-xs font-normal text-ink-muted">{{ detail }}</p>
   </button>
 </template>

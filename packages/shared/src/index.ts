@@ -4,5 +4,6 @@ export * from './common.js';
 export * from './errors.js';
 export * from './generation.js';
 export * from './referentials.js';
+export * from './service.js';
 export * from './stats.js';
 export * from './timetable.js';

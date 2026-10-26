@@ -1,58 +1,78 @@
 <template>
-  <div class="login-container">
-    <img src="@/assets/logo.png" alt="Logo" class="logo" />
-    <div class="login-form">
-      <h2>Créez votre mot de passe personnel</h2>
-      <p class="subtitle">Pour plus de sécurité, veuillez créer votre mot de passe personnel</p>
+  <AuthLayout
+    title="Créez votre mot de passe personnel"
+    subtitle="Pour plus de sécurité, veuillez créer votre mot de passe personnel"
+  >
+    <form class="flex flex-col gap-4" @submit.prevent="submit">
+      <div class="flex flex-col gap-1">
+        <label for="password" class="text-[13px] font-semibold text-ink"
+          >Nouveau mot de passe</label
+        >
+        <input
+          id="password"
+          v-model="form.password"
+          name="password"
+          :type="showPassword ? 'text' : 'password'"
+          autocomplete="new-password"
+          required
+          placeholder="Nouveau mot de passe"
+          :class="inputClass"
+        />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label for="password_confirmation" class="text-[13px] font-semibold text-ink">
+          Confirmez le mot de passe
+        </label>
+        <input
+          id="password_confirmation"
+          v-model="form.confirmation"
+          name="password_confirmation"
+          :type="showPassword ? 'text' : 'password'"
+          autocomplete="new-password"
+          required
+          placeholder="Confirmez le mot de passe"
+          :class="inputClass"
+        />
+      </div>
+      <label class="inline-flex items-center gap-2 text-sm text-ink">
+        <input
+          v-model="showPassword"
+          type="checkbox"
+          class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+        />
+        Afficher les mots de passe
+      </label>
 
-      <form @submit.prevent="submit">
-        <div class="form-group">
-          <label for="password">Nouveau mot de passe</label>
-          <input
-            id="password"
-            v-model="form.password"
-            name="password"
-            type="password"
-            required
-            placeholder="Nouveau mot de passe"
-          />
-        </div>
-        <div class="form-group">
-          <label for="password_confirmation">Confirmez le mot de passe</label>
-          <input
-            id="password_confirmation"
-            v-model="form.confirmation"
-            name="password_confirmation"
-            type="password"
-            required
-            placeholder="Confirmez le mot de passe"
-          />
-        </div>
+      <div v-if="hasErrors" class="banner-error" role="alert">
+        <p v-for="(error, index) in form.errors" :key="index">{{ error }}</p>
+      </div>
 
-        <div v-if="form.errors" class="error-message">
-          <p v-for="(error, index) in form.errors" :key="index">{{ error }}</p>
-        </div>
-
-        <button type="submit" class="login-button" :disabled="form.processing">
-          Créer le mot de passe
-        </button>
-      </form>
-    </div>
-  </div>
+      <button type="submit" class="btn btn-success h-10 w-full" :disabled="form.processing">
+        {{ form.processing ? 'Enregistrement…' : 'Créer le mot de passe' }}
+      </button>
+    </form>
+  </AuthLayout>
 </template>
 
 <script setup lang="ts">
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import AuthLayout from '@/features/auth/AuthLayout.vue';
 import { useApiForm } from '@/composables/useApiForm';
 import { useAuthStore } from '@/stores/authStore';
 
 const router = useRouter();
 const auth = useAuthStore();
+const showPassword = ref(false);
+
+const inputClass =
+  'w-full rounded-ctl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40';
 
 const form = useApiForm({
   password: '',
   confirmation: '',
 });
+const hasErrors = computed(() => Object.keys(form.errors).length > 0);
 
 const submit = () => {
   void form.post('/auth/personal-password', {
@@ -63,86 +83,3 @@ const submit = () => {
   });
 };
 </script>
-
-<style scoped>
-.login-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  height: 100vh;
-  background-color: #f9f9f9;
-  padding-top: 50px;
-}
-
-.logo {
-  width: 600px;
-  margin-bottom: 20px;
-}
-
-.login-form {
-  background-color: #fff;
-  padding: 30px;
-  border-radius: 20px;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-  width: 400px;
-  text-align: center;
-  margin-top: 40px;
-}
-
-h2 {
-  margin-bottom: 10px;
-  color: #333;
-}
-
-.subtitle {
-  color: #666;
-  margin-bottom: 30px;
-  font-size: 0.9rem;
-}
-
-.form-group {
-  margin-bottom: 30px;
-  text-align: left;
-}
-
-label {
-  display: block;
-  margin-bottom: 5px;
-  font-weight: bold;
-}
-
-input {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 10px;
-}
-
-.login-button {
-  width: 100%;
-  padding: 10px;
-  background-color: #72c489;
-  color: white;
-  border: none;
-  border-radius: 15px;
-  cursor: pointer;
-  font-size: 16px;
-}
-
-.login-button:hover {
-  background-color: #45a049;
-}
-
-.error-message {
-  color: #dc2626;
-  font-size: 0.875rem;
-  margin-top: 0.25rem;
-  margin-bottom: 1rem;
-}
-
-.login-button:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-</style>

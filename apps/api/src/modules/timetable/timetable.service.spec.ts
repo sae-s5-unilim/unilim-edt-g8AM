@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import type { CreateTimetableEntry } from '@unilim-edt/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { TimetableService } from './timetable.service';
@@ -46,6 +47,29 @@ const promotionCourse = {
   teachers: [],
 };
 
+/** Corps d'un ajout à la main : un TD du groupe A, en attente, sauf indication contraire. */
+const newEntry = (overrides: Partial<CreateTimetableEntry> = {}): CreateTimetableEntry => ({
+  promotionId: 1,
+  groupId: 2,
+  subgroupId: null,
+  teachingId: 5,
+  courseType: 'TD',
+  durationMinutes: 60,
+  isNeutralized: false,
+  isEvaluation: false,
+  isAutonomous: false,
+  isLocked: false,
+  isReplaced: false,
+  roomIds: [],
+  teacherIds: [],
+  weekday: null,
+  startTime: null,
+  ...overrides,
+});
+
+const STUDENTS_BUSY =
+  'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.';
+
 /** Raisons renvoyées dans `details` quand le placement est refusé. */
 async function rejectionReasons(promise: Promise<unknown>): Promise<string[]> {
   const error: unknown = await promise.then(
@@ -91,6 +115,10 @@ describe('TimetableService', () => {
       update: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
     };
+    week: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
+    teaching: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
+    group: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
+    subgroup: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
     teacher: { findMany: ReturnType<typeof vi.fn> };
     room: { findMany: ReturnType<typeof vi.fn> };
     teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
@@ -112,6 +140,13 @@ describe('TimetableService', () => {
           startTime: null,
           isLocked: false,
         }),
+      },
+      week: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 10 }) },
+      teaching: { findUniqueOrThrow: vi.fn().mockResolvedValue({ yearId: 3 }) },
+      // Le groupe A (2) et son sous-groupe (6) appartiennent à la promotion 1
+      group: { findUniqueOrThrow: vi.fn().mockResolvedValue({ promotionId: 1 }) },
+      subgroup: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ groupId: 2, group: { promotionId: 1 } }),
       },
       teacher: { findMany: vi.fn().mockResolvedValue([]) },
       room: { findMany: vi.fn().mockResolvedValue([]) },
@@ -351,6 +386,180 @@ describe('TimetableService', () => {
       await expect(service.update(1, { durationMinutes: 45 })).rejects.toThrow(BadRequestException);
       expect(prisma.timetableEntry.findUnique).not.toHaveBeenCalled();
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('create', () => {
+    it('refuse une durée qui n’est pas un multiple de 30', async () => {
+      await expect(service.create(10, newEntry({ durationMinutes: 45 }))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('refuse un CM attribué à un groupe ou à un sous-groupe', async () => {
+      await expect(service.create(10, newEntry({ courseType: 'CM' }))).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        service.create(10, newEntry({ courseType: 'CM', groupId: null, subgroupId: 6 })),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('accepte un CM dont le groupe et le sous-groupe sont absents du corps', async () => {
+      // Champs absents : ils valent undefined et non null
+      await service.create(
+        10,
+        newEntry({ courseType: 'CM', groupId: undefined, subgroupId: undefined }),
+      );
+      expect(prisma.timetableEntry.create).toHaveBeenCalled();
+    });
+
+    it('refuse un TD attribué à toute la promotion ou à un sous-groupe', async () => {
+      await expect(service.create(10, newEntry({ groupId: null }))).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(service.create(10, newEntry({ groupId: null, subgroupId: 6 }))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('refuse un TP attribué à toute la promotion ou à un groupe', async () => {
+      await expect(
+        service.create(10, newEntry({ courseType: 'TP', groupId: null })),
+      ).rejects.toThrow(BadRequestException);
+      await expect(service.create(10, newEntry({ courseType: 'TP' }))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('refuse un groupe ou un sous-groupe d’une autre promotion', async () => {
+      prisma.group.findUniqueOrThrow.mockResolvedValue({ promotionId: 9 });
+      await expect(service.create(10, newEntry())).rejects.toThrow(BadRequestException);
+
+      prisma.subgroup.findUniqueOrThrow.mockResolvedValue({
+        groupId: 2,
+        group: { promotionId: 9 },
+      });
+      await expect(
+        service.create(10, newEntry({ courseType: 'TP', groupId: null, subgroupId: 6 })),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('ne vérifie pas le placement d’un cours créé en attente', async () => {
+      await service.create(10, newEntry());
+      expect(prisma.timetableEntry.findMany).not.toHaveBeenCalled();
+      expect(prisma.timetableEntry.create).toHaveBeenCalled();
+    });
+
+    it('accepte un cours posé sur un créneau libre, sans écarter de cours de la semaine', async () => {
+      await service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:00' }));
+      // Le cours n'existe pas encore : aucun identifiant n'est exclu de la comparaison
+      const [query] = prisma.timetableEntry.findMany.mock.calls[0] as [{ where: object }];
+      expect(query.where).not.toHaveProperty('id');
+      expect(prisma.timetableEntry.create).toHaveBeenCalled();
+    });
+
+    it('refuse un cours posé alors que les étudiants ont déjà cours, en donnant la raison', async () => {
+      // Le CM de la promotion occupe le lundi de 13:00 à 15:00
+      expect(
+        await rejectionReasons(
+          service.create(10, newEntry({ weekday: 'MONDAY', startTime: '13:00' })),
+        ),
+      ).toEqual([STUDENTS_BUSY]);
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('rattache un sous-groupe à son groupe pour détecter les conflits', async () => {
+      // TD du groupe A (2) lundi de 10:00 à 11:00 ; on ajoute un TP de son sous-groupe en même temps
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        { ...promotionCourse, id: 3, groupId: 2, startTime: time('10:00'), durationMinutes: 60 },
+      ]);
+      expect(
+        await rejectionReasons(
+          service.create(
+            10,
+            newEntry({
+              courseType: 'TP',
+              groupId: null,
+              subgroupId: 6,
+              weekday: 'MONDAY',
+              startTime: '10:00',
+            }),
+          ),
+        ),
+      ).toEqual([STUDENTS_BUSY]);
+    });
+
+    it('vérifie les enseignants envoyés', async () => {
+      // L'enseignant 8 (XYZ) a déjà un cours lundi de 10:00 à 11:00, dans une autre promotion
+      prisma.teacher.findMany.mockResolvedValue([{ id: 8, user: { acronym: 'XYZ' } }]);
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        {
+          ...promotionCourse,
+          id: 3,
+          promotionId: 9,
+          startTime: time('10:00'),
+          durationMinutes: 60,
+          teachers: [{ teacherId: 8 }],
+        },
+      ]);
+      expect(
+        await rejectionReasons(
+          service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:00', teacherIds: [8] })),
+        ),
+      ).toEqual(['XYZ a déjà un cours à ce moment.']);
+    });
+
+    it('refuse un enseignant indisponible sans demander confirmation, le corps n’ayant pas de force', async () => {
+      prisma.teacher.findMany.mockResolvedValue([{ id: 7, user: { acronym: 'JDU' } }]);
+      prisma.teacherAvailability.findMany.mockResolvedValue([
+        {
+          teacherId: 7,
+          weekday: 'TUESDAY',
+          kind: 'UNAVAILABLE',
+          nature: 'STRICT',
+          startTime: time('08:00'),
+          endTime: time('10:00'),
+        },
+      ]);
+      expect(
+        await rejectionReasons(
+          service.create(10, newEntry({ weekday: 'TUESDAY', startTime: '08:00', teacherIds: [7] })),
+        ),
+      ).toEqual(['JDU est indisponible à ce moment.']);
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('vérifie les salles envoyées', async () => {
+      // La salle 4 (B101) est occupée lundi de 10:00 à 11:00 par une autre promotion
+      prisma.room.findMany.mockResolvedValue([{ id: 4, name: 'B101' }]);
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        {
+          ...promotionCourse,
+          id: 3,
+          promotionId: 9,
+          startTime: time('10:00'),
+          durationMinutes: 60,
+          rooms: [{ roomId: 4 }],
+        },
+      ]);
+      expect(
+        await rejectionReasons(
+          service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:00', roomIds: [4] })),
+        ),
+      ).toEqual(['La salle B101 est déjà occupée à ce moment.']);
+    });
+
+    it('refuse une heure de début hors de la grille', async () => {
+      await expect(
+        service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:15' })),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
     });
   });
 

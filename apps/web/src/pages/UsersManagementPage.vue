@@ -9,7 +9,7 @@
         </button>
       </div>
 
-      <!-- Filtres (maquette, #404) : ne changent que l'affichage, la liste vient toujours de l'API -->
+      <!-- Filtres (maquette) : ne changent que l'affichage, la liste vient toujours de l'API -->
       <div class="flex flex-wrap items-center gap-2">
         <input
           v-model="query"
@@ -344,7 +344,7 @@ const toBody = (f) => ({
 
 const users = ref([]);
 
-// Filtres de l'écran (maquette, #404).
+// Filtres de l'écran (maquette).
 const query = ref('');
 const roleFilter = ref('');
 const onlyWithoutPassword = ref(false);

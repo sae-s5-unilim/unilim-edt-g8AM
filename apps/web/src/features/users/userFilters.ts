@@ -20,7 +20,7 @@ export interface UserFilters {
 
 const normalize = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Filtres de la page Utilisateurs (maquette, #404) : ils ne changent que l'affichage. */
+/** Filtres de la page Utilisateurs (maquette) : ils ne changent que l'affichage. */
 export function filterUsers<T extends UserRow>(users: T[], filters: UserFilters): T[] {
   const query = normalize(filters.query.trim());
   return users.filter(
