@@ -77,6 +77,8 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - Lot 2 (#404), Statistiques : `features/stats/StatsChartCard.vue` (graphique ou tableau,
   même contenu) et `statsRows.ts` (palette pastel, indicateurs calculés sur la réponse de l'API, sans
   requête en plus). Les appels et l'export CSV ne changent pas.
+- Lot 2 (#404), Groupes : le guide d'ajout se masque ; le choix est gardé dans le navigateur
+  (`localStorage`, clé `edt_groupes_guide_masque`, lecture protégée si le stockage est indisponible).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
 
