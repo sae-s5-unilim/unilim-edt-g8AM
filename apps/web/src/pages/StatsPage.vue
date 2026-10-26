@@ -17,6 +17,13 @@ import { Bar, Doughnut, Pie } from 'vue-chartjs';
 import Popup from '@/ui/popup/Popup.vue';
 import { useYearsStore } from '@/stores/yearsStore';
 import { buildTeacherHoursCsv, type TeacherHoursDataByYear } from './statsExport';
+import StatsChartCard from '@/features/stats/StatsChartCard.vue';
+import {
+  STATS_BAR_COLOR,
+  STATS_EVALUATION_COLOR,
+  STATS_PALETTE,
+  statsKpis,
+} from '@/features/stats/statsRows';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
 
@@ -65,8 +72,10 @@ const yearsStore = useYearsStore();
 const years = computed(() => yearsStore.years);
 const yearId = ref<number | null>(null);
 const loadError = ref('');
+const loading = ref(false);
 
 async function loadStats() {
+  loading.value = true;
   try {
     if (!yearsStore.isLoaded || yearsStore.years.length === 0) {
       await yearsStore.fetchYears();
@@ -101,6 +110,8 @@ async function loadStats() {
     loadError.value = '';
   } catch (error) {
     loadError.value = errorMessage(error);
+  } finally {
+    loading.value = false;
   }
 }
 onMounted(loadStats);
@@ -186,19 +197,8 @@ const handleFilterChange = () => {
   void loadStats();
 };
 
-const chartColors = [
-  '#FF6384',
-  '#36A2EB',
-  '#FFCE56',
-  '#4BC0C0',
-  '#9966FF',
-  '#FF9F40',
-  '#C9CBCF',
-  '#E7E9ED',
-  '#71B37C',
-  '#EC932F',
-  '#E15D44',
-];
+// Couleurs pastel de la maquette (#404) : voir features/stats/statsRows.ts.
+const chartColors = STATS_PALETTE;
 
 // Reusable function for Bar Chart Data
 const getBarData = (stats: StatItem[], label: string) => ({
@@ -207,7 +207,7 @@ const getBarData = (stats: StatItem[], label: string) => ({
     {
       label: label,
       data: stats.map((s) => s.total_hours),
-      backgroundColor: '#36A2EB',
+      backgroundColor: STATS_BAR_COLOR,
     },
   ],
 });
@@ -251,6 +251,10 @@ const getTypeColor = (label: string) => {
   }
 };
 
+const kpis = computed(() => statsKpis(props.typeStats, props.evalStats, props.promotionStats));
+/** Aucune heure placée pour la sélection : un message plutôt que six graphiques vides. */
+const isEmpty = computed(() => !loading.value && !loadError.value && kpis.value.hours === 0);
+
 const roomsData = computed(() => getBarData(props.roomsStats, 'Heures par Salle'));
 const teachersData = computed(() => getBarData(props.teachersStats, 'Heures par Enseignant'));
 const typeData = computed(() => ({
@@ -270,7 +274,7 @@ const evalData = computed(() => ({
     {
       data: props.evalStats.map((s) => s.total_hours),
       backgroundColor: props.evalStats.map((s) =>
-        s.label === 'Évaluation' ? '#FF10F0' : '#36A2EB',
+        s.label === 'Évaluation' ? STATS_EVALUATION_COLOR : STATS_BAR_COLOR,
       ),
     },
   ],
@@ -358,12 +362,10 @@ async function exportCsv() {
 
 <template>
   <MainLayout>
-    <p v-if="loadError" class="m-4 rounded bg-yellow-50 p-3 text-sm text-yellow-800">
-      {{ loadError }}
-    </p>
-    <div class="py-6">
-      <div class="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Statistiques Globales</h2>
+    <div class="flex flex-col gap-5 py-6">
+      <p v-if="loadError" class="banner-error" role="alert">{{ loadError }}</p>
+      <div class="page-head">
+        <h1 class="page-title">Statistiques globales</h1>
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <div class="flex items-center gap-2">
             <label for="year-select" class="text-sm font-medium text-gray-700 whitespace-nowrap"
@@ -372,7 +374,7 @@ async function exportCsv() {
             <select
               id="year-select"
               v-model="yearId"
-              class="block w-full md:w-36 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+              class="block w-full md:w-36 rounded-ctl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
               @change="handleYearChange"
             >
               <option v-for="year in years" :key="year.id" :value="year.id">
@@ -385,7 +387,7 @@ async function exportCsv() {
             <div class="relative">
               <button
                 type="button"
-                class="block w-full md:w-56 rounded-md border-gray-300 border shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm bg-white px-3 py-2 text-left flex items-center justify-between"
+                class="block w-full md:w-56 rounded-ctl border-slate-300 border focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm bg-white px-3 py-2 text-left flex items-center justify-between"
                 @click="showWeekDropdown = !showWeekDropdown"
               >
                 <span class="truncate">{{ selectedWeeksLabel }}</span>
@@ -455,7 +457,7 @@ async function exportCsv() {
             <select
               id="promotion-select"
               v-model="promotionId"
-              class="block w-full md:w-48 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+              class="block w-full md:w-48 rounded-ctl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
               @change="handleFilterChange"
             >
               <option value="">Toutes</option>
@@ -464,63 +466,72 @@ async function exportCsv() {
               </option>
             </select>
           </div>
-          <button type="button" class="export-button" @click="openExportPopup">
-            <span>Exporter en CSV</span>
-          </button>
+          <button type="button" class="btn" @click="openExportPopup">Exporter en CSV</button>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Types Cours -->
-        <div class="bg-white p-6 rounded-lg shadow h-96 flex flex-col">
-          <h3 class="text-lg font-bold mb-4">Répartition par Type (Heures)</h3>
-          <div class="flex-1 min-h-0 relative">
+      <div v-if="isEmpty" class="state-empty">
+        <h2 class="text-base font-bold text-ink">Aucune donnée pour cette sélection</h2>
+        <p>Aucun cours placé sur les semaines ou la promotion choisies.</p>
+      </div>
+
+      <template v-else>
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <div class="card p-4">
+            <p class="text-xs font-semibold text-ink-muted">Heures placées</p>
+            <p class="text-2xl font-bold text-ink">
+              {{ kpis.hours.toLocaleString('fr-FR') }} <span class="text-sm font-normal">h</span>
+            </p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs font-semibold text-ink-muted">Part d’évaluations</p>
+            <p class="text-2xl font-bold text-ink">{{ kpis.evaluationShare }}</p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs font-semibold text-ink-muted">Promotions concernées</p>
+            <p class="text-2xl font-bold text-ink">{{ kpis.promotions }}</p>
+          </div>
+        </div>
+
+        <div :class="['grid grid-cols-1 md:grid-cols-2 gap-5', { 'opacity-60': loading }]">
+          <StatsChartCard
+            title="Répartition par type (heures)"
+            :rows="props.typeStats"
+            label-header="Type"
+          >
             <Doughnut :data="typeData" :options="barOptions" />
-          </div>
-        </div>
-
-        <!-- Evaluation Ratio -->
-        <div class="bg-white p-6 rounded-lg shadow h-96 flex flex-col">
-          <h3 class="text-lg font-bold mb-4">Ratio Cours vs Évaluation</h3>
-          <div class="flex-1 min-h-0 relative">
+          </StatsChartCard>
+          <StatsChartCard title="Ratio cours / évaluation" :rows="props.evalStats">
             <Pie :data="evalData" :options="barOptions" />
-          </div>
-        </div>
-
-        <!-- Jours -->
-        <div class="bg-white p-6 rounded-lg shadow h-96 flex flex-col">
-          <h3 class="text-lg font-bold mb-4">Répartition par Jour</h3>
-          <div class="flex-1 min-h-0 relative">
+          </StatsChartCard>
+          <StatsChartCard title="Répartition par jour" :rows="props.dayStats" label-header="Jour">
             <Bar :data="dayData" :options="barOptions" />
-          </div>
-        </div>
-
-        <!-- Promotions -->
-        <div class="bg-white p-6 rounded-lg shadow h-96 flex flex-col">
-          <h3 class="text-lg font-bold mb-4">Répartition par Promotion</h3>
-          <div class="flex-1 min-h-0 relative">
+          </StatsChartCard>
+          <StatsChartCard
+            title="Répartition par promotion"
+            :rows="props.promotionStats"
+            label-header="Promotion"
+          >
             <Doughnut :data="promotionData" :options="barOptions" />
-          </div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-        <!-- Rooms -->
-        <div class="bg-white p-6 rounded-lg shadow h-[30rem] flex flex-col">
-          <h3 class="text-lg font-bold mb-4">Top 10 Salles les plus utilisées</h3>
-          <div class="flex-1 min-h-0 relative">
+          </StatsChartCard>
+          <StatsChartCard
+            title="Top 10 des salles les plus utilisées"
+            :rows="props.roomsStats"
+            label-header="Salle"
+            tall
+          >
             <Bar :data="roomsData" :options="horizontalBarOptions" />
-          </div>
-        </div>
-
-        <!-- Teachers -->
-        <div class="bg-white p-6 rounded-lg shadow h-[30rem] flex flex-col">
-          <h3 class="text-lg font-bold mb-4">Top 10 Enseignants (Volume Horaire)</h3>
-          <div class="flex-1 min-h-0 relative">
+          </StatsChartCard>
+          <StatsChartCard
+            title="Top 10 des enseignants (volume horaire)"
+            :rows="props.teachersStats"
+            label-header="Enseignant"
+            tall
+          >
             <Bar :data="teachersData" :options="horizontalBarOptions" />
-          </div>
+          </StatsChartCard>
         </div>
-      </div>
+      </template>
     </div>
 
     <!-- Popup de sélection des années pour l'export CSV -->
@@ -631,17 +642,11 @@ async function exportCsv() {
       </div>
 
       <template #footer>
-        <div class="flex justify-end gap-3 pt-2 border-t border-gray-100">
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class="btn" @click="showExportPopup = false">Annuler</button>
           <button
             type="button"
-            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
-            @click="showExportPopup = false"
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            class="btn btn-primary"
             :disabled="exportYearIds.length === 0 || exporting"
             @click="exportCsv"
           >
@@ -653,32 +658,3 @@ async function exportCsv() {
     </Popup>
   </MainLayout>
 </template>
-<style>
-.export-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  border: 1px solid #e5e7eb;
-  background: white;
-  font-weight: 600;
-  font-size: 0.875rem;
-  color: #374151;
-  transition: all 0.2s ease;
-  cursor: pointer;
-}
-
-.export-button:hover:enabled {
-  border-color: black;
-  background: rgb(197, 195, 195);
-  color: black;
-  transform: translateY(-1px);
-}
-
-.export-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-</style>

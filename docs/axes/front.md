@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-23 (`main` à 8cc71df). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-25 (`main` à b379cc6). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -32,6 +32,26 @@ deuxième domaine s'en sert.
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
 
+## Page Service
+
+`pages/ServicePage.vue` (#385), avec `features/service/serviceRows.ts` (filtre, tri, totaux, code
+court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
+écritures sur les cours placés et les enseignants vident le cache de cette route, qui n'est de toute
+façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
+gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
+`features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
+par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
+le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
+des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
+Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
+d'un enseignant garde toujours tout son service (réponse sans filtre).
+Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
+enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui interroge
+`/years/:yearId/teachers/user/:userId`) ; un lecteur qui n'est pas enseignant ne la voit pas, et
+l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
+détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
+`docs/axes/calendrier-edt.md`.
+
 ## Thème de la maquette (refonte #401)
 
 La refonte du front suit la maquette du groupe, lot par lot (sous-issues de #401), pour éviter les
@@ -52,6 +72,11 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   dessus seulement** (`ui/popup/dialogStack.ts`), en émettant le même `close` que la croix.
   `FormButton` a la forme `.btn` ; la couleur passée par la page (`bg-…`) reste prioritaire.
   `ui/navigation/` n'est pas touché : il relève de la coque (#405).
+- Lot 2 (#404), une PR par écran : Connexion et mot de passe personnel partagent
+  `features/auth/AuthLayout.vue` (logo, carte, pied de page).
+- Lot 2 (#404), Statistiques : `features/stats/StatsChartCard.vue` (graphique ou tableau,
+  même contenu) et `statsRows.ts` (palette pastel, indicateurs calculés sur la réponse de l'API, sans
+  requête en plus). Les appels et l'export CSV ne changent pas.
 - Lot 2 (#404), Groupes : le guide d'ajout se masque ; le choix est gardé dans le navigateur
   (`localStorage`, clé `edt_groupes_guide_masque`, lecture protégée si le stockage est indisponible).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
