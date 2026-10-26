@@ -6,6 +6,7 @@ import { useLabelsStore } from '@/stores/labelsStore';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '@/ui/Icon.vue';
+import { useServiceAccess } from '@/features/service/useServiceAccess';
 
 const labelsStore = useLabelsStore();
 const auth = useAuthStore();
@@ -13,6 +14,7 @@ const route = useRoute();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
 const mobileMenuOpen = ref(false);
+const { canSeeService } = useServiceAccess();
 
 const menuItems = computed(() => {
   if (isReaderOrExtended.value) {
@@ -20,7 +22,9 @@ const menuItems = computed(() => {
       (item) =>
         item.route === 'calendrier-previsionnel' ||
         item.route === 'timetable' ||
-        item.route === 'profil',
+        item.route === 'profil' ||
+        // Service : le responsable voit tout le monde, un enseignant son propre service (#389).
+        (item.route === 'service' && canSeeService.value),
     );
   }
   return sidebarMenuItems;

@@ -5,13 +5,13 @@ Règles communes : `CLAUDE.md` à la racine (obligatoire, y compris la section 3
 Ce paquet est le contrat entre l'API et le front. Avant de le modifier, lire le fichier d'axe du
 domaine concerné (`docs/axes/`) :
 
-| Fichier                                   | Axe                                     |
-| ----------------------------------------- | --------------------------------------- |
-| `auth.ts`                                 | `docs/axes/auth-utilisateurs.md`        |
-| `referentials.ts`                         | `docs/axes/referentiels.md`             |
-| `calendar.ts`, `timetable.ts`, `stats.ts` | `docs/axes/calendrier-edt.md`           |
-| `generation.ts`                           | `docs/axes/solveur.md`                  |
-| `errors.ts`, `common.ts`                  | toute l'application (format `ApiError`) |
+| Fichier                                                 | Axe                                     |
+| ------------------------------------------------------- | --------------------------------------- |
+| `auth.ts`                                               | `docs/axes/auth-utilisateurs.md`        |
+| `referentials.ts`                                       | `docs/axes/referentiels.md`             |
+| `calendar.ts`, `timetable.ts`, `stats.ts`, `service.ts` | `docs/axes/calendrier-edt.md`           |
+| `generation.ts`                                         | `docs/axes/solveur.md`                  |
+| `errors.ts`, `common.ts`                                | toute l'application (format `ApiError`) |
 
 Rappels propres à cet espace :
 
