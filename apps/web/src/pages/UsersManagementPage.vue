@@ -506,9 +506,9 @@ const closeResetPwdModal = () => {
 // Réinitialiser le mot de passe
 const resetPassword = async (userId) => {
   try {
-    // Axe « Auth et utilisateurs » (l'API répond 501 pour l'instant).
     await api.post(`/users/${userId}/reset-password`);
-    window.location.reload();
+    closeResetPwdModal();
+    await loadUsers();
   } catch (error) {
     alert(errorMessage(error));
   }

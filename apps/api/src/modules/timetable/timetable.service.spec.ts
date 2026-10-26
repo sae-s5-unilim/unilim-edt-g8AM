@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { CreateTimetableEntry } from '@unilim-edt/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -85,6 +85,27 @@ async function rejectionReasons(promise: Promise<unknown>): Promise<string[]> {
   return response.details.map((detail) => detail.message);
 }
 
+/** JDU (7) enseigne le cours et est indisponible (plage stricte) le mardi de 08:00 à 10:00. */
+function withUnavailableTeacher(prisma: {
+  timetableEntry: { findUnique: ReturnType<typeof vi.fn> };
+  teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
+}): void {
+  prisma.timetableEntry.findUnique.mockResolvedValue({
+    ...target,
+    teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+  });
+  prisma.teacherAvailability.findMany.mockResolvedValue([
+    {
+      teacherId: 7,
+      weekday: 'TUESDAY',
+      kind: 'UNAVAILABLE',
+      nature: 'STRICT',
+      startTime: time('08:00'),
+      endTime: time('10:00'),
+    },
+  ]);
+}
+
 describe('TimetableService', () => {
   let prisma: {
     timetableEntry: {
@@ -112,7 +133,13 @@ describe('TimetableService', () => {
         findUnique: vi.fn().mockResolvedValue(target),
         findMany: vi.fn().mockResolvedValue([promotionCourse]),
         update: vi.fn().mockResolvedValue({ ...target, durationMinutes: 90 }),
-        create: vi.fn().mockResolvedValue(target),
+        create: vi.fn().mockResolvedValue({
+          ...target,
+          id: 99,
+          weekday: null,
+          startTime: null,
+          isLocked: false,
+        }),
       },
       week: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 10 }) },
       teaching: { findUniqueOrThrow: vi.fn().mockResolvedValue({ yearId: 3 }) },
@@ -180,6 +207,18 @@ describe('TimetableService', () => {
       expect(options.reasons[1]?.['08:00']).toBe('JDU est indisponible à ce moment.');
       // Une plage flexible est un souhait : le placement manuel reste possible
       expect(options.availability[1]?.['14:00']).toBe(true);
+    });
+
+    it('marque comme forçables les créneaux refusés seulement pour un enseignant indisponible', async () => {
+      withUnavailableTeacher(prisma);
+
+      const options = await service.placementOptions(10, 1);
+
+      expect(options.forceable[1]?.['08:00']).toBe(true);
+      // Lundi 12:30 : chevauchement avec le CM, rien à forcer
+      expect(options.forceable[0]?.['12:30']).toBeUndefined();
+      // Un créneau libre n'a rien à forcer non plus
+      expect(options.forceable[0]?.['10:00']).toBeUndefined();
     });
   });
 
@@ -299,6 +338,46 @@ describe('TimetableService', () => {
     it('refuse une heure de début hors de la grille', async () => {
       await expect(service.update(1, { weekday: 'MONDAY', startTime: '10:15' })).rejects.toThrow(
         BadRequestException,
+      );
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('demande confirmation (409) pour un enseignant indisponible, sans rien enregistrer', async () => {
+      withUnavailableTeacher(prisma);
+
+      const error: unknown = await service
+        .update(1, { weekday: 'TUESDAY', startTime: '08:00' })
+        .then(
+          () => null,
+          (caught: unknown) => caught,
+        );
+
+      expect(error).toBeInstanceOf(ConflictException);
+      const response = (error as ConflictException).getResponse() as {
+        details: Array<{ message: string }>;
+      };
+      expect(response.details.map((detail) => detail.message)).toEqual([
+        'JDU est indisponible à ce moment.',
+      ]);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('place malgré un enseignant indisponible quand le placement est confirmé', async () => {
+      withUnavailableTeacher(prisma);
+
+      await service.update(1, { weekday: 'TUESDAY', startTime: '08:00', force: true });
+
+      expect(prisma.timetableEntry.update).toHaveBeenCalled();
+    });
+
+    it('refuse toujours une autre règle, même quand le placement est confirmé', async () => {
+      // Lundi 12:30 : le TD chevaucherait le CM de la promotion
+      expect(
+        await rejectionReasons(
+          service.update(1, { weekday: 'MONDAY', startTime: '12:30', force: true }),
+        ),
+      ).toContain(
+        'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
       );
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -436,6 +515,26 @@ describe('TimetableService', () => {
       ).toEqual(['XYZ a déjà un cours à ce moment.']);
     });
 
+    it('refuse un enseignant indisponible sans demander confirmation, le corps n’ayant pas de force', async () => {
+      prisma.teacher.findMany.mockResolvedValue([{ id: 7, user: { acronym: 'JDU' } }]);
+      prisma.teacherAvailability.findMany.mockResolvedValue([
+        {
+          teacherId: 7,
+          weekday: 'TUESDAY',
+          kind: 'UNAVAILABLE',
+          nature: 'STRICT',
+          startTime: time('08:00'),
+          endTime: time('10:00'),
+        },
+      ]);
+      expect(
+        await rejectionReasons(
+          service.create(10, newEntry({ weekday: 'TUESDAY', startTime: '08:00', teacherIds: [7] })),
+        ),
+      ).toEqual(['JDU est indisponible à ce moment.']);
+      expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+
     it('vérifie les salles envoyées', async () => {
       // La salle 4 (B101) est occupée lundi de 10:00 à 11:00 par une autre promotion
       prisma.room.findMany.mockResolvedValue([{ id: 4, name: 'B101' }]);
@@ -461,6 +560,62 @@ describe('TimetableService', () => {
         service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:15' })),
       ).rejects.toThrow(BadRequestException);
       expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('duplicate', () => {
+    it('crée une copie en attente, non verrouillée, avec les mêmes salles et enseignants', async () => {
+      // L'original est posé, verrouillé et rattaché à un créneau prévisionnel
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({
+        ...target,
+        slotId: 12,
+        isLocked: true,
+        isEvaluation: true,
+        rooms: [{ roomId: 4 }],
+        teachers: [{ teacherId: 7 }],
+      });
+
+      const copy = await service.duplicate(1);
+
+      expect(copy.id).toBe(99);
+      const [{ data }] = prisma.timetableEntry.create.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      expect(data).toMatchObject({
+        weekId: 10,
+        promotionId: 1,
+        groupId: 2,
+        teachingId: 5,
+        courseType: 'TD',
+        durationMinutes: 60,
+        weekday: null,
+        startTime: null,
+        isEvaluation: true,
+        isLocked: false,
+        rooms: { create: [{ roomId: 4 }] },
+        teachers: { create: [{ teacherId: 7 }] },
+      });
+      // slot_id est unique : la copie n'est pas rattachée au prévisionnel de l'original
+      expect(data).not.toHaveProperty('slotId');
+    });
+
+    it('reprend les enseignants du créneau quand l’original n’en a pas à lui', async () => {
+      // Enseignants 7 et 8 sur le créneau, 8 aussi remplaçant : il ne doit être lié qu'une fois
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({
+        ...target,
+        slotId: 12,
+        teachers: [],
+        slot: { teachers: [{ teacherId: 7 }, { teacherId: 8 }], substituteTeacherId: 8 },
+      });
+
+      await service.duplicate(1);
+
+      const [{ data }] = prisma.timetableEntry.create.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      expect(data).toMatchObject({
+        teachers: { create: [{ teacherId: 7 }, { teacherId: 8 }] },
+      });
     });
   });
 });

@@ -3,6 +3,7 @@ import CalendarSlot from '@/features/calendar/CalendarSlot.vue';
 import { computed, ref } from 'vue';
 import { CalendarGroup, CalendarWeek, SlotType } from '@/types/models/calendars';
 import { useCalendarStore } from '@/stores/calendar';
+import { countLeaves } from '@/features/calendar/weekRowHeight';
 
 const calendarStore = useCalendarStore();
 
@@ -131,6 +132,7 @@ const groupLabel = computed(() => {
         <CalendarCell
           v-for="group in groupData.groups"
           :key="group.id"
+          :style="{ flex: `${countLeaves(group)} 1 0px` }"
           :group-data="group"
           :biggest-c-m="props.biggestCM"
           :biggest-t-d="props.biggestTD"

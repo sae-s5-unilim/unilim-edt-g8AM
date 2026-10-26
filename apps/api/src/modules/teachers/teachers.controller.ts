@@ -4,12 +4,14 @@ import {
   createTeacherSchema,
   setTeacherTeachingsSchema,
   updateAvailabilitySeriesSchema,
+  updateTeacherSchema,
   type Availability,
   type CreateTeacher,
   type SetTeacherTeachings,
   type Teacher,
   type TeacherService,
   type TeacherTeachingAssignment,
+  type UpdateTeacher,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { Roles } from '../../common/auth/roles.decorator';
@@ -61,6 +63,15 @@ export class TeachersController {
   @Get('teachers/:id')
   get(@Param('id', IdPipe) id: number): Promise<Teacher> {
     return this.teachers.get(id);
+  }
+
+  @Patch('teachers/:id')
+  @Roles('ADMIN')
+  update(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(updateTeacherSchema)) body: UpdateTeacher,
+  ): Promise<Teacher> {
+    return this.teachers.update(id, body);
   }
 
   /** Liste des enseignements affectés à un enseignant avec leurs types de cours et heures. */

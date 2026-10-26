@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue';
+import type { PlacementOptionsResponse } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
 import type { EdtEvent } from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
+import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
 import { displaySizes } from './displaySizes';
 import { buildGridTemplateColumns } from './gridColumns';
@@ -220,7 +222,7 @@ const onDropColumn = (e: DragEvent, day: string) => {
   }
 
   const closed = isBlockedSlot(day, time);
-  if (closed || !isSlotAvailable(day, time)) {
+  if (closed || !canDropOnSlot(day, time)) {
     hoveredSlot.value = null;
     draggedEvent.value = null;
     emit(
@@ -332,7 +334,9 @@ const dayColumns = computed(() => {
                 eventData.event.duration,
             )
           : 'N/A';
-        const professorNames = eventData.event.teachers.map((t) => t.user.acronym).join(', ');
+        const professorNames = eventData.event.is_autonomous
+          ? '/'
+          : eventData.event.teachers.map((t) => t.user.acronym).join(', ');
         const groupLabel =
           eventData.event.cible && eventData.event.cible.length > 0
             ? eventData.event.cible.join(', ')
@@ -630,6 +634,9 @@ const hasEvents = computed(() => props.events.length > 0);
 const availabilityMap = ref<Record<number, Record<string, boolean>>>({});
 // Pourquoi un créneau est refusé, avec le même index que `availabilityMap`.
 const reasonsMap = ref<Record<number, Record<string, string>>>({});
+// Créneaux refusés seulement pour un enseignant indisponible : on peut y déposer le cours, la page
+// demande alors confirmation avant de le placer.
+const forceableMap = ref<Record<number, Record<string, true>>>({});
 const isLoadingAvailability = ref(false);
 
 watch(
@@ -638,25 +645,31 @@ watch(
     if (newEvent && props.isEditMode) {
       isLoadingAvailability.value = true;
       try {
-        const response = await api.get(`/weeks/${newEvent.week_id}/placement-options`, {
-          params: {
-            timetableId: newEvent.id,
+        const response = await api.get<PlacementOptionsResponse>(
+          `/weeks/${newEvent.week_id}/placement-options`,
+          {
+            params: {
+              timetableId: newEvent.id,
+            },
           },
-        });
+        );
         availabilityMap.value = response.data.availability;
         reasonsMap.value = response.data.reasons ?? {};
+        forceableMap.value = response.data.forceable ?? {};
       } catch (error: any) {
         if (error?.response?.status !== 501) {
           console.error('Erreur lors du chargement des disponibilités:', error);
         }
         availabilityMap.value = {};
         reasonsMap.value = {};
+        forceableMap.value = {};
       } finally {
         isLoadingAvailability.value = false;
       }
     } else {
       availabilityMap.value = {};
       reasonsMap.value = {};
+      forceableMap.value = {};
     }
   },
 );
@@ -665,6 +678,12 @@ const isSlotAvailable = (day: string, time: string): boolean => {
   if (!activeDraggedEvent.value) return false;
   const dayIndex = DAYS.indexOf(day);
   return availabilityMap.value[dayIndex]?.[time] ?? false;
+};
+
+/** Le cours peut être déposé ici : créneau libre, ou à confirmer (enseignant indisponible). */
+const canDropOnSlot = (day: string, time: string): boolean => {
+  if (!activeDraggedEvent.value) return false;
+  return isSlotAvailable(day, time) || forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
 };
 
 const onDragOverColumn = (e: DragEvent, day: string) => {
@@ -684,7 +703,7 @@ const onDragOverColumn = (e: DragEvent, day: string) => {
   const m = minutes % 60;
   const time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 
-  if (!isSlotAvailable(day, time)) {
+  if (!canDropOnSlot(day, time)) {
     hoveredSlot.value = null;
     return;
   }
@@ -692,45 +711,17 @@ const onDragOverColumn = (e: DragEvent, day: string) => {
   hoveredSlot.value = { day, time };
 };
 
-const getAvailableZones = (day: string) => {
+/** Créneau possible seulement en passant outre une règle, après confirmation. */
+const isSlotForceable = (day: string, time: string): boolean =>
+  !isSlotAvailable(day, time) && forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
+
+/** Zones du jour où chaque créneau vérifie `matches`, en position dans la colonne. */
+const getZones = (day: string, matches: (day: string, time: string) => boolean) => {
   if (!activeDraggedEvent.value) return [];
-
-  const dayIndex = DAYS.indexOf(day);
-  const zones: Array<{ top: number; height: number }> = [];
-  let currentZone: { start: number; end: number } | null = null;
-
-  for (let hour = 8; hour < 20; hour++) {
-    for (let minute = 0; minute < 60; minute += 30) {
-      if (dayIndex === 5 && hour >= 12) break;
-      if (dayIndex < 5 && hour >= 19 && minute >= 30) break;
-
-      const time = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
-      const minutes = hour * 60 + minute;
-
-      if (isSlotAvailable(day, time)) {
-        if (!currentZone) {
-          currentZone = { start: minutes, end: minutes + SLOT_MINUTES };
-        } else {
-          currentZone.end = minutes + SLOT_MINUTES;
-        }
-      } else if (currentZone) {
-        zones.push({
-          top: ((currentZone.start - startMinutes) / SLOT_MINUTES) * slotHeight.value,
-          height: ((currentZone.end - currentZone.start) / SLOT_MINUTES) * slotHeight.value,
-        });
-        currentZone = null;
-      }
-    }
-  }
-
-  if (currentZone) {
-    zones.push({
-      top: ((currentZone.start - startMinutes) / SLOT_MINUTES) * slotHeight.value,
-      height: ((currentZone.end - currentZone.start) / SLOT_MINUTES) * slotHeight.value,
-    });
-  }
-
-  return zones;
+  return matchingRanges(DAYS.indexOf(day), (time) => matches(day, time)).map((range) => ({
+    top: ((range.start - startMinutes) / SLOT_MINUTES) * slotHeight.value,
+    height: ((range.end - range.start) / SLOT_MINUTES) * slotHeight.value,
+  }));
 };
 </script>
 
@@ -785,9 +776,18 @@ const getAvailableZones = (day: string) => {
 
           <template v-if="activeDraggedEvent">
             <div
-              v-for="(zone, i) in getAvailableZones(column.day)"
+              v-for="(zone, i) in getZones(column.day, isSlotAvailable)"
               :key="`available-${column.day}-${i}`"
               class="timetable-available-zone"
+              :style="{
+                top: `${zone.top}px`,
+                height: `${zone.height}px`,
+              }"
+            />
+            <div
+              v-for="(zone, i) in getZones(column.day, isSlotForceable)"
+              :key="`forceable-${column.day}-${i}`"
+              class="timetable-forceable-zone"
               :style="{
                 top: `${zone.top}px`,
                 height: `${zone.height}px`,
@@ -888,6 +888,19 @@ const getAvailableZones = (day: string) => {
 </template>
 
 <style scoped>
+/* Possible après confirmation (une règle est enfreinte) : orange, en pointillés pour se
+   distinguer du vert même sans percevoir les couleurs. */
+.timetable-forceable-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(245, 158, 11, 0.15);
+  border: 3px dashed rgba(245, 158, 11, 0.7);
+  border-radius: 0.5rem;
+  pointer-events: none;
+  z-index: 2;
+}
+
 .timetable-available-zone {
   position: absolute;
   left: 0;

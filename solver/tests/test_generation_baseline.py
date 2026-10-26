@@ -70,6 +70,7 @@ def test_un_evenement_porte_toutes_les_informations_lues_par_le_writer() -> None
         "isNeutralized": False,
         "isEvaluation": False,
         "isReplaced": False,
+        "isAutonomous": False,
     }
     debut_h, debut_m = map(int, heures[0].split(":"))
     fin_h, fin_m = map(int, heures[1].split(":"))

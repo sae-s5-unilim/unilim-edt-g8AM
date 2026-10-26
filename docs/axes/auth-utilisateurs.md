@@ -1,6 +1,6 @@
 # Axe Auth et utilisateurs
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à 867a827). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -29,6 +29,9 @@
   renseigné, les routes répondent sans cookie : ce n'est pas une faille de la garde. Vide = désactivé.
   Le seul point à changer pour l'authentification réelle est `AuthGuard.resolveUser`.
 - Mots de passe provisoires : envoyés par mail, valables une seule fois.
+- Page Service (#389) : un `VIEWER` lié à une fiche enseignant de l'année ne voit que son propre
+  service ; sans fiche, la route répond 403 et le menu masque l'entrée. Contrôle fait par l'API
+  (`StatsService.yearService`), pas seulement par le front.
 
 ## Mails
 

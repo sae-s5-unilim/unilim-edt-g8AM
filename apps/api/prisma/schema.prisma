@@ -309,6 +309,9 @@ model Teaching {
   cmRequiresComputers Boolean  @default(false) @map("cm_requires_computers")
   tdRequiresComputers Boolean  @default(false) @map("td_requires_computers")
   tpRequiresComputers Boolean  @default(true) @map("tp_requires_computers")
+  /// Un cours de cet enseignement peut avoir lieu sans enseignant (SAÉ, Portfolio) : la génération
+  /// le place en autonomie s'il n'a pas d'enseignant ou si son enseignant a atteint ses heures.
+  allowsAutonomy      Boolean  @default(false) @map("allows_autonomy")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
 
@@ -621,11 +624,21 @@ model Generation {
   /// Nombre de cours écrits dans l'emploi du temps.
   placedCount   Int?             @map("placed_count")
   /// Motif d'un échec du worker (données manquantes, erreur inattendue).
-  failureReason String?          @map("failure_reason")
-  requestedById Int?             @map("requested_by_id")
-  createdAt     DateTime         @default(now()) @map("created_at")
-  startedAt     DateTime?        @map("started_at")
-  finishedAt    DateTime?        @map("finished_at")
+  failureReason     String?          @map("failure_reason")
+  /// Statut brut du solveur CP-SAT (OPTIMAL, FEASIBLE, INFEASIBLE, TIMEOUT, UNKNOWN).
+  solverStatus      String?          @map("solver_status")
+  /// Libellé affichable pour le statut (optimal, meilleur trouvé dans le temps imparti, aucune solution).
+  solverStatusLabel String?          @map("solver_status_label")
+  /// Durée de la résolution par le solveur en secondes.
+  durationSeconds   Float?           @map("duration_seconds")
+  /// Valeur de la fonction objectif CP-SAT (somme pondérée des pénalités).
+  objectiveValue    Float?           @map("objective_value")
+  /// Détail des scores et pénalités par préférence.
+  preferenceScores  Json?            @map("preference_scores")
+  requestedById     Int?             @map("requested_by_id")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  startedAt         DateTime?        @map("started_at")
+  finishedAt        DateTime?        @map("finished_at")
 
   week        Week      @relation(fields: [weekId], references: [id], onDelete: Cascade)
   promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)

@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-23 (`main` à 9566b3a). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -32,6 +32,26 @@ deuxième domaine s'en sert.
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
 
+## Page Service
+
+`pages/ServicePage.vue` (#385), avec `features/service/serviceRows.ts` (filtre, tri, totaux, code
+court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
+écritures sur les cours placés et les enseignants vident le cache de cette route, qui n'est de toute
+façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
+gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
+`features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
+par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
+le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
+des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
+Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
+d'un enseignant garde toujours tout son service (réponse sans filtre).
+Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
+enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui interroge
+`/years/:yearId/teachers/user/:userId`) ; un lecteur qui n'est pas enseignant ne la voit pas, et
+l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
+détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
+`docs/axes/calendrier-edt.md`.
+
 ## Lancer
 
 `pnpm dev` (API et front, plus la base et le solveur en conteneurs) ou `pnpm dev:web` pour le front
@@ -39,6 +59,24 @@ seul (Vite). Le port du front est fixé dans `apps/web/vite.config.ts` (variable
 par défaut dans ce fichier) : **ne pas se fier au port écrit dans le README**, lire la sortie de Vite.
 
 Tests du front : `pnpm --filter @unilim-edt/web test` (Vitest). Types : `pnpm typecheck:web`.
+
+## Blague « chat arc-en-ciel » (retirable)
+
+**Blague temporaire, voulue par le responsable du groupe : à retirer avant tout déploiement du
+pivot et avant le rendu final.** Pendant une génération d'EDT, une trentaine de chats arc-en-ciel
+traversent l'écran dans tous les sens, avec une musique et une frange rouge/cyan qui tremble sur
+le texte de la page (classe `nyan-rgb` posée sur `<html>` pendant la génération, retirée ensuite ;
+désactivée par `prefers-reduced-motion`). Un bouton « Couper la blague » l'arrête.
+
+Elle est **active par défaut** : `VITE_BLAGUE_NYAN=0` l'éteint, `VITE_BLAGUE_NYAN_LOCAL=0` revient au
+chat dessiné et à l'air composé en WebAudio (sans fichier), `VITE_BLAGUE_NYAN_VOLUME` (0 à 1, 0,3 par
+défaut) règle le volume de la page, pas celui du système. Le gif et le mp3 sont dans
+`apps/web/public/blague-locale/` : **fichiers protégés par le droit d'auteur** ; ils restent dans
+l'historique git même après leur retrait.
+
+Code : `features/timetable/nyan.ts`, `NyanOverlay.vue`, deux lignes dans `pages/TimetablePage.vue`.
+Pour tout retirer : supprimer ces fichiers, le dossier `public/blague-locale/` et ces deux lignes
+(ou `git revert` du commit d'activation, puis du commit d'ajout).
 
 ## Pièges connus
 

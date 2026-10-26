@@ -1,0 +1,49 @@
+/**
+ * Zones colorées affichées pendant un glisser-déposer : les créneaux consécutifs qui vérifient
+ * la même condition (libre, ou possible après confirmation) sont fusionnés en une seule zone.
+ */
+
+const SLOT_MINUTES = 30;
+const OPENING_HOUR = 8;
+/** Dernier début proposé : 19:00 en semaine, 11:30 le samedi (fermeture à 19:30 et 12:00). */
+const LAST_START_MINUTES = 19 * 60;
+const SATURDAY_LAST_START_MINUTES = 11 * 60 + 30;
+const SATURDAY_INDEX = 5;
+
+/** Plage continue de la grille, en minutes depuis minuit : de `start` inclus à `end` exclu. */
+export interface MinuteRange {
+  start: number;
+  end: number;
+}
+
+/** « 08:30 » à partir de 510 minutes. */
+const formatTime = (minutes: number): string =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/**
+ * Plages du jour `dayIndex` (0 = lundi) dont chaque créneau de 30 min vérifie `matches`. Les
+ * créneaux voisins qui la vérifient forment une seule plage.
+ */
+export function matchingRanges(
+  dayIndex: number,
+  matches: (time: string) => boolean,
+): MinuteRange[] {
+  const lastStart = dayIndex === SATURDAY_INDEX ? SATURDAY_LAST_START_MINUTES : LAST_START_MINUTES;
+  const ranges: MinuteRange[] = [];
+  let current: MinuteRange | null = null;
+
+  for (let start = OPENING_HOUR * 60; start <= lastStart; start += SLOT_MINUTES) {
+    if (matches(formatTime(start))) {
+      if (current) {
+        current.end = start + SLOT_MINUTES;
+      } else {
+        current = { start, end: start + SLOT_MINUTES };
+        ranges.push(current);
+      }
+    } else {
+      current = null;
+    }
+  }
+
+  return ranges;
+}

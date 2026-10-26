@@ -7,6 +7,9 @@ import type { EdtEvent } from '@/types/models/edt';
  * entier. Un enseignant dont le nom manque retombe sur son trigramme plutôt que sur du vide.
  */
 export function teacherFullNames(event: EdtEvent): string {
+  if (event.is_autonomous) {
+    return 'Cours en autonomie';
+  }
   return event.teachers
     .map((teacher) => {
       const fullName = `${teacher.user.firstname ?? ''} ${teacher.user.lastname ?? ''}`.trim();

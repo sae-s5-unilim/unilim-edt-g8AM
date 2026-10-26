@@ -432,3 +432,39 @@ def test_completer_ne_reecrit_pas_un_cours_deja_place(conn: Any, tag: str) -> No
 
     assert duree == 90
     assert salles == [data["roomId"]]
+
+
+def test_un_cours_place_en_autonomie_est_enregistre_comme_tel(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [
+            {
+                "slotId": slot_id,
+                "dayIndex": 0,
+                "startTime": "08:00",
+                "roomIds": [data["roomId"]],
+                "teacherIds": [],
+                "isAutonomous": True,
+            }
+        ],
+        replace=True,
+    )
+
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, is_autonomous FROM timetable_entries WHERE slot_id = %s", (slot_id,)
+        )
+        entree = cur.fetchone()
+        cur.execute(
+            "SELECT count(*) AS n FROM timetable_entry_teachers WHERE timetable_entry_id = %s",
+            (entree["id"],),
+        )
+        enseignants = cur.fetchone()["n"]
+
+    assert entree["is_autonomous"] is True
+    assert enseignants == 0
