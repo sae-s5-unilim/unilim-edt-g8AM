@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-23 (`main` à 9566b3a). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-25 (`main` à b379cc6). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -43,6 +43,15 @@
   qui n'y touche pas (cocher « évaluation ») n'est pas revérifiée. Un refus répond 400 avec une phrase
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
+- `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
+  quand le cours est créé directement dans la grille, avec les enseignants et salles envoyés ; un
+  cours créé en attente n'est pas vérifié. Le corps d'un ajout n'a pas de `force` : une règle qu'on
+  peut passer outre (indisponibilité d'un enseignant) refuse donc le cours (400), au lieu de demander
+  confirmation (409) comme `PATCH`.
+- Le type d'un cours ajouté à la main fixe son public, comme pour un créneau prévisionnel : un CM
+  vise toute la promotion, un TD un groupe, un TP un sous-groupe, une SAE n'importe quel public. Le
+  groupe ou le sous-groupe doit appartenir à `promotionId`. L'API refuse le reste en 400 ; la
+  fenêtre d'ajout (`AddSlotPopup.vue`) ne propose que les types et publics permis.
 - Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
 - Dupliquer un cours (`POST /timetable-entries/:id/duplicate`, EDT seulement) crée une copie dans
   la même semaine, **en attente** et **non verrouillée**, avec le même public, les mêmes salles et
