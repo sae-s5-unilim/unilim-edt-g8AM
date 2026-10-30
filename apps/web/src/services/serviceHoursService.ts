@@ -15,7 +15,7 @@ export const useServiceHoursService = () => {
 
   /**
    * Le compte est-il enseignant de cette année ? `GET /api/years/:yearId/teachers/user/:userId`
-   * répond 404 sinon. Sert à montrer « Service » à un lecteur enseignant (#389).
+   * répond 404 sinon. Sert à montrer « Service » à un lecteur enseignant.
    */
   const isTeacherOfYear = (yearId: number, userId: number): Promise<boolean> =>
     api

@@ -24,7 +24,7 @@ const menuItems = computed(() => {
         item.route === 'calendrier-previsionnel' ||
         item.route === 'timetable' ||
         item.route === 'profil' ||
-        // Service : le responsable voit tout le monde, un enseignant son propre service (#389).
+        // Service : le responsable voit tout le monde, un enseignant son propre service.
         (item.route === 'service' && canSeeService.value),
     );
   }

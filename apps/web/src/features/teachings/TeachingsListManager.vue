@@ -34,7 +34,7 @@ const teachingService = useTeachingService();
 const periodsService = usePeriodService();
 
 const teachings = ref<Teaching[]>([]);
-/** Volumes CM, TD, TP sous chaque intitulé (maquette, #404). */
+/** Volumes CM, TD, TP sous chaque intitulé (maquette). */
 const teachingItems = computed(() =>
   teachings.value.map((teaching) => ({ ...teaching, detail: teachingListDetail(teaching) })),
 );

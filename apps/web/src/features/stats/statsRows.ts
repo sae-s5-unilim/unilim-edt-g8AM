@@ -4,7 +4,7 @@ export interface StatRow {
   total_hours: number;
 }
 
-/** Couleurs pastel de la maquette (#404) : le rose de l'application en tête. */
+/** Couleurs pastel de la maquette : le rose de l'application en tête. */
 export const STATS_PALETTE = ['#f9a8d4', '#93c5fd', '#fde68a', '#99f6e4', '#c4b5fd', '#fdba74'];
 export const STATS_BAR_COLOR = '#93c5fd';
 export const STATS_EVALUATION_COLOR = '#f9a8d4';

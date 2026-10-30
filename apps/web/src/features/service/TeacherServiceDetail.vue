@@ -11,8 +11,8 @@ import {
 } from './serviceRows';
 
 /**
- * Service d'un enseignant, par ressource et par semaine (#386). Sert de panneau de détail dans la
- * page Service, et de page entière pour l'enseignant connecté (#389).
+ * Service d'un enseignant, par ressource et par semaine. Sert de panneau de détail dans la
+ * page Service, et de page entière pour l'enseignant connecté.
  */
 const props = withDefaults(
   defineProps<{

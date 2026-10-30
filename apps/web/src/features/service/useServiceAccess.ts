@@ -4,7 +4,7 @@ import { useYearsStore } from '@/stores/yearsStore';
 import { useServiceHoursService } from '@/services/serviceHoursService';
 
 /**
- * Qui voit la page Service (#389) : l'administrateur et le responsable (tous les enseignants),
+ * Qui voit la page Service : l'administrateur et le responsable (tous les enseignants),
  * et un lecteur s'il est enseignant de l'année choisie (son seul service). Un lecteur qui n'est
  * pas enseignant ne la voit pas.
  */

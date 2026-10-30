@@ -22,9 +22,9 @@ import {
 } from '@/features/service/serviceRows';
 
 /**
- * Page Service (#385) : où en est chaque enseignant par rapport à son service dû, et sur quelles
- * ressources il intervient. Un clic sur un enseignant ouvre son détail (#386). Le filtre par
- * ressource (#388) recharge la page pour cette seule ressource ; le détail garde tout le service.
+ * Page Service : où en est chaque enseignant par rapport à son service dû, et sur quelles
+ * ressources il intervient. Un clic sur un enseignant ouvre son détail. Le filtre par
+ * ressource recharge la page pour cette seule ressource ; le détail garde tout le service.
  */
 const yearsStore = useYearsStore();
 const serviceHours = useServiceHoursService();
@@ -37,7 +37,7 @@ const data = ref<YearService | null>(null);
 const teachingId = ref<number | null>(null);
 const filtered = ref<YearService | null>(null);
 const shown = computed(() => (teachingId.value === null ? data.value : filtered.value));
-/** Un enseignant connecté ne reçoit que lui-même : la page devient « Mon service » (#389). */
+/** Un enseignant connecté ne reçoit que lui-même : la page devient « Mon service ». */
 const self = computed(() =>
   data.value?.scope === 'self' ? (data.value.teachers[0] ?? null) : null,
 );
@@ -59,7 +59,7 @@ const selected = computed(
 );
 const yearName = computed(() => years.value.find((y) => y.id === yearId.value)?.name ?? '');
 
-/** Vue « Par enseignant » ou compte rendu « Par semaine » (#387), et la semaine affichée. */
+/** Vue « Par enseignant » ou compte rendu « Par semaine », et la semaine affichée. */
 const view = ref<'teachers' | 'weeks'>('teachers');
 const weekNumber = ref(1);
 const highlightedWeekId = computed(() =>

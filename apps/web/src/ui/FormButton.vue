@@ -8,7 +8,7 @@ const handleClick = (event: MouseEvent) => {
 </script>
 
 <template>
-  <!-- Forme commune de la maquette (.btn, #403). La couleur passée par la page (bg-…) l'emporte. -->
+  <!-- Forme commune de la maquette (.btn). La couleur passée par la page (bg-…) l'emporte. -->
   <button class="btn" :type="props.type ?? 'button'" @click="handleClick">
     <slot />
   </button>

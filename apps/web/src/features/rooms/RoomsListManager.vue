@@ -31,7 +31,7 @@ const roomToDeleteId = ref<number | undefined>();
 const errorMessage = ref<string | undefined>();
 
 const title = computed(() => labelsStore.getLabel('Salles') ?? 'Salles');
-/** Places et postes sous chaque salle (maquette, #404). */
+/** Places et postes sous chaque salle (maquette). */
 const roomItems = computed(() =>
   rooms.value.map((room) => ({ ...room, detail: roomListDetail(room) })),
 );

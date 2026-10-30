@@ -11,7 +11,7 @@ export default {
       fontFamily: {
         sans: ['Figtree', ...defaultTheme.fontFamily.sans],
       },
-      // Couleurs, rayons et ombres de la maquette (#402) : voir src/css/theme.ts.
+      // Couleurs, rayons et ombres de la maquette : voir src/css/theme.ts.
       colors: themeColors,
       borderRadius: themeRadius,
       boxShadow: themeShadow,

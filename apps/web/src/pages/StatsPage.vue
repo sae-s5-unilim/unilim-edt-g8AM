@@ -197,7 +197,7 @@ const handleFilterChange = () => {
   void loadStats();
 };
 
-// Couleurs pastel de la maquette (#404) : voir features/stats/statsRows.ts.
+// Couleurs pastel de la maquette : voir features/stats/statsRows.ts.
 const chartColors = STATS_PALETTE;
 
 // Reusable function for Bar Chart Data

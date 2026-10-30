@@ -56,7 +56,7 @@ onMounted(() => {
 const title = computed(() => {
   return labelsStore.getLabel('Enseignants');
 });
-/** Acronyme et statut sous chaque nom (maquette, #404). */
+/** Acronyme et statut sous chaque nom (maquette). */
 const teacherItems = computed(() =>
   teachers.value?.map((teacher) => ({ ...teacher, detail: teacherListDetail(teacher) })),
 );

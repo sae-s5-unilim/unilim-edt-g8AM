@@ -1,5 +1,5 @@
 /**
- * Couleurs de la maquette (#401, lot 0 : #402), toutes reprises de l'application : le rose du
+ * Couleurs de la maquette, toutes reprises de l'application : le rose du
  * bouton principal, le violet des boutons de modification, le vert de la connexion, le rouge de
  * fermeture et de suppression. `tailwind.config.js` les expose sous ces noms (`bg-brand`,
  * `text-brand-ink`, `bg-course-td`…), et `css/app.css` s'en sert pour les styles communs.

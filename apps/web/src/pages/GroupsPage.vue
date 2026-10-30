@@ -23,7 +23,7 @@ const tabs = computed(() => [
 ]);
 
 /**
- * Guide d'ajout masquable (maquette, #404) : une fois compris, il prend de la place. Le choix est
+ * Guide d'ajout masquable (maquette) : une fois compris, il prend de la place. Le choix est
  * gardé dans ce navigateur ; si le stockage est indisponible, le guide reste simplement affiché.
  */
 const GUIDE_KEY = 'edt_groupes_guide_masque';
