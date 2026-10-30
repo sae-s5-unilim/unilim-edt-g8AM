@@ -912,6 +912,64 @@ describe('Dupliquer un cours', () => {
   });
 });
 
+describe('Changer le public d’un cours', () => {
+  const add = async (body: object) =>
+    bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .post(`/api/weeks/${weekId}/timetable-entries`)
+        .send({ promotionId, teachingId, durationMinutes: 60, ...body })
+        .expect(201),
+    );
+  const patch = (id: number, body: object) =>
+    request(asAdmin.getHttpServer()).patch(`/api/timetable-entries/${id}`).send(body);
+  const remove = (id: number) =>
+    request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${id}`).expect(204);
+
+  it('place un TD dans un autre groupe de sa promotion', async () => {
+    const td = await add({ courseType: 'TD', groupId: groupAId });
+
+    const res = await patch(td.id, { groupId: groupBId, subgroupId: null }).expect(200);
+    expect(bodyOf<TimetableEntry>(res)).toMatchObject({ groupId: groupBId, subgroupId: null });
+
+    await remove(td.id);
+  });
+
+  it('impose le public correspondant au type de cours', async () => {
+    const td = await add({ courseType: 'TD', groupId: groupAId });
+    const tp = await add({ courseType: 'TP', subgroupId });
+    const cm = await add({ courseType: 'CM' });
+
+    // TD sur la promotion entière ou sur un sous-groupe
+    await patch(td.id, { groupId: null, subgroupId: null }).expect(400);
+    await patch(td.id, { groupId: null, subgroupId }).expect(400);
+    // TP sur la promotion entière ou sur un groupe
+    await patch(tp.id, { groupId: null, subgroupId: null }).expect(400);
+    await patch(tp.id, { groupId: groupBId, subgroupId: null }).expect(400);
+    // CM sur un groupe
+    await patch(cm.id, { groupId: groupAId, subgroupId: null }).expect(400);
+    // Un refus ne change rien
+    const unchanged = bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer()).get(`/api/timetable-entries/${td.id}`).expect(200),
+    );
+    expect(unchanged.groupId).toBe(groupAId);
+
+    await Promise.all([remove(td.id), remove(tp.id), remove(cm.id)]);
+  });
+
+  it('refuse un groupe d’une autre promotion et renvoie 404 pour un groupe inconnu', async () => {
+    const td = await add({ courseType: 'TD', groupId: groupAId });
+    const other = await prisma.promotion.create({ data: { yearId, name: `BUT3 ${tag}` } });
+    const foreign = await prisma.group.create({ data: { promotionId: other.id, name: 'Z' } });
+
+    await patch(td.id, { groupId: foreign.id, subgroupId: null }).expect(400);
+    await patch(td.id, { groupId: foreign.id + 100_000, subgroupId: null }).expect(404);
+
+    await remove(td.id);
+    await prisma.group.delete({ where: { id: foreign.id } });
+    await prisma.promotion.delete({ where: { id: other.id } });
+  });
+});
+
 describe('Cours en attente', () => {
   const create = async (body: object): Promise<TimetableEntry> =>
     bodyOf<TimetableEntry>(

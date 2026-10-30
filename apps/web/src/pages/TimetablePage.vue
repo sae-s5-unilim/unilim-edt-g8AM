@@ -241,6 +241,8 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
     start: event.start_time,
     day: event.day_id,
     timetableId: event.id,
+    groupId: event.group_id,
+    subgroupId: event.subgroup_id,
   };
 
   calendarStore.showEditCalendarPopup({

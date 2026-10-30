@@ -117,10 +117,10 @@ describe('TimetableService', () => {
     };
     week: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
     teaching: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
-    group: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
-    subgroup: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
     teacher: { findMany: ReturnType<typeof vi.fn> };
     room: { findMany: ReturnType<typeof vi.fn> };
+    group: { findUnique: ReturnType<typeof vi.fn> };
+    subgroup: { findUnique: ReturnType<typeof vi.fn> };
     teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
     roomAvailability: { findMany: ReturnType<typeof vi.fn> };
   };
@@ -143,13 +143,13 @@ describe('TimetableService', () => {
       },
       week: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 10 }) },
       teaching: { findUniqueOrThrow: vi.fn().mockResolvedValue({ yearId: 3 }) },
-      // Le groupe A (2) et son sous-groupe (6) appartiennent à la promotion 1
-      group: { findUniqueOrThrow: vi.fn().mockResolvedValue({ promotionId: 1 }) },
-      subgroup: {
-        findUniqueOrThrow: vi.fn().mockResolvedValue({ groupId: 2, group: { promotionId: 1 } }),
-      },
       teacher: { findMany: vi.fn().mockResolvedValue([]) },
       room: { findMany: vi.fn().mockResolvedValue([]) },
+      // Le groupe A (2) et son sous-groupe (6) appartiennent à la promotion 1
+      group: { findUnique: vi.fn().mockResolvedValue({ promotionId: 1 }) },
+      subgroup: {
+        findUnique: vi.fn().mockResolvedValue({ groupId: 2, group: { promotionId: 1 } }),
+      },
       teacherAvailability: { findMany: vi.fn().mockResolvedValue([]) },
       roomAvailability: { findMany: vi.fn().mockResolvedValue([]) },
     };
@@ -389,6 +389,149 @@ describe('TimetableService', () => {
     });
   });
 
+  describe('update : public du cours', () => {
+    it('place le cours dans un autre groupe de la même promotion', async () => {
+      await service.update(1, { groupId: 3, subgroupId: null });
+
+      expect(prisma.timetableEntry.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { group: { connect: { id: 3 } }, subgroup: { disconnect: true } },
+        }),
+      );
+    });
+
+    it('place un TP dans un sous-groupe de la même promotion', async () => {
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({ ...target, courseType: 'TP' });
+      prisma.subgroup.findUnique.mockResolvedValue({ groupId: 2, group: { promotionId: 1 } });
+
+      await service.update(1, { groupId: null, subgroupId: 5 });
+
+      expect(prisma.timetableEntry.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { group: { disconnect: true }, subgroup: { connect: { id: 5 } } },
+        }),
+      );
+    });
+
+    it('repasse un CM à la promotion entière', async () => {
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({ ...target, courseType: 'CM' });
+
+      await service.update(1, { groupId: null, subgroupId: null });
+
+      expect(prisma.group.findUnique).not.toHaveBeenCalled();
+      expect(prisma.timetableEntry.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { group: { disconnect: true }, subgroup: { disconnect: true } },
+        }),
+      );
+    });
+
+    it('refuse de placer un TD sur la promotion entière ou sur un sous-groupe', async () => {
+      await expect(service.update(1, { groupId: null, subgroupId: null })).rejects.toThrow(
+        'On ne peut pas attribuer un cours TD à une promotion ou à un sous-groupe.',
+      );
+      await expect(service.update(1, { groupId: null, subgroupId: 5 })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('refuse de placer un TP sur la promotion entière ou sur un groupe', async () => {
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({ ...target, courseType: 'TP' });
+
+      await expect(service.update(1, { groupId: 3, subgroupId: null })).rejects.toThrow(
+        'On ne peut pas attribuer un cours TP à une promotion ou à un groupe.',
+      );
+      await expect(service.update(1, { groupId: null, subgroupId: null })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('refuse de placer un CM sur un groupe', async () => {
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({ ...target, courseType: 'CM' });
+
+      await expect(service.update(1, { groupId: 3, subgroupId: null })).rejects.toThrow(
+        'On ne peut pas attribuer un cours CM à un groupe ou à un sous-groupe.',
+      );
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('place une SAE sur n’importe quel public de sa promotion', async () => {
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({ ...target, courseType: 'SAE' });
+      prisma.subgroup.findUnique.mockResolvedValue({ groupId: 2, group: { promotionId: 1 } });
+
+      await service.update(1, { groupId: null, subgroupId: null });
+      await service.update(1, { groupId: 3, subgroupId: null });
+      await service.update(1, { groupId: null, subgroupId: 5 });
+
+      expect(prisma.timetableEntry.update).toHaveBeenCalledTimes(3);
+    });
+
+    it('refuse un groupe d’une autre promotion, sans rien enregistrer', async () => {
+      prisma.group.findUnique.mockResolvedValue({ promotionId: 2 });
+
+      await expect(service.update(1, { groupId: 9, subgroupId: null })).rejects.toThrow(
+        'Ce groupe n’appartient pas à la promotion du cours.',
+      );
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('refuse un sous-groupe d’une autre promotion, sans rien enregistrer', async () => {
+      prisma.subgroup.findUnique.mockResolvedValue({ groupId: 8, group: { promotionId: 2 } });
+
+      await expect(service.update(1, { groupId: null, subgroupId: 9 })).rejects.toThrow(
+        'Ce sous-groupe n’appartient pas à la promotion du cours.',
+      );
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('renvoie 404 pour un groupe ou un sous-groupe inconnu', async () => {
+      prisma.group.findUnique.mockResolvedValue(null);
+      await expect(service.update(1, { groupId: 999, subgroupId: null })).rejects.toThrow(
+        NotFoundException,
+      );
+
+      prisma.subgroup.findUnique.mockResolvedValue(null);
+      await expect(service.update(1, { groupId: null, subgroupId: 999 })).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('refuse un public qui a déjà cours à ce moment', async () => {
+      // Le groupe 3 a un cours lundi de 10:00 à 11:00 : le groupe 2 (le cours actuel) n'est pas
+      // gêné, mais le cours ne peut pas aller chez le groupe 3 à cette heure-là
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        promotionCourse,
+        { ...promotionCourse, id: 4, groupId: 3, startTime: time('10:00'), durationMinutes: 60 },
+      ]);
+
+      expect(await rejectionReasons(service.update(1, { groupId: 3, subgroupId: null }))).toEqual([
+        'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
+      ]);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('ne gêne pas le groupe actuel : le cours y reste libre de toute collision d’un autre groupe', async () => {
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        promotionCourse,
+        { ...promotionCourse, id: 4, groupId: 3, startTime: time('10:00'), durationMinutes: 60 },
+      ]);
+
+      await service.update(1, { durationMinutes: 60 });
+      expect(prisma.timetableEntry.update).toHaveBeenCalled();
+    });
+
+    it('ne touche pas au public quand la modification ne l’envoie pas', async () => {
+      await service.update(1, { durationMinutes: 90 });
+
+      expect(prisma.group.findUnique).not.toHaveBeenCalled();
+      expect(prisma.timetableEntry.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { durationMinutes: 90 } }),
+      );
+    });
+  });
+
   describe('create', () => {
     it('refuse une durée qui n’est pas un multiple de 30', async () => {
       await expect(service.create(10, newEntry({ durationMinutes: 45 }))).rejects.toThrow(
@@ -437,10 +580,10 @@ describe('TimetableService', () => {
     });
 
     it('refuse un groupe ou un sous-groupe d’une autre promotion', async () => {
-      prisma.group.findUniqueOrThrow.mockResolvedValue({ promotionId: 9 });
+      prisma.group.findUnique.mockResolvedValue({ promotionId: 9 });
       await expect(service.create(10, newEntry())).rejects.toThrow(BadRequestException);
 
-      prisma.subgroup.findUniqueOrThrow.mockResolvedValue({
+      prisma.subgroup.findUnique.mockResolvedValue({
         groupId: 2,
         group: { promotionId: 9 },
       });
