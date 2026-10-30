@@ -35,7 +35,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-1.5">
     <SelectionnableEditableButton
       v-for="item in items"
       :key="item.id"

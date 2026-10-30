@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-25 (`main` à b379cc6). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -90,6 +90,27 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   actions en icônes pastel avec un nom accessible (cadenas pour le mot de passe).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
+
+### Bilan après les lots 0 à 2 (#401)
+
+- Les listes (`ui/list`) et la recherche (`ui/SearchBar.vue`) sont compactes comme la maquette : lignes plus basses,
+  boutons d'action et « + » de 32 px (`IconButton` en `small`).
+- Reste à faire : le calendrier et l'EDT (#406, #407).
+
+### Coque et navigation (#405)
+
+Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant de bureau sont remplacés.
+
+- **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 88 px à gauche (liens clavier, `aria-current` sur
+  la section ouverte, « Déconnexion » en bas). `MainLayout` lui passe la même liste filtrée par rôle qu'avant.
+- **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`.
+- **En-tête des sections** (`AdminLayout`) : titre de la section (`h1.page-title`, libellé du menu), sélecteur
+  d'année et actions (« + », import CSV) à droite, puis les sous-pages en onglets soulignés
+  (`ui/navigation/SectionTabs.vue`, liens avec `aria-current`, défilement horizontal sur petit écran). Les pages
+  des Configurations ont leur propre titre : pas de titre de section pour elles. Les lecteurs n'ont ni onglets ni
+  actions, comme avant.
+- `ui/Filter.vue` (année, période, semaine de l'EDT) est un sélecteur discret : bordure grise, chevrons neutres,
+  36 px de haut, `label` facultatif pour nommer le groupe.
 
 ## Lancer
 

@@ -371,7 +371,11 @@ function gaugeClass(teacher: TeacherYearService): string {
               <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                 <tr>
                   <th scope="col" class="px-3 py-2 text-left" :aria-sort="ariaSort('name')">
-                    <button type="button" class="font-semibold uppercase" @click="sortBy('name')">
+                    <button
+                      type="button"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
+                      @click="sortBy('name')"
+                    >
                       Enseignant
                     </button>
                   </th>
@@ -388,7 +392,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                   >
                     <button
                       type="button"
-                      class="font-semibold uppercase"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
                       @click="sortBy(column.key)"
                     >
                       {{ column.label }}
@@ -400,7 +404,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                   <th scope="col" class="px-3 py-2 text-left" :aria-sort="ariaSort('progress')">
                     <button
                       type="button"
-                      class="font-semibold uppercase"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
                       @click="sortBy('progress')"
                     >
                       Avancement
@@ -410,7 +414,11 @@ function gaugeClass(teacher: TeacherYearService): string {
                     </button>
                   </th>
                   <th scope="col" class="px-3 py-2 text-right" :aria-sort="ariaSort('extra')">
-                    <button type="button" class="font-semibold uppercase" @click="sortBy('extra')">
+                    <button
+                      type="button"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
+                      @click="sortBy('extra')"
+                    >
                       Compl.
                     </button>
                   </th>
@@ -431,7 +439,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                   <td class="px-3 py-2 whitespace-nowrap">
                     <button
                       type="button"
-                      class="font-semibold text-gray-900 underline-offset-2 hover:underline"
+                      class="-my-1 min-h-7 py-1 font-semibold text-gray-900 underline-offset-2 hover:underline"
                       :data-teacher-id="teacher.teacherId"
                       :aria-label="`Détail du service de ${teacher.firstName} ${teacher.lastName}`"
                       @click.stop="openDetail(teacher.teacherId)"
@@ -465,7 +473,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                         "
                         >+{{ teacher.teachings.length - MAX_CHIPS }}</span
                       >
-                      <span v-if="teacher.teachings.length === 0" class="text-gray-400">—</span>
+                      <span v-if="teacher.teachings.length === 0" class="text-gray-500">—</span>
                     </div>
                   </td>
                   <td class="px-3 py-2 text-right tabular-nums">
@@ -506,7 +514,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                       class="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800"
                       >+{{ formatHours(teacher.extraHours ?? 0) }} h</span
                     >
-                    <span v-else class="text-gray-400">—</span>
+                    <span v-else class="text-gray-500">—</span>
                   </td>
                 </tr>
               </tbody>

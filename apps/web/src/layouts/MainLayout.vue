@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Sidebar from '@/ui/navigation/Sidebar.vue';
+import NavRail from '@/ui/navigation/NavRail.vue';
 import { sidebarMenuItems } from '@/config/navigation';
 import { useAuthStore } from '@/stores/authStore';
 import { useLabelsStore } from '@/stores/labelsStore';
@@ -47,29 +48,28 @@ onMounted(() => {
     <header
       class="lg:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 shadow-sm z-20 flex-shrink-0"
     >
-      <div class="flex items-center gap-2.5">
-        <div
-          class="w-8 h-8 rounded-lg bg-pink-100 flex items-center justify-center text-pink-700 font-bold text-sm"
-        >
-          EDT
-        </div>
-        <div class="flex flex-col">
-          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Unilim</span>
+      <button
+        type="button"
+        class="p-2 rounded-ctl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-pink-300 transition-colors"
+        :aria-label="
+          mobileMenuOpen ? 'Fermer le menu de navigation' : 'Ouvrir le menu de navigation'
+        "
+        :aria-expanded="mobileMenuOpen"
+        @click="mobileMenuOpen = !mobileMenuOpen"
+      >
+        <Icon :name="mobileMenuOpen ? 'X' : 'Menu'" :size="22" :stroke-width="2" />
+      </button>
+
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="flex flex-col items-end min-w-0">
+          <span class="text-xs font-semibold text-ink-muted uppercase tracking-wider">Unilim</span>
           <span
             class="text-sm font-bold text-slate-800 leading-tight truncate max-w-[180px] sm:max-w-xs"
             >{{ currentTitle }}</span
           >
         </div>
+        <img src="@/assets/logo-iut.png" alt="IUT du Limousin" class="h-9 w-auto flex-none" />
       </div>
-
-      <button
-        type="button"
-        class="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-pink-300 transition-colors"
-        aria-label="Ouvrir le menu de navigation"
-        @click="mobileMenuOpen = !mobileMenuOpen"
-      >
-        <Icon :name="mobileMenuOpen ? 'X' : 'Menu'" :size="22" :stroke-width="2" />
-      </button>
     </header>
 
     <!-- Overlay & Drawer mobile -->
@@ -102,16 +102,15 @@ onMounted(() => {
       >
         <div>
           <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
-            <div class="flex items-center gap-2">
-              <span
-                class="w-8 h-8 rounded-lg bg-pink-100 text-pink-700 flex items-center justify-center font-bold text-sm"
-                >EDT</span
-              >
-              <span class="font-bold text-slate-800 text-base">Menu Principal</span>
-            </div>
+            <img
+              src="@/assets/logo.png"
+              alt="IUT du Limousin — Université de Limoges"
+              class="h-10 w-auto"
+            />
             <button
               type="button"
-              class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100"
+              aria-label="Fermer le menu de navigation"
               @click="mobileMenuOpen = false"
             >
               <Icon name="X" :size="20" />
@@ -127,9 +126,9 @@ onMounted(() => {
       </div>
     </transition>
 
-    <!-- Sidebar desktop (>= lg) -->
-    <div class="hidden lg:flex items-center pl-3 flex-shrink-0 z-30">
-      <Sidebar :items="menuItems" />
+    <!-- Rail fixe sur bureau (>= lg) : toujours visible, rien ne se replie -->
+    <div class="hidden lg:flex flex-shrink-0 z-30 h-screen">
+      <NavRail :items="menuItems" />
     </div>
 
     <!-- Zone de contenu principale -->

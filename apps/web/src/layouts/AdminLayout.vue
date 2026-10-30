@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { useRoute } from 'vue-router';
-import HeaderMenu from '@/ui/navigation/HeaderMenu.vue';
+import SectionTabs from '@/ui/navigation/SectionTabs.vue';
 import { sidebarMenuItems } from '@/config/navigation';
 import MainLayout from '@/layouts/MainLayout.vue';
 import AddYearPopup from '@/features/years/AddYearPopup.vue';
-import IconButton from '@/ui/IconButton.vue';
+import Icon from '@/ui/Icon.vue';
 import { isAxiosError } from 'axios';
 import { api } from '@/api/client';
 import Filter from '@/ui/Filter.vue';
 import { useYearsStore } from '@/stores/yearsStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useLabelsStore } from '@/stores/labelsStore';
 
 interface CreatedTeaching {
   id: number;
@@ -23,6 +24,7 @@ const createdTeachings = ref<CreatedTeaching[]>([]);
 const showCodeModal = ref(false);
 
 const auth = useAuthStore();
+const labelsStore = useLabelsStore();
 const yearsStore = useYearsStore();
 const route = useRoute();
 const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
@@ -47,10 +49,19 @@ const handleNextYear = () => {
   yearsStore.selectNext();
 };
 
-const getCurrentSubmenu = () => {
-  const currentItem = sidebarMenuItems.find((item) => item.route === currentPath.value);
-  return currentItem?.submenu;
-};
+const currentSection = computed(() =>
+  sidebarMenuItems.find((item) => item.route === currentPath.value),
+);
+
+const getCurrentSubmenu = () => currentSection.value?.submenu;
+
+// Titre de la section au-dessus des onglets. Les pages des Configurations portent chacune leur
+// propre titre (« Gestion des utilisateurs »…), comme dans la maquette : pas de second titre.
+const sectionTitle = computed(() => {
+  const item = currentSection.value;
+  if (!item || isConfigurationsRoute.value) return '';
+  return labelsStore.getLabel(item.label) || item.label;
+});
 
 const handleAddYear = () => {
   showAddYearPopup.value = true;
@@ -179,65 +190,47 @@ async function saveApogeeCodes() {
 <template>
   <MainLayout>
     <div class="flex flex-col gap-3 sm:gap-5 h-full min-h-0">
-      <div
-        class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 md:gap-y-5 px-1 sm:px-2 pt-0 flex-shrink-0"
-      >
-        <!-- Dès 768 px les onglets ne rétrécissent plus sous leur contenu (le bouton « masquer »
-             dépasse de leur bord, ils ne peuvent donc pas défiler) : sans place, le groupe de droite
-             passe à la ligne au lieu d'être recouvert (#376). -->
-        <div class="flex-1 min-w-0 md:min-w-max max-w-full overflow-x-auto md:overflow-visible">
-          <HeaderMenu
-            v-if="!isReaderOrExtended && getCurrentSubmenu()"
-            :items="getCurrentSubmenu()!"
-          />
-        </div>
-        <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0 self-end sm:self-auto ml-auto">
-          <Filter
-            :selected-item-name="selectedYear"
-            :has-border="true"
-            @previous="handlePreviousYear"
-            @next="handleNextYear"
-          />
-          <IconButton
-            v-if="!isReaderOrExtended && !isConfigurationsRoute"
-            icon-class="Plus"
-            bg-color="#FFD8E4"
-            icon-color="black"
-            :small="false"
-            :style="{
-              borderRadius: '8px',
-              height: '42px',
-              width: '42px',
-              padding: '0',
-            }"
-            title="Ajouter une année"
-            @click="handleAddYear"
-          />
-          <div v-if="!isConfigurationsRoute">
-            <!-- Input fichier masqué -->
-            <input
-              ref="fileInput"
-              type="file"
-              accept=".csv"
-              class="hidden"
-              style="display: none"
-              @change="handleFileUpload"
+      <header class="flex flex-col gap-3 px-1 sm:px-2 flex-shrink-0">
+        <div class="page-head" :class="{ 'justify-end': !sectionTitle }">
+          <h1 v-if="sectionTitle" class="page-title">{{ sectionTitle }}</h1>
+          <div class="flex flex-wrap items-center gap-2">
+            <Filter
+              :selected-item-name="selectedYear"
+              :has-border="true"
+              label="Année"
+              @previous="handlePreviousYear"
+              @next="handleNextYear"
             />
-
-            <!-- Bouton déclencheur -->
             <button
-              v-if="!isReaderOrExtended"
+              v-if="!isReaderOrExtended && !isConfigurationsRoute"
               type="button"
-              class="generate-button"
-              :disabled="importing"
-              @click="triggerFileInput"
+              class="btn btn-icon"
+              aria-label="Ajouter une année"
+              title="Ajouter une année"
+              @click="handleAddYear"
             >
-              <span v-if="!importing">Importer le prévisionnel en csv</span>
-              <span v-else>Importation en cours…</span>
+              <Icon name="Plus" :size="16" color="currentColor" />
             </button>
+            <template v-if="!isConfigurationsRoute && !isReaderOrExtended">
+              <input
+                ref="fileInput"
+                type="file"
+                accept=".csv"
+                class="hidden"
+                @change="handleFileUpload"
+              />
+              <button type="button" class="btn" :disabled="importing" @click="triggerFileInput">
+                <span v-if="!importing">Importer le prévisionnel en csv</span>
+                <span v-else>Importation en cours…</span>
+              </button>
+            </template>
           </div>
         </div>
-      </div>
+        <SectionTabs
+          v-if="!isReaderOrExtended && getCurrentSubmenu()"
+          :items="getCurrentSubmenu()!"
+        />
+      </header>
       <div class="content w-full flex-1 min-h-0 overflow-y-auto pb-6">
         <slot />
       </div>
@@ -303,32 +296,3 @@ async function saveApogeeCodes() {
     </div>
   </div>
 </template>
-<style>
-.generate-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  border: 1px solid #e5e7eb;
-  background: white;
-  font-weight: 600;
-  font-size: 0.875rem;
-  color: #374151;
-  transition: all 0.2s ease;
-  cursor: pointer;
-}
-
-.generate-button:hover:enabled {
-  border-color: black;
-  background: rgb(197, 195, 195);
-  color: black;
-  transform: translateY(-1px);
-}
-
-.generate-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-</style>

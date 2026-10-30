@@ -59,6 +59,9 @@ const handleDrag = (event: DragEvent) => {
       :icon-color="themeColors.danger.DEFAULT"
       aria-label="Supprimer"
       title="Supprimer"
+      small
+      padding="p-2"
+      :icon-size="16"
       @click="handleDelete"
     />
 
@@ -68,6 +71,9 @@ const handleDrag = (event: DragEvent) => {
       :bg-color="themeColors.edit.DEFAULT"
       aria-label="Modifier"
       title="Modifier"
+      small
+      padding="p-2"
+      :icon-size="16"
       @click="handleEdit"
     />
   </div>
