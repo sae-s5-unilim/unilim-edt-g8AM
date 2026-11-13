@@ -1433,19 +1433,21 @@ async function performGeneration(constraints: string[]) {
   try {
     const constraintMap = buildConstraintMap(constraints);
 
-    // Déposer les demandes de génération pour chaque promotion de l'année
-    const createdResults = await Promise.all(
-      promotions.map(async (promo) => {
-        const created = await api.post<Generation>('/generations', {
-          weekId,
-          promotionId: promo.id,
-          // Régénérer conserve les cours déjà placés et complète autour.
-          fromScratch: !isRegenerate,
-          constraints: constraintMap,
-        });
-        return { promo, ticket: created.data };
-      }),
-    );
+    // Déposer les demandes une par une, dans l'ordre des promotions (A1, A2, A3) : le worker les
+    // traite dans leur ordre d'arrivée, et chaque promotion occupe des enseignants et des salles
+    // pour les suivantes. Envoyées en même temps, elles arriveraient dans un ordre aléatoire.
+    // On n'attend que l'enregistrement de chaque demande, pas la fin de son calcul.
+    const createdResults: Array<{ promo: (typeof promotions)[number]; ticket: Generation }> = [];
+    for (const promo of promotions) {
+      const created = await api.post<Generation>('/generations', {
+        weekId,
+        promotionId: promo.id,
+        // Régénérer conserve les cours déjà placés et complète autour.
+        fromScratch: !isRegenerate,
+        constraints: constraintMap,
+      });
+      createdResults.push({ promo, ticket: created.data });
+    }
 
     // Suivre l'avancement de toutes les demandes
     const results = await Promise.all(
