@@ -24,6 +24,7 @@ import GroupSelector from '@/features/timetable/GroupSelector.vue';
 import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
 import { buildConstraintMap } from '@/features/timetable/generationConstraints';
+import { promotionsToGenerate } from '@/features/timetable/generationPromotions';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
@@ -1385,8 +1386,10 @@ async function showStoredTimetable(weekId: number) {
  * une réponse qui ne viendrait pas avant plusieurs minutes.
  * Les emplois du temps n'apparaissent qu'une fois toutes les promotions traitées. Rien n'est jamais
  * supprimé ici : quand une génération échoue, l'écran relit ce que la base contient.
+ * Seules les promotions cochées dans la fenêtre sont générées ; les autres gardent leur emploi du
+ * temps.
  */
-async function performGeneration(constraints: string[]) {
+async function performGeneration(constraints: string[], promotionIds: number[]) {
   selectedConstraints.value = constraints;
 
   const isRegenerate = isRegenerateMode.value;
@@ -1406,7 +1409,7 @@ async function performGeneration(constraints: string[]) {
   generateTooRestrictive.value = false;
 
   const weekId = selectedWeekId.value;
-  const promotions = yearGroups.value;
+  const promotions = promotionsToGenerate(yearGroups.value, promotionIds);
 
   if (!weekId || promotions.length === 0) {
     generateError.value = {
@@ -1691,6 +1694,7 @@ async function followGeneration(
     <NyanOverlay :actif="generating || regenerating" />
     <ConstraintsModal
       :show="showConstraintsModal"
+      :promotions="yearGroups"
       :disabled-constraints="disabledGenerationConstraints"
       @close="showConstraintsModal = false"
       @generate="performGeneration"

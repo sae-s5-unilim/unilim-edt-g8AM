@@ -55,6 +55,14 @@ Invariants :
   enregistré et affiche le motif (`showStoredTimetable` dans `TimetablePage.vue`). Une promotion qui
   échoue n'emporte pas les autres. Il n'existe pas de route qui vide une semaine : ne pas en ajouter
   pour « nettoyer » après un échec, elle effacerait aussi les autres promotions et les cours posés à la main.
+- **Les cours des autres promotions occupent leurs enseignants et leurs salles**
+  (`load_teacher_unavailabilities`, `load_room_unavailabilities`), sauf les cours non verrouillés
+  d'une promotion qui a une demande « à partir de zéro » en attente pour la même semaine
+  (`load_replaced_promotions`) : ils vont être effacés, ils ne bloquent pas les promotions générées
+  avant elle. Le worker ne prend une demande qu'une seconde après son dépôt (`CLAIM_DELAY_SECONDS`),
+  pour que toutes celles d'un même envoi soient arrivées. Un conflit reste possible dans deux cas
+  rares où la promotion remplacée garde ses anciens cours : elle n'a aucun créneau prévisionnel
+  cette semaine-là (ou aucune salle n'existe), ou le worker plante pendant l'écriture.
 
 ## Où est le code
 
@@ -78,8 +86,11 @@ renommer demande de modifier `solver/`. Une contrainte (obligatoire) se distingu
 (souhaitable, pénalisée). Les règles « un cours à la fois par salle, par enseignant et par groupe »
 sont toujours appliquées et ne se désactivent pas.
 
-Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), **seules les
-préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
+Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), on choisit
+d'abord **les promotions à générer**, toutes cochées à chaque ouverture, pour « Générer » comme pour
+« Régénérer » : seules les cochées reçoivent une demande, dans l'ordre de la liste
+(`promotionsToGenerate`, `generationPromotions.ts`), et les autres gardent leur emploi du temps.
+Ensuite, **seules les préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
 sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). Les deux
 préférences « Même salle pour un enseignant » et « Même salle pour un groupe » sont **incompatibles** :
 cocher l'une grise l'autre avec la raison (la génération avec les deux prend un temps démesuré, souvent
