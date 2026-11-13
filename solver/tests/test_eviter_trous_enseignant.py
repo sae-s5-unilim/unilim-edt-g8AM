@@ -50,16 +50,20 @@ def cours_enseignant(id_cours: int, groupe: Groupe, duree: float = 2.0) -> Cours
 
 
 def test_eviter_trous_enseignant_place_les_cours_consecutifs() -> None:
-    # Deux cours de 1h30 pour le même enseignant, deux groupes différents, le lundi (les autres
-    # jours sont bloqués). Le solveur doit les placer de façon consécutive pour l'enseignant.
+    # Deux cours de 2h pour le même enseignant, deux groupes différents, le lundi matin seulement
+    # (08:00-12:00, avant la pause déjeuner ; les autres jours sont bloqués). Les deux cours
+    # remplissent exactement la matinée : la seule façon d'éviter un trou est de les coller.
+    # Un intervalle à cheval sur la pause déjeuner ne compterait pas comme un trou (PAUSE_INDICES)
+    # et serait donc une solution tout aussi optimale : l'exclure évite un résultat ambigu.
     # La préférence « groupes » est désactivée pour isoler celle des enseignants.
     indispos: List[IndisponibiliteEnseignant] = [
         IndisponibiliteEnseignant(i, ENS_DUPOND.code, jour, "08:00", "19:30")
         for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
     ]
+    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30"))
 
-    c1 = cours_enseignant(1, GROUPE_G1, duree=1.5)
-    c2 = cours_enseignant(2, GROUPE_G2, duree=1.5)
+    c1 = cours_enseignant(1, GROUPE_G1, duree=2.0)
+    c2 = cours_enseignant(2, GROUPE_G2, duree=2.0)
 
     resultat = do_generation(
         [c1, c2],
