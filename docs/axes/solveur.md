@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-10-23 (`main` à d1ccc92). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-13 (`main` à 44b6901). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -15,6 +15,12 @@ Le solveur **n'est pas un service web** : aucune requête, aucun port exposé.
    PostgreSQL (`repository.py`), résout (`generation.py` → `do_generation`, étapes dans
    `orchestration/`), écrit les cours placés (`writer.py`) et marque la demande `DONE` ou `FAILED`.
 3. L'écran relit la demande (`GET /generations/:id`) pour suivre l'avancement.
+
+L'écran de génération dépose une demande par promotion, **l'une après l'autre** dans l'ordre des
+promotions renvoyé par l'API (par nom : A1, A2, A3), et suit ensuite leur avancement en parallèle
+(`performGeneration`, `pages/TimetablePage.vue`). L'ordre compte : une promotion générée occupe des
+enseignants et des salles pour les suivantes (`repository.py`), la première a donc le plus de
+choix. Cet ordre n'est garanti qu'avec un seul worker, comme dans `docker-compose.yml`.
 
 Invariants :
 
