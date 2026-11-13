@@ -31,6 +31,7 @@ from salles.stabilite_groupe import (
 from optimisation.eviter_trous import (
     POIDS_TROUS_GROUPE,
     ajouter_penalites_eviter_trous,
+    ajouter_penalites_eviter_trous_enseignant,
     est_eviter_trous_active,
 )
 ########################
@@ -120,6 +121,8 @@ def construire_objectif(
         print("- Mêmes créneaux que la semaine précédente")
     if options.pref_eviter_trous:
         print("- Éviter les trous dans la journée pour les groupes")
+    if options.pref_eviter_trous_enseignant:
+        print("- Éviter les trous dans la journée pour les enseignants")
     if options.pref_cm_before_td_tp:
         print("- Placer les CM avant les TD et TP d'une même ressource")
     if options.pref_teacher_few_days:
@@ -128,6 +131,7 @@ def construire_objectif(
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
     ajouter_penalites_eviter_trous(modele, options)
+    ajouter_penalites_eviter_trous_enseignant(modele, options)
     ajouter_penalites_ordre_cm_td_tp(modele, options, cm_futurs)
     ajouter_penalites_jours_presence(modele, options)
 
@@ -152,6 +156,7 @@ def construire_objectif(
         + POIDS_INDISPO_SOUHAITEE * sum(p.indispo_souhaitee)
         + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
         + sum(p.jours_presence_enseignant)
+        + sum(p.trous_enseignants)
         + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
     )
 
