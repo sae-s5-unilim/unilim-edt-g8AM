@@ -10,7 +10,7 @@ Le vocabulaire des modèles reste celui du solveur (Cours, Groupe, Salle...), po
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from psycopg import Connection
 
@@ -528,15 +528,38 @@ def _to_unavailable_ranges(
     return result
 
 
+def load_replaced_promotions(conn: Connection, week_id: int, promotion_id: int) -> List[int]:
+    """
+    Autres promotions dont l'emploi du temps de cette semaine va être refait à partir de zéro : une
+    demande « à partir des créneaux prévisionnels » les attend dans la file. Leurs cours non
+    verrouillés vont être effacés, ils n'ont donc pas à occuper les enseignants et les salles.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT promotion_id
+              FROM generations
+             WHERE week_id = %s
+               AND promotion_id != %s
+               AND status = 'pending'
+               AND from_scratch
+            """,
+            (week_id, promotion_id),
+        )
+        return sorted(row["promotion_id"] for row in cur.fetchall())
+
+
 def load_teacher_unavailabilities(
     conn: Connection,
     year_id: int,
     week_id: int,
     exclude_promotion_id: Optional[int] = None,
+    replaced_promotion_ids: Sequence[int] = (),
 ) -> List[IndisponibiliteEnseignant]:
     """
     Règles de l'année, plus celles propres à cette semaine, ainsi que les créneaux
-    déjà occupés par d'autres promotions pour la même semaine.
+    déjà occupés par d'autres promotions pour la même semaine. Les cours non verrouillés des
+    promotions de `replaced_promotion_ids` ne comptent pas : ils vont être remplacés.
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -577,8 +600,9 @@ def load_teacher_unavailabilities(
                AND te.weekday IS NOT NULL
                AND te.start_time IS NOT NULL
                AND (%s::int IS NULL OR te.promotion_id != %s::int)
+               AND (te.is_locked OR te.promotion_id != ALL(%s::int[]))
             """,
-            (week_id, exclude_promotion_id, exclude_promotion_id),
+            (week_id, exclude_promotion_id, exclude_promotion_id, list(replaced_promotion_ids)),
         )
         rows.extend(cur.fetchall())
 
@@ -597,7 +621,9 @@ def load_room_unavailabilities(
     year_id: int,
     week_id: int,
     exclude_promotion_id: Optional[int] = None,
+    replaced_promotion_ids: Sequence[int] = (),
 ) -> List[IndisponibiliteSalle]:
+    """Comme `load_teacher_unavailabilities`, pour les salles."""
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -635,8 +661,9 @@ def load_room_unavailabilities(
                AND te.weekday IS NOT NULL
                AND te.start_time IS NOT NULL
                AND (%s::int IS NULL OR te.promotion_id != %s::int)
+               AND (te.is_locked OR te.promotion_id != ALL(%s::int[]))
             """,
-            (week_id, exclude_promotion_id, exclude_promotion_id),
+            (week_id, exclude_promotion_id, exclude_promotion_id, list(replaced_promotion_ids)),
         )
         rows.extend(cur.fetchall())
 

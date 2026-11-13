@@ -37,6 +37,12 @@ POLL_SECONDS = float(os.environ.get("SOLVER_POLL_SECONDS", "2"))
 STALE_MINUTES = int(os.environ.get("SOLVER_STALE_MINUTES", "60"))
 """Attente avant de retenter quand la base ne répond pas (démarrage, redémarrage)."""
 RECONNECT_SECONDS = float(os.environ.get("SOLVER_RECONNECT_SECONDS", "5"))
+"""
+Âge minimum d'une demande avant de la prendre. L'écran dépose les demandes de plusieurs promotions
+l'une après l'autre : ce délai laisse arriver toutes celles d'un même envoi, pour savoir quelles
+promotions vont être refaites (`repository.load_replaced_promotions`) avant de résoudre la première.
+"""
+CLAIM_DELAY_SECONDS = 1
 
 _stopping = False
 
@@ -82,12 +88,14 @@ def claim_next(conn: psycopg.Connection) -> Optional[Dict[str, Any]]:
              WHERE id = (
                    SELECT id FROM generations
                     WHERE status = 'pending'
+                      AND created_at <= now() - make_interval(secs => %s)
                     ORDER BY created_at
                     LIMIT 1
                       FOR UPDATE SKIP LOCKED
              )
             RETURNING id, week_id, promotion_id, from_scratch, constraints
-            """
+            """,
+            (CLAIM_DELAY_SECONDS,),
         )
         ticket = cur.fetchone()
     conn.commit()
@@ -183,11 +191,19 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         finish(conn, generation_id, "failed", failure_reason="Aucune salle enregistrée.")
         return
 
+    # Les promotions refaites juste après celle-ci ne la bloquent pas avec leurs anciens cours
+    replaced_promotions = repository.load_replaced_promotions(conn, week_id, promotion_id)
+    if replaced_promotions:
+        logger.info(
+            "Demande %s : anciens cours non verrouillés ignorés pour les promotions %s, refaites ensuite.",
+            generation_id,
+            replaced_promotions,
+        )
     teacher_unavailabilities = repository.load_teacher_unavailabilities(
-        conn, year_id, week_id, exclude_promotion_id=promotion_id
+        conn, year_id, week_id, exclude_promotion_id=promotion_id, replaced_promotion_ids=replaced_promotions
     )
     room_unavailabilities = repository.load_room_unavailabilities(
-        conn, year_id, week_id, exclude_promotion_id=promotion_id
+        conn, year_id, week_id, exclude_promotion_id=promotion_id, replaced_promotion_ids=replaced_promotions
     )
 
     # Pour reproduire, si possible, les créneaux de la semaine précédente

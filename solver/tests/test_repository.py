@@ -7,9 +7,15 @@ La base garde la saisie telle quelle : « disponible de 8 h à 12 h » ou « ind
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Dict, List
 
-from repository import _to_unavailable_ranges, load_courses, load_previous_week_slots
+from repository import (
+    _to_unavailable_ranges,
+    load_courses,
+    load_previous_week_slots,
+    load_replaced_promotions,
+    load_room_unavailabilities,
+)
 from test_writer import _entree, _fixture_year, _slot
 
 
@@ -199,3 +205,71 @@ def test_les_creneaux_d_une_autre_promotion_sont_ignores(conn: Any, tag: str) ->
     _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=False)
 
     assert load_previous_week_slots(conn, semaine_2, data["promotionB"]) == {}
+
+
+def _demande(conn: Any, week_id: int, promotion_id: int, from_scratch: bool, status: str = "pending") -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO generations (week_id, promotion_id, from_scratch, constraints, status)"
+            " VALUES (%s, %s, %s, '{}', %s::generation_status)",
+            (week_id, promotion_id, from_scratch, status),
+        )
+
+
+def test_une_promotion_refaite_a_partir_de_zero_est_remplacee(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    _demande(conn, data["weekId"], data["promotionA"], from_scratch=True)
+
+    assert load_replaced_promotions(conn, data["weekId"], data["promotionB"]) == [data["promotionA"]]
+
+
+def test_une_promotion_completee_ou_deja_traitee_n_est_pas_remplacee(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    # Compléter garde les cours placés ; une demande en cours ou finie a déjà écrit les siens.
+    _demande(conn, data["weekId"], data["promotionA"], from_scratch=False)
+    _demande(conn, data["weekId"], data["promotionA"], from_scratch=True, status="running")
+    _demande(conn, data["weekId"], data["promotionA"], from_scratch=True, status="done")
+
+    assert load_replaced_promotions(conn, data["weekId"], data["promotionB"]) == []
+
+
+def test_la_promotion_generee_n_est_pas_sa_propre_remplacante(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    _demande(conn, data["weekId"], data["promotionA"], from_scratch=True)
+
+    assert load_replaced_promotions(conn, data["weekId"], data["promotionA"]) == []
+
+
+def _salle_occupee_le_lundi(conn: Any, data: Dict[str, int], replaced: List[int]) -> bool:
+    """Vrai si la salle du cours de la promotion A est indisponible lundi pour la promotion B."""
+    indispos = load_room_unavailabilities(
+        conn,
+        data["yearId"],
+        data["weekId"],
+        exclude_promotion_id=data["promotionB"],
+        replaced_promotion_ids=replaced,
+    )
+    nom_salle = f"Salle worker {data['tag']}"
+    return any(i.salle_numero == nom_salle and i.creneau_debut == "08:00" for i in indispos)
+
+
+def test_les_cours_d_une_autre_promotion_occupent_sa_salle(conn: Any, tag: str) -> None:
+    data = {**_fixture_year(conn, tag), "tag": tag}
+    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=False)
+
+    assert _salle_occupee_le_lundi(conn, data, replaced=[])
+
+
+def test_les_anciens_cours_d_une_promotion_remplacee_n_occupent_plus_sa_salle(conn: Any, tag: str) -> None:
+    data = {**_fixture_year(conn, tag), "tag": tag}
+    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=False)
+
+    assert not _salle_occupee_le_lundi(conn, data, replaced=[data["promotionA"]])
+
+
+def test_un_cours_verrouille_d_une_promotion_remplacee_occupe_toujours_sa_salle(conn: Any, tag: str) -> None:
+    data = {**_fixture_year(conn, tag), "tag": tag}
+    # Repartir de zéro garde les cours verrouillés : ils continuent de bloquer leur salle.
+    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=True)
+
+    assert _salle_occupee_le_lundi(conn, data, replaced=[data["promotionA"]])
