@@ -62,6 +62,11 @@ const clearRecurringWeeks = () => {
   selectedWeeks.value = [];
 };
 
+const isAllWeeks = (weekIds?: number[]): boolean =>
+  !weekIds ||
+  weekIds.length === 0 ||
+  (props.weeks.length > 0 && weekIds.length >= props.weeks.length);
+
 const hasErrorAvailability = ref(false);
 const errorAvailability = ref('');
 const toMinutes = (time: string) => {
@@ -480,13 +485,13 @@ const submitAvailability = (isRecurring: boolean) => {
               }}
             </td>
             <td v-if="availability.is_recurring" class="border-b border-gray-200 px-3 py-2 text-xs">
+              <span v-if="isAllWeeks(availability.week_ids)" class="text-gray-500"> Toutes </span>
               <span
-                v-if="availability.week_ids && availability.week_ids.length > 0"
+                v-else
                 class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
               >
-                Sem. {{ availability.week_ids.map(getWeekNumber).join(', ') }}
+                Sem. {{ availability.week_ids!.map(getWeekNumber).join(', ') }}
               </span>
-              <span v-else class="text-gray-500"> Toutes </span>
             </td>
             <td v-else class="border-b border-gray-200 px-3 py-2 text-xs">
               Sem. {{ getWeekNumber(availability.week_id) }}
