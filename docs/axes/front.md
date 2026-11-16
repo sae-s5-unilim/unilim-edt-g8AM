@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-16 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à cbee8cd). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -130,15 +130,15 @@ traversent l'écran dans tous les sens, avec une musique et une frange rouge/cya
 le texte de la page (classe `nyan-rgb` posée sur `<html>` pendant la génération, retirée ensuite ;
 désactivée par `prefers-reduced-motion`). Un bouton « Couper la blague » l'arrête.
 
-Elle est **active par défaut** : `VITE_BLAGUE_NYAN=0` l'éteint, `VITE_BLAGUE_NYAN_LOCAL=0` revient au
-chat dessiné et à l'air composé en WebAudio (sans fichier), `VITE_BLAGUE_NYAN_VOLUME` (0 à 1, 0,3 par
-défaut) règle le volume de la page, pas celui du système. Le gif et le mp3 sont dans
+Elle est **éteinte par défaut** : elle ne s'active que si `VITE_BLAGUE_NYAN=1` est posée au lancement
+du front (`VITE_BLAGUE_NYAN=1 pnpm dev:web`) ou à sa construction. Avec `VITE_BLAGUE_NYAN_LOCAL=1`,
+elle joue le gif et le mp3 ; sans, le chat dessiné et l'air composé en WebAudio. `VITE_BLAGUE_NYAN_VOLUME`
+(0 à 1, 0,3 par défaut) règle le volume de la page, pas celui du système. Le gif et le mp3 sont dans
 `apps/web/public/blague-locale/` : **fichiers protégés par le droit d'auteur** ; ils restent dans
 l'historique git même après leur retrait.
 
 Code : `features/timetable/nyan.ts`, `NyanOverlay.vue`, deux lignes dans `pages/TimetablePage.vue`.
-Pour tout retirer : supprimer ces fichiers, le dossier `public/blague-locale/` et ces deux lignes
-(ou `git revert` du commit d'activation, puis du commit d'ajout).
+Pour tout retirer : supprimer ces fichiers, le dossier `public/blague-locale/` et ces deux lignes.
 
 ## Pièges connus
 

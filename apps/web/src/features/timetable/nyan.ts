@@ -1,10 +1,12 @@
 /**
  * Blague : pendant une génération d'EDT, un chat arc-en-ciel traverse l'écran en musique.
  *
- * Blague TEMPORAIRE, voulue par le responsable du groupe : active par défaut, avec les fichiers
- * `public/blague-locale/nyan.gif` et `nyan.mp3` (protégés par le droit d'auteur) versionnés.
- * À RETIRER avant tout déploiement du pivot et avant le rendu final. Le chat de repli est dessiné
- * dans `NyanOverlay.vue` et l'air de repli est composé ici avec WebAudio.
+ * Blague TEMPORAIRE, voulue par le responsable du groupe : éteinte par défaut, elle ne s'active
+ * que si `VITE_BLAGUE_NYAN=1` est posée au lancement ou à la construction du front. Avec
+ * `VITE_BLAGUE_NYAN_LOCAL=1`, elle joue les fichiers `public/blague-locale/nyan.gif` et `nyan.mp3`
+ * (protégés par le droit d'auteur, versionnés). À RETIRER avant tout déploiement du pivot et avant
+ * le rendu final. Le chat de repli est dessiné dans `NyanOverlay.vue` et l'air de repli est composé
+ * ici avec WebAudio.
  * Pour retirer la blague : supprimer ce fichier, `NyanOverlay.vue`, `public/blague-locale/` et
  * leurs deux lignes dans `TimetablePage.vue`.
  */
@@ -28,10 +30,7 @@ interface EnvNyan {
   VITE_BLAGUE_NYAN_LOCAL?: string;
 }
 
-/**
- * TEMPORAIRE (branche de blague, jamais fusionnée) : la blague et les fichiers locaux sont actifs
- * par défaut ; `VITE_BLAGUE_NYAN=0` et `VITE_BLAGUE_NYAN_LOCAL=0` les éteignent.
- */
+/** Lit le réglage depuis l'environnement Vite ; tout ce qui n'est pas « 1 » laisse la blague éteinte. */
 export function lireReglage(env: EnvNyan): ReglageNyan {
   const demande = Number(env.VITE_BLAGUE_NYAN_VOLUME);
   const volume =
@@ -41,9 +40,9 @@ export function lireReglage(env: EnvNyan): ReglageNyan {
         ? Math.min(1, Math.max(0, demande))
         : VOLUME_PAR_DEFAUT;
   return {
-    actif: env.VITE_BLAGUE_NYAN !== '0',
+    actif: env.VITE_BLAGUE_NYAN === '1',
     volume,
-    local: env.VITE_BLAGUE_NYAN_LOCAL !== '0',
+    local: env.VITE_BLAGUE_NYAN_LOCAL === '1',
   };
 }
 
