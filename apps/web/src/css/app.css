@@ -42,6 +42,15 @@ body {
   .card {
     @apply rounded-card border border-slate-200 bg-white shadow-card;
   }
+
+  /* Tableau long : le bloc défile en hauteur, l'en-tête reste en haut et se détache des lignes. */
+  .table-scroll {
+    @apply max-h-[75vh] overflow-auto rounded-lg bg-white shadow-sm;
+  }
+  .table-head th {
+    @apply sticky top-0 z-10 bg-slate-100 text-slate-700;
+    box-shadow: inset 0 -2px 0 theme('colors.slate.300');
+  }
   .page-head {
     @apply flex flex-wrap items-center justify-between gap-3;
   }

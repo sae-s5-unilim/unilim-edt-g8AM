@@ -10,14 +10,15 @@ import {
 } from './nyan';
 
 describe('lireReglage', () => {
-  it('est active sans variable (branche de blague)', () => {
-    expect(lireReglage({})).toEqual({ actif: true, volume: VOLUME_PAR_DEFAUT, local: true });
+  it('reste éteinte sans variable', () => {
+    expect(lireReglage({})).toEqual({ actif: false, volume: VOLUME_PAR_DEFAUT, local: false });
   });
 
-  it("ne s'éteint que pour la valeur « 0 »", () => {
-    expect(lireReglage({ VITE_BLAGUE_NYAN: '0' }).actif).toBe(false);
+  it("ne s'active que pour la valeur « 1 »", () => {
     expect(lireReglage({ VITE_BLAGUE_NYAN: '1' }).actif).toBe(true);
-    expect(lireReglage({ VITE_BLAGUE_NYAN: '' }).actif).toBe(true);
+    expect(lireReglage({ VITE_BLAGUE_NYAN: 'true' }).actif).toBe(false);
+    expect(lireReglage({ VITE_BLAGUE_NYAN: '0' }).actif).toBe(false);
+    expect(lireReglage({ VITE_BLAGUE_NYAN: '' }).actif).toBe(false);
   });
 
   it('lit le volume et le borne entre 0 et 1', () => {
@@ -34,10 +35,10 @@ describe('lireReglage', () => {
 });
 
 describe('lireReglage, fichiers locaux', () => {
-  it("n'écarte les fichiers locaux que pour VITE_BLAGUE_NYAN_LOCAL=0", () => {
-    expect(lireReglage({ VITE_BLAGUE_NYAN_LOCAL: '0' }).local).toBe(false);
+  it("n'utilise les fichiers locaux que pour VITE_BLAGUE_NYAN_LOCAL=1", () => {
     expect(lireReglage({ VITE_BLAGUE_NYAN_LOCAL: '1' }).local).toBe(true);
-    expect(lireReglage({}).local).toBe(true);
+    expect(lireReglage({ VITE_BLAGUE_NYAN_LOCAL: 'oui' }).local).toBe(false);
+    expect(lireReglage({}).local).toBe(false);
   });
 });
 

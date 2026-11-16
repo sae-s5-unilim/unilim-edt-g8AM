@@ -366,14 +366,14 @@ function gaugeClass(teacher: TeacherYearService): string {
             </div>
           </div>
 
-          <div class="overflow-x-auto rounded-lg bg-white shadow-sm">
+          <div class="table-scroll">
             <table class="min-w-full text-sm" aria-label="Service des enseignants">
-              <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+              <thead class="table-head text-xs uppercase tracking-wide">
                 <tr>
                   <th scope="col" class="px-3 py-2 text-left" :aria-sort="ariaSort('name')">
                     <button
                       type="button"
-                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-200"
                       @click="sortBy('name')"
                     >
                       Enseignant
@@ -392,7 +392,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                   >
                     <button
                       type="button"
-                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-200"
                       @click="sortBy(column.key)"
                     >
                       {{ column.label }}
@@ -404,7 +404,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                   <th scope="col" class="px-3 py-2 text-left" :aria-sort="ariaSort('progress')">
                     <button
                       type="button"
-                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-200"
                       @click="sortBy('progress')"
                     >
                       Avancement
@@ -416,7 +416,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                   <th scope="col" class="px-3 py-2 text-right" :aria-sort="ariaSort('extra')">
                     <button
                       type="button"
-                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-100"
+                      class="-mx-1 inline-flex min-h-7 min-w-7 items-center justify-center gap-1 rounded px-1 font-semibold uppercase hover:bg-slate-200"
                       @click="sortBy('extra')"
                     >
                       Compl.

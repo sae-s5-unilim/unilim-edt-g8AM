@@ -150,7 +150,7 @@ def _enregistrer_occupation(
     teacher_codes = [e.code for e in ens_config]
     modele.occuper_enseignants(var, id_jour, teacher_codes, slot_range)
     for e in ens_config:
-        modele.enregistrer_variable_enseignant(e, id_cours, var)
+        modele.enregistrer_variable_enseignant(e, id_cours, id_jour, var)
     if teacher_codes and indispos.enseignant_evite(teacher_codes, id_jour, start_idx, slot_range.stop):
         modele.penalites.indispo_souhaitee.append(var)
     if est_autonomie_de_secours(cours_item, ens_config):
