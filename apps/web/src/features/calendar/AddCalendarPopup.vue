@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
+import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api } from '@/api/client';
@@ -309,29 +310,15 @@ const modifyCalendar = async () => {
             >
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="teacher in selectedTeachersDetails"
-              :key="teacher.id"
-              class="flex items-center gap-2 bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ teacher.name }}</span>
-              <button
-                type="button"
-                class="text-emerald-600 hover:text-emerald-800"
-                @click="removeTeacher(teacher.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500">
-              {{
-                autonomous
-                  ? 'Aucun professeur sélectionné (cours en autonomie).'
-                  : 'Aucun professeur sélectionné.'
-              }}
-            </span>
-          </div>
+          <RemovableChips
+            :items="selectedTeachersDetails"
+            :empty-text="
+              autonomous
+                ? 'Aucun professeur sélectionné (cours en autonomie).'
+                : 'Aucun professeur sélectionné.'
+            "
+            @remove="removeTeacher"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
@@ -359,7 +346,7 @@ const modifyCalendar = async () => {
             </select>
             <button
               type="button"
-              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              class="btn"
               :disabled="teacherIdToAdd === '' || autonomous"
               @click="handleAddTeacher"
             >
@@ -452,18 +439,8 @@ const modifyCalendar = async () => {
     </template>
 
     <template #footer>
-      <button
-        type="submit"
-        :form="formId"
-        :disabled="!slotDuration"
-        :class="[
-          'w-full py-3 px-4 rounded-lg transition-colors',
-          slotDuration
-            ? 'bg-emerald-500 text-white hover:bg-emerald-600'
-            : 'bg-gray-300 text-gray-500 cursor-not-allowed',
-        ]"
-      >
-        Valider
+      <button type="submit" :form="formId" :disabled="!slotDuration" class="btn btn-success w-full">
+        Ajouter
       </button>
     </template>
   </Popup>

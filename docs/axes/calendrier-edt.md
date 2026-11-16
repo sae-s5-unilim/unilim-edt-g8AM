@@ -39,6 +39,11 @@
   Côté front, les fenêtres d'ajout et de modification ne laissent pas le navigateur valider le
   champ (`novalidate`, son message était incompréhensible) : `features/calendar/durationError.ts`
   (`minutesError`, `hoursError`) dit ce qui ne va pas et propose les deux valeurs valables voisines.
+- Les trois fenêtres de cours (ajout à l'EDT, ajout et modification d'un créneau) partagent
+  `features/calendar/RemovableChips.vue` : les enseignants et salles choisis en pastilles, chacune
+  avec sa croix « Retirer … ». Pied de la modification comme la maquette : « Supprimer » à gauche,
+  « Enregistrer » à droite (vert au prévisionnel, rose à l'EDT, précédé d'« Annuler »).
+  « Mettre en attente » n'apparaît que pour un cours posé dans la grille (`isPlaced`).
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,

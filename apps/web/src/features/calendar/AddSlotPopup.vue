@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
+import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api, errorMessage } from '@/api/client';
@@ -580,29 +581,15 @@ const createSlot = async () => {
             >
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="teacher in selectedTeachersDetails"
-              :key="teacher.id"
-              class="flex items-center gap-2 bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ teacher.name }}</span>
-              <button
-                type="button"
-                class="text-emerald-600 hover:text-emerald-800"
-                @click="removeTeacher(teacher.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500">
-              {{
-                isAutonomous
-                  ? 'Aucun professeur sélectionné (cours en autonomie).'
-                  : 'Aucun professeur sélectionné.'
-              }}
-            </span>
-          </div>
+          <RemovableChips
+            :items="selectedTeachersDetails"
+            :empty-text="
+              isAutonomous
+                ? 'Aucun professeur sélectionné (cours en autonomie).'
+                : 'Aucun professeur sélectionné.'
+            "
+            @remove="removeTeacher"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
@@ -630,7 +617,7 @@ const createSlot = async () => {
             </select>
             <button
               type="button"
-              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              class="btn"
               :disabled="teacherIdToAdd === '' || isAutonomous"
               @click="handleAddTeacher"
             >
@@ -654,25 +641,11 @@ const createSlot = async () => {
             <span class="text-xs text-gray-500">{{ selectedRoomIds.length }} assignée(s)</span>
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="room in selectedRoomsDetails"
-              :key="room.id"
-              class="flex items-center gap-2 bg-blue-50 text-blue-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ room.name }}</span>
-              <button
-                type="button"
-                class="text-blue-600 hover:text-blue-800"
-                @click="removeRoom(room.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedRoomIds.length" class="text-sm text-gray-500"
-              >Aucune salle sélectionnée.</span
-            >
-          </div>
+          <RemovableChips
+            :items="selectedRoomsDetails"
+            empty-text="Aucune salle sélectionnée."
+            @remove="removeRoom"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
@@ -688,12 +661,7 @@ const createSlot = async () => {
                 {{ room.name }}
               </option>
             </select>
-            <button
-              type="button"
-              class="px-4 py-2 rounded-md bg-blue-500 text-white text-sm disabled:opacity-50"
-              :disabled="roomIdToAdd === ''"
-              @click="handleAddRoom"
-            >
+            <button type="button" class="btn" :disabled="roomIdToAdd === ''" @click="handleAddRoom">
               Ajouter
             </button>
           </div>
@@ -769,19 +737,12 @@ const createSlot = async () => {
 
     <template #footer>
       <p v-if="createSlotError" class="text-xs text-rose-600 pb-3">{{ createSlotError }}</p>
-      <button
-        type="submit"
-        :form="formId"
-        :disabled="!canSubmit"
-        :class="[
-          'w-full py-3 px-4 rounded-lg transition-colors',
-          canSubmit
-            ? 'bg-emerald-500 text-white hover:bg-emerald-600'
-            : 'bg-gray-300 text-gray-500 cursor-not-allowed',
-        ]"
-      >
-        Ajouter en zone d'attente
-      </button>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn" @click="closePopup">Annuler</button>
+        <button type="submit" :form="formId" :disabled="!canSubmit" class="btn btn-primary">
+          Ajouter en zone d'attente
+        </button>
+      </div>
     </template>
   </Popup>
 

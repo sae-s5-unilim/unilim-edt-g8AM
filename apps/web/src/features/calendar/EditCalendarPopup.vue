@@ -9,6 +9,8 @@ import { indexToWeekday } from '@/services/adapters';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
 import Popup from '@/ui/popup/Popup.vue';
+import RemovableChips from './RemovableChips.vue';
+import Icon from '@/ui/Icon.vue';
 import { useRoute } from 'vue-router';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
@@ -76,12 +78,13 @@ const initialIsAutonomous = ref(false);
 const isLocked = ref(false);
 const initialIsLocked = ref(false);
 
-// Le verrou fige l'emplacement d'un cours de l'emploi du temps : il n'a de sens ni pour le
-// calendrier prévisionnel, ni pour un cours en attente (sans jour ni heure).
-const canLock = computed(() => {
+// Cours posé dans la grille de l'emploi du temps (un cours en attente n'a ni jour ni heure).
+// Le verrou, qui fige son emplacement, et « Mettre en attente » n'ont de sens que pour lui.
+const isPlaced = computed(() => {
   const slot = popupData.value?.slot as { timetableId?: number; start?: string | null } | undefined;
   return !isPrevisional.value && Boolean(slot?.timetableId) && Boolean(slot?.start);
 });
+const canLock = isPlaced;
 
 watch(isEvaluation, (newVal) => {
   if (newVal) {
@@ -752,29 +755,15 @@ const slotTypeLabel = computed(() => {
             >
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="teacher in selectedTeachersDetails"
-              :key="teacher.id"
-              class="flex items-center gap-2 bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ teacher.name }}</span>
-              <button
-                type="button"
-                class="text-emerald-600 hover:text-emerald-800"
-                @click="removeTeacher(teacher.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500">
-              {{
-                isAutonomous
-                  ? 'Aucun professeur sélectionné (cours en autonomie).'
-                  : 'Aucun professeur sélectionné.'
-              }}
-            </span>
-          </div>
+          <RemovableChips
+            :items="selectedTeachersDetails"
+            :empty-text="
+              isAutonomous
+                ? 'Aucun professeur sélectionné (cours en autonomie).'
+                : 'Aucun professeur sélectionné.'
+            "
+            @remove="removeTeacher"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
@@ -815,7 +804,7 @@ const slotTypeLabel = computed(() => {
             </select>
             <button
               type="button"
-              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              class="btn"
               :disabled="teacherIdToAdd === '' || isAutonomous"
               @click="handleAddTeacher"
             >
@@ -858,25 +847,11 @@ const slotTypeLabel = computed(() => {
             <span class="text-xs text-gray-500">{{ selectedRoomIds.length }} assignée(s)</span>
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="room in selectedRoomsDetails"
-              :key="room.id"
-              class="flex items-center gap-2 bg-blue-50 text-blue-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ room.name }}</span>
-              <button
-                type="button"
-                class="text-blue-600 hover:text-blue-800"
-                @click="removeRoom(room.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedRoomIds.length" class="text-sm text-gray-500"
-              >Aucune salle sélectionnée.</span
-            >
-          </div>
+          <RemovableChips
+            :items="selectedRoomsDetails"
+            empty-text="Aucune salle sélectionnée."
+            @remove="removeRoom"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
@@ -898,12 +873,7 @@ const slotTypeLabel = computed(() => {
                 </option>
               </optgroup>
             </select>
-            <button
-              type="button"
-              class="px-4 py-2 rounded-md bg-blue-500 text-white text-sm disabled:opacity-50"
-              :disabled="roomIdToAdd === ''"
-              @click="handleAddRoom"
-            >
+            <button type="button" class="btn" :disabled="roomIdToAdd === ''" @click="handleAddRoom">
               Ajouter
             </button>
           </div>
@@ -988,43 +958,43 @@ const slotTypeLabel = computed(() => {
           </p>
           <p v-if="apiError" class="text-xs text-rose-600">{{ apiError }}</p>
         </div>
-      </form>
-    </template>
-    <template #footer>
-      <div class="flex flex-col gap-2">
-        <button
-          type="submit"
-          :form="formId"
-          :disabled="!slotDuration"
-          :class="[
-            'w-full py-3 px-4 rounded-lg transition-colors',
-            slotDuration
-              ? 'bg-emerald-500 text-white hover:bg-emerald-600'
-              : 'bg-gray-300 text-gray-500 cursor-not-allowed',
-          ]"
-        >
-          Enregistrer
-        </button>
-        <div v-if="!isPrevisional" class="flex flex-row gap-2">
+
+        <div v-if="!isPrevisional" class="flex gap-2">
           <button
-            class="w-full py-3 px-4 rounded-lg transition-colors bg-amber-500 text-white hover:bg-amber-600"
+            v-if="isPlaced"
+            type="button"
+            class="btn flex-1 border-amber-500 bg-amber-100 hover:bg-amber-200"
             @click="moveToWaitingZone"
           >
             Mettre en attente
           </button>
-          <button
-            class="w-full py-3 px-4 rounded-lg transition-colors bg-purple-500 text-white hover:bg-purple-600"
-            @click="duplicateSlot"
-          >
+          <button type="button" class="btn btn-edit flex-1" @click="duplicateSlot">
             Dupliquer
           </button>
         </div>
-        <button
-          class="w-full py-3 px-4 rounded-lg transition-colors bg-red-500 text-white hover:bg-red-600"
-          @click="deleteSlot"
-        >
-          Supprimer le créneau
+      </form>
+    </template>
+    <template #footer>
+      <!-- Maquette : supprimer à gauche ; enregistrer à droite, en vert dans le calendrier
+           prévisionnel et en rose dans l'emploi du temps, précédé d'« Annuler ». -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-danger mr-auto" @click="deleteSlot">
+          <Icon name="Trash2" :size="16" color="currentColor" />
+          Supprimer
         </button>
+        <div class="ml-auto flex gap-2">
+          <button v-if="!isPrevisional" type="button" class="btn" @click="closePopup">
+            Annuler
+          </button>
+          <button
+            type="submit"
+            :form="formId"
+            :disabled="!slotDuration"
+            :class="['btn', isPrevisional ? 'btn-success' : 'btn-primary']"
+          >
+            Enregistrer
+          </button>
+        </div>
       </div>
     </template>
   </Popup>
