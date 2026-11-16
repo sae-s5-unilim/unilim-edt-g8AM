@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
@@ -13,10 +13,13 @@ import RoomsListManager from '@/features/rooms/RoomsListManager.vue';
 import { Teacher } from '@/types/models/teachers';
 import { Teaching } from '@/types/models/teachings';
 import { Room } from '@/types/models/rooms';
+import { useYearsStore } from '@/stores/yearsStore';
 
 const teachers = ref<Teacher[]>([]);
 const teachings = ref<Teaching[]>([]);
-const yearId = ref<number>(1);
+// L'année choisie en haut de la page (la plus récente à l'arrivée), au lieu de l'année 1.
+const yearsStore = useYearsStore();
+const yearId = computed(() => yearsStore.selectedYearId);
 
 const selectedTeacherIds = ref<number[]>([]);
 const selectedTeachingIds = ref<number[]>([]);
@@ -42,6 +45,7 @@ const handleRoomDeleted = (roomId: number) => {
 
 const loadTeachings = async () => {
   try {
+    if (yearId.value === null) return;
     teachings.value = await teachingService.getTeachings(yearId.value);
   } catch (error) {
     console.error('Erreur lors du rechargement des enseignements:', error);
@@ -95,6 +99,7 @@ const handleTeacherDelete = async (teacher: Teacher) => {
 // Fonction pour recharger les enseignants
 const loadTeachers = async () => {
   try {
+    if (yearId.value === null) return;
     teachers.value = await teacherService.getTeachers(yearId.value);
   } catch (error) {
     console.error('Erreur lors du rechargement des enseignants:', error);
@@ -110,18 +115,20 @@ const tabs = computed(() => [
   { key: 'rooms' as const, label: 'Salles' },
 ]);
 
-onMounted(async () => {
-  try {
-    // Récupère les enseignants
-    teachers.value = await teacherService.getTeachers(yearId.value);
-
-    // Récupère la liste des enseignements
-    teachings.value = await teachingService.getTeachings(yearId.value);
-  } catch (e) {
-    console.error(e);
-    throw e;
-  }
-});
+watch(
+  yearId,
+  async (id) => {
+    if (id === null) return;
+    try {
+      teachers.value = await teacherService.getTeachers(id);
+      teachings.value = await teachingService.getTeachings(id);
+    } catch (e) {
+      console.error(e);
+      throw e;
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -150,7 +157,9 @@ onMounted(async () => {
 
       <!-- Les listes restent montées (v-show) : recherche et sélection survivent au changement d'onglet. -->
       <TeachingsListManager
+        v-if="yearId !== null"
         v-show="activeTab === 'teachings'"
+        :key="`enseignements-${yearId}`"
         class="min-h-[500px] h-[70vh]"
         :year-id="yearId"
         :selected-teaching-ids="selectedTeachingIds"
@@ -158,7 +167,9 @@ onMounted(async () => {
         @delete="handleTeachingDelete"
       />
       <TeachersListManager
+        v-if="yearId !== null"
         v-show="activeTab === 'teachers'"
+        :key="`enseignants-${yearId}`"
         class="min-h-[500px] h-[70vh]"
         :year-id="yearId"
         :selected-teacher-ids="selectedTeacherIds"
