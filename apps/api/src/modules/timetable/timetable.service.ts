@@ -13,6 +13,7 @@ import {
   type TimetableEntry,
   type UpdateTimetableEntry,
   type WaitingCounts,
+  type CourseType,
 } from '@unilim-edt/shared';
 import {
   type AvailabilityRule,
@@ -221,10 +222,23 @@ export class TimetableService {
   async create(weekId: number, input: CreateTimetableEntry): Promise<TimetableEntry> {
     await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
 
-    if (input.durationMinutes % SLOT_MINUTES) {
-      throw new BadRequestException(
-        `La durée du cours n'est pas un multiple de ${SLOT_MINUTES} minutes.`,
-      );
+    assertDurationOnGrid(input.durationMinutes);
+
+    assertAudienceMatchesType(input.courseType, input.groupId, input.subgroupId);
+    const { audience } = await this.resolveAudience(
+      input.promotionId,
+      input.groupId ?? null,
+      input.subgroupId ?? null,
+    );
+
+    const weekday = input.weekday ?? null;
+    const startTime = input.startTime == null ? null : fromTimeOfDay(input.startTime);
+
+    // Un cours posé directement dans la grille passe par les mêmes contrôles qu'un déplacement
+    if (weekday !== null && startTime !== null) {
+      const context = await this.newEntryPlacementContext(weekId, input, audience);
+      // Le corps d'un ajout ne porte pas de `force` : une règle qu'on pourrait passer outre refuse aussi
+      assertPlacementAllowed(context, weekday, startTime, { confirmable: false });
     }
 
     const row = await this.prisma.timetableEntry.create({
@@ -236,8 +250,8 @@ export class TimetableService {
         teachingId: input.teachingId,
         courseType: input.courseType,
         durationMinutes: input.durationMinutes,
-        weekday: input.weekday ?? null,
-        startTime: input.startTime == null ? null : fromTimeOfDay(input.startTime),
+        weekday: weekday,
+        startTime: startTime,
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
         isAutonomous: input.isAutonomous,
@@ -303,10 +317,8 @@ export class TimetableService {
     });
 
     // Vérifiée avant le placement : une durée invalide n'a pas à être évaluée
-    if (input.durationMinutes !== undefined && input.durationMinutes % SLOT_MINUTES) {
-      throw new BadRequestException(
-        `La durée du cours n'est pas un multiple de ${SLOT_MINUTES} minutes.`,
-      );
+    if (input.durationMinutes !== undefined) {
+      assertDurationOnGrid(input.durationMinutes);
     }
 
     const targetWeekday = 'weekday' in input ? input.weekday : existing.weekday;
@@ -322,9 +334,24 @@ export class TimetableService {
       throw new BadRequestException(LOCK_WITHOUT_PLACEMENT_MESSAGE);
     }
 
+    // Changer de public : le nouveau doit être de la même promotion que le cours
+    const changesAudience = 'groupId' in input || 'subgroupId' in input;
+    const newAudience = changesAudience
+      ? await this.resolveAudience(
+          existing.promotionId,
+          input.groupId ?? null,
+          input.subgroupId ?? null,
+        )
+      : undefined;
+    if (newAudience) {
+      assertAudienceMatchesType(existing.courseType, newAudience.groupId, newAudience.subgroupId);
+    }
+
     // Seul un changement qui touche au placement le revérifie : cocher « évaluation » sur un
-    // cours déjà posé ne doit pas être refusé (#304)
+    // cours déjà posé ne doit pas être refusé (#304). Un autre public peut avoir cours au même
+    // moment : il compte comme un changement de placement.
     const changesPlacement =
+      changesAudience ||
       'weekday' in input ||
       'startTime' in input ||
       input.durationMinutes !== undefined ||
@@ -338,26 +365,15 @@ export class TimetableService {
       targetStartTime !== null &&
       targetStartTime !== undefined
     ) {
-      const startMinutes = toMinutes(fromTimeOfDay(targetStartTime));
-      // La grille avance par demi-heure : un autre horaire n'y figure pas
-      if (startMinutes % SLOT_MINUTES) {
-        throw new BadRequestException("L'heure de début doit tomber sur l'heure ou la demi-heure.");
-      }
-
       // On évalue le créneau avec la durée, les enseignants et les salles demandés
-      const context = await this.loadPlacementContext(existing.weekId, id, input);
-      const violations = findViolations(context, targetWeekday, startMinutes);
-      const details = violations.map((violation) => ({
-        path: 'startTime',
-        message: violation.message,
-      }));
-      if (violations.some((violation) => !violation.forceable)) {
-        throw new BadRequestException({ message: 'Créneau refusé', details });
-      }
-      // Il ne reste que des règles qu'on peut passer outre : on demande confirmation.
-      if (violations.length > 0 && input.force !== true) {
-        throw new ConflictException({ message: PLACEMENT_CONFIRMATION_MESSAGE, details });
-      }
+      const context = await this.loadPlacementContext(existing.weekId, id, {
+        ...input,
+        audience: newAudience?.audience,
+      });
+      assertPlacementAllowed(context, targetWeekday, fromTimeOfDay(targetStartTime), {
+        confirmable: true,
+        force: input.force,
+      });
     }
 
     const data: Prisma.TimetableEntryUpdateInput = {};
@@ -391,6 +407,14 @@ export class TimetableService {
     }
     if (input.isReplaced !== undefined) {
       data.isReplaced = input.isReplaced;
+    }
+    if (newAudience) {
+      data.group = newAudience.groupId
+        ? { connect: { id: newAudience.groupId } }
+        : { disconnect: true };
+      data.subgroup = newAudience.subgroupId
+        ? { connect: { id: newAudience.subgroupId } }
+        : { disconnect: true };
     }
     if (input.roomIds !== undefined) {
       data.rooms = { deleteMany: {}, create: input.roomIds.map((roomId) => ({ roomId })) };
@@ -560,6 +584,50 @@ export class TimetableService {
       overrides.roomIds !== undefined
         ? await this.findRooms(overrides.roomIds)
         : targetEntry.rooms.map((link) => link.room);
+
+    return this.buildPlacementContext(
+      weekId,
+      {
+        audience: overrides.audience ?? audienceOf(targetEntry),
+        yearId: targetEntry.teaching.yearId,
+        teachers,
+        rooms,
+        duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
+      },
+      timetableId,
+    );
+  }
+
+  /** Contexte de placement d'un cours pas encore créé, décrit par le corps de la requête. */
+  private async newEntryPlacementContext(
+    weekId: number,
+    input: CreateTimetableEntry,
+    audience: EntryAudience,
+  ): Promise<PlacementContext> {
+    const teaching = await this.prisma.teaching.findUniqueOrThrow({
+      where: { id: input.teachingId },
+      select: { yearId: true },
+    });
+
+    return this.buildPlacementContext(weekId, {
+      audience,
+      yearId: teaching.yearId,
+      teachers: await this.findTeachers(input.teacherIds),
+      rooms: await this.findRooms(input.roomIds),
+      duration: input.durationMinutes,
+    });
+  }
+
+  /**
+   * Complète la description d'un cours avec les autres cours posés de la semaine et les
+   * indisponibilités utiles. `excludedId` écarte le cours lui-même quand il est déjà enregistré.
+   */
+  private async buildPlacementContext(
+    weekId: number,
+    target: PlacementTarget,
+    excludedId?: number,
+  ): Promise<PlacementContext> {
+    const { teachers, rooms } = target;
     const teacherIds = teachers.map((teacher) => teacher.id);
     const roomIds = rooms.map((room) => room.id);
 
@@ -567,7 +635,7 @@ export class TimetableService {
     const weekRows = await this.prisma.timetableEntry.findMany({
       where: {
         weekId,
-        id: { not: timetableId },
+        ...(excludedId !== undefined ? { id: { not: excludedId } } : {}),
         weekday: { not: null },
         startTime: { not: null },
       },
@@ -623,20 +691,70 @@ export class TimetableService {
         ? await this.prisma.roomAvailability.findMany({
             where: {
               roomId: { in: roomIds },
-              yearId: targetEntry.teaching.yearId,
+              yearId: target.yearId,
               OR: [{ weekId: null }, { weekId }],
             },
           })
         : [];
 
     return {
-      audience: audienceOf(targetEntry),
+      audience: target.audience,
       teachers,
       rooms,
-      duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
+      duration: target.duration,
       weekEntries,
       teacherAvailabilities,
       roomAvailabilities,
+    };
+  }
+
+  /**
+   * Nouveau public d'un cours : un groupe, un sous-groupe ou la promotion entière, à condition
+   * qu'il appartienne à la promotion du cours.
+   */
+  private async resolveAudience(
+    promotionId: number,
+    groupId: number | null,
+    subgroupId: number | null,
+  ): Promise<{ groupId: number | null; subgroupId: number | null; audience: EntryAudience }> {
+    if (subgroupId !== null) {
+      const subgroup = await this.prisma.subgroup.findUnique({
+        where: { id: subgroupId },
+        select: { groupId: true, group: { select: { promotionId: true } } },
+      });
+      if (!subgroup) {
+        throw new NotFoundException('Sous-groupe introuvable');
+      }
+      if (subgroup.group.promotionId !== promotionId) {
+        throw new BadRequestException('Ce sous-groupe n’appartient pas à la promotion du cours.');
+      }
+      return {
+        groupId: null,
+        subgroupId,
+        audience: { promotionId, groupId: subgroup.groupId, subgroupId, level: 'subgroup' },
+      };
+    }
+    if (groupId !== null) {
+      const group = await this.prisma.group.findUnique({
+        where: { id: groupId },
+        select: { promotionId: true },
+      });
+      if (!group) {
+        throw new NotFoundException('Groupe introuvable');
+      }
+      if (group.promotionId !== promotionId) {
+        throw new BadRequestException('Ce groupe n’appartient pas à la promotion du cours.');
+      }
+      return {
+        groupId,
+        subgroupId: null,
+        audience: { promotionId, groupId, subgroupId: null, level: 'group' },
+      };
+    }
+    return {
+      groupId: null,
+      subgroupId: null,
+      audience: { promotionId, groupId: null, subgroupId: null, level: 'promotion' },
     };
   }
 
@@ -671,6 +789,8 @@ interface PlacementOverrides {
   durationMinutes?: number;
   teacherIds?: number[];
   roomIds?: number[];
+  /** Nouveau public du cours, quand la modification en change. */
+  audience?: EntryAudience;
 }
 
 interface EntryAudience {
@@ -701,6 +821,81 @@ interface PlacementContext {
   roomAvailabilities: Array<
     AvailabilityRule & { roomId: number; weekday: Weekday; nature: string }
   >;
+}
+
+/** Cours à évaluer, enregistré ou pas encore créé. */
+type PlacementTarget = Pick<PlacementContext, 'audience' | 'teachers' | 'rooms' | 'duration'> & {
+  yearId: number;
+};
+
+/**
+ * Le type d'un cours fixe son public, comme pour un créneau prévisionnel : un CM vise la promotion,
+ * un TD un groupe, un TP un sous-groupe, une SAE n'importe lequel.
+ */
+function assertAudienceMatchesType(
+  courseType: CourseType,
+  groupId: number | null | undefined,
+  subgroupId: number | null | undefined,
+): void {
+  const hasGroup = groupId != null;
+  const hasSubgroup = subgroupId != null;
+
+  if (courseType === 'CM' && (hasGroup || hasSubgroup)) {
+    throw new BadRequestException(
+      'On ne peut pas attribuer un cours CM à un groupe ou à un sous-groupe.',
+    );
+  }
+  if (courseType === 'TD' && !hasGroup) {
+    throw new BadRequestException(
+      'On ne peut pas attribuer un cours TD à une promotion ou à un sous-groupe.',
+    );
+  }
+  if (courseType === 'TP' && !hasSubgroup) {
+    throw new BadRequestException(
+      'On ne peut pas attribuer un cours TP à une promotion ou à un groupe.',
+    );
+  }
+}
+
+/** Un cours dure par tranches de 30 min. */
+function assertDurationOnGrid(durationMinutes: number): void {
+  if (durationMinutes % SLOT_MINUTES) {
+    throw new BadRequestException(
+      `La durée du cours n'est pas un multiple de ${SLOT_MINUTES} minutes.`,
+    );
+  }
+}
+
+/**
+ * Refuse un créneau hors de la grille ou qui enfreint une règle, une phrase par règle dans `details`.
+ * Quand il ne reste que des règles qu'on peut passer outre (`forceable`) et que le cours peut être
+ * confirmé (`confirmable`), répond 409 pour demander confirmation, sauf si `force` est vrai.
+ */
+function assertPlacementAllowed(
+  context: PlacementContext,
+  weekday: Weekday,
+  startTime: Date,
+  options: { confirmable: boolean; force?: boolean },
+): void {
+  const startMinutes = toMinutes(startTime);
+  // La grille avance par demi-heure : un autre horaire n'y figure pas
+  if (startMinutes % SLOT_MINUTES) {
+    throw new BadRequestException("L'heure de début doit tomber sur l'heure ou la demi-heure.");
+  }
+  const violations = findViolations(context, weekday, startMinutes);
+  if (violations.length === 0) {
+    return;
+  }
+  const details = violations.map((violation) => ({
+    path: 'startTime',
+    message: violation.message,
+  }));
+  if (!options.confirmable || violations.some((violation) => !violation.forceable)) {
+    throw new BadRequestException({ message: 'Créneau refusé', details });
+  }
+  if (options.force !== true) {
+    throw new ConflictException({ message: PLACEMENT_CONFIRMATION_MESSAGE, details });
+  }
 }
 
 function audienceOf(entry: {

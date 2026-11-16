@@ -35,7 +35,7 @@ export function toAvailability(row: {
   return {
     id: row.id,
     weekId: row.weekId,
-    recurrent: row.recurrent,
+    recurrent: Boolean(row.recurrent) || row.weekId === null,
     seriesId: row.seriesId ?? null,
     kind: row.kind,
     nature: row.nature,

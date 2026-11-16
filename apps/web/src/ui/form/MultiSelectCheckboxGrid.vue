@@ -74,7 +74,7 @@ const handleChange = (itemId: number, event: Event) => {
         :value="item.id"
         :checked="isSelected(item.id)"
         :disabled="disabled"
-        class="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:opacity-60 disabled:cursor-not-allowed"
+        class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
         @change="(event) => handleChange(item.id, event)"
       />
       <span>{{ item.label }}</span>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
@@ -104,6 +104,11 @@ const loadTeachers = async () => {
 // État pour le popup d'édition d'enseignement
 
 const activeTab = ref<'teachings' | 'teachers' | 'rooms'>('teachings');
+const tabs = computed(() => [
+  { key: 'teachings' as const, label: `Enseignements (${teachings.value.length})` },
+  { key: 'teachers' as const, label: `Enseignants (${teachers.value.length})` },
+  { key: 'rooms' as const, label: 'Salles' },
+]);
 
 onMounted(async () => {
   try {
@@ -124,43 +129,22 @@ onMounted(async () => {
     <div class="flex flex-col gap-3 sm:gap-4 pb-8">
       <!-- Onglets responsive pour écrans < xl (14 pouces, tablettes, mobiles) -->
       <div
-        class="flex xl:hidden bg-white p-1 rounded-xl shadow-xs border border-slate-200 self-start gap-1 flex-wrap"
+        class="inline-flex xl:hidden self-start flex-wrap gap-0.5 rounded-ctl border border-slate-300 bg-white p-0.5"
+        role="group"
+        aria-label="Liste affichée"
       >
         <button
+          v-for="tab in tabs"
+          :key="tab.key"
           type="button"
-          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition"
-          :class="
-            activeTab === 'teachings'
-              ? 'bg-pink-100 text-pink-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          "
-          @click="activeTab = 'teachings'"
+          :aria-pressed="activeTab === tab.key"
+          :class="[
+            'rounded px-3 py-1.5 text-xs sm:text-sm font-semibold',
+            activeTab === tab.key ? 'bg-brand text-ink ring-1 ring-ink' : 'text-ink-muted',
+          ]"
+          @click="activeTab = tab.key"
         >
-          Enseignements ({{ teachings.length }})
-        </button>
-        <button
-          type="button"
-          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition"
-          :class="
-            activeTab === 'teachers'
-              ? 'bg-pink-100 text-pink-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          "
-          @click="activeTab = 'teachers'"
-        >
-          Enseignants ({{ teachers.length }})
-        </button>
-        <button
-          type="button"
-          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition"
-          :class="
-            activeTab === 'rooms'
-              ? 'bg-pink-100 text-pink-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          "
-          @click="activeTab = 'rooms'"
-        >
-          Salles
+          {{ tab.label }}
         </button>
       </div>
 

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { GENERATION_CONSTRAINTS } from '@unilim-edt/shared';
-import { buildConstraintMap, heavyConstraintsWarning } from './generationConstraints';
+import {
+  buildConstraintMap,
+  incompatibleConstraints,
+  withoutIncompatible,
+} from './generationConstraints';
 
 const catalogue = [
   { id: 'USE_CONSTRAINT_A', preference: false },
@@ -31,24 +35,50 @@ describe('buildConstraintMap', () => {
   });
 });
 
-describe('heavyConstraintsWarning', () => {
-  it('prévient quand les deux préférences « même salle » sont cochées', () => {
-    const warning = heavyConstraintsWarning([
-      'USE_PREF_TEACHER_SAME_ROOM',
+describe('incompatibleConstraints', () => {
+  it('grise « groupe » quand « enseignant » est cochée, en disant pourquoi', () => {
+    const reasons = incompatibleConstraints(['USE_PREF_TEACHER_SAME_ROOM']);
+    expect(Object.keys(reasons)).toEqual(['USE_PREF_GROUP_SAME_ROOM']);
+    expect(reasons.USE_PREF_GROUP_SAME_ROOM).toContain('Même salle pour un enseignant');
+    expect(reasons.USE_PREF_GROUP_SAME_ROOM).toContain('temps démesuré');
+  });
+
+  it('grise « enseignant » quand « groupe » est cochée', () => {
+    const reasons = incompatibleConstraints(new Set(['USE_PREF_GROUP_SAME_ROOM']));
+    expect(Object.keys(reasons)).toEqual(['USE_PREF_TEACHER_SAME_ROOM']);
+    expect(reasons.USE_PREF_TEACHER_SAME_ROOM).toContain('Même salle pour un groupe');
+  });
+
+  it('ne grise rien sans préférence incompatible cochée', () => {
+    expect(incompatibleConstraints([])).toEqual({});
+    expect(incompatibleConstraints(['USE_PREF_17_19H'])).toEqual({});
+  });
+});
+
+describe('withoutIncompatible', () => {
+  it('garde la première des deux « même salle » et écarte l’autre', () => {
+    expect(
+      withoutIncompatible([
+        'USE_PREF_17_19H',
+        'USE_PREF_TEACHER_SAME_ROOM',
+        'USE_PREF_GROUP_SAME_ROOM',
+      ]),
+    ).toEqual(['USE_PREF_17_19H', 'USE_PREF_TEACHER_SAME_ROOM']);
+  });
+
+  it('laisse intacte une liste sans incompatibilité', () => {
+    expect(withoutIncompatible(['USE_PREF_17_19H', 'USE_PREF_GROUP_SAME_ROOM'])).toEqual([
+      'USE_PREF_17_19H',
       'USE_PREF_GROUP_SAME_ROOM',
     ]);
-    expect(warning).toContain('Même salle pour un enseignant');
-    expect(warning).toContain('Même salle pour un groupe');
-    expect(warning).toContain('voire ne pas aboutir');
   });
+});
 
-  it('ne dit rien quand une seule des deux est cochée', () => {
-    expect(heavyConstraintsWarning(['USE_PREF_TEACHER_SAME_ROOM'])).toBeNull();
-    expect(heavyConstraintsWarning(['USE_PREF_GROUP_SAME_ROOM'])).toBeNull();
-  });
-
-  it('ne dit rien sans ces préférences', () => {
-    expect(heavyConstraintsWarning([])).toBeNull();
-    expect(heavyConstraintsWarning(new Set(['USE_PREF_17_19H']))).toBeNull();
+describe('catalogue partagé', () => {
+  it('ne propose pas par défaut les deux « même salle » ensemble', () => {
+    const defaults = GENERATION_CONSTRAINTS.filter((c) => c.preference && c.enabled).map(
+      (c) => c.id,
+    );
+    expect(withoutIncompatible(defaults)).toEqual(defaults);
   });
 });

@@ -16,6 +16,12 @@ Le solveur **n'est pas un service web** : aucune requête, aucun port exposé.
    `orchestration/`), écrit les cours placés (`writer.py`) et marque la demande `DONE` ou `FAILED`.
 3. L'écran relit la demande (`GET /generations/:id`) pour suivre l'avancement.
 
+L'écran de génération dépose une demande par promotion, **l'une après l'autre** dans l'ordre des
+promotions renvoyé par l'API (par nom : A1, A2, A3), et suit ensuite leur avancement en parallèle
+(`performGeneration`, `pages/TimetablePage.vue`). L'ordre compte : une promotion générée occupe des
+enseignants et des salles pour les suivantes (`repository.py`), la première a donc le plus de
+choix. Cet ordre n'est garanti qu'avec un seul worker, comme dans `docker-compose.yml`.
+
 Invariants :
 
 - Une demande porte sur **une semaine et une promotion** : le worker ne touche qu'aux cours de cette
@@ -29,7 +35,10 @@ Invariants :
 - Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
-  (`GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  (`TIMEOUT`, `INFEASIBLE`, `GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`,
+  `NOT_SCHEDULED`…) et une explication.
+  En cas de délai de calcul dépassé sans solution, les cours reçoivent le code explicite `TIMEOUT`
+  (au lieu d'être faussement présentés comme un conflit global).
   Quand l'enseignant d'un cours a plus d'heures à donner que son plafond hebdomadaire (15 h
   chercheur, 20 h vacataire, 35 h personnel), le code est `TEACHER_HOURS_LIMIT` et le motif nomme
   l'enseignant et son plafond (`orchestration/diagnostics.py`) ; sans cela le motif serait un
@@ -37,6 +46,23 @@ Invariants :
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
+- Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
+  `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
+  « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le
+  détail des pénalités par préférence active (`preference_scores`), restitués à l'écran dans un bilan dédié.
+- **Une génération qui échoue ne supprime rien** : si le solveur est absent, si le délai d'attente de
+  l'écran est dépassé, si une promotion échoue ou en cas d'erreur, l'écran relit l'emploi du temps
+  enregistré et affiche le motif (`showStoredTimetable` dans `TimetablePage.vue`). Une promotion qui
+  échoue n'emporte pas les autres. Il n'existe pas de route qui vide une semaine : ne pas en ajouter
+  pour « nettoyer » après un échec, elle effacerait aussi les autres promotions et les cours posés à la main.
+- **Les cours des autres promotions occupent leurs enseignants et leurs salles**
+  (`load_teacher_unavailabilities`, `load_room_unavailabilities`), sauf les cours non verrouillés
+  d'une promotion qui a une demande « à partir de zéro » en attente pour la même semaine
+  (`load_replaced_promotions`) : ils vont être effacés, ils ne bloquent pas les promotions générées
+  avant elle. Le worker ne prend une demande qu'une seconde après son dépôt (`CLAIM_DELAY_SECONDS`),
+  pour que toutes celles d'un même envoi soient arrivées. Un conflit reste possible dans deux cas
+  rares où la promotion remplacée garde ses anciens cours : elle n'a aucun créneau prévisionnel
+  cette semaine-là (ou aucune salle n'existe), ou le worker plante pendant l'écriture.
 
 ## Où est le code
 
@@ -45,7 +71,7 @@ Invariants :
 | Boucle du worker, lecture, écriture            | `solver/worker.py`, `repository.py`, `writer.py`                        |
 | Cœur OR-Tools, point d'entrée                  | `solver/generation.py` (`do_generation`)                                |
 | Étapes (variables, contraintes, préférences…)  | `solver/orchestration/`                                                 |
-| Optimisation et préférences (trous groupes)    | `solver/optimisation/`                                                  |
+| Optimisation (trous groupes, jours enseignant) | `solver/optimisation/`                                                  |
 | Objets manipulés                               | `solver/models/`                                                        |
 | Contraintes de salles (jumelage, optimisation) | `solver/salles/`                                                        |
 | Règles du planning (verrou, régularité)        | `solver/planning/`                                                      |
@@ -60,11 +86,16 @@ renommer demande de modifier `solver/`. Une contrainte (obligatoire) se distingu
 (souhaitable, pénalisée). Les règles « un cours à la fois par salle, par enseignant et par groupe »
 sont toujours appliquées et ne se désactivent pas.
 
-Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), **seules les
-préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
-sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). La fenêtre
-avertit quand « Même salle pour un enseignant » et « Même salle pour un groupe » sont cochées
-ensemble : la génération peut être bien plus longue, voire ne pas aboutir.
+Dans la fenêtre de génération (`apps/web/src/features/timetable/ConstraintsModal.vue`), on choisit
+d'abord **les promotions à générer**, toutes cochées à chaque ouverture, pour « Générer » comme pour
+« Régénérer » : seules les cochées reçoivent une demande, dans l'ordre de la liste
+(`promotionsToGenerate`, `generationPromotions.ts`), et les autres gardent leur emploi du temps.
+Ensuite, **seules les préférences se cochent** : les contraintes obligatoires (`preference: false`) n'y figurent pas et
+sont toujours envoyées activées (`buildConstraintMap`, `generationConstraints.ts`). Les deux
+préférences « Même salle pour un enseignant » et « Même salle pour un groupe » sont **incompatibles** :
+cocher l'une grise l'autre avec la raison (la génération avec les deux prend un temps démesuré, souvent
+sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`). Seule la fenêtre
+l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
 
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;

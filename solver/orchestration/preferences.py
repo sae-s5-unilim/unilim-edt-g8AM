@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, List
+from typing import Any, List, Optional, Set
 
 from models.cours import Cours
 from orchestration.grille import (
@@ -16,9 +16,23 @@ from orchestration.grille import (
 from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
-from salles.stabilite_enseignant import POIDS_CHANGEMENT_SALLE_ENSEIGNANT, ajouter_penalites_stabilite_enseignant
-from salles.stabilite_groupe import POIDS_CHANGEMENT_SALLE_GROUPE, ajouter_penalites_stabilite_groupe
-from optimisation.eviter_trous import POIDS_TROUS_GROUPE, ajouter_penalites_eviter_trous
+from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
+from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
+from salles.stabilite_enseignant import (
+    POIDS_CHANGEMENT_SALLE_ENSEIGNANT,
+    ajouter_penalites_stabilite_enseignant,
+    est_stabilite_active,
+)
+from salles.stabilite_groupe import (
+    POIDS_CHANGEMENT_SALLE_GROUPE,
+    ajouter_penalites_stabilite_groupe,
+    est_stabilite_groupe_active,
+)
+from optimisation.eviter_trous import (
+    POIDS_TROUS_GROUPE,
+    ajouter_penalites_eviter_trous,
+    est_eviter_trous_active,
+)
 ########################
 # Poids de chaque pénalité dans l'objectif. Négatif : la situation est récompensée.
 ########################
@@ -37,6 +51,10 @@ POIDS_INDISPO_SOUHAITEE = 50
 # place vide dans une salle ; elle départage deux placements équivalents, sans l'emporter sur
 # le jeudi après-midi libre (8) ou la fin de journée (100).
 POIDS_SEMAINE_PRECEDENTE = 1
+# Un cours placé en autonomie alors qu'il avait un enseignant : l'enseignant reste prioritaire, le
+# repli ne sert que s'il ne peut pas faire le cours. Plus lourd que toutes les préférences d'un
+# cours (sinon l'autonomie servirait à éviter un jeudi après-midi), bien moins qu'un cours non placé.
+POIDS_AUTONOMIE_DE_SECOURS = 500
 
 
 def collecter_penalites(
@@ -78,7 +96,11 @@ def cours_non_places(modele: ModeleEdt) -> List[Any]:
         if id_cours not in fixed_course_ids and vars_list
     ]
 
-def construire_objectif(modele: ModeleEdt, options: Options) -> None:
+def construire_objectif(
+    modele: ModeleEdt,
+    options: Options,
+    cm_futurs: Optional[Set[int]] = None,
+) -> None:
     print("Ajout des préférences...")
     if options.pref_courses_morning:
         print("- Favoriser les cours le matin")
@@ -98,10 +120,16 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         print("- Mêmes créneaux que la semaine précédente")
     if options.pref_eviter_trous:
         print("- Éviter les trous dans la journée pour les groupes")
+    if options.pref_cm_before_td_tp:
+        print("- Placer les CM avant les TD et TP d'une même ressource")
+    if options.pref_teacher_few_days:
+        print("- Regrouper les cours des enseignants sur peu de jours")
 
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
     ajouter_penalites_eviter_trous(modele, options)
+    ajouter_penalites_ordre_cm_td_tp(modele, options, cm_futurs)
+    ajouter_penalites_jours_presence(modele, options)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -115,6 +143,7 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_CHANGEMENT_SALLE_ENSEIGNANT * sum(p.changement_salle_enseignant)
         + POIDS_CHANGEMENT_SALLE_GROUPE * sum(p.changement_salle_groupe)
         + POIDS_TROUS_GROUPE * sum(p.trous_groupes)
+        + POIDS_ORDRE_CM_TD_TP * sum(p.cm_avant_td_tp)
         + POIDS_TARDIFS * sum(p.tardifs)
         + POIDS_DEBUT * sum(p.debut)
         + POIDS_TROUS * sum(p.trous)
@@ -122,4 +151,137 @@ def construire_objectif(modele: ModeleEdt, options: Options) -> None:
         + POIDS_CM_MATIN * sum(p.cm_matin)
         + POIDS_INDISPO_SOUHAITEE * sum(p.indispo_souhaitee)
         + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
+        + sum(p.jours_presence_enseignant)
+        + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
     )
+
+
+def calculer_scores_preferences(
+    modele: ModeleEdt,
+    solver: cp_model.CpSolver,
+    options: Options,
+) -> Dict[str, Dict[str, Any]]:
+    """Calcule pour chaque préférence active le score de pénalité et le nombre d'occurrences."""
+    p = modele.penalites
+    scores: Dict[str, Dict[str, Any]] = {}
+
+    def val_sum(var_list: List[Any]) -> int:
+        if not var_list:
+            return 0
+        total = 0
+        for v in var_list:
+            try:
+                total += int(solver.Value(v))
+            except Exception:
+                pass
+        return total
+
+    if options.pref_17_19h:
+        count = val_sum(p.tardifs)
+        scores["USE_PREF_17_19H"] = {
+            "name": "Éviter les cours tardifs (17h30-19h30)",
+            "score": count * POIDS_TARDIFS,
+            "count": count,
+            "unit": "créneau(x) tardif(s)",
+        }
+
+    if est_eviter_trous_active(options):
+        count = val_sum(p.trous_groupes)
+        scores["USE_PREF_EVITER_TROUS"] = {
+            "name": "Éviter les trous pour les groupes",
+            "score": count * POIDS_TROUS_GROUPE,
+            "count": count,
+            "unit": "créneau(x) de trou",
+        }
+
+    if est_stabilite_active(options):
+        count = val_sum(p.changement_salle_enseignant)
+        scores["USE_PREF_TEACHER_SAME_ROOM"] = {
+            "name": "Même salle pour un enseignant",
+            "score": count * POIDS_CHANGEMENT_SALLE_ENSEIGNANT,
+            "count": count,
+            "unit": "changement(s) de salle",
+        }
+
+    if est_stabilite_groupe_active(options):
+        count = val_sum(p.changement_salle_groupe)
+        scores["USE_PREF_GROUP_SAME_ROOM"] = {
+            "name": "Même salle pour un groupe",
+            "score": count * POIDS_CHANGEMENT_SALLE_GROUPE,
+            "count": count,
+            "unit": "changement(s) de salle",
+        }
+
+    if options.pref_thursday_afternoon:
+        count = val_sum(p.jeudi_aprem)
+        scores["USE_PREF_THURSDAY_AFTERNOON"] = {
+            "name": "Pas de cours le jeudi après-midi",
+            "score": count * POIDS_JEUDI_APREM,
+            "count": count,
+            "unit": "cours le jeudi après-midi",
+        }
+
+    if options.pref_cm_morning:
+        count = val_sum(p.cm_matin)
+        scores["USE_PREF_CM_MORNING"] = {
+            "name": "Favoriser les CM le matin",
+            "score": count * POIDS_CM_MATIN,
+            "count": count,
+            "unit": "CM l'après-midi",
+        }
+
+    if options.pref_courses_morning:
+        count = val_sum(p.debut)
+        scores["USE_PREF_COURSES_MORNING"] = {
+            "name": "Favoriser les cours le matin",
+            "score": count * POIDS_DEBUT,
+            "count": count,
+            "unit": "créneau(x) après-midi",
+        }
+
+    if options.pref_group_courses and p.trous:
+        count = val_sum(p.trous)
+        scores["USE_PREF_GROUP_COURSES"] = {
+            "name": "Grouper les cours d'une même journée",
+            "score": count * POIDS_TROUS,
+            "count": count,
+            "unit": "rupture(s) de cours",
+        }
+
+    if options.pref_same_as_previous_week and p.regularite:
+        count = val_sum(p.regularite)
+        scores["USE_PREF_SAME_AS_PREVIOUS_WEEK"] = {
+            "name": "Mêmes créneaux que semaine précédente",
+            "score": count * POIDS_SEMAINE_PRECEDENTE,
+            "count": count,
+            "unit": "différence(s)",
+        }
+
+    if options.pref_cm_before_td_tp:
+        count = val_sum(p.cm_avant_td_tp)
+        scores["USE_PREF_CM_BEFORE_TD_TP"] = {
+            "name": "CM avant TD et TP",
+            "score": count * POIDS_ORDRE_CM_TD_TP,
+            "count": count,
+            "unit": "inversion(s) CM / TD-TP",
+        }
+
+    if p.amphi:
+        count = val_sum(p.amphi)
+        scores["PREF_NON_AMPHI"] = {
+            "name": "Éviter l'amphithéâtre quand possible",
+            "score": count * POIDS_PREFERENCE_NON_AMPHI,
+            "count": count,
+            "unit": "cours en amphi",
+        }
+
+    if p.surplus_capacite:
+        score = val_sum(p.surplus_capacite)
+        scores["PREF_SURPLUS_SALLES"] = {
+            "name": "Optimisation des salles (places excédentaires)",
+            "score": score,
+            "count": score,
+            "unit": "sièges inutilisés",
+        }
+
+    return scores

@@ -9,6 +9,7 @@ import type {
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import Icon from '@/ui/Icon.vue';
 import { api, errorMessage } from '@/api/client';
+import { themeColors } from '@/css/theme';
 import { useYearsStore } from '@/stores/yearsStore';
 import { usePromotionService } from '@/services/groups/promotionService';
 import type { Promotion } from '@/types/models/groups';
@@ -205,6 +206,30 @@ async function toggleComputersRequirement(teaching: ApiTeaching, type: 'CM' | 'T
   }
 }
 
+// Autoriser ou non qu'un cours de cet enseignement ait lieu sans enseignant (SAÉ, Portfolio)
+async function toggleAutonomy(teaching: ApiTeaching) {
+  savingTeachingIds.value.add(teaching.id);
+  try {
+    const res = await api.patch<ApiTeaching>(`/teachings/${teaching.id}`, {
+      allowsAutonomy: !teaching.allowsAutonomy,
+    });
+
+    const index = teachings.value.findIndex((t) => t.id === teaching.id);
+    if (index !== -1) {
+      teachings.value[index] = res.data;
+    }
+
+    savedNoticeTeachingIds.value.add(teaching.id);
+    setTimeout(() => {
+      savedNoticeTeachingIds.value.delete(teaching.id);
+    }, 2000);
+  } catch (err) {
+    alert(`Erreur lors de la mise à jour de l’autonomie : ${errorMessage(err)}`);
+  } finally {
+    savingTeachingIds.value.delete(teaching.id);
+  }
+}
+
 // Libellé de période
 function getPeriodLabel(periodId: number | null): string {
   if (periodId === null) return 'Annuel';
@@ -219,10 +244,8 @@ function getPeriodLabel(periodId: number | null): string {
       <!-- En-tête de la page -->
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Affectations des Enseignements
-          </h1>
-          <p class="text-sm text-slate-500 mt-1">
+          <h1 class="page-title">Affectations des enseignements</h1>
+          <p class="text-sm text-ink-muted mt-1">
             Visualisation des enseignants et de leurs types d'intervention (CM, TD, TP) par
             ressource, extraits de l'emploi du temps prévisionnel.
           </p>
@@ -234,7 +257,8 @@ function getPeriodLabel(periodId: number | null): string {
             v-model="searchQuery"
             type="text"
             placeholder="Rechercher (code ou intitulé)..."
-            class="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+            aria-label="Rechercher un enseignement (code ou intitulé)"
+            class="w-full pl-10 pr-10 py-2 bg-white border border-slate-300 rounded-ctl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
           />
           <div
             class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400"
@@ -245,6 +269,7 @@ function getPeriodLabel(periodId: number | null): string {
             v-if="searchQuery"
             type="button"
             class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+            aria-label="Effacer la recherche"
             @click="searchQuery = ''"
           >
             <Icon name="X" :size="16" />
@@ -253,11 +278,11 @@ function getPeriodLabel(periodId: number | null): string {
       </div>
 
       <!-- Filtres : Promotions et Périodes -->
-      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col gap-4">
+      <div class="card p-4 flex flex-col gap-4">
         <!-- Onglets des promotions -->
         <div class="flex flex-col sm:flex-row sm:items-center gap-2">
           <span
-            class="text-xs font-semibold uppercase tracking-wider text-slate-400 sm:w-28 flex-shrink-0"
+            class="text-xs font-semibold uppercase tracking-wider text-ink-muted sm:w-28 flex-shrink-0"
           >
             Promotion :
           </span>
@@ -267,9 +292,10 @@ function getPeriodLabel(periodId: number | null): string {
               class="px-3.5 py-1.5 rounded-xl text-sm transition cursor-pointer"
               :class="
                 selectedPromotionId === 'all'
-                  ? 'bg-pink-100 text-pink-900 border border-pink-300 font-bold shadow-xs'
+                  ? 'bg-brand-tint text-ink border border-brand-line font-bold'
                   : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 font-medium'
               "
+              :aria-pressed="selectedPromotionId === 'all'"
               @click="selectedPromotionId = 'all'"
             >
               Toutes ({{ teachings.length }})
@@ -281,9 +307,10 @@ function getPeriodLabel(periodId: number | null): string {
               class="px-3.5 py-1.5 rounded-xl text-sm transition cursor-pointer"
               :class="
                 selectedPromotionId === promo.id
-                  ? 'bg-pink-100 text-pink-900 border border-pink-300 font-bold shadow-xs'
+                  ? 'bg-brand-tint text-ink border border-brand-line font-bold'
                   : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 font-medium'
               "
+              :aria-pressed="selectedPromotionId === promo.id"
               @click="selectedPromotionId = promo.id"
             >
               {{ promo.name }}
@@ -297,7 +324,7 @@ function getPeriodLabel(periodId: number | null): string {
           class="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-slate-100"
         >
           <span
-            class="text-xs font-semibold uppercase tracking-wider text-slate-400 sm:w-28 flex-shrink-0"
+            class="text-xs font-semibold uppercase tracking-wider text-ink-muted sm:w-28 flex-shrink-0"
           >
             Semestre :
           </span>
@@ -307,9 +334,10 @@ function getPeriodLabel(periodId: number | null): string {
               class="px-3 py-1 rounded-lg text-xs transition cursor-pointer"
               :class="
                 selectedPeriodId === 'all'
-                  ? 'bg-pink-100 text-pink-900 border border-pink-300 font-bold'
+                  ? 'bg-brand-tint text-ink border border-brand-line font-bold'
                   : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 font-medium'
               "
+              :aria-pressed="selectedPeriodId === 'all'"
               @click="selectedPeriodId = 'all'"
             >
               Tous
@@ -321,9 +349,10 @@ function getPeriodLabel(periodId: number | null): string {
               class="px-3 py-1 rounded-lg text-xs transition cursor-pointer"
               :class="
                 selectedPeriodId === period.id
-                  ? 'bg-pink-100 text-pink-900 border border-pink-300 font-bold'
+                  ? 'bg-brand-tint text-ink border border-brand-line font-bold'
                   : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 font-medium'
               "
+              :aria-pressed="selectedPeriodId === period.id"
               @click="selectedPeriodId = period.id"
             >
               {{ period.name }}
@@ -332,27 +361,26 @@ function getPeriodLabel(periodId: number | null): string {
         </div>
       </div>
 
+      <p v-if="!loading && !error" class="-mt-2 text-sm text-ink-muted" aria-live="polite">
+        {{ filteredTeachings.length }} enseignement{{ filteredTeachings.length > 1 ? 's' : '' }}
+      </p>
+
       <!-- État de chargement / Erreur -->
       <div v-if="loading" class="flex flex-col items-center justify-center py-16 gap-3">
         <div
-          class="w-10 h-10 border-4 border-slate-300 border-t-pink-500 rounded-full animate-spin"
+          class="w-10 h-10 border-4 border-slate-300 border-t-brand-ink rounded-full animate-spin"
         ></div>
         <p class="text-slate-500 text-sm">Chargement des enseignements et des affectations…</p>
       </div>
 
-      <div
-        v-else-if="error"
-        class="p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm flex items-center gap-3"
-      >
+      <div v-else-if="error" class="banner-error flex flex-wrap items-center gap-3" role="alert">
         <Icon name="AlertCircle" :size="20" class="flex-shrink-0" />
-        <span>{{ error }}</span>
+        <span class="flex-1">{{ error }}</span>
+        <button type="button" class="btn btn-sm" @click="loadData">Réessayer</button>
       </div>
 
       <!-- Aucun résultat -->
-      <div
-        v-else-if="filteredTeachings.length === 0"
-        class="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center flex flex-col items-center justify-center gap-3"
-      >
+      <div v-else-if="filteredTeachings.length === 0" class="state-empty p-12">
         <div
           class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center"
         >
@@ -369,7 +397,7 @@ function getPeriodLabel(periodId: number | null): string {
         <div
           v-for="teaching in filteredTeachings"
           :key="teaching.id"
-          class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:border-slate-300 transition-all flex flex-col justify-between overflow-hidden relative"
+          class="card hover:border-slate-300 transition-all flex flex-col justify-between overflow-hidden relative"
         >
           <!-- Indicateur de sauvegarde / succès -->
           <div
@@ -393,7 +421,7 @@ function getPeriodLabel(periodId: number | null): string {
           <div class="p-5 pb-3">
             <div class="flex items-start gap-3">
               <div class="flex-1 min-w-0 pr-24">
-                <h2 class="text-base font-bold text-slate-900 leading-snug line-clamp-2">
+                <h2 class="text-base font-bold text-ink leading-snug line-clamp-2">
                   {{ teaching.title }}
                 </h2>
                 <div class="flex items-center gap-2 mt-1.5 text-xs text-slate-500">
@@ -407,26 +435,14 @@ function getPeriodLabel(periodId: number | null): string {
 
             <!-- Volumes du Programme National (PN) selon la DA (CM=#ffff0c, TD=#ffbbb4, TP=#b4ffff) -->
             <div class="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
-              <span class="text-xs font-medium text-slate-400">Volumes PN :</span>
-              <span
-                v-if="teaching.cm.initial > 0"
-                class="px-2 py-0.5 text-xs font-semibold rounded-md border border-yellow-400 text-slate-900 shadow-2xs"
-                style="background-color: #ffff0c"
-              >
+              <span class="text-xs font-medium text-ink-muted">Volumes PN :</span>
+              <span v-if="teaching.cm.initial > 0" class="badge-course badge-course-cm">
                 CM : {{ teaching.cm.initial }}h
               </span>
-              <span
-                v-if="teaching.td.initial > 0"
-                class="px-2 py-0.5 text-xs font-semibold rounded-md border border-red-300 text-slate-900 shadow-2xs"
-                style="background-color: #ffbbb4"
-              >
+              <span v-if="teaching.td.initial > 0" class="badge-course badge-course-td">
                 TD : {{ teaching.td.initial }}h
               </span>
-              <span
-                v-if="teaching.tp.initial > 0"
-                class="px-2 py-0.5 text-xs font-semibold rounded-md border border-cyan-300 text-slate-900 shadow-2xs"
-                style="background-color: #b4ffff"
-              >
+              <span v-if="teaching.tp.initial > 0" class="badge-course badge-course-tp">
                 TP : {{ teaching.tp.initial }}h
               </span>
             </div>
@@ -447,9 +463,12 @@ function getPeriodLabel(periodId: number | null): string {
                   :class="
                     teaching.cmRequiresComputers
                       ? 'border-yellow-400 text-slate-800 shadow-xs'
-                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                      : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
                   "
-                  :style="teaching.cmRequiresComputers ? { backgroundColor: '#FFFF0C' } : {}"
+                  :style="
+                    teaching.cmRequiresComputers ? { backgroundColor: themeColors.course.cm } : {}
+                  "
+                  :aria-pressed="teaching.cmRequiresComputers"
                   :title="
                     teaching.cmRequiresComputers
                       ? 'Ordinateurs requis en CM (cliquer pour désactiver)'
@@ -472,9 +491,12 @@ function getPeriodLabel(periodId: number | null): string {
                   :class="
                     teaching.tdRequiresComputers
                       ? 'border-red-300 text-slate-800 shadow-xs'
-                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                      : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
                   "
-                  :style="teaching.tdRequiresComputers ? { backgroundColor: '#FFBBB4' } : {}"
+                  :style="
+                    teaching.tdRequiresComputers ? { backgroundColor: themeColors.course.td } : {}
+                  "
+                  :aria-pressed="teaching.tdRequiresComputers"
                   :title="
                     teaching.tdRequiresComputers
                       ? 'Ordinateurs requis en TD (cliquer pour désactiver)'
@@ -497,9 +519,12 @@ function getPeriodLabel(periodId: number | null): string {
                   :class="
                     teaching.tpRequiresComputers
                       ? 'border-cyan-300 text-slate-800 shadow-xs'
-                      : 'bg-gray-100 border-gray-200 text-gray-400 hover:bg-gray-200/70 hover:border-gray-300'
+                      : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
                   "
-                  :style="teaching.tpRequiresComputers ? { backgroundColor: '#B4FFFF' } : {}"
+                  :style="
+                    teaching.tpRequiresComputers ? { backgroundColor: themeColors.course.tp } : {}
+                  "
+                  :aria-pressed="teaching.tpRequiresComputers"
                   :title="
                     teaching.tpRequiresComputers
                       ? 'Ordinateurs requis en TP (cliquer pour désactiver)'
@@ -516,6 +541,38 @@ function getPeriodLabel(periodId: number | null): string {
                 </button>
               </div>
             </div>
+
+            <!-- Autonomie : un cours sans enseignant (ou dont l'enseignant a atteint ses heures)
+                 est placé quand même par la génération -->
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <Icon name="Users" :size="15" class="text-slate-400" />
+                <span>Peut avoir lieu en autonomie :</span>
+              </div>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer select-none"
+                :class="
+                  teaching.allowsAutonomy
+                    ? 'bg-emerald-100 border-emerald-300 text-emerald-800 shadow-xs'
+                    : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200/70 hover:border-gray-300'
+                "
+                :title="
+                  teaching.allowsAutonomy
+                    ? 'Sans enseignant disponible, la génération place le cours en autonomie (cliquer pour désactiver)'
+                    : 'Un cours sans enseignant reste en attente (cliquer pour autoriser l’autonomie)'
+                "
+                :aria-pressed="teaching.allowsAutonomy"
+                @click="toggleAutonomy(teaching)"
+              >
+                <Icon
+                  :name="teaching.allowsAutonomy ? 'Check' : 'X'"
+                  :size="11"
+                  :stroke-width="2.5"
+                />
+                <span>{{ teaching.allowsAutonomy ? 'Oui' : 'Non' }}</span>
+              </button>
+            </div>
           </div>
 
           <!-- Section Enseignants associés issus du prévisionnel -->
@@ -531,7 +588,7 @@ function getPeriodLabel(periodId: number | null): string {
             <!-- Si aucun enseignant -->
             <div
               v-if="getTeachersForTeaching(teaching.id).length === 0"
-              class="py-4 text-center text-xs text-slate-400 italic bg-white/70 rounded-xl border border-dashed border-slate-200"
+              class="py-4 text-center text-xs text-ink-muted italic bg-white/70 rounded-ctl border border-dashed border-slate-200"
             >
               Aucun enseignant associé dans l'emploi du temps prévisionnel.
             </div>
@@ -541,7 +598,7 @@ function getPeriodLabel(periodId: number | null): string {
               <div
                 v-for="entry in getTeachersForTeaching(teaching.id)"
                 :key="entry.teacher.id"
-                class="bg-white rounded-xl p-3 border border-slate-200 shadow-xs flex items-center justify-between gap-3"
+                class="bg-white rounded-ctl p-3 border border-slate-200 flex items-center justify-between gap-3"
               >
                 <!-- Infos prof -->
                 <div class="flex items-center gap-2.5 min-w-0">
@@ -561,31 +618,28 @@ function getPeriodLabel(periodId: number | null): string {
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span
                     v-if="entry.types.has('CM')"
-                    class="px-2.5 py-1 text-xs font-bold rounded-lg border border-yellow-400 text-slate-900 shadow-2xs select-none"
-                    style="background-color: #ffff0c"
+                    class="badge-course badge-course-cm select-none"
                     title="Cours Magistral (CM)"
                   >
                     CM
                   </span>
                   <span
                     v-if="entry.types.has('TD')"
-                    class="px-2.5 py-1 text-xs font-bold rounded-lg border border-red-300 text-slate-900 shadow-2xs select-none"
-                    style="background-color: #ffbbb4"
+                    class="badge-course badge-course-td select-none"
                     title="Travaux Dirigés (TD)"
                   >
                     TD
                   </span>
                   <span
                     v-if="entry.types.has('TP')"
-                    class="px-2.5 py-1 text-xs font-bold rounded-lg border border-cyan-300 text-slate-900 shadow-2xs select-none"
-                    style="background-color: #b4ffff"
+                    class="badge-course badge-course-tp select-none"
                     title="Travaux Pratiques (TP)"
                   >
                     TP
                   </span>
                   <span
                     v-if="entry.types.size === 0"
-                    class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 border border-slate-200 text-slate-400 italic"
+                    class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 border border-slate-200 text-ink-muted italic"
                   >
                     Non renseigné
                   </span>

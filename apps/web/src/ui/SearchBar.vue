@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Icon from '@/ui/Icon.vue';
 import IconButton from '@/ui/IconButton.vue';
+import { themeColors } from '@/css/theme';
 
 /**
  * @component SearchBar
@@ -44,37 +45,47 @@ const emit = defineEmits(['importClick', 'addClick', 'input']);
 <template>
   <div
     v-if="!small"
-    class="search-bar flex items-center gap-2 border border-black rounded-2xl p-1 pl-5 bg-gray-100 shadow-lg"
+    class="search-bar flex items-center gap-2 border border-slate-300 rounded-ctl p-1 pl-3 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/30"
   >
-    <Icon name="Search" :stroke-width="2" />
+    <Icon name="Search" :stroke-width="2" color="#64748b" :size="20" />
     <input
-      class="border-none focus:ring-0 w-full bg-transparent"
+      class="border-none focus:ring-0 w-full bg-transparent text-sm"
       type="text"
+      :aria-label="placeholder"
       :placeholder="placeholder"
       @input="emit('input', $event)"
     />
     <IconButton
       v-if="hasImport"
       icon-class="Import"
-      bg-color="#E8DEF8"
+      :bg-color="themeColors.edit.DEFAULT"
+      aria-label="Importer"
+      title="Importer"
+      small
+      :icon-size="16"
       @click="emit('importClick')"
     />
     <IconButton
       v-if="hasAdd"
       :disabled="!canAdd"
       icon-class="Plus"
-      bg-color="#FFD8E4"
+      :bg-color="themeColors.brand.DEFAULT"
+      aria-label="Ajouter"
+      title="Ajouter"
+      small
+      :icon-size="16"
       @click="emit('addClick')"
     />
   </div>
   <div
     v-else
-    class="search-bar small flex items-center gap-1 border border-black rounded-2xl p-1 pl-2 bg-gray-100 shadow-lg"
+    class="search-bar small flex items-center gap-1 border border-slate-300 rounded-ctl p-1 pl-2 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/30"
   >
-    <Icon name="Search" :stroke-width="2" />
+    <Icon name="Search" :stroke-width="2" color="#64748b" :size="20" />
     <input
-      class="border-none focus:ring-0 w-full bg-transparent py-0"
+      class="border-none focus:ring-0 w-full bg-transparent py-0 text-sm"
       type="text"
+      :aria-label="placeholder"
       :placeholder="placeholder"
       @input="emit('input', $event)"
     />

@@ -5,3 +5,72 @@
 body {
   margin: 0 !important;
 }
+
+/* Styles communs de la maquette. Couleurs : src/css/theme.ts. */
+@layer components {
+  /* Boutons : 36 px de haut, un rôle par couleur. */
+  .btn {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-ink bg-brand text-ink hover:bg-brand-hover;
+  }
+  .btn-edit {
+    @apply border-edit-line bg-edit text-ink hover:bg-edit-hover;
+  }
+  .btn-success {
+    @apply border-success-line bg-success text-ink hover:bg-success-hover;
+  }
+  .btn-danger {
+    @apply border-danger-hover bg-danger text-white hover:bg-danger-hover;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-ink-muted hover:bg-slate-200;
+  }
+  .btn-sm {
+    @apply h-[30px] px-2.5 text-xs;
+  }
+  .btn-icon {
+    @apply w-9 px-0;
+  }
+  /* Fermer une fenêtre : carré rouge, comme dans l'application. */
+  .btn-close {
+    @apply h-8 w-8 border-danger bg-danger px-0 text-white hover:bg-danger-hover;
+  }
+
+  /* Cartes et en-tête de page. */
+  .card {
+    @apply rounded-card border border-slate-200 bg-white shadow-card;
+  }
+  .page-head {
+    @apply flex flex-wrap items-center justify-between gap-3;
+  }
+  .page-title {
+    @apply text-xl font-bold text-ink;
+  }
+
+  /* États d'un écran : vide, erreur. */
+  .state-empty {
+    @apply flex flex-col items-center gap-2 rounded-card border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-ink-muted;
+  }
+  .banner-error {
+    @apply rounded-ctl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700;
+  }
+
+  /* Pastille de type de cours : la couleur et l'étiquette, jamais la couleur seule. */
+  .badge-course {
+    @apply inline-flex items-center rounded border-l-[3px] px-1.5 py-0.5 text-xs font-semibold text-ink;
+  }
+  .badge-course-cm {
+    @apply border-course-cm-bar bg-course-cm;
+  }
+  .badge-course-td {
+    @apply border-course-td-bar bg-course-td;
+  }
+  .badge-course-tp {
+    @apply border-course-tp-bar bg-course-tp;
+  }
+  .badge-course-sae {
+    @apply border-course-sae-bar bg-course-sae;
+  }
+}

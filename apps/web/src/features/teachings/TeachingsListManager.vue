@@ -10,6 +10,7 @@ import { useTeachingService } from '@/services/teachingService';
 import { Period } from '@/types/models/periods';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import { usePeriodService } from '@/services/periodsService';
+import { teachingListDetail } from '@/features/teachings/teachingListDetail';
 
 const labelsStore = useLabelsStore();
 
@@ -33,6 +34,10 @@ const teachingService = useTeachingService();
 const periodsService = usePeriodService();
 
 const teachings = ref<Teaching[]>([]);
+/** Volumes CM, TD, TP sous chaque intitulé (maquette). */
+const teachingItems = computed(() =>
+  teachings.value.map((teaching) => ({ ...teaching, detail: teachingListDetail(teaching) })),
+);
 const periods = ref<Period[]>([]);
 
 const isAddTeachingPopupVisible = ref<boolean>(false);
@@ -106,7 +111,7 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
       has-add
       can-add
       :periods="periods"
-      :items="teachings"
+      :items="teachingItems"
       :selected-items-id="selectedTeachingIds"
       @add="showAddTeachingPopup"
       @edit="handleEdit"

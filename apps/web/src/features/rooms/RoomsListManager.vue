@@ -8,6 +8,7 @@ import AddRoomPopup from '@/features/rooms/AddRoomPopup.vue';
 import EditRoomPopup from '@/features/rooms/EditRoomPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
+import { roomListDetail } from '@/features/rooms/roomListDetail';
 
 defineProps<{
   selectedRoomIds: number[];
@@ -30,6 +31,10 @@ const roomToDeleteId = ref<number | undefined>();
 const errorMessage = ref<string | undefined>();
 
 const title = computed(() => labelsStore.getLabel('Salles') ?? 'Salles');
+/** Places et postes sous chaque salle (maquette). */
+const roomItems = computed(() =>
+  rooms.value.map((room) => ({ ...room, detail: roomListDetail(room) })),
+);
 
 const fetchRooms = () => {
   roomService
@@ -95,7 +100,7 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
       :title="title"
       has-add
       can-add
-      :items="rooms"
+      :items="roomItems"
       :selected-items-id="selectedRoomIds"
       @add="showAddRoomPopup"
       @edit="showEditRoomPopup"

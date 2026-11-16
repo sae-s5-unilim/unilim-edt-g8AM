@@ -55,7 +55,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET, POST          | `/years/:yearId/teachers`                         | fait | Un enseignant = un compte + une année                       |
 | GET                | `/years/:yearId/teachers/user/:userId`            | fait | Enseignant lié à un compte sur une année                    |
 | GET                | `/years/:yearId/teachers/:teacherId/active-weeks` | fait | Identifiants des semaines où l'enseignant a des cours posés |
-| GET, DELETE        | `/teachers/:id`                                   | fait |                                                             |
+| GET, PATCH, DELETE | `/teachers/:id`                                   | fait |                                                             |
 | GET, PUT           | `/teachers/:id/teachings`                         | fait | Enseignements rattachés par type et heures                  |
 | GET, POST          | `/teachers/:id/availabilities`                    | fait |                                                             |
 | DELETE             | `/teacher-availabilities/:id`                     | fait |                                                             |
@@ -68,24 +68,25 @@ faux tant que le compte n'a que son mot de passe provisoire.
 
 ## Axe « Calendrier et EDT »
 
-| Méthode       | Adresse                                                         | État | Rôle de la route                                                                   |
-| ------------- | --------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------- |
-| GET           | `/weeks/:weekId/slots`                                          | fait | Créneaux prévisionnels d'une semaine                                               |
-| GET           | `/teachings/:id/planning`                                       | fait | Prévisionnel d'un enseignement, semaine par semaine                                |
-| POST          | `/slots`                                                        | fait | Ajoute un créneau prévisionnel                                                     |
-| PATCH, DELETE | `/slots/:id`                                                    | fait |                                                                                    |
-| POST          | `/slots/check-availability`                                     | fait | Vérifie qu'un créneau peut être ajouté                                             |
-| GET           | `/weeks/:weekId/available-teachers`                             | fait | Enseignants disponibles une semaine                                                |
-| GET           | `/teachers/:id/service`                                         | fait | Service d'un enseignant (heures par type)                                          |
-| GET           | `/timetable-entries` (`?weekId=` + un public, ou `?teacherId=`) | fait | Cours placés d'une semaine, ou d'un enseignant                                     |
-| GET           | `/timetable-entries/:id`                                        | fait |                                                                                    |
-| POST          | `/weeks/:weekId/timetable-entries`                              | fait | Ajoute un cours à la main                                                          |
-| PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille ou retire un cours ; un refus liste ses raisons dans `details` |
-| POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée              |
-| GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                   |
-| GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                       |
-| GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                        |
-| GET           | `/weeks/:weekId/waiting-counts`                                 | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                      |
+| Méthode       | Adresse                                                         | État | Rôle de la route                                                                                                                                        |
+| ------------- | --------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET           | `/weeks/:weekId/slots`                                          | fait | Créneaux prévisionnels d'une semaine                                                                                                                    |
+| GET           | `/teachings/:id/planning`                                       | fait | Prévisionnel d'un enseignement, semaine par semaine                                                                                                     |
+| POST          | `/slots`                                                        | fait | Ajoute un créneau prévisionnel                                                                                                                          |
+| PATCH, DELETE | `/slots/:id`                                                    | fait |                                                                                                                                                         |
+| POST          | `/slots/check-availability`                                     | fait | Vérifie qu'un créneau peut être ajouté                                                                                                                  |
+| GET           | `/weeks/:weekId/available-teachers`                             | fait | Enseignants disponibles une semaine                                                                                                                     |
+| GET           | `/teachers/:id/service`                                         | fait | Service d'un enseignant (heures par type)                                                                                                               |
+| GET           | `/timetable-entries` (`?weekId=` + un public, ou `?teacherId=`) | fait | Cours placés d'une semaine, ou d'un enseignant                                                                                                          |
+| GET           | `/timetable-entries/:id`                                        | fait |                                                                                                                                                         |
+| POST          | `/weeks/:weekId/timetable-entries`                              | fait | Ajoute un cours à la main ; posé, il passe les contrôles de placement (`details`)                                                                       |
+| PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille, change le public (`groupId` / `subgroupId`, selon le type du cours) ou retire un cours ; un refus liste ses raisons dans `details` |
+| POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée                                                                                   |
+| GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                                                                                        |
+| GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                                                                                            |
+| GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                                                                                             |
+| GET           | `/years/:yearId/service` (`?teachingId=`)                       | fait | Service par ressource et par semaine ; un lecteur enseignant n'a que le sien                                                                            |
+| GET           | `/weeks/:weekId/waiting-counts`                                 | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                                                                                           |
 
 Le public de `/timetable-entries` est obligatoire et unique : `promotionId`, `groupId` ou
 `subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion ; demander un

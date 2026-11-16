@@ -8,7 +8,8 @@ const handleClick = (event: MouseEvent) => {
 </script>
 
 <template>
-  <button class="px-4 py-2 rounded-lg" :type="props.type ?? 'button'" @click="handleClick">
+  <!-- Forme commune de la maquette (.btn). La couleur passée par la page (bg-…) l'emporte. -->
+  <button class="btn" :type="props.type ?? 'button'" @click="handleClick">
     <slot />
   </button>
 </template>

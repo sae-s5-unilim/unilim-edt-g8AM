@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-22 (`main` à c43a62e). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -31,6 +31,86 @@ deuxième domaine s'en sert.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
+
+## Page Service
+
+`pages/ServicePage.vue` (#385), avec `features/service/serviceRows.ts` (filtre, tri, totaux, code
+court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
+écritures sur les cours placés et les enseignants vident le cache de cette route, qui n'est de toute
+façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
+gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
+`features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
+par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
+le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
+des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
+Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
+d'un enseignant garde toujours tout son service (réponse sans filtre).
+Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
+enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui interroge
+`/years/:yearId/teachers/user/:userId`) ; un lecteur qui n'est pas enseignant ne la voit pas, et
+l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
+détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
+`docs/axes/calendrier-edt.md`.
+
+## Thème de la maquette (refonte #401)
+
+La refonte du front suit la maquette du groupe, lot par lot (sous-issues de #401), pour éviter les
+conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer à l'écran :
+
+- `src/css/theme.ts` : couleurs nommées, toutes reprises de l'application. `brand` (rose du bouton
+  principal, `brand-ink` pour du texte rose), `edit` (violet), `success` (vert, **texte foncé**),
+  `danger` (rouge, texte blanc), `course-cm|td|tp|sae` (et `-bar`), `ink` (texte). Rayons `ctl` et
+  `card`, ombres `card` et `pop`. `theme.spec.ts` vérifie les contrastes (WCAG AA).
+- `tailwind.config.js` les expose : `bg-brand`, `text-brand-ink`, `rounded-card`, `shadow-pop`…
+- `css/app.css` (`@layer components`) : `.btn` + `.btn-primary|edit|success|danger|ghost`,
+  `.btn-sm`, `.btn-icon`, `.btn-close`, `.card`, `.page-head`, `.page-title`, `.state-empty`,
+  `.banner-error`, `.badge-course` + `.badge-course-cm|td|tp|sae`. Tailwind ne les met dans le CSS
+  que lorsqu'une page s'en sert.
+- Lot 1 (#403) : les composants de `ui/` utilisent ce thème (fenêtres, boutons, champs, recherche,
+  filtre, listes) avec les mêmes propriétés et événements. Les fenêtres (`Popup`,
+  `PopupComponent`) sont des `role="dialog"` reliées à leur titre ; **Échap ferme la fenêtre du
+  dessus seulement** (`ui/popup/dialogStack.ts`), en émettant le même `close` que la croix.
+  `FormButton` a la forme `.btn` ; la couleur passée par la page (`bg-…`) reste prioritaire.
+  `ui/navigation/` n'est pas touché : il relève de la coque (#405).
+- Lot 2 (#404), une PR par écran : Connexion et mot de passe personnel partagent
+  `features/auth/AuthLayout.vue` (logo, carte, pied de page).
+- Lot 2 (#404), Statistiques : `features/stats/StatsChartCard.vue` (graphique ou tableau,
+  même contenu) et `statsRows.ts` (palette pastel, indicateurs calculés sur la réponse de l'API, sans
+  requête en plus). Les appels et l'export CSV ne changent pas.
+- Lot 2 (#404), Groupes : le guide d'ajout se masque ; le choix est gardé dans le navigateur
+  (`localStorage`, clé `edt_groupes_guide_masque`, lecture protégée si le stockage est indisponible).
+- Lot 2 (#404), Enseignants/Enseignements : un élément de liste peut porter une ligne `detail`
+  (champ facultatif de `Item`, affiché par `SelectionnableButton`). Les listes la remplissent avec
+  `teacherListDetail` (acronyme · statut), `roomListDetail` (places · postes) et `teachingListDetail`
+  (volumes CM · TD · TP de la formation initiale).
+- Lot 2 (#404), Affectations : compteur de résultats, « Réessayer » en cas d'erreur, pastilles
+  `.badge-course-*`, bascules PC et autonomie avec `aria-pressed` (elles enregistrent tout de suite).
+- Lot 2 (#404), Utilisateurs : recherche, filtre de rôle et « Sans mot de passe (n) »
+  (`features/users/userFilters.ts`, affichage seulement) ; pastille « Mot de passe à définir » ;
+  actions en icônes pastel avec un nom accessible (cadenas pour le mot de passe).
+- **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
+  cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
+
+### Bilan après les lots 0 à 2 (#401)
+
+- Les listes (`ui/list`) et la recherche (`ui/SearchBar.vue`) sont compactes comme la maquette : lignes plus basses,
+  boutons d'action et « + » de 32 px (`IconButton` en `small`).
+- Reste à faire : le calendrier et l'EDT (#406, #407).
+
+### Coque et navigation (#405)
+
+Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant de bureau sont remplacés.
+
+- **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 88 px à gauche (liens clavier, `aria-current` sur
+  la section ouverte, « Déconnexion » en bas). `MainLayout` lui passe la même liste filtrée par rôle qu'avant.
+- **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`.
+- **En-tête des sections** (`AdminLayout`) : titre de la section (`h1.page-title`, libellé du menu), sélecteur
+  d'année et actions (« + », import CSV) à droite, puis les sous-pages en onglets soulignés
+  (`ui/navigation/SectionTabs.vue`, liens avec `aria-current`, défilement horizontal sur petit écran). Les pages
+  des Configurations ont leur propre titre : pas de titre de section pour elles. Les lecteurs n'ont ni onglets ni
+  actions, comme avant.
+- `ui/Filter.vue` (année, période, semaine de l'EDT) est un sélecteur discret : bordure grise, chevrons neutres,
+  36 px de haut, `label` facultatif pour nommer le groupe.
 
 ## Lancer
 

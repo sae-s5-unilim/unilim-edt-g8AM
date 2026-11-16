@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-22 (`main` à 173bc60). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -21,8 +21,8 @@
 ## Où est le code
 
 - API : `apps/api/src/modules/{calendar,timetable,stats}`. Routes : `docs/api.md`, section
-  « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats}.ts`.
-- Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`.
+  « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats,service}.ts`.
+- Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
 
@@ -39,10 +39,24 @@
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
-  les enseignants ou les salles, **avec les valeurs envoyées** et non celles en base. Une modification
+  les enseignants, les salles ou le public, **avec les valeurs envoyées** et non celles en base.
+  Le public se change en envoyant `groupId` et `subgroupId` (un seul des deux, ou les deux à `null`
+  pour la promotion entière) ; il doit être de la promotion du cours, qui ne change pas, et convenir à
+  son type (voir plus bas). Une modification
   qui n'y touche pas (cocher « évaluation ») n'est pas revérifiée. Un refus répond 400 avec une phrase
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
+- `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
+  quand le cours est créé directement dans la grille, avec les enseignants et salles envoyés ; un
+  cours créé en attente n'est pas vérifié. Le corps d'un ajout n'a pas de `force` : une règle qu'on
+  peut passer outre (indisponibilité d'un enseignant) refuse donc le cours (400), au lieu de demander
+  confirmation (409) comme `PATCH`.
+- Le type d'un cours fixe son public, comme pour un créneau prévisionnel : un CM vise toute la
+  promotion, un TD un groupe, un TP un sous-groupe, une SAE n'importe quel public. La règle
+  s'applique à l'ajout et au changement de public d'un cours (`assertAudienceMatchesType`), et le
+  groupe ou le sous-groupe doit appartenir à la promotion du cours (`resolveAudience`). L'API refuse
+  le reste en 400 ; les fenêtres d'ajout (`AddSlotPopup.vue`) et de modification
+  (`EditCalendarPopup.vue`) ne proposent que les publics permis par le type.
 - Seules les indisponibilités `STRICT` bloquent un placement ; les `FLEXIBLE` sont des souhaits.
 - Dupliquer un cours (`POST /timetable-entries/:id/duplicate`, EDT seulement) crée une copie dans
   la même semaine, **en attente** et **non verrouillée**, avec le même public, les mêmes salles et
@@ -55,8 +69,19 @@
   `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).
   Les grilles laissent déposer un cours sur une case `forceable` de `placement-options`. Toutes les
   autres règles (ouverture, pause, chevauchements, salle indisponible) restent des refus.
-- Les heures dues et l'export des heures enseignants se calculent en **équivalent TD**
-  (`/years/:yearId/teacher-hours`, réservé à `ADMIN` et `SUPERVISOR`).
+- `/years/:yearId/teacher-hours` (réservé à `ADMIN` et `SUPERVISOR`) rend les cours bruts ; c'est
+  le front (`pages/statsExport.ts`) qui les additionne pour l'export CSV des heures dues.
+- **Service des enseignants** (`GET /years/:yearId/service`, #384) : `ADMIN` et `SUPERVISOR` voient tout
+  le monde (`scope: 'all'`) ; un `VIEWER` enseignant de l'année ne reçoit que lui-même (`scope: 'self'`),
+  un `VIEWER` qui ne l'est pas reçoit 403 (#389). Réponse jamais gardée par le navigateur (`/service`
+  dans `common/http/cache-control.interceptor.ts`), puisqu'elle dépend de la personne connectée. Calcul
+  dans `stats/year-service.ts` (fonction pure, testée). Seuls les cours **placés** comptent (un cours
+  en attente n'a pas de jour) ; un cours sans enseignant à lui prend ceux de son créneau et le
+  remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD et service
+  dû par statut : constantes `SERVICE_EQUIVALENCE` et `SERVICE_DUE_BY_STATUS` de
+  `packages/shared/src/service.ts`, règle validée par l'équipe (#383) : CM × 1,5, TD × 1, TP et
+  SAÉ × 2/3 ; dû **par statut** (poste 384 h, chercheur 192 h, intervenant et autre : aucun).
+  L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la

@@ -9,6 +9,7 @@ import EditTeacherPopup from '@/features/teachers/EditTeacherPopup.vue';
 import AddTeacherPopup from '@/features/teachers/AddTeacherPopup.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
+import { teacherListDetail } from '@/features/teachers/teacherListDetail';
 
 const labelsStore = useLabelsStore();
 
@@ -55,6 +56,10 @@ onMounted(() => {
 const title = computed(() => {
   return labelsStore.getLabel('Enseignants');
 });
+/** Acronyme et statut sous chaque nom (maquette). */
+const teacherItems = computed(() =>
+  teachers.value?.map((teacher) => ({ ...teacher, detail: teacherListDetail(teacher) })),
+);
 
 const handleSelect = (teacher: Teacher) => {
   emit('select', teacher);
@@ -96,7 +101,7 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
   <div class="teachers-list-manager h-full w-full">
     <ListManager
       :title="title"
-      :items="teachers"
+      :items="teacherItems"
       :selected-items-id="selectedTeacherIds"
       @select="handleSelect"
       @edit="showEditTeacherPopup"

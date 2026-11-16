@@ -156,6 +156,13 @@ export const updateTimetableEntrySchema = z
     roomIds: z.array(idSchema).optional(),
     teacherIds: z.array(idSchema).optional(),
     /**
+     * Public du cours, dans sa promotion. Pour le changer, envoyer les deux champs :
+     * `groupId` pour un groupe, `subgroupId` pour un sous-groupe, les deux à `null` pour la
+     * promotion entière. Un seul des deux peut être renseigné. La promotion ne change pas.
+     */
+    groupId: idSchema.nullable().optional(),
+    subgroupId: idSchema.nullable().optional(),
+    /**
      * Confirme un placement qui n'enfreint que des règles qu'on peut passer outre (un enseignant
      * indisponible). Sans lui, l'API répond 409 avec ces règles pour demander confirmation.
      */
@@ -168,6 +175,10 @@ export const updateTimetableEntrySchema = z
       placementIsConsistent(value as { weekday?: Weekday | null; startTime?: TimeOfDay | null }),
     { message: PLACEMENT_MESSAGE, path: ['startTime'] },
   )
+  .refine((value) => value.groupId == null || value.subgroupId == null, {
+    message: 'Un cours vise un groupe ou un sous-groupe, pas les deux.',
+    path: ['subgroupId'],
+  })
   .refine((value) => !(value.isEvaluation && value.isAutonomous), {
     message: 'Un cours en autonomie ne peut pas être une évaluation.',
     path: ['isAutonomous'],

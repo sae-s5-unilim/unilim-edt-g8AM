@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import { heavyConstraintsWarning } from './generationConstraints';
+import { incompatibleConstraints, withoutIncompatible } from './generationConstraints';
 
 interface Constraint {
   id: string;
@@ -14,6 +14,8 @@ interface Constraint {
 
 const props = defineProps<{
   show: boolean;
+  /** Promotions de l'année : on choisit celles à générer, toutes cochées à l'ouverture. */
+  promotions: readonly { id: number; label: string }[];
   /**
    * Contraintes qui ne peuvent pas s'appliquer à cette génération, avec la raison affichée :
    * leur case est grisée et décochée.
@@ -21,21 +23,46 @@ const props = defineProps<{
   disabledConstraints?: Record<string, string>;
 }>();
 
-const disabledReason = (constraintId: string): string | undefined =>
+// Raison venant de l'écran appelant : la contrainte ne peut pas s'appliquer à cette génération.
+const externalReason = (constraintId: string): string | undefined =>
   props.disabledConstraints?.[constraintId];
 
 const emit = defineEmits<{
   close: [];
-  generate: [constraints: string[]];
+  generate: [constraints: string[], promotionIds: number[]];
 }>();
 
 const constraints = ref<Constraint[]>([]);
 const selectedConstraints = ref<Set<string>>(new Set());
+const selectedPromotions = ref<Set<number>>(new Set());
 const loading = ref(false);
+
+// À chaque ouverture, toutes les promotions sont cochées : sans rien changer, on génère tout.
+watch(
+  () => props.show,
+  (visible) => {
+    if (visible) {
+      selectedPromotions.value = new Set(props.promotions.map((promotion) => promotion.id));
+    }
+  },
+  { immediate: true },
+);
+
+const togglePromotion = (promotionId: number) => {
+  if (selectedPromotions.value.has(promotionId)) {
+    selectedPromotions.value.delete(promotionId);
+  } else {
+    selectedPromotions.value.add(promotionId);
+  }
+};
 
 // Les contraintes obligatoires sont toujours appliquées : seules les préférences se choisissent.
 const preferences = computed(() => constraints.value.filter((c) => c.preference));
-const warning = computed(() => heavyConstraintsWarning(selectedConstraints.value));
+// Deux préférences qui s'excluent (les deux « même salle ») : la seconde est grisée avec sa raison.
+const incompatible = computed(() => incompatibleConstraints(selectedConstraints.value));
+
+const disabledReason = (constraintId: string): string | undefined =>
+  externalReason(constraintId) ?? incompatible.value[constraintId];
 
 onMounted(async () => {
   try {
@@ -45,9 +72,11 @@ onMounted(async () => {
 
     // Initialize selectedConstraints with the preferences that are enabled by default
     selectedConstraints.value = new Set(
-      response.data
-        .filter((c) => c.preference && c.enabled && !disabledReason(c.id))
-        .map((c) => c.id),
+      withoutIncompatible(
+        response.data
+          .filter((c) => c.preference && c.enabled && !externalReason(c.id))
+          .map((c) => c.id),
+      ),
     );
   } catch (error) {
     console.error('Erreur lors du chargement des contraintes:', error);
@@ -66,7 +95,7 @@ watch(
     }
     for (const constraintId of Object.keys(previouslyDisabled ?? {})) {
       const constraint = constraints.value.find((c) => c.id === constraintId);
-      if (!disabled?.[constraintId] && constraint?.enabled) {
+      if (!disabled?.[constraintId] && constraint?.enabled && !incompatible.value[constraintId]) {
         selectedConstraints.value.add(constraintId);
       }
     }
@@ -84,7 +113,8 @@ const toggleConstraint = (constraintId: string) => {
 };
 
 const handleGenerate = () => {
-  emit('generate', Array.from(selectedConstraints.value));
+  if (selectedPromotions.value.size === 0) return;
+  emit('generate', Array.from(selectedConstraints.value), Array.from(selectedPromotions.value));
   emit('close');
 };
 
@@ -94,7 +124,7 @@ const handleClose = () => {
 
 const selectAll = () => {
   selectedConstraints.value = new Set(
-    preferences.value.filter((c) => !disabledReason(c.id)).map((c) => c.id),
+    withoutIncompatible(preferences.value.filter((c) => !externalReason(c.id)).map((c) => c.id)),
   );
 };
 
@@ -132,6 +162,32 @@ const deselectAll = () => {
 
       <!-- Content -->
       <div v-else class="flex-1 space-y-4">
+        <!-- Promotions à générer -->
+        <fieldset class="constraints-list">
+          <legend class="constraint-name px-1">Promotions à générer</legend>
+          <p class="constraint-description">
+            Les promotions décochées gardent leur emploi du temps, et les autres en tiennent compte.
+          </p>
+          <label
+            v-for="promotion in promotions"
+            :key="promotion.id"
+            class="constraint-item constraint-item--compact"
+          >
+            <input
+              type="checkbox"
+              name="promotions"
+              :value="promotion.id"
+              :checked="selectedPromotions.has(promotion.id)"
+              class="constraint-checkbox"
+              @change="togglePromotion(promotion.id)"
+            />
+            <span class="constraint-name">{{ promotion.label }}</span>
+          </label>
+          <p v-if="selectedPromotions.size === 0" class="constraint-disabled-reason">
+            Cochez au moins une promotion.
+          </p>
+        </fieldset>
+
         <p class="text-sm text-slate-600">
           Les contraintes obligatoires (indisponibilités, capacité et équipement des salles, salles
           imposées, volume horaire des enseignants, pas de samedi) sont toujours appliquées.
@@ -181,15 +237,6 @@ const deselectAll = () => {
         </div>
       </div>
 
-      <!-- Avertissement : sélection lourde pour le générateur -->
-      <p
-        v-if="warning"
-        class="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-        role="alert"
-      >
-        {{ warning }}
-      </p>
-
       <!-- Footer -->
       <div class="mt-6 flex gap-3 justify-end border-t border-slate-200 pt-4">
         <button
@@ -201,6 +248,7 @@ const deselectAll = () => {
         </button>
         <button
           type="submit"
+          :disabled="selectedPromotions.size === 0"
           class="px-4 py-2 text-sm font-semibold text-black bg-ffd8e4 border border-black rounded hover:enabled:bg-ffc4d6 disabled:opacity-50 disabled:cursor-not-allowed transition"
           style="background-color: #ffd8e4"
         >
@@ -247,6 +295,15 @@ const deselectAll = () => {
   cursor: pointer;
   accent-color: black;
   flex-shrink: 0;
+}
+
+.constraint-item--compact {
+  align-items: center;
+  padding: 0.375rem 0.75rem;
+}
+
+.constraint-item--compact .constraint-checkbox {
+  margin-top: 0;
 }
 
 .constraint-item--disabled {

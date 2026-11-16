@@ -44,6 +44,11 @@ function toGeneration(row: GenerationRow): Generation {
 
     placedCount: row.placedCount,
     failureReason: row.failureReason,
+    solverStatus: row.solverStatus ?? null,
+    solverStatusLabel: row.solverStatusLabel ?? null,
+    durationSeconds: row.durationSeconds ?? null,
+    objectiveValue: row.objectiveValue ?? null,
+    preferenceScores: (row.preferenceScores as Generation['preferenceScores']) ?? null,
     createdAt: row.createdAt.toISOString(),
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,

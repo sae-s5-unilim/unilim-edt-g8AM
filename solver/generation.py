@@ -6,8 +6,10 @@ fichier ne fait que les appeler dans l'ordre. Les noms réexportés ici restent 
 `worker.py` et les tests.
 """
 
+from __future__ import annotations
+
 import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from models.cours import Cours
 from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
@@ -44,6 +46,7 @@ def do_generation(
     indisponibilites_salles: List[IndisponibiliteSalle],
     constraints: Optional[Dict[str, bool]] = None,
     creneaux_precedents: Optional[CreneauxPrecedents] = None,
+    cm_futurs: Optional[Set[int]] = None,
 ) -> Dict[str, Any]:
     tic = datetime.datetime.now()
 
@@ -58,11 +61,12 @@ def do_generation(
         ajouter_penalites_regularite(modele, creneaux_precedents)
     bloquer_cours_fixes(modele)
     ajouter_contraintes(modele, options)
-    construire_objectif(modele, options)
+    construire_objectif(modele, options, cm_futurs)
 
     solver, status = modele.resoudre()
-    resultat = lire_resultat(modele, solver, status, salles, indispos, options)
+    duration_seconds = round((datetime.datetime.now() - tic).total_seconds(), 2)
+    resultat = lire_resultat(modele, solver, status, salles, indispos, options, duration_seconds=duration_seconds)
     ecrire_trace(resultat)
 
-    print(f"Durée totale : {datetime.datetime.now() - tic}")
+    print(f"Durée totale : {duration_seconds}s (statut : {resultat.get('statusLabel')})")
     return resultat

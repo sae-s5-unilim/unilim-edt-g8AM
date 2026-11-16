@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import {
   type Generation,
+  type PreferenceScore,
   type Teacher,
   type TimetableEntry,
   type WaitingCounts,
@@ -23,6 +24,7 @@ import GroupSelector from '@/features/timetable/GroupSelector.vue';
 import Filter from '@/ui/Filter.vue';
 import ConstraintsModal from '@/features/timetable/ConstraintsModal.vue';
 import { buildConstraintMap } from '@/features/timetable/generationConstraints';
+import { promotionsToGenerate } from '@/features/timetable/generationPromotions';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
@@ -240,6 +242,8 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
     start: event.start_time,
     day: event.day_id,
     timetableId: event.id,
+    groupId: event.group_id,
+    subgroupId: event.subgroup_id,
   };
 
   calendarStore.showEditCalendarPopup({
@@ -617,8 +621,11 @@ const findSelectedEntity = (selection: string | null) => {
   return null;
 };
 
-async function loadEventsForSelection() {
-  const currentWeekId = selectedWeekId.value;
+async function loadEventsForSelection(force = false, targetWeekId?: number) {
+  if (!force && (generating.value || regenerating.value)) {
+    return;
+  }
+  const currentWeekId = targetWeekId ?? selectedWeekId.value;
   if (!currentWeekId) {
     events.value = [];
     stagedEvents.value = [];
@@ -827,6 +834,9 @@ const selectedPromoGroups = computed(() => {
 });
 
 const filteredEvents = computed(() => {
+  if (generating.value || regenerating.value) {
+    return [];
+  }
   return events.value;
 });
 
@@ -1130,32 +1140,29 @@ const promoGroupStructure = computed(() => {
 });
 
 const headerSubtitle = computed(() => {
+  const weekInfo = selectedWeekName.value;
+  let base = '';
   if (isTeacherView.value) {
     const acronym = auth.user?.acronym ? ` (${auth.user.acronym})` : '';
-    return `Emploi du temps enseignant${acronym}`;
-  }
-
-  if (isPromoSelection.value) {
-    return selectedPromoLabel.value
+    base = `Emploi du temps enseignant${acronym}`;
+  } else if (isPromoSelection.value) {
+    base = selectedPromoLabel.value
       ? `Promotion entière – ${selectedPromoLabel.value}`
       : 'Promotion entière';
-  }
-
-  if (selectedGroupId.value !== null) {
+  } else if (selectedGroupId.value !== null) {
     const group = yearGroups.value
       .flatMap((y) => y.groups)
       .find((g) => g.id === selectedGroupId.value && g.type === 'group');
-    return group ? `Emploi du temps du groupe ${group.name}` : 'Emploi du temps';
-  }
-
-  if (selectedSubgroupId.value !== null) {
+    base = group ? `Emploi du temps du groupe ${group.name}` : 'Emploi du temps';
+  } else if (selectedSubgroupId.value !== null) {
     const subgroup = yearGroups.value
       .flatMap((y) => y.groups)
       .find((g) => g.id === selectedSubgroupId.value && g.type === 'subgroup');
-    return subgroup ? `Emploi du temps du sous-groupe ${subgroup.name}` : 'Emploi du temps';
+    base = subgroup ? `Emploi du temps du sous-groupe ${subgroup.name}` : 'Emploi du temps';
   }
 
-  return null;
+  if (!base) return weekInfo;
+  return `${base} · ${weekInfo}`;
 });
 
 function extractParentGroup(subgroup: string) {
@@ -1321,14 +1328,68 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Dernier état relu de la demande, pour distinguer « pas commencée » de « toujours en cours ». */
 const derniereDemande = ref<Generation | null>(null);
 
+interface GenerationSummaryPromo {
+  promoLabel: string;
+  placedCount: number;
+  unplacedCount: number;
+  solverStatus: string | null;
+  solverStatusLabel: string | null;
+  durationSeconds: number | null;
+  objectiveValue: number | null;
+  preferenceScores: Record<string, PreferenceScore> | null;
+}
+
+interface GenerationSummary {
+  status: 'optimal' | 'meilleur trouvé dans le temps imparti' | 'aucune solution';
+  statusRaw: string;
+  totalDurationSeconds: number;
+  totalPlaced: number;
+  totalUnplaced: number;
+  objectiveValue: number | null;
+  promos: GenerationSummaryPromo[];
+  aggregatedScores: Record<string, { name: string; score: number; count: number; unit?: string }>;
+}
+
+const generationSummary = ref<GenerationSummary | null>(null);
+const showPreferenceDetails = ref(false);
+
+interface PromoGenerationProgress {
+  id: number;
+  label: string;
+  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'TIMEOUT';
+}
+
+const promoProgressList = ref<PromoGenerationProgress[]>([]);
+
+const completedPromosCount = computed(() => {
+  return promoProgressList.value.filter((p) => p.status === 'DONE').length;
+});
+const totalPromosCount = computed(() => {
+  return promoProgressList.value.length || yearGroups.value.length || 3;
+});
+
+/**
+ * Retire l'écran de génération et relit l'emploi du temps enregistré de la semaine. Une génération
+ * qui échoue (solveur absent, délai dépassé, erreur) ne supprime rien : on affiche ce qui existe.
+ */
+async function showStoredTimetable(weekId: number) {
+  generating.value = false;
+  regenerating.value = false;
+  await loadEventsForSelection(true, weekId).catch(() => {});
+}
+
 /**
  * Demande une génération et suit son avancement.
  *
  * L'API dépose une demande et répond aussitôt : c'est le worker qui résout, puis écrit les
  * cours placés. On relit donc la demande jusqu'à ce qu'elle soit terminée, au lieu d'attendre
  * une réponse qui ne viendrait pas avant plusieurs minutes.
+ * Les emplois du temps n'apparaissent qu'une fois toutes les promotions traitées. Rien n'est jamais
+ * supprimé ici : quand une génération échoue, l'écran relit ce que la base contient.
+ * Seules les promotions cochées dans la fenêtre sont générées ; les autres gardent leur emploi du
+ * temps.
  */
-async function performGeneration(constraints: string[]) {
+async function performGeneration(constraints: string[], promotionIds: number[]) {
   selectedConstraints.value = constraints;
 
   const isRegenerate = isRegenerateMode.value;
@@ -1338,12 +1399,17 @@ async function performGeneration(constraints: string[]) {
     generating.value = true;
   }
 
+  // Vider les créneaux : aucun EDT partiel ou obsolète ne doit apparaître pendant le calcul
+  events.value = [];
+  stagedEvents.value = [];
+
   generateError.value = null;
   generateSuccess.value = null;
+  generationSummary.value = null;
   generateTooRestrictive.value = false;
 
   const weekId = selectedWeekId.value;
-  const promotions = yearGroups.value;
+  const promotions = promotionsToGenerate(yearGroups.value, promotionIds);
 
   if (!weekId || promotions.length === 0) {
     generateError.value = {
@@ -1360,27 +1426,36 @@ async function performGeneration(constraints: string[]) {
     return;
   }
 
+  // Initialiser la progression visuelle de chaque promotion
+  promoProgressList.value = promotions.map((p) => ({
+    id: p.id,
+    label: p.label,
+    status: 'PENDING',
+  }));
+
   try {
     const constraintMap = buildConstraintMap(constraints);
 
-    // Déposer les demandes de génération pour chaque promotion de l'année
-    const createdResults = await Promise.all(
-      promotions.map(async (promo) => {
-        const created = await api.post<Generation>('/generations', {
-          weekId,
-          promotionId: promo.id,
-          // Régénérer conserve les cours déjà placés et complète autour.
-          fromScratch: !isRegenerate,
-          constraints: constraintMap,
-        });
-        return { promo, ticket: created.data };
-      }),
-    );
+    // Déposer les demandes une par une, dans l'ordre des promotions (A1, A2, A3) : le worker les
+    // traite dans leur ordre d'arrivée, et chaque promotion occupe des enseignants et des salles
+    // pour les suivantes. Envoyées en même temps, elles arriveraient dans un ordre aléatoire.
+    // On n'attend que l'enregistrement de chaque demande, pas la fin de son calcul.
+    const createdResults: Array<{ promo: (typeof promotions)[number]; ticket: Generation }> = [];
+    for (const promo of promotions) {
+      const created = await api.post<Generation>('/generations', {
+        weekId,
+        promotionId: promo.id,
+        // Régénérer conserve les cours déjà placés et complète autour.
+        fromScratch: !isRegenerate,
+        constraints: constraintMap,
+      });
+      createdResults.push({ promo, ticket: created.data });
+    }
 
     // Suivre l'avancement de toutes les demandes
     const results = await Promise.all(
       createdResults.map(async ({ promo, ticket }) => {
-        const { generation, lastStatus } = await followGeneration(ticket.id);
+        const { generation, lastStatus } = await followGeneration(ticket.id, promo.id);
         return { promo, generation, lastStatus };
       }),
     );
@@ -1391,6 +1466,7 @@ async function performGeneration(constraints: string[]) {
     const missingSolver =
       !hasAnyCompletedOrRunning && results.every((r) => r.lastStatus === 'PENDING');
     if (missingSolver) {
+      await showStoredTimetable(weekId);
       generateError.value = {
         count: 0,
         items: [
@@ -1406,13 +1482,14 @@ async function performGeneration(constraints: string[]) {
 
     const timedOut = results.some((r) => r.generation === null);
     if (timedOut) {
+      await showStoredTimetable(weekId);
       generateError.value = {
         count: 0,
         items: [
           {
             slotInfo: 'Calcul trop long',
             reason:
-              "Le calcul est plus long que prévu et c'est conclu par une impossibilité de résultat",
+              "Le calcul a dépassé le délai d'attente de l'écran et se poursuit pour certaines promotions. L'emploi du temps affiché est celui déjà enregistré : rouvrez cet écran dans un moment pour voir le résultat.",
           },
         ],
       };
@@ -1425,6 +1502,12 @@ async function performGeneration(constraints: string[]) {
     for (const { promo, generation } of results) {
       if (!generation) continue;
       if (generation.status === 'FAILED') {
+        if (
+          generation.failureReason ===
+          'Aucun créneau prévisionnel à placer pour cette promotion cette semaine.'
+        ) {
+          continue;
+        }
         allErrors.push({
           slotInfo: `Promotion ${promo.label}`,
           reason: generation.failureReason ?? "La génération n'a pas abouti pour cette promotion.",
@@ -1444,7 +1527,9 @@ async function performGeneration(constraints: string[]) {
       }
     }
 
+    // Aucun cours placé : on le dit, et l'écran relit ce que la base contient (rien n'est supprimé).
     if (totalPlaced === 0) {
+      await showStoredTimetable(weekId);
       generateTooRestrictive.value = true;
       generateError.value = {
         count: allErrors.length,
@@ -1456,9 +1541,90 @@ async function performGeneration(constraints: string[]) {
       return;
     }
 
-    const promoLabels = promotions.map((p) => p.label).join(', ');
-    generateSuccess.value = `${totalPlaced} cours placés pour l'ensemble des promotions (${promoLabels}).`;
+    // Une promotion peut échouer sans emporter les autres : ses erreurs sont affichées plus bas, et
+    // les promotions qui ont abouti gardent leur emploi du temps.
+    const doneLabels = results
+      .filter((r) => r.generation?.status === 'DONE')
+      .map((r) => r.promo.label);
+    const allDone = doneLabels.length === promotions.length;
+    generateSuccess.value = allDone
+      ? `${totalPlaced} cours placés pour l'ensemble des promotions (${doneLabels.join(', ')}).`
+      : `${totalPlaced} cours placés pour les promotions terminées (${doneLabels.join(', ')}).`;
 
+    // Construire le résumé détaillé de la résolution (statut CP-SAT, durée, scores par préférence)
+    const validGenerations = results
+      .map((r) => r.generation)
+      .filter((g): g is Generation => g !== null && g.status === 'DONE');
+
+    if (validGenerations.length > 0) {
+      const promosSummary: GenerationSummaryPromo[] = results.map(({ promo, generation }) => ({
+        promoLabel: promo.label,
+        placedCount: generation?.placedCount ?? 0,
+        unplacedCount: generation?.errors?.length ?? 0,
+        solverStatus: generation?.solverStatus ?? null,
+        solverStatusLabel: generation?.solverStatusLabel ?? null,
+        durationSeconds: generation?.durationSeconds ?? null,
+        objectiveValue: generation?.objectiveValue ?? null,
+        preferenceScores: generation?.preferenceScores ?? null,
+      }));
+
+      let globalStatus: 'optimal' | 'meilleur trouvé dans le temps imparti' | 'aucune solution' =
+        'optimal';
+      if (totalPlaced === 0) {
+        globalStatus = 'aucune solution';
+      } else if (
+        validGenerations.some(
+          (g) => g.solverStatusLabel === 'meilleur trouvé dans le temps imparti',
+        )
+      ) {
+        globalStatus = 'meilleur trouvé dans le temps imparti';
+      } else if (validGenerations.every((g) => g.solverStatusLabel === 'optimal')) {
+        globalStatus = 'optimal';
+      } else {
+        globalStatus =
+          validGenerations[0]?.solverStatusLabel === 'optimal'
+            ? 'optimal'
+            : 'meilleur trouvé dans le temps imparti';
+      }
+
+      const totalDuration = validGenerations.reduce((sum, g) => sum + (g.durationSeconds ?? 0), 0);
+      const totalObj = validGenerations.reduce((sum, g) => sum + (g.objectiveValue ?? 0), 0);
+
+      const aggregatedScores: Record<
+        string,
+        { name: string; score: number; count: number; unit?: string }
+      > = {};
+
+      for (const g of validGenerations) {
+        if (!g.preferenceScores) continue;
+        for (const [key, pref] of Object.entries(g.preferenceScores)) {
+          if (!aggregatedScores[key]) {
+            aggregatedScores[key] = {
+              name: pref.name,
+              score: pref.score,
+              count: pref.count ?? 0,
+              unit: pref.unit,
+            };
+          } else {
+            aggregatedScores[key].score += pref.score;
+            aggregatedScores[key].count += pref.count ?? 0;
+          }
+        }
+      }
+
+      generationSummary.value = {
+        status: globalStatus,
+        statusRaw: validGenerations[0]?.solverStatus ?? 'DONE',
+        totalDurationSeconds: Math.round(totalDuration * 10) / 10,
+        totalPlaced,
+        totalUnplaced: allErrors.length,
+        objectiveValue: Math.round(totalObj),
+        promos: promosSummary,
+        aggregatedScores,
+      };
+    }
+
+    // Afficher les cours qui n'ont pas pu être placés et qui vont dans la zone d'attente
     if (allErrors.length > 0) {
       generateError.value = {
         count: allErrors.length,
@@ -1466,8 +1632,10 @@ async function performGeneration(constraints: string[]) {
       };
     }
 
-    await loadEventsForSelection();
+    // Toutes les promotions sont traitées : on retire l'état de génération et on charge les emplois du temps de la semaine sélectionnée
+    await showStoredTimetable(weekId);
   } catch (error) {
+    await showStoredTimetable(weekId);
     generateError.value = {
       count: 1,
       items: [{ slotInfo: 'Erreur', reason: errorMessage(error) }],
@@ -1484,6 +1652,7 @@ async function performGeneration(constraints: string[]) {
  */
 async function followGeneration(
   id: number,
+  promoId?: number,
 ): Promise<{ generation: Generation | null; lastStatus: string | null }> {
   const deadline = Date.now() + TIMETABLE_GENERATION_TIMEOUT;
   let lastStatus: string | null = null;
@@ -1491,10 +1660,30 @@ async function followGeneration(
     const { data } = await api.get<Generation>(`/generations/${id}`);
     lastStatus = data.status;
     derniereDemande.value = data;
+    if (promoId) {
+      const item = promoProgressList.value.find((p) => p.id === promoId);
+      if (item) {
+        if (
+          data.status === 'FAILED' &&
+          data.failureReason ===
+            'Aucun créneau prévisionnel à placer pour cette promotion cette semaine.'
+        ) {
+          item.status = 'DONE';
+        } else {
+          item.status = (data.status as any) || 'RUNNING';
+        }
+      }
+    }
     if (data.status === 'DONE' || data.status === 'FAILED') {
       return { generation: data, lastStatus: data.status };
     }
     await wait(1500);
+  }
+  if (promoId) {
+    const item = promoProgressList.value.find((p) => p.id === promoId);
+    if (item) {
+      item.status = 'TIMEOUT';
+    }
   }
   return { generation: null, lastStatus };
 }
@@ -1505,6 +1694,7 @@ async function followGeneration(
     <NyanOverlay :actif="generating || regenerating" />
     <ConstraintsModal
       :show="showConstraintsModal"
+      :promotions="yearGroups"
       :disabled-constraints="disabledGenerationConstraints"
       @close="showConstraintsModal = false"
       @generate="performGeneration"
@@ -1516,6 +1706,7 @@ async function followGeneration(
         :loading="loading"
         :waiting-counts="waitingCounts"
         :custom-badge="teacherBadgeLabel"
+        :class="{ 'pointer-events-none opacity-60': generating || regenerating }"
       >
         <template #actions>
           <Filter
@@ -1548,7 +1739,7 @@ async function followGeneration(
         >
           <div>
             <h2 class="text-lg sm:text-xl font-semibold text-slate-800">
-              {{ selectedGroupYearLabel ?? 'Emploi du temps' }}
+              {{ selectedGroupYearLabel ?? 'Emploi du temps' }} — {{ selectedWeekName }}
             </h2>
             <p v-if="headerSubtitle" class="text-xs sm:text-sm text-slate-500">
               {{ headerSubtitle }}
@@ -1731,8 +1922,140 @@ async function followGeneration(
           </ul>
         </div>
 
+        <!-- Bilan enrichi de la génération (statut CP-SAT, durée, score par préférence) -->
+        <div
+          v-if="generationSummary"
+          class="border-b border-indigo-100 bg-gradient-to-r from-slate-50 via-indigo-50/20 to-slate-50 px-6 py-4"
+        >
+          <div class="flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-3">
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider"
+                  :class="{
+                    'border border-emerald-300 bg-emerald-100 text-emerald-800':
+                      generationSummary.status === 'optimal',
+                    'border border-sky-300 bg-sky-100 text-sky-800':
+                      generationSummary.status === 'meilleur trouvé dans le temps imparti',
+                    'border border-rose-300 bg-rose-100 text-rose-800':
+                      generationSummary.status === 'aucune solution',
+                  }"
+                >
+                  <span
+                    class="h-2 w-2 rounded-full"
+                    :class="{
+                      'bg-emerald-500': generationSummary.status === 'optimal',
+                      'bg-sky-500':
+                        generationSummary.status === 'meilleur trouvé dans le temps imparti',
+                      'bg-rose-500': generationSummary.status === 'aucune solution',
+                    }"
+                  />
+                  {{ generationSummary.status }}
+                </span>
+
+                <span class="text-xs text-slate-600">
+                  Durée :
+                  <strong class="text-slate-800"
+                    >{{ generationSummary.totalDurationSeconds }}s</strong
+                  >
+                </span>
+
+                <span class="text-xs text-slate-600">
+                  Cours :
+                  <strong class="text-slate-800">{{ generationSummary.totalPlaced }} placés</strong>
+                  <template v-if="generationSummary.totalUnplaced > 0">
+                    (
+                    <span class="font-medium text-amber-700">
+                      {{ generationSummary.totalUnplaced }} non placé{{
+                        generationSummary.totalUnplaced > 1 ? 's' : ''
+                      }}
+                    </span>
+                    )
+                  </template>
+                </span>
+
+                <span
+                  v-if="generationSummary.objectiveValue !== null"
+                  class="text-xs text-slate-500"
+                >
+                  Score global :
+                  <strong class="text-slate-700">{{ generationSummary.objectiveValue }}</strong>
+                </span>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <button
+                  v-if="Object.keys(generationSummary.aggregatedScores).length > 0"
+                  type="button"
+                  class="text-xs font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900"
+                  @click="showPreferenceDetails = !showPreferenceDetails"
+                >
+                  {{
+                    showPreferenceDetails
+                      ? 'Masquer le score par préférence'
+                      : 'Afficher le score par préférence'
+                  }}
+                </button>
+                <button
+                  type="button"
+                  class="text-sm text-slate-400 hover:text-slate-600"
+                  title="Fermer ce bilan"
+                  @click="generationSummary = null"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <!-- Détail des scores par préférence -->
+            <div
+              v-if="
+                showPreferenceDetails && Object.keys(generationSummary.aggregatedScores).length > 0
+              "
+              class="mt-1 rounded-lg border border-slate-200 bg-white/90 p-3 shadow-xs"
+            >
+              <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <h4 class="text-xs font-semibold tracking-wider text-slate-600 uppercase">
+                  Score par préférence
+                </h4>
+                <span class="text-[11px] text-slate-400">Score de 0 = 100% satisfaite</span>
+              </div>
+
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div
+                  v-for="(pref, key) in generationSummary.aggregatedScores"
+                  :key="key"
+                  class="flex items-center justify-between rounded-md border p-2 text-xs"
+                  :class="
+                    pref.score === 0
+                      ? 'border-emerald-200 bg-emerald-50/60 text-emerald-900'
+                      : 'border-amber-200 bg-amber-50/60 text-amber-900'
+                  "
+                >
+                  <div class="flex flex-col pr-2">
+                    <span class="text-[11px] leading-tight font-medium">{{ pref.name }}</span>
+                    <span v-if="pref.unit && pref.count > 0" class="text-[10px] opacity-75">
+                      {{ pref.count }} {{ pref.unit }}
+                    </span>
+                  </div>
+                  <span
+                    class="rounded px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap"
+                    :class="
+                      pref.score === 0
+                        ? 'bg-emerald-200/80 text-emerald-800'
+                        : 'bg-amber-200/80 text-amber-800'
+                    "
+                  >
+                    {{ pref.score === 0 ? '✓ 0' : `+${pref.score}` }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <p
-          v-if="generateSuccess"
+          v-if="generateSuccess && !generationSummary"
           class="border-b border-green-100 bg-green-50 px-6 py-3 text-sm text-green-700"
         >
           {{ generateSuccess }}
@@ -1815,7 +2138,90 @@ async function followGeneration(
             'timetable-export--landscape': isExportingPdf && orientation === 'horizontal',
           }"
         >
-          <div class="flex-1 min-w-0 overflow-x-auto">
+          <!-- Écran de progression pendant la génération : aucun EDT n'apparaît tant que toutes les promotions ne sont pas traitées -->
+          <div
+            v-if="generating || regenerating"
+            class="flex-1 flex flex-col items-center justify-center py-20 px-6 bg-slate-50/80 rounded-xl border border-slate-200 text-center"
+          >
+            <!-- Animation Spinner -->
+            <div class="relative mb-6 flex items-center justify-center">
+              <div
+                class="h-16 w-16 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600"
+              />
+              <div class="absolute h-8 w-8 rounded-full bg-indigo-50" />
+            </div>
+
+            <h3 class="text-lg font-bold text-slate-800 mb-1">
+              {{
+                regenerating
+                  ? 'Placement des cours en attente en cours…'
+                  : "Génération de l'emploi du temps en cours…"
+              }}
+            </h3>
+            <p class="text-sm text-slate-500 max-w-md mb-6">
+              Les emplois du temps apparaîtront uniquement lorsque toutes les promotions seront
+              traitées.
+            </p>
+
+            <!-- Barre de progression -->
+            <div class="w-full max-w-md bg-slate-200 rounded-full h-2.5 mb-6 overflow-hidden">
+              <div
+                class="bg-indigo-600 h-2.5 rounded-full transition-all duration-500 ease-out"
+                :style="{
+                  width: `${totalPromosCount > 0 ? (completedPromosCount / totalPromosCount) * 100 : 0}%`,
+                }"
+              />
+            </div>
+
+            <!-- Cartes des promotions -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-lg">
+              <div
+                v-for="promo in promoProgressList"
+                :key="promo.id"
+                class="flex flex-col items-center p-3 rounded-lg border text-xs transition-all duration-300"
+                :class="{
+                  'border-emerald-300 bg-emerald-50 text-emerald-900 shadow-xs':
+                    promo.status === 'DONE',
+                  'border-indigo-300 bg-indigo-50 text-indigo-900 animate-pulse shadow-xs':
+                    promo.status === 'RUNNING',
+                  'border-rose-300 bg-rose-50 text-rose-900':
+                    promo.status === 'FAILED' || promo.status === 'TIMEOUT',
+                  'border-slate-200 bg-white text-slate-600': promo.status === 'PENDING',
+                }"
+              >
+                <span class="font-bold text-sm mb-1">{{ promo.label }}</span>
+                <span
+                  v-if="promo.status === 'DONE'"
+                  class="inline-flex items-center gap-1 font-semibold text-emerald-700"
+                >
+                  <span class="h-2 w-2 rounded-full bg-emerald-500" /> Prêt ✓
+                </span>
+                <span
+                  v-else-if="promo.status === 'RUNNING'"
+                  class="inline-flex items-center gap-1 font-semibold text-indigo-700"
+                >
+                  <span class="h-2 w-2 rounded-full bg-indigo-500 animate-ping" /> En calcul…
+                </span>
+                <span
+                  v-else-if="promo.status === 'FAILED'"
+                  class="inline-flex items-center gap-1 font-semibold text-rose-700"
+                >
+                  <span class="h-2 w-2 rounded-full bg-rose-500" /> Échec
+                </span>
+                <span
+                  v-else-if="promo.status === 'TIMEOUT'"
+                  class="inline-flex items-center gap-1 font-semibold text-amber-700"
+                >
+                  <span class="h-2 w-2 rounded-full bg-amber-500" /> Délai dépassé
+                </span>
+                <span v-else class="inline-flex items-center gap-1 text-slate-400">
+                  <span class="h-2 w-2 rounded-full bg-slate-300" /> En attente
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="flex-1 min-w-0 overflow-x-auto">
             <TimetableGrid
               v-if="orientation === 'vertical'"
               :events="filteredEvents"
