@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 
-from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, PreferenceEnseignant
 from orchestration.grille import CRANEAUX_COUNT, JOUR_TO_INDEX, index_debut, index_fin
 from orchestration.options import Options
 
@@ -73,6 +73,7 @@ class Indisponibilites:
         enseignants: Sequence[IndisponibiliteEnseignant],
         salles: Sequence[IndisponibiliteSalle],
         options: Options,
+        preferences_enseignants: Sequence[PreferenceEnseignant] = (),
     ) -> None:
         self.enseignants = [i for i in enseignants if not _est_souhaitee(i)]
         self.salles = [i for i in salles if not _est_souhaitee(i)]
@@ -98,6 +99,12 @@ class Indisponibilites:
         self._par_salle = par_salle(self.salles)
         self._souhaitees_par_enseignant = par_enseignant(souhaitees_enseignants)
         self._souhaitees_par_salle = par_salle(souhaitees_salles)
+        self._preferees_par_enseignant = build_unavailability_map(
+            list(preferences_enseignants),
+            lambda p: p.enseignant_code,
+            "préférence enseignant",
+            JOUR_TO_INDEX,
+        )
 
     def enseignant_bloque(self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int) -> bool:
         """Un des enseignants est-il indisponible sur [start_idx, end_idx[ ce jour-là ?"""
@@ -114,6 +121,17 @@ class Indisponibilites:
             if slots and has_overlap(slots, start_idx, end_idx):
                 return True
         return False
+
+    def creneaux_preferes_enseignant(
+        self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int
+    ) -> int:
+        """Nombre de créneaux de 30 min du cours situés dans une plage préférée des enseignants."""
+        total = 0
+        for teacher_code in teacher_codes:
+            slots = self._preferees_par_enseignant.get((teacher_code, id_jour))
+            if slots:
+                total += sum(1 for idx in range(start_idx, end_idx) if slots[idx])
+        return total
 
     def salle_evitee(self, numero: str, id_jour: int, start_idx: int, end_idx: int) -> bool:
         """La salle a-t-elle une plage souhaitée sur [start_idx, end_idx[ ce jour-là ?"""
