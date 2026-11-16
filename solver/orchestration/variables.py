@@ -70,6 +70,8 @@ def _departs_possibles(
     for id_jour, jour in enumerate(jours):
         if jour == Jour.SAMEDI and options.constraint_saturday:
             continue
+        if id_jour in options.jours_feries:
+            continue
 
         for start_idx in range(0, CRANEAUX_COUNT - duree_creneaux + 1):
             end_idx = start_idx + duree_creneaux

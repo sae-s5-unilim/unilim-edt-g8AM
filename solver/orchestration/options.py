@@ -8,8 +8,8 @@ divergent pas. Une clé absente d'une demande prend sa valeur par défaut.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, Optional
+from dataclasses import dataclass, field
+from typing import Dict, FrozenSet, Optional, Set
 
 # Attention au sens de USE_CONSTRAINT_SATURDAY : activée, elle INTERDIT le samedi (« Pas de samedi »).
 DEFAULT_CONSTRAINTS: Dict[str, bool] = {
@@ -76,8 +76,16 @@ class Options:
     pref_eviter_trous_enseignant: bool
     pref_cm_before_td_tp: bool
     pref_teacher_few_days: bool
+    jours_feries: FrozenSet[int] = field(default_factory=frozenset)
 
     @classmethod
-    def depuis_demande(cls, constraints: Optional[Dict[str, bool]]) -> "Options":
+    def depuis_demande(
+        cls,
+        constraints: Optional[Dict[str, bool]],
+        jours_feries: Optional[Set[int] | FrozenSet[int]] = None,
+    ) -> "Options":
         resolved = resolve_constraints(constraints)
-        return cls(**{key.removeprefix("USE_").lower(): value for key, value in resolved.items()})
+        return cls(
+            **{key.removeprefix("USE_").lower(): value for key, value in resolved.items()},
+            jours_feries=frozenset(jours_feries) if jours_feries else frozenset(),
+        )

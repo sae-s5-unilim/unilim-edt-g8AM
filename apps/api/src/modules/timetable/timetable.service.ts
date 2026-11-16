@@ -697,6 +697,27 @@ export class TimetableService {
           })
         : [];
 
+    // Semaine et jours fériés de l'année
+    const week = this.prisma.week?.findUnique
+      ? await this.prisma.week.findUnique({
+          where: { id: weekId },
+          select: { startDate: true, endDate: true },
+        })
+      : null;
+
+    const holidays =
+      week?.startDate && target.yearId && this.prisma.holiday?.findMany
+        ? await this.prisma.holiday.findMany({
+            where: {
+              yearId: target.yearId,
+              isActive: true,
+              startDate: { lte: week.endDate ?? week.startDate },
+              endDate: { gte: week.startDate },
+            },
+            select: { name: true, startDate: true, endDate: true, isActive: true },
+          })
+        : [];
+
     return {
       audience: target.audience,
       teachers,
@@ -705,6 +726,8 @@ export class TimetableService {
       weekEntries,
       teacherAvailabilities,
       roomAvailabilities,
+      weekStartDate: week?.startDate ?? null,
+      holidays,
     };
   }
 
@@ -821,6 +844,8 @@ interface PlacementContext {
   roomAvailabilities: Array<
     AvailabilityRule & { roomId: number; weekday: Weekday; nature: string }
   >;
+  weekStartDate?: Date | null;
+  holidays?: Array<{ name: string; startDate: Date; endDate: Date; isActive: boolean }>;
 }
 
 /** Cours à évaluer, enregistré ou pas encore créé. */
@@ -967,6 +992,38 @@ function findViolations(
     rules.filter((rule) => rule.weekday === weekday && rule.nature === 'STRICT');
   const violations: Violation[] = [];
   const refuse = (message: string) => violations.push({ message, forceable: false });
+
+  // 0. Jours fériés ou chômés
+  if (context.weekStartDate && context.holidays && context.holidays.length > 0) {
+    const weekdayOffsets: Record<Weekday, number> = {
+      MONDAY: 0,
+      TUESDAY: 1,
+      WEDNESDAY: 2,
+      THURSDAY: 3,
+      FRIDAY: 4,
+      SATURDAY: 5,
+    };
+    const offset = weekdayOffsets[weekday];
+    if (offset !== undefined) {
+      const dayDate = new Date(context.weekStartDate);
+      dayDate.setUTCDate(dayDate.getUTCDate() + offset);
+      const dayTime = dayDate.getTime();
+
+      for (const holiday of context.holidays) {
+        if (holiday.isActive) {
+          const hStart = new Date(holiday.startDate).getTime();
+          const hEnd = new Date(holiday.endDate).getTime();
+          if (dayTime >= hStart && dayTime <= hEnd) {
+            const dateStr = dayDate.toISOString().slice(0, 10);
+            refuse(
+              `Le ${dateStr} est un jour férié ou chômé (${holiday.name}). Aucun cours ne peut être placé ce jour-là.`,
+            );
+            break;
+          }
+        }
+      }
+    }
+  }
 
   // 1. Horaires de l'établissement
   if (target.start < OPENING_MINUTES || target.end > closingMinutesOf(weekday)) {

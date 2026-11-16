@@ -25,6 +25,11 @@ const configurationsMenuItems: MenuItem[] = [
     label: 'Enseignements',
     route: 'enseignements',
   },
+  {
+    iconClass: 'Calendar',
+    label: 'Jours fériés et vacances',
+    route: 'jours-feries',
+  },
 ];
 
 export const sidebarMenuItems: MenuItem[] = [

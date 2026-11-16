@@ -301,6 +301,8 @@ interface Week {
   id: number;
   name: string;
   week_number: number;
+  startDate?: string | null;
+  endDate?: string | null;
 }
 
 interface GenerationError {
@@ -384,7 +386,15 @@ watch(showConstraintsModal, (visible) => {
 
 const selectedWeekName = computed(() => {
   const week = weeks.value[selectedWeekIndex.value];
-  return week ? `Semaine ${week.week_number}` : 'Aucune semaine';
+  if (!week) return 'Aucune semaine';
+  if (week.startDate && week.endDate) {
+    const formatDate = (iso: string) => {
+      const parts = iso.split('-');
+      return parts.length === 3 ? `${parts[2]}/${parts[1]}` : iso;
+    };
+    return `Semaine ${week.week_number} (${formatDate(week.startDate)} au ${formatDate(week.endDate)})`;
+  }
+  return `Semaine ${week.week_number}`;
 });
 
 const handlePreviousYear = () => {

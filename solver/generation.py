@@ -47,11 +47,12 @@ def do_generation(
     constraints: Optional[Dict[str, bool]] = None,
     creneaux_precedents: Optional[CreneauxPrecedents] = None,
     cm_futurs: Optional[Set[int]] = None,
+    jours_feries: Optional[Set[int]] = None,
 ) -> Dict[str, Any]:
     tic = datetime.datetime.now()
 
     # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
-    options = Options.depuis_demande(constraints)
+    options = Options.depuis_demande(constraints, jours_feries=jours_feries)
     indispos = Indisponibilites(indisponibilites_enseignants, indisponibilites_salles, options)
     modele = ModeleEdt(cours)
 

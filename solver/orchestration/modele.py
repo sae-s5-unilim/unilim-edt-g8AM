@@ -151,5 +151,6 @@ class ModeleEdt:
         print("Résolution...")
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = 60.0  # 60s par promotion pour un temps total raisonnable
+        solver.parameters.random_seed = 42
         status = solver.Solve(self.model)
         return solver, status

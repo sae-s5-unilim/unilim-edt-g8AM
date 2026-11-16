@@ -69,12 +69,19 @@ export interface Week {
   number: number;
   /** Ex. « S12 ». */
   name: string;
+  startDate?: string | null;
+  endDate?: string | null;
 }
+
+export const SCHOOL_ZONES = ['Zone A', 'Zone B', 'Zone C', 'Corse'] as const;
+export type SchoolZone = (typeof SCHOOL_ZONES)[number];
 
 export interface Year {
   id: number;
   name: string;
   periodicity: Periodicity;
+  startDate?: string | null;
+  schoolZone?: string | null;
   periods: Period[];
 }
 
@@ -85,14 +92,60 @@ export const createYearSchema = z.object({
   periodCount: z.number().int().min(1).max(12).optional(),
   /** Nombre de semaines à créer, nommées S1, S2… */
   weekCount: z.number().int().min(0).max(60).default(0),
+  /** Date de rentrée (premier lundi de la première semaine de cours), au format AAAA-MM-JJ. */
+  startDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format AAAA-MM-JJ')
+    .optional(),
+  /** Zone scolaire (ex: « Zone A », « Zone B », « Zone C »). */
+  schoolZone: z.string().trim().max(50).optional(),
 });
 export type CreateYear = z.input<typeof createYearSchema>;
 
-/** Duplication d'une année : seul le nom de la nouvelle année est à fournir. */
+export const updateYearSchema = z.object({
+  name: requiredText().optional(),
+  startDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format AAAA-MM-JJ')
+    .nullable()
+    .optional(),
+  schoolZone: z.string().trim().max(50).nullable().optional(),
+});
+export type UpdateYear = z.input<typeof updateYearSchema>;
+
+/** Duplication d'une année : nom, et éventuellement date de rentrée et zone scolaire. */
 export const cloneYearSchema = z.object({
   name: requiredText(),
+  startDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date au format AAAA-MM-JJ')
+    .nullable()
+    .optional(),
+  schoolZone: z.string().trim().max(50).nullable().optional(),
 });
 export type CloneYear = z.input<typeof cloneYearSchema>;
+
+export interface Holiday {
+  id: number;
+  yearId: number;
+  name: string;
+  startDate: string;
+  endDate: string;
+  isVacation: boolean;
+  isActive: boolean;
+}
+
+export const createHolidaySchema = z.object({
+  name: requiredText(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date de début au format AAAA-MM-JJ'),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date de fin au format AAAA-MM-JJ'),
+  isVacation: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+});
+export type CreateHoliday = z.input<typeof createHolidaySchema>;
+
+export const updateHolidaySchema = createHolidaySchema.partial();
+export type UpdateHoliday = z.infer<typeof updateHolidaySchema>;
 
 export interface Alert {
   id: number;
