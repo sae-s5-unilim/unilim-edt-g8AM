@@ -421,11 +421,6 @@ const createSlot = async () => {
   timeError.value = null;
   createSlotError.value = null;
 
-  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
-  // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
-  if (!isAutonomous.value) handleAddTeacher();
-  handleAddRoom();
-
   if (!popupData.value) return;
 
   timeError.value = minutesError(duration.value);
@@ -594,9 +589,11 @@ const createSlot = async () => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
+              aria-label="Ajouter un professeur"
               name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
               :disabled="teachersLoading || isAutonomous"
+              @change="handleAddTeacher"
             >
               <option value="" disabled>
                 {{
@@ -604,7 +601,7 @@ const createSlot = async () => {
                     ? 'Cours en autonomie (aucun professeur)'
                     : teachersLoading
                       ? 'Chargement...'
-                      : 'Sélectionner un professeur'
+                      : 'Ajouter un professeur…'
                 }}
               </option>
               <option
@@ -615,14 +612,6 @@ const createSlot = async () => {
                 {{ teacher.name }}
               </option>
             </select>
-            <button
-              type="button"
-              class="btn"
-              :disabled="teacherIdToAdd === '' || isAutonomous"
-              @click="handleAddTeacher"
-            >
-              Ajouter
-            </button>
           </div>
           <p class="text-xs text-gray-500">
             {{
@@ -650,20 +639,19 @@ const createSlot = async () => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="roomIdToAdd"
+              aria-label="Ajouter une salle"
               name="room_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="roomsLoading"
+              @change="handleAddRoom"
             >
               <option value="" disabled>
-                {{ roomsLoading ? 'Chargement...' : 'Sélectionner une salle' }}
+                {{ roomsLoading ? 'Chargement...' : 'Ajouter une salle…' }}
               </option>
               <option v-for="room in availableRoomOptions" :key="room.id" :value="room.id">
                 {{ room.name }}
               </option>
             </select>
-            <button type="button" class="btn" :disabled="roomIdToAdd === ''" @click="handleAddRoom">
-              Ajouter
-            </button>
           </div>
           <p v-if="roomsError" class="text-xs text-rose-600">{{ roomsError }}</p>
         </div>

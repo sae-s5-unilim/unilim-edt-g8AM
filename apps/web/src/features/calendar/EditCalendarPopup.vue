@@ -555,11 +555,6 @@ const cancelClose = () => {
 const updateSlot = async () => {
   if (!popupData.value) return;
 
-  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
-  // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
-  if (!isAutonomous.value) handleAddTeacher();
-  handleAddRoom();
-
   timeError.value = null;
   timeErrorDetails.value = [];
   timeError.value = hoursError(slotDuration.value, MAX_SLOT_HOURS);
@@ -768,9 +763,11 @@ const slotTypeLabel = computed(() => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model.number="teacherIdToAdd"
+              aria-label="Ajouter un professeur"
               name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
               :disabled="teachersLoading || isAutonomous"
+              @change="handleAddTeacher"
             >
               <option value="" disabled>
                 {{
@@ -778,7 +775,7 @@ const slotTypeLabel = computed(() => {
                     ? 'Cours en autonomie (aucun professeur)'
                     : teachersLoading
                       ? 'Chargement...'
-                      : 'Sélectionner un professeur'
+                      : 'Ajouter un professeur…'
                 }}
               </option>
               <optgroup label="Disponibles">
@@ -802,14 +799,6 @@ const slotTypeLabel = computed(() => {
                 </option>
               </optgroup>
             </select>
-            <button
-              type="button"
-              class="btn"
-              :disabled="teacherIdToAdd === '' || isAutonomous"
-              @click="handleAddTeacher"
-            >
-              Ajouter
-            </button>
           </div>
           <p class="text-xs text-gray-500">
             {{
@@ -856,12 +845,14 @@ const slotTypeLabel = computed(() => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="roomIdToAdd"
+              aria-label="Ajouter une salle"
               name="room_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="roomsLoading"
+              @change="handleAddRoom"
             >
               <option value="" disabled>
-                {{ roomsLoading ? 'Chargement...' : 'Sélectionner une salle' }}
+                {{ roomsLoading ? 'Chargement...' : 'Ajouter une salle…' }}
               </option>
               <optgroup label="Disponibles">
                 <option
@@ -873,9 +864,6 @@ const slotTypeLabel = computed(() => {
                 </option>
               </optgroup>
             </select>
-            <button type="button" class="btn" :disabled="roomIdToAdd === ''" @click="handleAddRoom">
-              Ajouter
-            </button>
           </div>
         </div>
 

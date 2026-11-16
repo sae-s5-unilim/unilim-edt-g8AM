@@ -254,9 +254,6 @@ const closePopup = () => {
 
 const modifyCalendar = async () => {
   if (!popupData.value) return;
-  // Un enseignant choisi dans la liste, sans clic sur « Ajouter », est pris en compte, sauf pour
-  // un cours en autonomie : il n'a pas d'enseignant.
-  if (!autonomous.value) handleAddTeacher();
   teachersError.value = '';
   try {
     timeError.value = hoursError(slotDuration.value);
@@ -323,9 +320,11 @@ const modifyCalendar = async () => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
+              aria-label="Ajouter un professeur"
               name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
               :disabled="teachersLoading || autonomous"
+              @change="handleAddTeacher"
             >
               <option value="" disabled>
                 {{
@@ -333,7 +332,7 @@ const modifyCalendar = async () => {
                     ? 'Cours en autonomie (aucun professeur)'
                     : teachersLoading
                       ? 'Chargement...'
-                      : 'Sélectionner un professeur'
+                      : 'Ajouter un professeur…'
                 }}
               </option>
               <option
@@ -344,14 +343,6 @@ const modifyCalendar = async () => {
                 {{ teacher.name }}
               </option>
             </select>
-            <button
-              type="button"
-              class="btn"
-              :disabled="teacherIdToAdd === '' || autonomous"
-              @click="handleAddTeacher"
-            >
-              Ajouter
-            </button>
           </div>
           <p class="text-xs text-gray-500">
             {{
