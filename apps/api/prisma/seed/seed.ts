@@ -16,6 +16,10 @@ import { loadEnv } from '../../src/config/env';
 import { hashPassword } from '../../src/modules/auth/password';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import {
+  getDefaultZoneAVacations,
+  getFrenchPublicHolidays,
+} from '../../src/modules/holidays/holidays.service';
+import {
   CourseType,
   Periodicity,
   Role,
@@ -43,6 +47,7 @@ const schemas = {
     z.object({
       key: z.string(),
       name: z.string(),
+      startDate: z.string().optional(),
       periodicity: z.enum(Periodicity),
       periods: z.array(z.number().int().positive()),
       weeks: z.array(z.object({ number: z.number().int().positive(), name: z.string() })),
@@ -244,9 +249,11 @@ async function main(): Promise<void> {
         const periodIds = new Map<string, number>();
         const weekIds = new Map<string, number>();
         for (const y of data.years) {
+          const startDate = y.startDate ? new Date(`${y.startDate}T00:00:00.000Z`) : null;
           const year = await tx.year.create({
             data: {
               name: y.name,
+              startDate,
               periodicity: y.periodicity,
               periods: { create: y.periods.map((number) => ({ number })) },
               weeks: { create: y.weeks },
@@ -256,6 +263,83 @@ async function main(): Promise<void> {
           yearIds.set(y.key, year.id);
           for (const p of year.periods) periodIds.set(`${y.key}|${p.number}`, p.id);
           for (const w of year.weeks) weekIds.set(`${y.key}|${w.number}`, w.id);
+
+          // Si une date de rentrée est fournie, pré-remplir les jours fériés et vacances,
+          // puis calculer les dates de chaque semaine.
+          if (startDate) {
+            const startYear = startDate.getUTCFullYear();
+            const endYear = startYear + 1;
+            const holidaysData: Array<{
+              yearId: number;
+              name: string;
+              startDate: Date;
+              endDate: Date;
+              isVacation: boolean;
+              isActive: boolean;
+            }> = [];
+
+            // Jours fériés officiels
+            for (const yr of [startYear, endYear]) {
+              const fHolidays = getFrenchPublicHolidays(yr);
+              for (const [dateStr, name] of Object.entries(fHolidays)) {
+                holidaysData.push({
+                  yearId: year.id,
+                  name,
+                  startDate: new Date(`${dateStr}T00:00:00.000Z`),
+                  endDate: new Date(`${dateStr}T00:00:00.000Z`),
+                  isVacation: false,
+                  isActive: true,
+                });
+              }
+            }
+
+            // Vacances Zone A
+            const vacations = getDefaultZoneAVacations(startYear, endYear);
+            for (const vac of vacations) {
+              holidaysData.push({
+                yearId: year.id,
+                name: vac.name,
+                startDate: new Date(`${vac.startDate}T00:00:00.000Z`),
+                endDate: new Date(`${vac.endDate}T00:00:00.000Z`),
+                isVacation: true,
+                isActive: true,
+              });
+            }
+
+            await tx.holiday.createMany({ data: holidaysData });
+
+            // Calcul des dates des semaines en sautant les semaines complètes de vacances
+            const isWeekInVacation = (monday: Date): boolean => {
+              let daysInVacation = 0;
+              for (let d = 0; d < 5; d++) {
+                const day = new Date(monday);
+                day.setUTCDate(day.getUTCDate() + d);
+                const dayTime = day.getTime();
+                const inVac = vacations.some((v) => {
+                  const s = new Date(`${v.startDate}T00:00:00.000Z`).getTime();
+                  const e = new Date(`${v.endDate}T00:00:00.000Z`).getTime();
+                  return dayTime >= s && dayTime <= e;
+                });
+                if (inVac) daysInVacation++;
+              }
+              return daysInVacation >= 3;
+            };
+
+            const cur = new Date(startDate);
+            for (const w of year.weeks) {
+              while (isWeekInVacation(cur)) {
+                cur.setUTCDate(cur.getUTCDate() + 7);
+              }
+              const wStart = new Date(cur);
+              const wEnd = new Date(cur);
+              wEnd.setUTCDate(wEnd.getUTCDate() + 5);
+              await tx.week.update({
+                where: { id: w.id },
+                data: { startDate: wStart, endDate: wEnd },
+              });
+              cur.setUTCDate(cur.getUTCDate() + 7);
+            }
+          }
         }
 
         // Utilisateurs et enseignants, avec le mot de passe que posaient les seeders d'origine :

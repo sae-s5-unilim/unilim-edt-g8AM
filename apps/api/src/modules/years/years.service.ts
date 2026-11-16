@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import type { Alert, Week, Year } from '@unilim-edt/shared';
-import type { createYearSchema } from '@unilim-edt/shared';
+import type { createYearSchema, updateYearSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { PrismaService } from '../../prisma/prisma.service';
+import { HolidaysService } from '../holidays/holidays.service';
 
 const DEFAULT_PERIOD_COUNT = { SEMESTER: 6, TRIMESTER: 3 } as const;
 
@@ -13,6 +14,8 @@ type YearRow = {
   id: number;
   name: string;
   periodicity: Year['periodicity'];
+  startDate?: Date | null;
+  schoolZone?: string | null;
   periods: { id: number; number: number }[];
 };
 
@@ -20,12 +23,17 @@ const toYear = (y: YearRow): Year => ({
   id: y.id,
   name: y.name,
   periodicity: y.periodicity,
+  startDate: y.startDate ? y.startDate.toISOString().slice(0, 10) : null,
+  schoolZone: y.schoolZone ?? 'Zone A',
   periods: y.periods.map((p) => ({ id: p.id, number: p.number })),
 });
 
 @Injectable()
 export class YearsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly holidaysService?: HolidaysService,
+  ) {}
 
   async list(): Promise<Year[]> {
     const years = await this.prisma.year.findMany({
@@ -43,11 +51,23 @@ export class YearsService {
 
   /** Crée l'année avec ses périodes (6 semestres ou 3 trimestres par défaut) et ses semaines. */
   async create(input: z.output<typeof createYearSchema>): Promise<Year> {
+    const existing = await this.prisma.year.findFirst({
+      where: { name: input.name, periodicity: input.periodicity },
+    });
+    if (existing) {
+      throw new ConflictException(
+        `Une année portant le nom « ${input.name} » existe déjà pour cette périodicité. Veuillez choisir un autre nom d'année (ex: 2025-2026).`,
+      );
+    }
+
     const periodCount = input.periodCount ?? DEFAULT_PERIOD_COUNT[input.periodicity];
+    const startDate = input.startDate ? new Date(`${input.startDate}T00:00:00.000Z`) : null;
     const year = await this.prisma.year.create({
       data: {
         name: input.name,
         periodicity: input.periodicity,
+        startDate,
+        schoolZone: input.schoolZone ?? 'Zone A',
         periods: { create: Array.from({ length: periodCount }, (_, i) => ({ number: i + 1 })) },
         weeks: {
           create: Array.from({ length: input.weekCount }, (_, i) => ({
@@ -58,6 +78,44 @@ export class YearsService {
       },
       include: WITH_PERIODS,
     });
+
+    if (startDate && input.weekCount > 0 && this.holidaysService) {
+      try {
+        await this.holidaysService.syncOfficialHolidays(year.id);
+      } catch (err) {
+        // En cas d'impossibilité de joindre l'API lors de la création de l'année,
+        // on ne bloque pas la création de l'année : l'utilisateur pourra lancer
+        // la synchronisation depuis la page /configurations/jours-feries.
+        console.warn(
+          `Impossible de synchroniser les jours fériés à la création de l'année ${year.id}:`,
+          err,
+        );
+      }
+    }
+
+    return toYear(year);
+  }
+
+  /** Met à jour le nom, la date de rentrée ou la zone scolaire de l'année. */
+  async update(id: number, input: z.output<typeof updateYearSchema>): Promise<Year> {
+    const data: { name?: string; startDate?: Date | null; schoolZone?: string | null } = {};
+    if (input.name !== undefined) data.name = input.name;
+    if (input.startDate !== undefined) {
+      data.startDate = input.startDate ? new Date(`${input.startDate}T00:00:00.000Z`) : null;
+    }
+    if (input.schoolZone !== undefined) {
+      data.schoolZone = input.schoolZone;
+    }
+    const year = await this.prisma.year.update({
+      where: { id },
+      data,
+      include: WITH_PERIODS,
+    });
+
+    if (input.startDate !== undefined && this.holidaysService) {
+      await this.holidaysService.recalculateWeeks(id);
+    }
+
     return toYear(year);
   }
 
@@ -68,12 +126,18 @@ export class YearsService {
    * copiés : l'emploi du temps se regénère à partir des créneaux. Tout est fait dans une seule
    * transaction : en cas d'erreur, aucune année n'est créée.
    */
-  async clone(sourceId: number, name: string): Promise<Year> {
+  async clone(
+    sourceId: number,
+    name: string,
+    startDate?: string | null,
+    schoolZone?: string | null,
+  ): Promise<Year> {
     const source = await this.prisma.year.findUniqueOrThrow({
       where: { id: sourceId },
       include: {
         periods: true,
         weeks: true,
+        holidays: true,
         promotions: {
           include: { periods: true, groups: { include: { subgroups: true } } },
         },
@@ -83,15 +147,38 @@ export class YearsService {
         roomAvailabilities: true,
       },
     });
+
+    const existing = await this.prisma.year.findFirst({
+      where: { name, periodicity: source.periodicity },
+    });
+    if (existing) {
+      throw new ConflictException(
+        `Une année portant le nom « ${name} » existe déjà pour cette périodicité. Veuillez choisir un autre nom d'année (ex: 2025-2026).`,
+      );
+    }
     const slots = await this.prisma.slot.findMany({
       where: { teaching: { yearId: sourceId } },
       include: { teachers: true },
     });
 
+    const effectiveStartDate =
+      startDate !== undefined
+        ? startDate
+          ? new Date(`${startDate}T00:00:00.000Z`)
+          : null
+        : source.startDate;
+    const effectiveSchoolZone =
+      schoolZone !== undefined && schoolZone !== null ? schoolZone : source.schoolZone;
+
     const created = await this.prisma.$transaction(
       async (tx) => {
         const year = await tx.year.create({
-          data: { name, periodicity: source.periodicity },
+          data: {
+            name,
+            periodicity: source.periodicity,
+            startDate: effectiveStartDate,
+            schoolZone: effectiveSchoolZone,
+          },
         });
         // Tout ce qui est copié appartient à l'année source : l'identifiant d'origine a toujours
         // son équivalent dans la nouvelle année.
@@ -110,9 +197,28 @@ export class YearsService {
         const weekMap = new Map<number, number>();
         for (const w of source.weeks) {
           const row = await tx.week.create({
-            data: { yearId: year.id, number: w.number, name: w.name },
+            data: {
+              yearId: year.id,
+              number: w.number,
+              name: w.name,
+              startDate: w.startDate,
+              endDate: w.endDate,
+            },
           });
           weekMap.set(w.id, row.id);
+        }
+
+        for (const h of source.holidays) {
+          await tx.holiday.create({
+            data: {
+              yearId: year.id,
+              name: h.name,
+              startDate: h.startDate,
+              endDate: h.endDate,
+              isVacation: h.isVacation,
+              isActive: h.isActive,
+            },
+          });
         }
 
         const promotionMap = new Map<number, number>();
@@ -268,6 +374,21 @@ export class YearsService {
       },
       { timeout: 120_000 },
     );
+
+    if (effectiveStartDate && this.holidaysService) {
+      try {
+        await this.holidaysService.syncOfficialHolidays(
+          created.id,
+          effectiveSchoolZone ?? undefined,
+        );
+      } catch (err) {
+        console.warn(
+          `Impossible de synchroniser les jours fériés à la duplication de l'année ${created.id}:`,
+          err,
+        );
+      }
+    }
+
     return toYear(created);
   }
 
@@ -277,12 +398,28 @@ export class YearsService {
       where: { yearId },
       orderBy: { number: 'asc' },
     });
-    return weeks.map(({ id, number, name }) => ({ id, yearId, number, name }));
+    return weeks.map(({ id, number, name, startDate, endDate }) => ({
+      id,
+      yearId,
+      number,
+      name,
+      startDate: startDate ? startDate.toISOString().slice(0, 10) : null,
+      endDate: endDate ? endDate.toISOString().slice(0, 10) : null,
+    }));
   }
 
   async week(id: number): Promise<Week> {
-    const { yearId, number, name } = await this.prisma.week.findUniqueOrThrow({ where: { id } });
-    return { id, yearId, number, name };
+    const { yearId, number, name, startDate, endDate } = await this.prisma.week.findUniqueOrThrow({
+      where: { id },
+    });
+    return {
+      id,
+      yearId,
+      number,
+      name,
+      startDate: startDate ? startDate.toISOString().slice(0, 10) : null,
+      endDate: endDate ? endDate.toISOString().slice(0, 10) : null,
+    };
   }
 
   async alerts(yearId: number): Promise<Alert[]> {

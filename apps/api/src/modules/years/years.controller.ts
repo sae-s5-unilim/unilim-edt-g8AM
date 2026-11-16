@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import {
   cloneYearSchema,
   createYearSchema,
+  updateYearSchema,
   type Alert,
   type Week,
   type Year,
@@ -34,6 +35,15 @@ export class YearsController {
     return this.years.create(body);
   }
 
+  @Patch('years/:yearId')
+  @Roles('ADMIN')
+  update(
+    @Param('yearId', IdPipe) yearId: number,
+    @Body(new ZodValidationPipe(updateYearSchema)) body: z.output<typeof updateYearSchema>,
+  ): Promise<Year> {
+    return this.years.update(yearId, body);
+  }
+
   /**
    * Duplique une année (promotions, groupes, enseignements, enseignants, indisponibilités…)
    * vers une nouvelle année. Référence : legacy/app/Services/YearCloneService.php.
@@ -44,7 +54,7 @@ export class YearsController {
     @Param('yearId', IdPipe) yearId: number,
     @Body(new ZodValidationPipe(cloneYearSchema)) body: z.output<typeof cloneYearSchema>,
   ): Promise<Year> {
-    return this.years.clone(yearId, body.name);
+    return this.years.clone(yearId, body.name, body.startDate, body.schoolZone);
   }
 
   @Get('years/:yearId/weeks')
