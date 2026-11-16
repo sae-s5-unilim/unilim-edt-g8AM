@@ -12,6 +12,10 @@ export const STATS_BAR_COLOR = '#93c5fd';
 /** Le rose des évaluations de l'emploi du temps. */
 export const STATS_EVALUATION_COLOR = themeColors.course.evaluation;
 
+/** Sigle d'un type de cours sans accent ni casse : « SAÉ » et « sae » donnent « SAE ». */
+const courseTypeKey = (label: string): string =>
+  label.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+
 /** Couleurs des types de cours quand l'API ne les donne pas : celles du thème. */
 const DEFAULT_COURSE_COLORS: Record<string, string> = {
   CM: themeColors.course.cm,
@@ -26,8 +30,28 @@ const DEFAULT_COURSE_COLORS: Record<string, string> = {
  * « SAÉ » et « sae » désignent le type SAE.
  */
 export function courseTypeColor(label: string, colors: Record<string, string> = {}): string {
-  const key = label.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+  const key = courseTypeKey(label);
   return colors[key] ?? DEFAULT_COURSE_COLORS[key] ?? '#e5e7eb';
+}
+
+const labelCollator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
+const COURSE_TYPE_ORDER = ['CM', 'TD', 'TP', 'SAE'];
+
+/**
+ * Lignes dans un ordre fixe, quel que soit le filtre : l'API les rend par volume d'heures, et un
+ * graphique dont les parts changent de place recolore tout au lieu de simplement se redimensionner.
+ * Types de cours : CM, TD, TP, SAÉ, puis les autres ; ailleurs, l'ordre des libellés (BUT1, BUT2…).
+ */
+export function sortCourseTypes<T extends StatRow>(rows: T[]): T[] {
+  const rank = (row: T) => {
+    const index = COURSE_TYPE_ORDER.indexOf(courseTypeKey(row.label));
+    return index === -1 ? COURSE_TYPE_ORDER.length : index;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b) || labelCollator.compare(a.label, b.label));
+}
+
+export function sortByLabel<T extends StatRow>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => labelCollator.compare(a.label, b.label));
 }
 
 export const statsTotal = (rows: StatRow[]): number =>

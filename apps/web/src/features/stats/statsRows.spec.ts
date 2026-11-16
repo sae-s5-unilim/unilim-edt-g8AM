@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { themeColors } from '@/css/theme';
-import { courseTypeColor, formatShare, statsKpis, statsTotal } from './statsRows';
+import {
+  courseTypeColor,
+  formatShare,
+  sortByLabel,
+  sortCourseTypes,
+  statsKpis,
+  statsTotal,
+} from './statsRows';
 
 describe('statistiques', () => {
   it('additionne et arrondit au dixième', () => {
@@ -49,5 +56,29 @@ describe('couleur d’un type de cours', () => {
 
   it('met un gris neutre sur un type inconnu', () => {
     expect(courseTypeColor('Autre')).toBe('#e5e7eb');
+  });
+});
+
+describe('ordre fixe des lignes', () => {
+  const rows = (labels: string[]) => labels.map((label) => ({ label, total_hours: 1 }));
+  const labels = (list: { label: string }[]) => list.map((row) => row.label);
+
+  it('range les types de cours en CM, TD, TP, SAÉ, quel que soit l’ordre reçu', () => {
+    expect(labels(sortCourseTypes(rows(['TP', 'SAÉ', 'TD', 'CM'])))).toEqual([
+      'CM',
+      'TD',
+      'TP',
+      'SAÉ',
+    ]);
+    expect(labels(sortCourseTypes(rows(['TD', 'CM', 'TP'])))).toEqual(['CM', 'TD', 'TP']);
+  });
+
+  it('met un type inconnu après les autres', () => {
+    expect(labels(sortCourseTypes(rows(['Autre', 'TD'])))).toEqual(['TD', 'Autre']);
+  });
+
+  it('range les promotions et les évaluations par libellé', () => {
+    expect(labels(sortByLabel(rows(['BUT3', 'BUT1', 'BUT2'])))).toEqual(['BUT1', 'BUT2', 'BUT3']);
+    expect(labels(sortByLabel(rows(['Évaluation', 'Cours'])))).toEqual(['Cours', 'Évaluation']);
   });
 });

@@ -80,7 +80,9 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   même contenu) et `statsRows.ts` (palette pastel, indicateurs calculés sur la réponse de l'API, sans
   requête en plus : heures placées et part d'évaluations). Les types de cours y ont les couleurs de
   l'emploi du temps (`courseTypeColor` : celles de `/course-type-styles`, sinon le thème), et les
-  évaluations le rose des grilles. Les appels et l'export CSV ne changent pas.
+  évaluations le rose des grilles. Les parts des camemberts gardent un ordre fixe (types CM, TD, TP,
+  SAÉ ; promotions et évaluations par libellé : `sortCourseTypes`, `sortByLabel`) : un filtre les
+  redimensionne sans les réordonner. Les appels et l'export CSV ne changent pas.
 - Lot 2 (#404), Groupes : le guide d'ajout se masque ; le choix est gardé dans le navigateur
   (`localStorage`, clé `edt_groupes_guide_masque`, lecture protégée si le stockage est indisponible).
 - Lot 2 (#404), Enseignants/Enseignements : un élément de liste peut porter une ligne `detail`

@@ -23,6 +23,8 @@ import {
   STATS_EVALUATION_COLOR,
   STATS_PALETTE,
   courseTypeColor,
+  sortByLabel,
+  sortCourseTypes,
   statsKpis,
 } from '@/features/stats/statsRows';
 import { getSlotTypes } from '@/services/displayService';
@@ -102,10 +104,11 @@ async function loadStats() {
     Object.assign(props, {
       roomsStats: toItems(stats.data.rooms),
       teachersStats: toItems(stats.data.teachers),
-      typeStats: toItems(stats.data.courseTypes),
+      // Ordre fixe : quand le filtre change, les graphiques se redimensionnent sans se réordonner.
+      typeStats: sortCourseTypes(toItems(stats.data.courseTypes)),
       dayStats: toItems(stats.data.weekdays),
-      promotionStats: toItems(stats.data.promotions),
-      evalStats: toItems(stats.data.evaluations),
+      promotionStats: sortByLabel(toItems(stats.data.promotions)),
+      evalStats: sortByLabel(toItems(stats.data.evaluations)),
       weeks: weekList.data.map((week) => ({ id: week.id, week_number: week.number })),
       promotions: promotionList.data,
     });
