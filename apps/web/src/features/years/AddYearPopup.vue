@@ -211,14 +211,9 @@ const handleSubmit = async () => {
         </select>
       </div>
 
-      <!-- Date de rentrée (Lundi S1) -->
+      <!-- Date de rentrée -->
       <div class="flex flex-col gap-1.5">
-        <label class="font-medium text-slate-800">
-          Date de rentrée (Lundi S1)
-          <span class="text-xs text-slate-500 font-normal ml-1">
-            (calcule automatiquement les dates des 38 semaines et les jours fériés)
-          </span>
-        </label>
+        <label class="font-medium text-slate-800">Date de rentrée</label>
         <input
           v-model="startDate"
           type="date"
