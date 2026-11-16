@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -36,6 +36,9 @@
   `endTime` de cette vérification est en minutes d'horloge (`endTimeFor`, `busyTeachers.ts`).
 - Les journées vont de 8 h à 19 h 30 et les créneaux se calent sur 30 minutes. L'API refuse une
   durée qui n'est pas un multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
+  Côté front, les fenêtres d'ajout et de modification ne laissent pas le navigateur valider le
+  champ (`novalidate`, son message était incompréhensible) : `features/calendar/durationError.ts`
+  (`minutesError`, `hoursError`) dit ce qui ne va pas et propose les deux valeurs valables voisines.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,

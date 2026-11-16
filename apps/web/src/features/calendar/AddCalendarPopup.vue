@@ -5,6 +5,7 @@ import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfir
 import { useCalendarStore } from '@/stores/calendar';
 import { api } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
+import { hoursError } from '@/features/calendar/durationError';
 import { useTeacherService } from '@/services/teacherService';
 import { Teaching } from '@/types/models/teachings';
 import { SlotType } from '@/types/models/calendars';
@@ -14,6 +15,7 @@ const showPopup = computed(() => calendarStore.showingAddCalendarPopup);
 const popupData = computed(() => calendarStore.addCalendarPopupData);
 
 const formId = useId();
+const hoursId = useId();
 const emit = defineEmits<{
   (event: 'slot-created'): void;
 }>();
@@ -256,19 +258,9 @@ const modifyCalendar = async () => {
   if (!autonomous.value) handleAddTeacher();
   teachersError.value = '';
   try {
+    timeError.value = hoursError(slotDuration.value);
+    if (timeError.value) return;
     const parsedDuration = parseFloat(slotDuration.value) * 60;
-
-    if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
-      console.error('Durée invalide pour le créneau.');
-      timeError.value = 'La durée du cours est invalide.';
-      return;
-    }
-
-    if (parsedDuration % 0.5) {
-      console.error('Durée invalide pour le créneau.');
-      timeError.value = 'La durée du créneau doit être une tranche de 30 minutes (ex: 1.5, 2.0).';
-      return;
-    }
 
     if (!autonomous.value && !selectedTeacherIds.value.length) {
       console.error('Aucun enseignant sélectionné pour le créneau.');
@@ -307,7 +299,7 @@ const modifyCalendar = async () => {
 <template>
   <Popup title="Ajout d'un horaire" :show="showPopup" @close="closePopup">
     <template #content>
-      <form :id="formId" class="space-y-4" @submit.prevent="modifyCalendar">
+      <form :id="formId" class="space-y-4" novalidate @submit.prevent="modifyCalendar">
         <!-- Professeurs -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -386,17 +378,24 @@ const modifyCalendar = async () => {
 
         <!-- Heures -->
         <div>
-          <label class="block text-base font-medium text-gray-700 mb-1">Heures</label>
+          <label :for="hoursId" class="block text-base font-medium text-gray-700 mb-1"
+            >Heures</label
+          >
           <input
+            :id="hoursId"
             v-model="slotDuration"
             type="number"
             name="duration"
+            :aria-invalid="timeError ? 'true' : undefined"
+            :aria-describedby="timeError ? `${hoursId}-erreur` : undefined"
             min="0.5"
             step="0.5"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
-          <p v-if="timeError" class="text-xs text-rose-600">{{ timeError }}</p>
+          <p v-if="timeError" :id="`${hoursId}-erreur`" class="text-xs text-rose-600">
+            {{ timeError }}
+          </p>
         </div>
 
         <!-- Checkboxes -->

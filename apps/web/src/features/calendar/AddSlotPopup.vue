@@ -12,6 +12,7 @@ import { usePromotionService } from '@/services/groups/promotionService';
 import { Teaching } from '@/types/models/teachings';
 import { Period } from '@/types/models/periods';
 import TeachingSearchSelect from './TeachingSearchSelect.vue';
+import { minutesError } from './durationError';
 import { type Teacher } from '@/types/models/teachers.js';
 import { useGroupService } from '@/services/groups/groupService.js';
 import { type Subgroup, type Group } from '@/types/models/groups.js';
@@ -25,6 +26,7 @@ const subgroupService = useSubgroupService();
 const showPopup = computed(() => calendarStore.showingAddSlotPopup);
 
 const formId = useId();
+const durationId = useId();
 const popupData = computed(() => calendarStore.addSlotPopupData);
 
 const periods = ref<Array<Period>>([]);
@@ -423,13 +425,10 @@ const createSlot = async () => {
   if (!isAutonomous.value) handleAddTeacher();
   handleAddRoom();
 
-  if (!popupData.value || !canSubmit.value) return;
+  if (!popupData.value) return;
 
-  if (duration.value % 30) {
-    console.error('Durée invalide du cours');
-    timeError.value = 'La durée du cours doit être une tranche de 30 minutes';
-    return;
-  }
+  timeError.value = minutesError(duration.value);
+  if (timeError.value || !canSubmit.value) return;
 
   const selection = groupOrSubgroupIdToAdd.value;
   const subgroupId =
@@ -477,7 +476,7 @@ const createSlot = async () => {
 <template>
   <Popup title="Ajouter un nouveau cours" :show="showPopup" @close="closePopup">
     <template #content>
-      <form v-if="popupData" :id="formId" class="space-y-4" @submit.prevent="createSlot">
+      <form v-if="popupData" :id="formId" class="space-y-4" novalidate @submit.prevent="createSlot">
         <!-- Sélecteur de ressource -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>
@@ -703,17 +702,24 @@ const createSlot = async () => {
 
         <!-- Durée en minutes -->
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Durée (en minutes)</label>
+          <label :for="durationId" class="block text-sm font-medium text-gray-700 mb-1"
+            >Durée (en minutes)</label
+          >
           <input
+            :id="durationId"
             v-model.number="duration"
             type="number"
             name="duration"
+            :aria-invalid="timeError ? 'true' : undefined"
+            :aria-describedby="timeError ? `${durationId}-erreur` : undefined"
             min="30"
             step="30"
             placeholder="ex : 60"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
-          <p v-if="timeError" class="text-xs text-rose-600">{{ timeError }}</p>
+          <p v-if="timeError" :id="`${durationId}-erreur`" class="text-xs text-rose-600">
+            {{ timeError }}
+          </p>
         </div>
 
         <!-- Évaluation -->

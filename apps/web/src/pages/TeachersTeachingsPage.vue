@@ -104,10 +104,11 @@ const loadTeachers = async () => {
 // État pour le popup d'édition d'enseignement
 
 const activeTab = ref<'teachings' | 'teachers' | 'rooms'>('teachings');
+const roomsCount = ref(0);
 const tabs = computed(() => [
   { key: 'teachings' as const, label: `Enseignements (${teachings.value.length})` },
   { key: 'teachers' as const, label: `Enseignants (${teachers.value.length})` },
-  { key: 'rooms' as const, label: 'Salles' },
+  { key: 'rooms' as const, label: `Salles (${roomsCount.value})` },
 ]);
 
 onMounted(async () => {
@@ -174,6 +175,7 @@ onMounted(async () => {
             ]"
             :selected-room-ids="selectedRoomIds"
             @select="handleRoomSelect"
+            @count="roomsCount = $event"
             @successfully-added="handleRoomAdded"
             @successfully-edited="handleRoomEdited"
             @successfully-deleted="handleRoomDeleted"

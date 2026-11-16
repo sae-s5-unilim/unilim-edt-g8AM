@@ -3,6 +3,7 @@ import type { AvailabilityConflicts } from '@unilim-edt/shared';
 import { computed, ref, watch, useId } from 'vue';
 import { api, errorMessage, errorDetails } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
+import { hoursError } from '@/features/calendar/durationError';
 import { busySelectedIds, busyTeachersMessage, endTimeFor } from '@/features/calendar/busyTeachers';
 import { indexToWeekday } from '@/services/adapters';
 import { useRoomService } from '@/services/roomService';
@@ -33,6 +34,9 @@ const placementConfirmation = useConfirmPlacement();
 const showPopup = computed(() => calendarStore.showingEditCalendarPopup);
 
 const formId = useId();
+const hoursId = useId();
+/** Durée maximale d'un créneau, en heures. */
+const MAX_SLOT_HOURS = 11.5;
 const popupData = computed(() => calendarStore.editCalendarPopupData);
 
 const route = useRoute();
@@ -555,18 +559,9 @@ const updateSlot = async () => {
 
   timeError.value = null;
   timeErrorDetails.value = [];
+  timeError.value = hoursError(slotDuration.value, MAX_SLOT_HOURS);
+  if (timeError.value) return;
   const parsedDuration = parseFloat(slotDuration.value);
-  if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
-    console.error('Durée invalide pour le créneau.');
-    timeError.value = 'La durée du cours est invalide.';
-    return;
-  }
-
-  if (parsedDuration % 0.5) {
-    console.error('Durée invalide pour le créneau.');
-    timeError.value = 'La durée du créneau doit être une tranche de 30 minutes (ex: 1.5, 2.0).';
-    return;
-  }
 
   teachersError.value = null;
   if (!isAutonomous.value && !selectedTeacherIds.value.length) {
@@ -739,7 +734,7 @@ const slotTypeLabel = computed(() => {
         </div>
       </div>
 
-      <form v-if="popupData" :id="formId" class="space-y-4" @submit.prevent="updateSlot">
+      <form v-if="popupData" :id="formId" class="space-y-4" novalidate @submit.prevent="updateSlot">
         <div>
           <span class="text-sm text-gray-500">Type</span>
           <p class="text-base font-semibold text-gray-700">{{ slotTypeLabel }}</p>
@@ -915,18 +910,23 @@ const slotTypeLabel = computed(() => {
         </div>
 
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Heures</label>
+          <label :for="hoursId" class="block text-sm font-medium text-gray-700 mb-1">Heures</label>
           <input
+            :id="hoursId"
             v-model="slotDuration"
             type="number"
             name="duration"
+            :aria-invalid="timeError ? 'true' : undefined"
+            :aria-describedby="timeError ? `${hoursId}-erreur` : undefined"
             min="0.5"
-            max="11.50"
+            :max="MAX_SLOT_HOURS"
             step="0.5"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
-          <p v-if="timeError" class="text-xs text-rose-600 mt-4">{{ timeError }}</p>
+          <p v-if="timeError" :id="`${hoursId}-erreur`" class="text-xs text-rose-600 mt-4">
+            {{ timeError }}
+          </p>
           <ul v-if="timeErrorDetails.length" class="text-xs text-rose-600">
             <li v-for="detail in timeErrorDetails" :key="detail" class="list-disc ml-5">
               {{ detail }}
