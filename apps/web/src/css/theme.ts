@@ -35,7 +35,7 @@ export const themeColors = {
     sae: '#a0ffa0',
     'sae-bar': '#4cb34c',
     /** Évaluation : remplace la couleur du type de cours dans les grilles de l'emploi du temps. */
-    evaluation: '#df4ea4',
+    evaluation: '#ff10f0',
   },
 } as const;
 

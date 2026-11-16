@@ -373,7 +373,10 @@ const dayColumns = computed(() => {
 
 /** Colonnes de la grille, toutes les journées à la même largeur (voir `gridColumns.ts`). */
 const gridTemplateColumns = computed(() =>
-  buildGridTemplateColumns(dayColumns.value.map((column) => column.lanes)),
+  buildGridTemplateColumns(
+    dayColumns.value.map((column) => column.lanes),
+    props.compact ?? false,
+  ),
 );
 
 function parseTimeToMinutes(time: string | undefined): number {

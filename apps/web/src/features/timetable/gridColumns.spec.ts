@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildGridTemplateColumns, MIN_DAY_WIDTH, MIN_EVENT_WIDTH } from './gridColumns';
+import {
+  buildGridTemplateColumns,
+  COMPACT_MIN_DAY_WIDTH,
+  COMPACT_MIN_EVENT_WIDTH,
+  MIN_DAY_WIDTH,
+  MIN_EVENT_WIDTH,
+} from './gridColumns';
 
 const widths = (template: string) =>
   [...template.matchAll(/minmax\((\d+)px, 1fr\)/g)].map((match) => Number(match[1]));
@@ -27,5 +33,36 @@ describe('buildGridTemplateColumns', () => {
 
   it('ne plante pas sans aucun jour', () => {
     expect(buildGridTemplateColumns([])).toBe('56px ');
+  });
+});
+
+describe('buildGridTemplateColumns en vue compacte', () => {
+  const fixed = (template: string) =>
+    template
+      .split(' ')
+      .slice(1)
+      .map((width) => Number(width.replace('px', '')));
+
+  it('donne aux jours une largeur fixe, sans s’étirer sur l’écran', () => {
+    const template = buildGridTemplateColumns([1, 1, 1], true);
+    expect(template).not.toContain('1fr');
+    expect(fixed(template)).toEqual([
+      COMPACT_MIN_DAY_WIDTH,
+      COMPACT_MIN_DAY_WIDTH,
+      COMPACT_MIN_DAY_WIDTH,
+    ]);
+  });
+
+  it('est plus étroite que la vue normale', () => {
+    expect(COMPACT_MIN_DAY_WIDTH).toBeLessThan(MIN_DAY_WIDTH);
+    expect(COMPACT_MIN_EVENT_WIDTH).toBeLessThan(MIN_EVENT_WIDTH);
+  });
+
+  it('élargit tous les jours selon le jour le plus chargé', () => {
+    expect(fixed(buildGridTemplateColumns([1, 3, 2], true))).toEqual([
+      3 * COMPACT_MIN_EVENT_WIDTH,
+      3 * COMPACT_MIN_EVENT_WIDTH,
+      3 * COMPACT_MIN_EVENT_WIDTH,
+    ]);
   });
 });

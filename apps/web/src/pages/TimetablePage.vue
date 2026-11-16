@@ -41,6 +41,7 @@ import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import { useAuthStore } from '@/stores/authStore';
 import { useDragAutoScroll } from '@/composables/useDragAutoScroll';
+import { buildPromoValue } from '@/features/timetable/selectedGroupDisplay';
 
 // La page défile quand on glisse un cours près du haut ou du bas de la fenêtre.
 useDragAutoScroll();
@@ -759,16 +760,10 @@ watch(
 watch(
   yearGroups,
   (groups) => {
+    // Sans choix, l'EDT s'ouvre sur la première promotion entière (et non sur son premier groupe).
     if (!selectedGroup.value && groups.length > 0) {
-      const firstYear = groups.find((year) => year.groups.length > 0);
-      if (firstYear?.groups[0]) {
-        const firstItem = firstYear.groups[0];
-        if (firstItem.type === 'group') {
-          selectedGroup.value = `GROUP::${firstItem.id}`;
-        } else if (firstItem.type === 'subgroup') {
-          selectedGroup.value = `SUBGROUP::${firstItem.id}`;
-        }
-      }
+      const firstYear = groups.find((year) => year.groups.length > 0) ?? groups[0];
+      selectedGroup.value = buildPromoValue(firstYear.label);
     }
   },
   { immediate: true },

@@ -90,9 +90,12 @@
   compté sur son seul public (promotion entière, groupe ou sous-groupe).
 - Lisibilité des grilles de l'EDT : texte des cartes à 12 px (11 px en vue compacte ; l'export PDF garde
   ses tailles), en `#0f172a` pour rester lisible sur toutes les couleurs de cours. Une évaluation prend
-  `themeColors.course.evaluation` (`#df4ea4`, contraste testé dans `css/theme.spec.ts`) à la place de
+  `themeColors.course.evaluation` (rose fluo `#ff10f0`, contraste testé dans `css/theme.spec.ts`) à la place de
   la couleur du type. Les crayons « Modifier le créneau » des grilles et du calendrier font 24 px,
   sont nommés, apparaissent au survol, au focus clavier, et toujours sur écran tactile.
+- Vue compacte de l'EDT : plus serrée en hauteur et en largeur. Dans la vue verticale (un groupe),
+  les jours prennent une largeur fixe et étroite au lieu de s'étirer (`buildGridTemplateColumns`,
+  `gridColumns.ts`). Sans choix, l'EDT s'ouvre sur la première promotion entière.
 
 ## Pièges connus
 
