@@ -95,7 +95,9 @@
   sont nommés, apparaissent au survol, au focus clavier, et toujours sur écran tactile.
 - Vue compacte de l'EDT : plus serrée en hauteur et en largeur. Dans la vue verticale (un groupe),
   les jours prennent une largeur fixe et étroite au lieu de s'étirer (`buildGridTemplateColumns`,
-  `gridColumns.ts`). Sans choix, l'EDT s'ouvre sur la première promotion entière.
+  `gridColumns.ts`). Dans la vue horizontale, la hauteur d'un jour grandit avec le nombre de
+  lignes de groupes (`dayRowHeight` : 20 px par ligne en compact, 24 px sinon). Sans choix, l'EDT
+  s'ouvre sur la première promotion entière.
 
 ## Pièges connus
 

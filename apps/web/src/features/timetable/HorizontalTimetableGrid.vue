@@ -8,7 +8,7 @@ import type { EdtEvent } from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
-import { displaySizes } from './displaySizes';
+import { dayRowHeight, displaySizes } from './displaySizes';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import { themeColors } from '@/css/theme';
@@ -860,7 +860,9 @@ const hasEvents = computed(() => props.events.length > 0);
       v-if="hasEvents"
       class="horizontal-timetable-wrapper"
       :class="{ 'is-exporting': isExporting, 'is-compact': isCompactView }"
-      :style="{ '--day-row-min-height': `${sizes.dayRowMinHeight}px` }"
+      :style="{
+        '--day-row-min-height': `${dayRowHeight(sizes, leafGroupRows.length)}px`,
+      }"
     >
       <div class="horizontal-grid">
         <div class="horizontal-header">
