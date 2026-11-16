@@ -227,7 +227,9 @@ const handleSlotCreated = async () => {
     <CalendarTopBar class="mb-4 ml-12" @teaching-selected="handleTeachingSelected" />
 
     <!-- Contenu défilant -->
-    <div class="flex-1 relative overflow-y-auto">
+    <!-- Défilement vertical seulement : le tableau a sa propre barre horizontale (CalendarContent),
+         une seconde barre apparaissait ici pour deux pixels de débordement. -->
+    <div class="flex-1 relative overflow-y-auto overflow-x-hidden">
       <CalendarLeftSidebar
         :weeks-data="weeksData ?? []"
         class="absolute left-0 top-0 bottom-0 pt-12"
