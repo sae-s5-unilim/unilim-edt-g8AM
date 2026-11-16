@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import ListManager from '@/ui/list/ListManager.vue';
 import { useLabelsStore } from '@/stores/labelsStore';
 import { useRoomService } from '@/services/roomService';
@@ -19,7 +19,6 @@ const emit = defineEmits([
   'successfullyAdded',
   'successfullyEdited',
   'successfullyDeleted',
-  'count',
 ]);
 
 const labelsStore = useLabelsStore();
@@ -35,12 +34,6 @@ const title = computed(() => labelsStore.getLabel('Salles') ?? 'Salles');
 /** Places et postes sous chaque salle (maquette). */
 const roomItems = computed(() =>
   rooms.value.map((room) => ({ ...room, detail: roomListDetail(room) })),
-);
-
-// Le nombre de salles s'affiche dans l'onglet de la page, comme pour les autres listes.
-watch(
-  () => rooms.value.length,
-  (count) => emit('count', count),
 );
 
 const fetchRooms = () => {

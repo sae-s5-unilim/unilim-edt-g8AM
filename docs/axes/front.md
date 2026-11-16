@@ -82,7 +82,9 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - Lot 2 (#404), Enseignants/Enseignements : un élément de liste peut porter une ligne `detail`
   (champ facultatif de `Item`, affiché par `SelectionnableButton`). Les listes la remplissent avec
   `teacherListDetail` (acronyme · statut), `roomListDetail` (places · postes) et `teachingListDetail`
-  (volumes CM · TD · TP de la formation initiale).
+  (volumes CM · TD · TP de la formation initiale). Une seule liste s'affiche à la fois, sur tous les
+  écrans : on la choisit par des onglets Enseignements / Enseignants / Salles, sans nombre.
+  Les cartes des listes (`ui/list`) font 15 px de texte.
 - Lot 2 (#404), Affectations : compteur de résultats, « Réessayer » en cas d'erreur, pastilles
   `.badge-course-*`, bascules PC et autonomie avec `aria-pressed` (elles enregistrent tout de suite).
 - Lot 2 (#404), Utilisateurs : recherche, filtre de rôle et « Sans mot de passe (n) »
