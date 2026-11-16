@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -42,8 +42,9 @@
   les enseignants, les salles ou le public, **avec les valeurs envoyées** et non celles en base.
   Le public se change en envoyant `groupId` et `subgroupId` (un seul des deux, ou les deux à `null`
   pour la promotion entière) ; il doit être de la promotion du cours, qui ne change pas, et convenir à
-  son type (voir plus bas). Une modification
-  qui n'y touche pas (cocher « évaluation ») n'est pas revérifiée. Un refus répond 400 avec une phrase
+  son type (voir plus bas). Cocher « évaluation » revérifie aussi le placement depuis #279 (voir
+  plus bas, tiers temps) : seule une modification qui ne touche à rien de tout ça n'est pas revérifiée.
+  Un refus répond 400 avec une phrase
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
   viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
 - `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
@@ -84,6 +85,17 @@
   L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
+- **Tiers temps d'une évaluation** (#279) : un tiers de temps en plus que la durée normale
+  (`dureeTiersTemps`, `packages/shared/src/tiersTemps.ts`), jamais stocké en base, recalculé à
+  chaque fois depuis `durationMinutes` et `isEvaluation`. `durationMinutes` est toujours un multiple
+  de 30 (donc de 3), le résultat est donc toujours un nombre entier de minutes. **L'EDT placé**
+  refuse un placement qui ne laisse pas la place pour le tiers temps (`dureeReservee`, arrondie au
+  multiple de 30 supérieur, utilisée dans `findViolations` et dans les autres cours de la semaine
+  côté `timetable.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
+  le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
+  durée normale et le texte de l'heure de fin exacte du tiers temps. **Le calendrier prévisionnel**
+  (`checkAvailability`, `calendar.service.ts`) n'est pas concerné : il reste un avertissement, pas un
+  refus, comme pour le reste de ses règles.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`), chaque cours
