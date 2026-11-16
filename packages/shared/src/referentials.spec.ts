@@ -343,7 +343,13 @@ describe('Vérification des conflits de disponibilités', () => {
     expect(validateAvailabilitiesList(withAvailable)).toBeNull();
 
     const withUnavailable: AvailabilityConflictCheckItem[] = [
-      { weekday: 'TUESDAY', weekId: null, startTime: '13:00', endTime: '15:00', kind: 'UNAVAILABLE' },
+      {
+        weekday: 'TUESDAY',
+        weekId: null,
+        startTime: '13:00',
+        endTime: '15:00',
+        kind: 'UNAVAILABLE',
+      },
       { weekday: 'TUESDAY', weekId: null, startTime: '14:00', endTime: '16:00', kind: 'PREFERRED' },
     ];
     expect(validateAvailabilitiesList(withUnavailable)).not.toBeNull();
