@@ -59,7 +59,7 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 
 - `src/css/theme.ts` : couleurs nommées, toutes reprises de l'application. `brand` (rose du bouton
   principal, `brand-ink` pour du texte rose), `edit` (violet), `success` (vert, **texte foncé**),
-  `danger` (rouge, texte blanc), `course-cm|td|tp|sae` (et `-bar`), `ink` (texte). Rayons `ctl` et
+  `danger` (rouge, texte blanc), `course-cm|td|tp|sae` (et `-bar`), `course-evaluation`, `ink` (texte). Rayons `ctl` et
   `card`, ombres `card` et `pop`. `theme.spec.ts` vérifie les contrastes (WCAG AA).
 - `tailwind.config.js` les expose : `bg-brand`, `text-brand-ink`, `rounded-card`, `shadow-pop`…
 - `css/app.css` (`@layer components`) : `.btn` + `.btn-primary|edit|success|danger|ghost`,

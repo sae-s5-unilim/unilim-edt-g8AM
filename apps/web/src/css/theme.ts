@@ -34,6 +34,8 @@ export const themeColors = {
     'tp-bar': '#4fb3b3',
     sae: '#a0ffa0',
     'sae-bar': '#4cb34c',
+    /** Évaluation : remplace la couleur du type de cours dans les grilles de l'emploi du temps. */
+    evaluation: '#df4ea4',
   },
 } as const;
 

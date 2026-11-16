@@ -2018,7 +2018,7 @@ async function followGeneration(
                 <h4 class="text-xs font-semibold tracking-wider text-slate-600 uppercase">
                   Score par préférence
                 </h4>
-                <span class="text-[11px] text-slate-400">Score de 0 = 100% satisfaite</span>
+                <span class="text-xs text-ink-muted">Score de 0 = 100% satisfaite</span>
               </div>
 
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -2033,13 +2033,13 @@ async function followGeneration(
                   "
                 >
                   <div class="flex flex-col pr-2">
-                    <span class="text-[11px] leading-tight font-medium">{{ pref.name }}</span>
-                    <span v-if="pref.unit && pref.count > 0" class="text-[10px] opacity-75">
+                    <span class="text-xs leading-tight font-medium">{{ pref.name }}</span>
+                    <span v-if="pref.unit && pref.count > 0" class="text-xs opacity-80">
                       {{ pref.count }} {{ pref.unit }}
                     </span>
                   </div>
                   <span
-                    class="rounded px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap"
+                    class="rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
                     :class="
                       pref.score === 0
                         ? 'bg-emerald-200/80 text-emerald-800'
@@ -2281,7 +2281,7 @@ async function followGeneration(
             >
               <div
                 v-if="stagedEvents.length === 0"
-                class="flex flex-col items-center justify-center h-32 text-slate-400 text-sm text-center italic"
+                class="flex flex-col items-center justify-center h-32 text-ink-muted text-sm text-center italic"
               >
                 <p>Glissez des cours ici pour<br />les mettre en attente</p>
               </div>

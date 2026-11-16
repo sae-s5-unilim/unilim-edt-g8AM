@@ -32,6 +32,7 @@ describe('couleurs de la maquette', () => {
     ['texte sur une carte TD', ink.DEFAULT, course.td],
     ['texte sur une carte TP', ink.DEFAULT, course.tp],
     ['texte sur une carte SAÉ', ink.DEFAULT, course.sae],
+    ['texte sur une carte d’évaluation', ink.DEFAULT, course.evaluation],
   ])('%s reste lisible (AA)', (_label, foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(AA);
   });
