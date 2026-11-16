@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-14 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à f745d03). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -139,6 +139,20 @@ prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est 
 d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
 pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
 est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
+
+**Volume horaire quotidien des enseignants** (`USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT`,
+`orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le volume
+horaire d'un enseignant sur une même journée selon son statut (4 h chercheur, 6 h vacataire, 7 h
+personnel ou autre statut), pour qu'il n'enchaîne pas 8 h de cours le même jour. Les cours
+déjà placés de la promotion comptent ; comme la limite hebdomadaire, elle ne porte que sur les cours
+de la promotion générée : les heures posées dans les autres promotions ne s'y ajoutent pas, un
+enseignant peut donc dépasser sa limite en cumulant plusieurs promotions.
+
+**Cours consécutifs maximum pour un enseignant** (`USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT`,
+`orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le nombre de
+cours d'affilée, sans pause, selon le statut (2 pour un chercheur, 3 pour un vacataire, un
+personnel ou un autre statut). La pause déjeuner et les créneaux libres coupent l'enchaînement. Même
+périmètre que la limite quotidienne : les cours de la promotion générée.
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans

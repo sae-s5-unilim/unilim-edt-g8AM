@@ -20,6 +20,8 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
     "USE_CONSTRAINT_ROOM_TOO_SMALL_PC": True,
     "USE_CONSTRAINT_REQUIRED_ROOM": True,
     "USE_CONSTRAINT_TEACHER_HOURS_LIMIT": True,
+    "USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT": True,
+    "USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT": True,
     "USE_PREF_CM_MORNING": False,
     "USE_PREF_17_19H": True,
     "USE_PREF_GROUP_COURSES": False,
@@ -60,6 +62,8 @@ class Options:
     constraint_room_too_small_pc: bool
     constraint_required_room: bool
     constraint_teacher_hours_limit: bool
+    constraint_teacher_daily_hours_limit: bool
+    constraint_teacher_consecutive_limit: bool
     pref_cm_morning: bool
     pref_17_19h: bool
     pref_group_courses: bool

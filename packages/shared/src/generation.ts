@@ -24,6 +24,8 @@ export const generationConstraintIds = [
   'USE_CONSTRAINT_ROOM_TOO_SMALL_PC',
   'USE_CONSTRAINT_REQUIRED_ROOM',
   'USE_CONSTRAINT_TEACHER_HOURS_LIMIT',
+  'USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT',
+  'USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT',
   'USE_PREF_CM_MORNING',
   'USE_PREF_17_19H',
   'USE_PREF_GROUP_COURSES',
@@ -103,6 +105,22 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     name: 'Volume horaire hebdomadaire',
     description:
       'Respecte le volume horaire hebdomadaire maximum des enseignants en fonction de leur statut.',
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT',
+    name: 'Volume horaire quotidien',
+    description:
+      'Respecte le volume horaire quotidien maximum des enseignants en fonction de leur statut.',
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT',
+    name: 'Cours consécutifs maximum',
+    description:
+      'Limite le nombre de cours consécutifs pour un enseignant en fonction de son statut.',
     enabled: true,
     preference: false,
   },
