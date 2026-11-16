@@ -16,6 +16,7 @@ from orchestration.grille import (
 from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
 from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
+from optimisation.equilibre_groupes import ajouter_penalites_equilibre_groupes
 from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
 from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
 from salles.stabilite_enseignant import (
@@ -134,6 +135,7 @@ def construire_objectif(
     ajouter_penalites_eviter_trous_enseignant(modele, options)
     ajouter_penalites_ordre_cm_td_tp(modele, options, cm_futurs)
     ajouter_penalites_jours_presence(modele, options)
+    ajouter_penalites_equilibre_groupes(modele)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -157,6 +159,7 @@ def construire_objectif(
         + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
         + sum(p.jours_presence_enseignant)
         + sum(p.trous_enseignants)
+        + sum(p.equilibre_groupes)
         + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
     )
 
