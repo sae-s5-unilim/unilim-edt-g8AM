@@ -42,6 +42,7 @@ import { Pencil } from 'lucide-vue-next';
 import { useAuthStore } from '@/stores/authStore';
 import { useDragAutoScroll } from '@/composables/useDragAutoScroll';
 import { buildPromoValue } from '@/features/timetable/selectedGroupDisplay';
+import { latestYearIndex } from '@/stores/yearsStore';
 
 // La page défile quand on glisse un cours près du haut ou du bas de la fenêtre.
 useDragAutoScroll();
@@ -527,11 +528,13 @@ onMounted(async () => {
     schoolYears.value = Array.isArray(yearsResponse.data) ? yearsResponse.data : [];
 
     if (schoolYears.value.length > 0) {
-      const firstYearId = schoolYears.value[0].id;
+      // L'EDT s'ouvre sur l'année la plus récente, comme les autres pages.
+      selectedSchoolYearIndex.value = Math.max(0, latestYearIndex(schoolYears.value));
+      const yearId = schoolYears.value[selectedSchoolYearIndex.value].id;
       const [groupsResponse, weeksResponse] = await Promise.all([
-        getEdtGroups(firstYearId),
-        getEdtWeeks(firstYearId),
-        checkCurrentTeacher(firstYearId),
+        getEdtGroups(yearId),
+        getEdtWeeks(yearId),
+        checkCurrentTeacher(yearId),
       ]);
 
       if (groupsResponse.data?.years) {
