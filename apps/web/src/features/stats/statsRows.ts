@@ -1,3 +1,5 @@
+import { themeColors } from '@/css/theme';
+
 /** Une ligne de statistique telle que la page Statistiques l'affiche (« R52 : 12,5 h »). */
 export interface StatRow {
   label: string;
@@ -7,7 +9,26 @@ export interface StatRow {
 /** Couleurs pastel de la maquette : le rose de l'application en tête. */
 export const STATS_PALETTE = ['#f9a8d4', '#93c5fd', '#fde68a', '#99f6e4', '#c4b5fd', '#fdba74'];
 export const STATS_BAR_COLOR = '#93c5fd';
-export const STATS_EVALUATION_COLOR = '#f9a8d4';
+/** Le rose des évaluations de l'emploi du temps. */
+export const STATS_EVALUATION_COLOR = themeColors.course.evaluation;
+
+/** Couleurs des types de cours quand l'API ne les donne pas : celles du thème. */
+const DEFAULT_COURSE_COLORS: Record<string, string> = {
+  CM: themeColors.course.cm,
+  TD: themeColors.course.td,
+  TP: themeColors.course.tp,
+  SAE: themeColors.course.sae,
+};
+
+/**
+ * Couleur d'un type de cours dans les graphiques : la même que dans l'emploi du temps, c'est-à-dire
+ * celle réglée dans l'application (`/course-type-styles`, par sigle), sinon celle du thème.
+ * « SAÉ » et « sae » désignent le type SAE.
+ */
+export function courseTypeColor(label: string, colors: Record<string, string> = {}): string {
+  const key = label.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+  return colors[key] ?? DEFAULT_COURSE_COLORS[key] ?? '#e5e7eb';
+}
 
 export const statsTotal = (rows: StatRow[]): number =>
   Math.round(rows.reduce((sum, row) => sum + row.total_hours, 0) * 10) / 10;
@@ -20,18 +41,13 @@ export const formatShare = (value: number, total: number): string =>
 
 /**
  * Indicateurs en tête de page, calculés sur ce que l'API rend déjà (pas de requête en plus) :
- * heures placées (somme des types de cours), part des évaluations, promotions concernées.
+ * heures placées (somme des types de cours) et part des évaluations.
  */
 export function statsKpis(
   courseTypes: StatRow[],
   evaluations: StatRow[],
-  promotions: StatRow[],
-): { hours: number; evaluationShare: string; promotions: number } {
+): { hours: number; evaluationShare: string } {
   const hours = statsTotal(courseTypes);
   const evaluation = evaluations.find((row) => row.label === 'Évaluation')?.total_hours ?? 0;
-  return {
-    hours,
-    evaluationShare: formatShare(evaluation, statsTotal(evaluations)),
-    promotions: promotions.filter((row) => row.total_hours > 0).length,
-  };
+  return { hours, evaluationShare: formatShare(evaluation, statsTotal(evaluations)) };
 }
