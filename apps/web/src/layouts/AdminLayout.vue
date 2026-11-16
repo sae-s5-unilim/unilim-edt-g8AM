@@ -190,7 +190,7 @@ async function saveApogeeCodes() {
 <template>
   <MainLayout>
     <div class="flex flex-col gap-3 sm:gap-5 h-full min-h-0">
-      <header class="flex flex-col gap-3 px-1 sm:px-2 flex-shrink-0">
+      <header class="flex flex-col gap-3 pt-2 flex-shrink-0">
         <div class="page-head" :class="{ 'justify-end': !sectionTitle }">
           <h1 v-if="sectionTitle" class="page-title">{{ sectionTitle }}</h1>
           <div class="flex flex-wrap items-center gap-2">

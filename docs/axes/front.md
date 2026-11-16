@@ -65,7 +65,9 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - `css/app.css` (`@layer components`) : `.btn` + `.btn-primary|edit|success|danger|ghost`,
   `.btn-sm`, `.btn-icon`, `.btn-close`, `.card`, `.page-head`, `.page-title`, `.state-empty`,
   `.banner-error`, `.badge-course` + `.badge-course-cm|td|tp|sae`. Tailwind ne les met dans le CSS
-  que lorsqu'une page s'en sert.
+  que lorsqu'une page s'en sert. `.page-title` a une hauteur de ligne fixe (40 px) : le titre est au
+  même endroit sur toutes les pages. Le tableau des utilisateurs garde son en-tête visible au
+  défilement, comme celui de Service.
 - Lot 1 (#403) : les composants de `ui/` utilisent ce thème (fenêtres, boutons, champs, recherche,
   filtre, listes) avec les mêmes propriétés et événements. Les fenêtres (`Popup`,
   `PopupComponent`) sont des `role="dialog"` reliées à leur titre ; **Échap ferme la fenêtre du
@@ -103,7 +105,7 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 
 Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant de bureau sont remplacés.
 
-- **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 88 px à gauche (liens clavier, `aria-current` sur
+- **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 96 px à gauche (88 px dans la maquette : « Configurations » n'y tenait pas) (liens clavier, `aria-current` sur
   la section ouverte, « Déconnexion » en bas). `MainLayout` lui passe la même liste filtrée par rôle qu'avant.
 - **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`.
 - **En-tête des sections** (`AdminLayout`) : titre de la section (`h1.page-title`, libellé du menu), sélecteur
