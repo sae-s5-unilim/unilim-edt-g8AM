@@ -105,6 +105,7 @@ const moveToWaitingZone = async (event: EdtEvent) => {
       `/timetable-entries/${event.id}`,
       toPlacementPayload({ dayIndex: null, startTime: null }),
     );
+    hoveredEventInfo.value = null;
     emit('refresh');
   } catch (e) {
     console.error(e);
