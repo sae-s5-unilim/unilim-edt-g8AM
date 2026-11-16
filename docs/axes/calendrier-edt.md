@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -25,6 +25,9 @@
 - Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
+- Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
+  intitulé, les nombres comparés comme des nombres (`sortTeachings`), recherche sans accents et à
+  plusieurs mots (`filterTeachings`), utilisable au clavier (Échap ferme et rend le focus).
 
 ## Règles et invariants
 

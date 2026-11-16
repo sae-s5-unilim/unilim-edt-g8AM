@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch, useId } from 'vue';
 import { useTeachingService } from '@/services/teachingService';
 import { usePeriodService } from '@/services/periodsService';
+import { useYearsStore } from '@/stores/yearsStore';
 import SearchBar from '@/ui/SearchBar.vue';
+import Filter from '@/ui/Filter.vue';
+import Icon from '@/ui/Icon.vue';
 import { Teaching } from '@/types/models/teachings';
+import { filterTeachings, sortTeachings } from '@/features/calendar/filterTeachings';
 
 const emit = defineEmits(['teachingSelected']);
+
+const yearsStore = useYearsStore();
+const listId = useId();
+const container = ref<HTMLElement | null>(null);
+const trigger = ref<HTMLButtonElement | null>(null);
 
 const selectedTeaching = ref<Teaching | null>(null);
 const teachings = ref<Teaching[]>([]);
@@ -22,23 +31,13 @@ const periods = [
   { id: 6, name: 'Année 3 - Semestre 6' },
 ];
 
-// Filtrer les enseignements par semestre et recherche
+// Enseignements du semestre affiché qui correspondent à la recherche, dans l'ordre des intitulés.
 const filteredTeachings = computed(() => {
   const currentPeriodId = periods[selectedPeriodId.value].id;
-  let filtered = teachings.value.filter(
+  const ofPeriod = teachings.value.filter(
     (teaching) => teaching.semester === currentPeriodId || teaching.trimester === currentPeriodId,
   );
-
-  if (searchQuery.value) {
-    const query = searchQuery.value.toLowerCase();
-    filtered = filtered.filter(
-      (teaching) =>
-        teaching.name.toLowerCase().includes(query) ||
-        teaching.apogee_code.toLowerCase().includes(query),
-    );
-  }
-
-  return filtered;
+  return filterTeachings(ofPeriod, searchQuery.value);
 });
 
 const handleSearch = (event: Event) => {
@@ -56,23 +55,34 @@ const handleNextPeriod = () => {
     selectedPeriodId.value < periods.length - 1 ? selectedPeriodId.value + 1 : 0;
 };
 
-const selectTeaching = (teaching: Teaching) => {
-  selectedTeaching.value = teaching;
+const closeTeachingsList = (focusTrigger = false) => {
   showTeachingsList.value = false;
+  if (focusTrigger) trigger.value?.focus();
+};
+
+const applyTeaching = (teaching: Teaching) => {
+  selectedTeaching.value = teaching;
   emit('teachingSelected', teaching);
 };
 
+const selectTeaching = (teaching: Teaching) => {
+  applyTeaching(teaching);
+  closeTeachingsList(true);
+};
+
 const toggleTeachingsList = () => {
+  // La barre de recherche est recréée à chaque ouverture : la recherche repart de zéro avec elle.
+  if (!showTeachingsList.value) searchQuery.value = '';
   showTeachingsList.value = !showTeachingsList.value;
 };
 
-const fetchTeachings = async () => {
+const fetchTeachings = async (yearId: number) => {
   try {
-    // TODO(axe Front) : année n° 1 écrite en dur depuis l'ancienne application ; utiliser l'année sélectionnée.
-    const periodsData = await usePeriodService().getPeriods(1);
-    teachings.value = await useTeachingService().getTeachings(1, periodsData);
+    const periodsData = await usePeriodService().getPeriods(yearId);
+    teachings.value = sortTeachings(await useTeachingService().getTeachings(yearId, periodsData));
 
-    if (!selectedTeaching.value && teachings.value.length > 0) {
+    const stillThere = teachings.value.find((t) => t.id === selectedTeaching.value?.id);
+    if (!stillThere && teachings.value.length > 0) {
       const defaultTeaching = teachings.value[0];
 
       const periodIndex = periods.findIndex(
@@ -84,100 +94,102 @@ const fetchTeachings = async () => {
         selectedPeriodId.value = periodIndex;
       }
 
-      selectTeaching(defaultTeaching);
+      applyTeaching(defaultTeaching);
     }
   } catch (error) {
     console.error('Erreur lors de la récupération des enseignements:', error);
   }
 };
 
+// Les enseignements sont ceux de l'année choisie en haut de la page.
+watch(
+  () => yearsStore.selectedYearId,
+  (yearId) => {
+    if (yearId !== null) void fetchTeachings(yearId);
+  },
+  { immediate: true },
+);
+
+// Fermer la liste quand on clique ailleurs
+const onDocumentClick = (e: MouseEvent) => {
+  if (!container.value?.contains(e.target as Node)) closeTeachingsList();
+};
+
 onMounted(() => {
-  void fetchTeachings();
-  // Fermer la liste quand on clique ailleurs
-  document.addEventListener('click', (e) => {
-    const target = e.target as HTMLElement;
-    if (!target.closest('.teachings-container')) {
-      showTeachingsList.value = false;
-    }
-  });
+  document.addEventListener('click', onDocumentClick);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick);
 });
 </script>
 
 <template>
-  <div class="teachings-container relative">
-    <!-- Bouton par défaut ou affichage compact -->
-    <div
-      class="flex items-center cursor-pointer border rounded-lg overflow-hidden bg-white shadow-sm"
+  <div
+    ref="container"
+    class="teachings-container relative"
+    @keydown.escape="closeTeachingsList(true)"
+  >
+    <button
+      ref="trigger"
+      type="button"
+      class="flex w-full items-stretch overflow-hidden rounded-ctl border border-slate-300 bg-white text-left shadow-card hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+      :aria-expanded="showTeachingsList"
+      :aria-controls="listId"
       @click="toggleTeachingsList"
     >
-      <template v-if="selectedTeaching">
-        <!-- Semestre -->
-        <div class="bg-pink-100 p-2 text-center">
-          <div>S</div>
-          <div>{{ selectedTeaching.semester }}</div>
-        </div>
-        <!-- Code et type -->
-        <div class="flex-1 p-2">
-          <div class="flex justify-between items-center">
-            <div>{{ selectedTeaching.name }}</div>
-            <div class="text-purple-700 bg-purple-100 px-2 rounded">CM</div>
-          </div>
-        </div>
-      </template>
-      <template v-else>
-        <div class="p-3 text-gray-700 flex items-center justify-between w-full hover:bg-gray-50">
-          <span class="font-medium">Sélectionner un enseignement</span>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            class="h-5 w-5"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
-            <path
-              fill-rule="evenodd"
-              d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-              clip-rule="evenodd"
-            />
-          </svg>
-        </div>
-      </template>
-    </div>
+      <span
+        v-if="selectedTeaching"
+        class="flex flex-col items-center justify-center bg-brand-tint px-3 text-xs font-bold leading-tight text-brand-ink"
+      >
+        <span>S</span>
+        <span>{{ selectedTeaching.semester ?? selectedTeaching.trimester ?? '–' }}</span>
+      </span>
+      <span class="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 py-2">
+        <span class="max-w-[300px] truncate font-semibold text-ink">
+          {{ selectedTeaching ? selectedTeaching.name : 'Sélectionner un enseignement' }}
+        </span>
+        <Icon name="ChevronDown" :size="16" color="currentColor" />
+      </span>
+    </button>
 
     <!-- Liste des enseignements -->
     <div
       v-if="showTeachingsList"
-      class="teachings-modal absolute top-full left-0 w-80 mt-2 bg-white border rounded-lg shadow-lg z-50"
+      :id="listId"
+      role="dialog"
+      aria-label="Choisir un enseignement"
+      class="absolute left-0 top-full z-50 mt-1.5 w-80 max-w-[calc(100vw-24px)] rounded-card border border-slate-300 bg-white p-4 shadow-pop"
     >
-      <div class="p-4">
-        <h3 class="text-lg font-semibold mb-4">Enseignements</h3>
+      <h3 class="mb-3 text-base font-bold text-ink">Enseignements</h3>
 
-        <!-- Barre de recherche -->
-        <SearchBar
-          placeholder="Rechercher un enseignement..."
-          :value="searchQuery"
-          class="mb-4"
-          @input="handleSearch"
-        />
+      <SearchBar placeholder="Rechercher un enseignement..." class="mb-3" @input="handleSearch" />
 
-        <!-- Sélecteur de semestre -->
-        <div class="flex items-center justify-between mb-4">
-          <button class="text-pink-500" @click="handlePreviousPeriod">&lt;</button>
-          <span>{{ periods[selectedPeriodId].name }}</span>
-          <button class="text-pink-500" @click="handleNextPeriod">&gt;</button>
-        </div>
+      <Filter
+        :selected-item-name="periods[selectedPeriodId].name"
+        has-border
+        label="Semestre"
+        class="mb-3 w-full"
+        @previous="handlePreviousPeriod"
+        @next="handleNextPeriod"
+      />
 
-        <!-- Liste des enseignements filtrés -->
-        <div class="max-h-40 overflow-y-auto">
-          <div
-            v-for="teaching in filteredTeachings"
-            :key="teaching.id"
-            class="p-2 hover:bg-gray-100 cursor-pointer"
+      <ul v-if="filteredTeachings.length" class="max-h-48 overflow-y-auto">
+        <li v-for="teaching in filteredTeachings" :key="teaching.id">
+          <button
+            type="button"
+            :aria-pressed="selectedTeaching?.id === teaching.id"
+            :class="[
+              'w-full rounded-md px-2 py-2 text-left text-sm text-ink hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500',
+              { 'bg-slate-100 font-semibold': selectedTeaching?.id === teaching.id },
+            ]"
             @click="selectTeaching(teaching)"
           >
             {{ teaching.name }}
-          </div>
-        </div>
-      </div>
+          </button>
+        </li>
+      </ul>
+      <p v-else class="px-2 py-2 text-sm text-ink-muted">Aucun enseignement pour ce semestre.</p>
     </div>
   </div>
 </template>

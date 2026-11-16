@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -27,7 +27,8 @@ deuxième domaine s'en sert.
 - Pas de `any` dans le code neuf. Il reste des **avertissements** ESLint hérités (`any` venant des
   réponses de l'ancienne application), laissés en avertissement pour ne pas bloquer la CI : ils se
   résorbent écran par écran. `pnpm typecheck:web` a des erreurs héritées connues.
-- Une année n° 1 est écrite en dur dans quelques composants (dette connue).
+- Une année n° 1 est encore écrite en dur dans `pages/AdminCalendarPage.vue` (dette connue). Le
+  sélecteur d'enseignement du calendrier suit l'année choisie.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
