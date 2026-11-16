@@ -400,7 +400,10 @@ const submitAvailability = (isRecurring: boolean) => {
           qu'il préfère.
         </p>
       </div>
-      <FormButton class="bg-blue-500 text-white text-sm px-3 py-1" @click="addAvailability">
+      <FormButton
+        class="bg-blue-500 hover:bg-blue-600 text-white text-sm px-3 py-1 transition-colors"
+        @click="addAvailability"
+      >
         + Ajouter
       </FormButton>
     </div>

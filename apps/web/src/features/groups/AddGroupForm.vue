@@ -52,9 +52,12 @@ const handleAdd = () => {
   <form class="flex flex-col gap-6" @submit.prevent="handleAdd">
     <FormField v-model="group.name" name="name" label="Nom du groupe" :error="nameError" required />
     <FormActions>
-      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
-        >Ajouter</FormButton
+      <FormButton
+        type="submit"
+        class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
       >
+        Ajouter
+      </FormButton>
     </FormActions>
   </form>
   <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />

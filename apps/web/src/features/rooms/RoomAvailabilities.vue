@@ -362,7 +362,10 @@ const submitAvailability = (isRecurring: boolean) => {
   <div class="flex flex-col gap-4">
     <div class="flex justify-between items-center">
       <h3 class="text-lg font-semibold">Indisponibilités</h3>
-      <FormButton class="bg-blue-500 text-white text-sm px-3 py-1" @click="addAvailability">
+      <FormButton
+        class="bg-blue-500 hover:bg-blue-600 text-white text-sm px-3 py-1 transition-colors"
+        @click="addAvailability"
+      >
         + Ajouter
       </FormButton>
     </div>

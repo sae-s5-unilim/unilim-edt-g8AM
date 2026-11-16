@@ -476,9 +476,12 @@ onMounted(async () => {
       </template>
     </FormSection>
     <FormActions>
-      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
-        >Sauvegarder</FormButton
+      <FormButton
+        type="submit"
+        class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
       >
+        Sauvegarder
+      </FormButton>
       <button
         type="button"
         class="px-4 py-2 rounded-lg bg-red-500 hover:bg-red-600 text-white w-full sm:w-auto transition-colors font-medium"
