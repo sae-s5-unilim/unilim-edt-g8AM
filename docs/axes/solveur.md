@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-10-22 (`main` à 42326cb). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16. Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -75,6 +75,16 @@ libre, fin de journée…). `repository.load_previous_week_slots` lit l'emploi d
 semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes, la case est grisée en
 semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
 `timetableService.hasPlacedCourses`).
+
+**Volume horaire quotidien des enseignants** (`USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT`,
+`orchestration/contraintes.py`) : limite le volume horaire quotidien sur une même journée selon le
+statut de l'enseignant (4 h chercheur, 6 h vacataire, 7 h personnel / autre statut), évitant qu'un
+enseignant n'enchaîne 8 h de cours le même jour. Les cours déjà placés comptent.
+
+**Cours consécutifs maximum pour un enseignant** (`USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT`,
+`orchestration/contraintes.py`) : limite le nombre de cours consécutifs d'affilée sans pause pour un
+enseignant selon son statut (2 pour chercheur, 3 pour vacataire, personnel et autre statut). La pause
+déjeuner et les créneaux libres coupent l'enchaînement.
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans

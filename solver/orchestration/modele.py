@@ -93,6 +93,7 @@ class ModeleEdt:
 
         # Suivi des variables par enseignant pour les limites d'heures
         self.teacher_course_vars: DefaultDict[Tuple[int, int], List[cp_model.IntVar]] = defaultdict(list)
+        self.teacher_course_day_vars: DefaultDict[Tuple[int, int, int], List[cp_model.IntVar]] = defaultdict(list)
         self.all_teachers: Dict[int, Enseignant] = {}
         self.teacher_teaching_limits: Dict[Tuple[int, int, str], int] = {}
 
@@ -133,9 +134,12 @@ class ModeleEdt:
             for slot in slot_range:
                 groupe_slots[slot].append(var)
 
-    def enregistrer_variable_enseignant(self, enseignant: Enseignant, id_cours: int, var: cp_model.IntVar) -> None:
+    def enregistrer_variable_enseignant(
+        self, enseignant: Enseignant, id_cours: int, id_jour: int, var: cp_model.IntVar
+    ) -> None:
         self.all_teachers[enseignant.id] = enseignant
         self.teacher_course_vars[(enseignant.id, id_cours)].append(var)
+        self.teacher_course_day_vars[(enseignant.id, id_cours, id_jour)].append(var)
 
     def resoudre(self) -> Tuple[cp_model.CpSolver, Any]:
         print("Résolution...")
