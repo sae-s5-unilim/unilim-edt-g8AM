@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-10-26 (`main` à 6c87cd4). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
 
@@ -64,8 +64,10 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - `tailwind.config.js` les expose : `bg-brand`, `text-brand-ink`, `rounded-card`, `shadow-pop`…
 - `css/app.css` (`@layer components`) : `.btn` + `.btn-primary|edit|success|danger|ghost`,
   `.btn-sm`, `.btn-icon`, `.btn-close`, `.card`, `.page-head`, `.page-title`, `.state-empty`,
-  `.banner-error`, `.badge-course` + `.badge-course-cm|td|tp|sae`. Tailwind ne les met dans le CSS
-  que lorsqu'une page s'en sert.
+  `.banner-error`, `.badge-course` + `.badge-course-cm|td|tp|sae`, `.table-scroll` et `.table-head`
+  (tableau long : le bloc défile en hauteur, l'en-tête reste en haut, sur fond gris foncé ; utilisés
+  par les deux tableaux de la page Service). Tailwind ne les met dans le CSS que lorsqu'une page s'en
+  sert.
 - Lot 1 (#403) : les composants de `ui/` utilisent ce thème (fenêtres, boutons, champs, recherche,
   filtre, listes) avec les mêmes propriétés et événements. Les fenêtres (`Popup`,
   `PopupComponent`) sont des `role="dialog"` reliées à leur titre ; **Échap ferme la fenêtre du

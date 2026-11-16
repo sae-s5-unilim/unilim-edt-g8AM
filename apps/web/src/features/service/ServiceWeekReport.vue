@@ -137,9 +137,9 @@ const cumulativePercent = (row: {
         </div>
       </div>
 
-      <div class="overflow-x-auto rounded-lg bg-white shadow-sm">
+      <div class="table-scroll">
         <table class="min-w-full text-sm" :aria-label="`Compte rendu de la semaine ${weekNumber}`">
-          <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+          <thead class="table-head text-xs uppercase tracking-wide">
             <tr>
               <th scope="col" class="px-3 py-2 text-left">Enseignant</th>
               <th scope="col" class="px-3 py-2 text-left">Ressources de la semaine</th>

@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-16. Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à f745d03). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -97,6 +97,14 @@ cocher l'une grise l'autre avec la raison (la génération avec les deux prend u
 sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`). Seule la fenêtre
 l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
 
+**Éviter les trous** (`USE_PREF_EVITER_TROUS` pour les groupes, `USE_PREF_EVITER_TROUS_ENSEIGNANT`
+pour les enseignants, `optimisation/eviter_trous.py`) : pour chaque groupe ou enseignant et chaque
+jour, un créneau libre encadré par des cours de la journée est un trou (la pause déjeuner ne compte
+pas). Les deux préférences partagent le même calcul (`_trous_par_entite_jour`), appliqué à
+`group_time_usage` ou à `teacher_time_usage`. Poids **8** par demi-heure de trou pour un groupe ;
+pour un enseignant, **12**, et **25** pour un vacataire (`Enseignant.est_vacataire`, `poids_trous`).
+Contrainte flexible : un trou imposé par les disponibilités ne bloque jamais le placement.
+
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;
 la semaine 1 n'en a pas) garde si possible le même jour et la même heure. Un cours est reconnu d'une
@@ -107,15 +115,44 @@ semaine précédente, cours en attente exclus. Dans la fenêtre des contraintes,
 semaine 1 et quand la semaine précédente n'a aucun cours placé (`features/timetable/previousWeek.ts`,
 `timetableService.hasPlacedCourses`).
 
+**CM avant TD et TP** (`USE_PREF_CM_BEFORE_TD_TP`, `optimisation/ordre_cm_td_tp.py`) : pour chaque
+ressource (enseignement), assure l'ordre pédagogique en plaçant le cours magistral (CM) avant les
+travaux dirigés (TD) et pratiques (TP). Dans la semaine courante, le CM doit se terminer avant ou au
+début du TD/TP. Poids **100** par inversion. Contrainte flexible : elle n'empêche jamais de placer un
+cours. D'une semaine à l'autre, un TD/TP dont le CM n'a pas encore eu lieu et est prévu plus tard
+(`repository.load_future_cm_teachings`) compte comme une inversion dans le bilan, mais cela ne change
+pas son placement (la pénalité est la même quel que soit le créneau) : l'ordre entre semaines reste à
+faire (#265).
+
+**Regrouper les cours des enseignants** (`USE_PREF_TEACHER_FEW_DAYS`,
+`optimisation/regrouper_jours_enseignant.py`) : pour chaque enseignant et chaque jour, une variable
+« présent » vaut 1 s'il a au moins un cours ce jour-là. Chaque jour de présence coûte **50**, et
+**120** pour un vacataire (statut `CONTRACTOR`) : pour lui éviter de revenir, le solveur accepte
+une demi-heure après 17h30 (100), ce qu'il ne fait pas pour un permanent. Les cours déjà placés
+comptent (un jour où l'enseignant vient déjà ne coûte rien de plus). Le bilan des jours de présence
+par enseignant est écrit dans les journaux du worker.
+
+**Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
+un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
+autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de son statut, ou heures
+prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est alors une configuration
+d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
+pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
+est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
+
 **Volume horaire quotidien des enseignants** (`USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT`,
-`orchestration/contraintes.py`) : limite le volume horaire quotidien sur une même journée selon le
-statut de l'enseignant (4 h chercheur, 6 h vacataire, 7 h personnel / autre statut), évitant qu'un
-enseignant n'enchaîne 8 h de cours le même jour. Les cours déjà placés comptent.
+`orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le volume
+horaire d'un enseignant sur une même journée selon son statut (4 h chercheur, 6 h vacataire, 7 h
+personnel ou autre statut), pour qu'il n'enchaîne pas 8 h de cours le même jour. Les cours
+déjà placés de la promotion comptent ; comme la limite hebdomadaire, elle ne porte que sur les cours
+de la promotion générée : les heures posées dans les autres promotions ne s'y ajoutent pas, un
+enseignant peut donc dépasser sa limite en cumulant plusieurs promotions.
 
 **Cours consécutifs maximum pour un enseignant** (`USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT`,
-`orchestration/contraintes.py`) : limite le nombre de cours consécutifs d'affilée sans pause pour un
-enseignant selon son statut (2 pour chercheur, 3 pour vacataire, personnel et autre statut). La pause
-déjeuner et les créneaux libres coupent l'enchaînement.
+`orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le nombre de
+cours d'affilée, sans pause, selon le statut (2 pour un chercheur, 3 pour un vacataire, un
+personnel ou un autre statut). La pause déjeuner et les créneaux libres coupent l'enchaînement. Même
+périmètre que la limite quotidienne : les cours de la promotion générée.
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans

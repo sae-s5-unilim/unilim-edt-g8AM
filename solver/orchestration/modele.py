@@ -60,6 +60,8 @@ class Penalites:
     cm_avant_td_tp: List[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
     jours_presence_enseignant: List[Any] = field(default_factory=list)
+    # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
+    trous_enseignants: List[Any] = field(default_factory=list)
 
 
 @dataclass
