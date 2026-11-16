@@ -149,9 +149,9 @@ def lire_resultat(
         if options.pref_17_19h:
             analyser_cours_tardifs(edt_json, cours)
         if est_eviter_trous_active(options):
-            analyser_trous_groupes(edt_json, cours)
+            analyser_trous_groupes(edt_json, cours, modele.pause_indices)
         if est_eviter_trous_enseignant_active(options):
-            analyser_trous_enseignants(edt_json, cours)
+            analyser_trous_enseignants(edt_json, cours, modele.pause_indices)
         if est_ordre_cm_td_tp_active(options):
             analyser_ordre_cm_td_tp(edt_json, cours)
         if est_regroupement_actif(options):
@@ -175,7 +175,7 @@ def lire_resultat(
             if id_cours in modele.jumelage_motifs:
                 continue
 
-            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
+            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges, modele.pause_indices)
             # Éviter de présenter un timeout comme un conflit global
             if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
                 code = "TIMEOUT"
@@ -198,7 +198,7 @@ def lire_resultat(
     for id_cours, c in enumerate(cours):
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
-            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges)
+            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges, modele.pause_indices)
             if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
                 code = "TIMEOUT"
                 reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({duration_seconds}s) sans trouver de solution admissible."

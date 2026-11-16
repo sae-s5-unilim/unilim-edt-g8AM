@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import {
   cloneYearSchema,
   createYearSchema,
+  updateYearSchema,
   type Alert,
+  type UpdateYear,
   type Week,
   type Year,
 } from '@unilim-edt/shared';
@@ -32,6 +34,16 @@ export class YearsController {
     @Body(new ZodValidationPipe(createYearSchema)) body: z.output<typeof createYearSchema>,
   ): Promise<Year> {
     return this.years.create(body);
+  }
+
+  /** Change la pause déjeuner de l'année, lue par l'API et par le solveur (#232). */
+  @Patch('years/:yearId')
+  @Roles('ADMIN')
+  update(
+    @Param('yearId', IdPipe) yearId: number,
+    @Body(new ZodValidationPipe(updateYearSchema)) body: UpdateYear,
+  ): Promise<Year> {
+    return this.years.updateLunchBreak(yearId, body);
   }
 
   /**

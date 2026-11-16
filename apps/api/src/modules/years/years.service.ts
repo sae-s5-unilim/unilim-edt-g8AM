@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { Alert, Week, Year } from '@unilim-edt/shared';
+import type { Alert, UpdateYear, Week, Year } from '@unilim-edt/shared';
 import type { createYearSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
+import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const DEFAULT_PERIOD_COUNT = { SEMESTER: 6, TRIMESTER: 3 } as const;
@@ -13,6 +14,9 @@ type YearRow = {
   id: number;
   name: string;
   periodicity: Year['periodicity'];
+  lunchStartTime: Date;
+  lunchEndTime: Date;
+  lunchMinutes: number;
   periods: { id: number; number: number }[];
 };
 
@@ -20,6 +24,9 @@ const toYear = (y: YearRow): Year => ({
   id: y.id,
   name: y.name,
   periodicity: y.periodicity,
+  lunchStartTime: toTimeOfDay(y.lunchStartTime),
+  lunchEndTime: toTimeOfDay(y.lunchEndTime),
+  lunchMinutes: y.lunchMinutes,
   periods: y.periods.map((p) => ({ id: p.id, number: p.number })),
 });
 
@@ -48,6 +55,9 @@ export class YearsService {
       data: {
         name: input.name,
         periodicity: input.periodicity,
+        lunchStartTime: fromTimeOfDay(input.lunchStartTime),
+        lunchEndTime: fromTimeOfDay(input.lunchEndTime),
+        lunchMinutes: input.lunchMinutes,
         periods: { create: Array.from({ length: periodCount }, (_, i) => ({ number: i + 1 })) },
         weeks: {
           create: Array.from({ length: input.weekCount }, (_, i) => ({
@@ -59,6 +69,25 @@ export class YearsService {
       include: WITH_PERIODS,
     });
     return toYear(year);
+  }
+
+  /**
+   * Change la pause déjeuner de l'année (#232). Les cours déjà placés ne sont pas déplacés : ceux
+   * qui la chevauchent seront refusés à leur prochaine modification, et la génération suivante
+   * l'appliquera.
+   */
+  async updateLunchBreak(id: number, input: UpdateYear): Promise<Year> {
+    return toYear(
+      await this.prisma.year.update({
+        where: { id },
+        data: {
+          lunchStartTime: fromTimeOfDay(input.lunchStartTime),
+          lunchEndTime: fromTimeOfDay(input.lunchEndTime),
+          lunchMinutes: input.lunchMinutes,
+        },
+        include: WITH_PERIODS,
+      }),
+    );
   }
 
   /**
@@ -91,7 +120,13 @@ export class YearsService {
     const created = await this.prisma.$transaction(
       async (tx) => {
         const year = await tx.year.create({
-          data: { name, periodicity: source.periodicity },
+          data: {
+            name,
+            periodicity: source.periodicity,
+            lunchStartTime: source.lunchStartTime,
+            lunchEndTime: source.lunchEndTime,
+            lunchMinutes: source.lunchMinutes,
+          },
         });
         // Tout ce qui est copié appartient à l'année source : l'identifiant d'origine a toujours
         // son équivalent dans la nouvelle année.

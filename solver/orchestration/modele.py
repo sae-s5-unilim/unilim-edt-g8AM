@@ -16,7 +16,7 @@ from ortools.sat.python import cp_model
 from models.cours import Cours
 from models.enseignant import Enseignant
 from models.salle import Salle
-from orchestration.grille import CRANEAUX_COUNT
+from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES
 
 # Occupations : (jour, salle), (enseignant, jour) ou (groupe, jour) -> une liste de variables par créneau.
 Occupation = DefaultDict[Tuple[Any, Any], List[List[cp_model.IntVar]]]
@@ -75,10 +75,12 @@ class CoursFixe:
 
 
 class ModeleEdt:
-    def __init__(self, cours: List[Cours]) -> None:
+    def __init__(self, cours: List[Cours], pause_indices: Set[int] = PAUSE_INDICES) -> None:
         # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
         self.model = cp_model.CpModel()
         self.cours = cours
+        # Pause déjeuner de l'année, du lundi au vendredi (#232)
+        self.pause_indices = pause_indices
         self.publics = publics_des_cours(cours)
 
         # Départ avec une seule salle : (cours, jour, créneau, salle, enseignants_tuple) -> variable

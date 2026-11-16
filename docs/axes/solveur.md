@@ -173,6 +173,12 @@ les exécute dans un job séparé.
 
 ## Pièges connus
 
+- **Pause déjeuner et samedi** (#232) : la pause de l'année est lue en base
+  (`repository.load_lunch_break`) et passée à `do_generation(pause=...)` ; aucun cours ne la
+  chevauche du lundi au vendredi (`_departs_possibles`), et elle ne compte pas comme un trou. Le samedi
+  n'a pas de pause et ferme à 13:00 (`FIN_SAMEDI`, `orchestration/grille.py`). Sans `pause`, la
+  génération prend 12:00–13:30 (`PAUSE_PAR_DEFAUT`).
+
 - Les identifiants de contraintes sont partagés entre `packages/shared` et `solver/` : les changer
   d'un seul côté casse silencieusement la génération.
 - Le worker lit la base directement : un nouveau champ de référentiel ou de créneau doit être lu

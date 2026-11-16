@@ -22,6 +22,25 @@ export type TimeOfDay = z.infer<typeof timeOfDaySchema>;
 /** Durée en minutes, ex. 90 pour 1 h 30. */
 export const durationMinutesSchema = z.number().int().positive();
 
+/**
+ * Horaires de l'établissement, communs à l'API et au front (#232) : journées de 08:00 à 19:30,
+ * le samedi de 08:00 à 13:00, créneaux de 30 min. Le solveur reprend les mêmes valeurs
+ * (`solver/orchestration/grille.py`). La pause déjeuner, elle, se règle par année.
+ */
+export const OPENING_TIME = '08:00';
+export const WEEKDAY_CLOSING_TIME = '19:30';
+export const SATURDAY_CLOSING_TIME = '13:00';
+/** Pause déjeuner d'une année créée sans la préciser : 1 h libre entre 12:00 et 14:00. */
+export const DEFAULT_LUNCH_START_TIME = '12:00';
+export const DEFAULT_LUNCH_END_TIME = '14:00';
+export const DEFAULT_LUNCH_MINUTES = 60;
+
+/** « 08:30 » -> 510 minutes depuis minuit. */
+export const timeOfDayToMinutes = (time: string): number => {
+  const [hours, minutes] = time.split(':').map(Number);
+  return (hours ?? 0) * 60 + (minutes ?? 0);
+};
+
 /** Texte obligatoire, espaces de début et de fin retirés. */
 export const requiredText = (max = 255) => z.string().trim().min(1).max(max);
 
