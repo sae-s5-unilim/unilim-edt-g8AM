@@ -7,7 +7,8 @@ import SearchBar from '@/ui/SearchBar.vue';
 import Filter from '@/ui/Filter.vue';
 import Icon from '@/ui/Icon.vue';
 import { Teaching } from '@/types/models/teachings';
-import { filterTeachings, sortTeachings } from '@/features/calendar/filterTeachings';
+import { filterTeachings } from '@/features/calendar/filterTeachings';
+import { sortTeachings } from '@/features/teachings/sortTeachings';
 
 const emit = defineEmits(['teachingSelected']);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterTeachings, sortTeachings } from './filterTeachings';
+import { filterTeachings } from './filterTeachings';
 
 const teachings = [
   { name: 'R1.01 Initiation au développement', apogee_code: 'TIN01A1R' },
@@ -35,32 +35,5 @@ describe('filterTeachings', () => {
 
   it('renvoie une liste vide quand rien ne correspond', () => {
     expect(names('zzz')).toEqual([]);
-  });
-});
-
-describe('sortTeachings', () => {
-  const sorted = (list: string[]) =>
-    sortTeachings(list.map((name) => ({ name }))).map((t) => t.name);
-
-  it('compare les nombres comme des nombres', () => {
-    expect(sorted(['R1.10 Anglais', 'R2.01 Web', 'R1.2 Maths', 'R1.08 Gestion'])).toEqual([
-      'R1.2 Maths',
-      'R1.08 Gestion',
-      'R1.10 Anglais',
-      'R2.01 Web',
-    ]);
-  });
-
-  it('ignore la casse et les accents', () => {
-    expect(sorted(['SAÉ 1.02 Tests', 'sae 1.01 Besoin'])).toEqual([
-      'sae 1.01 Besoin',
-      'SAÉ 1.02 Tests',
-    ]);
-  });
-
-  it('ne modifie pas la liste reçue', () => {
-    const list = [{ name: 'R2' }, { name: 'R1' }];
-    sortTeachings(list);
-    expect(list.map((t) => t.name)).toEqual(['R2', 'R1']);
   });
 });
