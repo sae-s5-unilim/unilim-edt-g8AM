@@ -69,14 +69,26 @@ def _somme_des_meilleures(valeurs: Iterable[int], n: int) -> int:
     return sum(sorted(valeurs, reverse=True)[:n])
 
 
+def _capacite(salle: Salle, pour_examen: bool) -> int:
+    return salle.capacite_examen if pour_examen else salle.capacite
+
+
 def _assez_de_place(
-    cours: Cours, salles: Sequence[Salle], capacite_active: bool, pc_active: bool
+    cours: Cours,
+    salles: Sequence[Salle],
+    capacite_active: bool,
+    pc_active: bool,
+    n: Optional[int] = None,
+    pour_examen: bool = False,
 ) -> bool:
     """Les N meilleures salles de la liste suffisent-elles au public ?"""
-    n = nb_salles_demandees(cours)
+    n = n or nb_salles_demandees(cours)
     if len(salles) < n:
         return False
-    if capacite_active and _somme_des_meilleures((s.capacite for s in salles), n) < cours.effectif:
+    if (
+        capacite_active
+        and _somme_des_meilleures((_capacite(s, pour_examen) for s in salles), n) < cours.effectif
+    ):
         return False
     if (
         pc_active
@@ -127,10 +139,15 @@ def motif_aucun_creneau_commun(cours: Cours) -> str:
 
 
 def creneau_jumelable(
-    cours: Cours, salles_libres: Sequence[Salle], capacite_active: bool, pc_active: bool
+    cours: Cours,
+    salles_libres: Sequence[Salle],
+    capacite_active: bool,
+    pc_active: bool,
+    n: Optional[int] = None,
+    pour_examen: bool = False,
 ) -> bool:
     """Ce créneau laisse-t-il assez de salles libres, et assez grandes, pour le cours ?"""
-    return _assez_de_place(cours, salles_libres, capacite_active, pc_active)
+    return _assez_de_place(cours, salles_libres, capacite_active, pc_active, n, pour_examen)
 
 
 def contraindre_jumelage(
@@ -140,12 +157,21 @@ def contraindre_jumelage(
     cours: Cours,
     capacite_active: bool,
     pc_active: bool,
+    n: Optional[int] = None,
+    pour_examen: bool = False,
 ) -> None:
-    """Pose les contraintes d'un départ possible : N salles, assez de places, assez de postes."""
-    n = nb_salles_demandees(cours)
+    """
+    Pose les contraintes d'un départ possible : N salles, assez de places, assez de postes.
+    `n` et `pour_examen` servent à répartir une évaluation sur plusieurs salles (#272) : un nombre
+    de salles imposé par le solveur, et des places comptées en capacité examen.
+    """
+    n = n or nb_salles_demandees(cours)
     variables = [var for _, var in salles_choisies]
     model.Add(sum(variables) == n * depart)
     if capacite_active:
-        model.Add(sum(s.capacite * var for s, var in salles_choisies) >= cours.effectif * depart)
+        model.Add(
+            sum(_capacite(s, pour_examen) * var for s, var in salles_choisies)
+            >= cours.effectif * depart
+        )
     if pc_active and cours.ordinateurs_requis:
         model.Add(sum(2 * s.ordinateurs * var for s, var in salles_choisies) >= cours.effectif * depart)

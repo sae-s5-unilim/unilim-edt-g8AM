@@ -62,6 +62,10 @@ class Penalites:
     jours_presence_enseignant: List[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
     trous_enseignants: List[Any] = field(default_factory=list)
+    # Places manquantes en condition examen, pour une évaluation (#272)
+    capacite_examen_insuffisante: List[Any] = field(default_factory=list)
+    # Évaluation répartie sur deux salles faute de capacité examen suffisante (#272)
+    repartition_evaluation: List[cp_model.IntVar] = field(default_factory=list)
 
 
 @dataclass
@@ -150,6 +154,9 @@ class ModeleEdt:
     def resoudre(self) -> Tuple[cp_model.CpSolver, Any]:
         print("Résolution...")
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = 60.0  # 60s par promotion pour un temps total raisonnable
+        # 90 s par promotion : 60 s ne suffisaient pas à placer tous les cours d'une promotion
+        # chargée (BUT1, semaine 9). Les trois promotions doivent tenir dans le délai d'attente de
+        # l'écran (TIMETABLE_GENERATION_TIMEOUT, apps/web/src/constants).
+        solver.parameters.max_time_in_seconds = 90.0
         status = solver.Solve(self.model)
         return solver, status

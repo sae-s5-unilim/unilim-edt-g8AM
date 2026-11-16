@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-16 (`main` à f745d03). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-16 (`main` à 04dda4c). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -124,6 +124,25 @@ cours. D'une semaine à l'autre, un TD/TP dont le CM n'a pas encore eu lieu et e
 pas son placement (la pénalité est la même quel que soit le créneau) : l'ordre entre semaines reste à
 faire (#265).
 
+**Évaluations : plages et salles** (#272). Une évaluation (`Cours.est_evaluation`) peut avoir lieu à
+n'importe quelle heure : comme tout cours, elle ne chevauche ni la pause déjeuner ni la fin de
+journée (`_departs_possibles`, `orchestration/variables.py`), rien de plus. Elle peut aussi se tenir
+dans n'importe quelle salle, mais le solveur préfère une salle dont la **capacité examen** suffit
+pour l'effectif : **200** par place manquante (`POIDS_CAPACITE_EXAMEN_INSUFFISANTE`,
+`manque_capacite_examen`, `salles/optimisation.py`), et le surplus de places se mesure sur la
+capacité examen plutôt que normale (`surplus_capacite_salle(..., pour_examen=True)`). Toujours
+activée, sans case dans la fenêtre, comme « éviter l'amphi ».
+
+Une évaluation dont l'enseignement ne demande qu'une salle peut aussi être **répartie sur deux
+salles** : à chaque créneau, une option jumelée est proposée à côté de la salle seule
+(`_variables_jumelage(..., repartition_evaluation=True)`). Les capacités examen des deux salles
+réunies doivent loger tout l'effectif (quelles que soient les options), et la répartition coûte
+**405** (`POIDS_REPARTITION_EVALUATION`), sans la pénalité de jumelage habituelle : le solveur
+répartit dès qu'il manque 3 places ou plus dans la meilleure salle seule (3 × 200 > 405 > 2 × 200).
+Une évaluation répartie sort comme un cours jumelé, un seul événement avec ses deux salles. Pour une
+évaluation dont l'enseignement demande déjà plusieurs salles, seul le surplus passe en capacité
+examen ; le manque n'y est pas mesuré.
+
 **Regrouper les cours des enseignants** (`USE_PREF_TEACHER_FEW_DAYS`,
 `optimisation/regrouper_jours_enseignant.py`) : pour chaque enseignant et chaque jour, une variable
 « présent » vaut 1 s'il a au moins un cours ce jour-là. Chaque jour de présence coûte **50**, et
@@ -179,6 +198,12 @@ les exécute dans un job séparé.
   dans `repository.py` pour que le solveur le voie.
 - Les résolutions peuvent durer de quelques secondes à plusieurs minutes selon la promotion et la
   semaine ; ne pas supposer une durée.
+- Le solveur s'arrête au bout de **90 s par promotion** (`max_time_in_seconds`,
+  `ModeleEdt.resoudre`, `orchestration/modele.py`), sans compter la construction du modèle. Atteint,
+  il rend sa meilleure solution du moment (`FEASIBLE`) : des cours peuvent rester en attente avec le
+  motif « conflit global » alors que la semaine a de la place. Les trois promotions, traitées l'une
+  après l'autre, doivent tenir dans le délai d'attente de l'écran (`TIMETABLE_GENERATION_TIMEOUT`,
+  6 min) : l'augmenter oblige à vérifier celui-ci.
 
 ## Suivi
 
