@@ -32,6 +32,7 @@ export const generationConstraintIds = [
   'USE_PREF_TEACHER_SAME_ROOM',
   'USE_PREF_GROUP_SAME_ROOM',
   'USE_PREF_EVITER_TROUS',
+  'USE_PREF_EVITER_TROUS_ENSEIGNANT',
   'USE_PREF_SAME_AS_PREVIOUS_WEEK',
   'USE_PREF_CM_BEFORE_TD_TP',
   'USE_PREF_TEACHER_FEW_DAYS',
@@ -162,6 +163,14 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     name: 'Éviter les trous pour les groupes',
     description:
       'Minimise les créneaux libres entre le premier et le dernier cours de la journée pour chaque groupe.',
+    enabled: true,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_EVITER_TROUS_ENSEIGNANT',
+    name: 'Éviter les trous pour les enseignants',
+    description:
+      'Minimise les créneaux libres entre le premier et le dernier cours de la journée pour chaque enseignant.',
     enabled: true,
     preference: true,
   },

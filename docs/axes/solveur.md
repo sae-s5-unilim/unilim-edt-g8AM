@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-13 (`main` à 44b6901). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-14 (`main` à ec20c9e). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -96,6 +96,14 @@ préférences « Même salle pour un enseignant » et « Même salle pour un gro
 cocher l'une grise l'autre avec la raison (la génération avec les deux prend un temps démesuré, souvent
 sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`). Seule la fenêtre
 l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
+
+**Éviter les trous** (`USE_PREF_EVITER_TROUS` pour les groupes, `USE_PREF_EVITER_TROUS_ENSEIGNANT`
+pour les enseignants, `optimisation/eviter_trous.py`) : pour chaque groupe ou enseignant et chaque
+jour, un créneau libre encadré par des cours de la journée est un trou (la pause déjeuner ne compte
+pas). Les deux préférences partagent le même calcul (`_trous_par_entite_jour`), appliqué à
+`group_time_usage` ou à `teacher_time_usage`. Poids **8** par demi-heure de trou pour un groupe ;
+pour un enseignant, **12**, et **25** pour un vacataire (`Enseignant.est_vacataire`, `poids_trous`).
+Contrainte flexible : un trou imposé par les disponibilités ne bloque jamais le placement.
 
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;
