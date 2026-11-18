@@ -2,6 +2,7 @@ import { Room } from '@/types/models/rooms';
 import { Teacher } from '@/types/models/teachers';
 import { Teaching } from '@/types/models/teachings';
 import type { Group, Subgroup, Promotion } from '@/types/models/groups';
+import type { TimetablePostponement } from '@unilim-edt/shared';
 
 export type EdtEventType = 'CM' | 'TD' | 'TP' | 'SAE' | (string & {});
 
@@ -20,6 +21,8 @@ export interface EdtEvent {
   is_autonomous?: boolean;
   is_locked?: boolean;
   unplaced_reason?: string | null;
+  /** Report vers une autre semaine : référence gelée (REFERENCE) ou copie (COPY). */
+  postponement?: TimetablePostponement | null;
   is_replaced?: boolean;
   type?: EdtEventType;
   rooms: Room[];

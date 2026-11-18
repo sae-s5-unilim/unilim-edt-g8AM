@@ -7,10 +7,13 @@ import {
 import {
   LOCK_WITHOUT_PLACEMENT_MESSAGE,
   PLACEMENT_CONFIRMATION_MESSAGE,
+  POSTPONED_COPY_MESSAGE,
+  POSTPONED_REFERENCE_MESSAGE,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
   type PlacementOptionsResponse,
   type TimetableEntry,
+  type TimetablePostponement,
   type UpdateTimetableEntry,
   type WaitingCounts,
   type CourseType,
@@ -24,6 +27,53 @@ import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import type { Prisma } from '../../generated/prisma/client';
 import { Weekday } from '../../generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
+
+/**
+ * Une copie reportée garde les informations de son original : public, enseignants, durée et
+ * nature du cours. Renvoie vrai si la modification en change une (renvoyer la valeur actuelle,
+ * comme le fait l'écran de modification, n'est pas un changement).
+ */
+function changesPostponedCopyIdentity(
+  existing: {
+    groupId: number | null;
+    subgroupId: number | null;
+    durationMinutes: number;
+    isNeutralized: boolean;
+    isEvaluation: boolean;
+    isAutonomous: boolean;
+    isReplaced: boolean;
+    teachers: { teacherId: number }[];
+  },
+  input: UpdateTimetableEntry,
+): boolean {
+  const differs = <T>(sent: T | undefined, current: T) => sent !== undefined && sent !== current;
+  const sentTeachers = input.teacherIds === undefined ? null : [...new Set(input.teacherIds)];
+  const currentTeachers = new Set(existing.teachers.map(({ teacherId }) => teacherId));
+  return (
+    differs(input.durationMinutes, existing.durationMinutes) ||
+    differs(input.isNeutralized, existing.isNeutralized) ||
+    differs(input.isEvaluation, existing.isEvaluation) ||
+    differs(input.isAutonomous, existing.isAutonomous) ||
+    differs(input.isReplaced, existing.isReplaced) ||
+    ('groupId' in input && (input.groupId ?? null) !== existing.groupId) ||
+    ('subgroupId' in input && (input.subgroupId ?? null) !== existing.subgroupId) ||
+    (sentTeachers !== null &&
+      (sentTeachers.length !== currentTeachers.size ||
+        sentTeachers.some((id) => !currentTeachers.has(id))))
+  );
+}
+
+/** Ce qu'il faut savoir de l'autre cours d'un report : où il est, et où il est placé. */
+const POSTPONEMENT_SELECT = {
+  id: true,
+  weekId: true,
+  weekday: true,
+  startTime: true,
+  durationMinutes: true,
+  week: { select: { name: true } },
+} satisfies Prisma.TimetableEntrySelect;
+
+type PostponedEntry = Prisma.TimetableEntryGetPayload<{ select: typeof POSTPONEMENT_SELECT }>;
 
 const ENTRY_INCLUDE = {
   teaching: { select: { id: true, title: true, apogeeCode: true } },
@@ -61,6 +111,8 @@ const ENTRY_INCLUDE = {
       },
     },
   },
+  postponedTo: { select: POSTPONEMENT_SELECT },
+  postponedFrom: { select: POSTPONEMENT_SELECT },
 } satisfies Prisma.TimetableEntryInclude;
 
 /** Pas de la grille : un cours commence et dure par tranches de 30 min. */
@@ -126,9 +178,33 @@ function toEntry(row: EntryRow): TimetableEntry {
     isLocked: row.isLocked,
     unplacedReason: row.unplacedReason,
     isReplaced: row.isReplaced,
+    postponement: toPostponement(row),
     rooms: row.rooms.map((link) => link.room),
     teachers,
   };
+}
+
+/** Ce qu'il faut savoir de l'autre cours d'un report : sa semaine et, s'il est placé, son créneau. */
+function postponementOf(
+  role: TimetablePostponement['role'],
+  other: PostponedEntry,
+): TimetablePostponement {
+  return {
+    role,
+    entryId: other.id,
+    weekId: other.weekId,
+    weekName: other.week.name,
+    weekday: other.weekday,
+    startTime: other.startTime === null ? null : toTimeOfDay(other.startTime),
+    durationMinutes: other.durationMinutes,
+  };
+}
+
+/** Une référence désigne sa copie (`postponedTo`) ; une copie désigne sa référence (`postponedFrom`). */
+function toPostponement(row: EntryRow): TimetablePostponement | null {
+  if (row.postponedTo) return postponementOf('REFERENCE', row.postponedTo);
+  if (row.postponedFrom) return postponementOf('COPY', row.postponedFrom);
+  return null;
 }
 
 @Injectable()
@@ -266,7 +342,7 @@ export class TimetableService {
   }
 
   /** Duplique un cours à la main, et le met dans la zone d'attente. */
-  async duplicate(id: number): Promise<TimetableEntry> {
+  async duplicate(id: number, targetWeekId?: number): Promise<TimetableEntry> {
     const source = await this.prisma.timetableEntry.findUniqueOrThrow({
       where: { id },
       include: {
@@ -288,7 +364,7 @@ export class TimetableService {
 
     const row = await this.prisma.timetableEntry.create({
       data: {
-        weekId: source.weekId,
+        weekId: targetWeekId ?? source.weekId,
         promotionId: source.promotionId,
         groupId: source.groupId,
         subgroupId: source.subgroupId,
@@ -311,10 +387,70 @@ export class TimetableService {
     return toEntry(row);
   }
 
+  /**
+   * Reporte un cours en attente à une autre semaine : une copie, en attente aussi, est créée dans
+   * la semaine cible et le cours d'origine reste en place comme référence, gelée tant que la copie
+   * existe. Seul un cours en attente est reportable, une copie ne l'est pas (pas de report de
+   * report : on supprime la copie, ce qui dégèle la référence, puis on reporte de nouveau).
+   */
+  async postpone(id: number, targetWeekId: number): Promise<TimetableEntry> {
+    const source = await this.prisma.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      include: {
+        week: { select: { yearId: true } },
+        postponedFrom: { select: { id: true } },
+      },
+    });
+
+    if (source.weekday !== null) {
+      throw new ConflictException(
+        'Seul un cours en attente peut être reporté : retirez-le d’abord de la grille.',
+      );
+    }
+    if (source.postponedToId) {
+      throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
+    }
+    if (source.postponedFrom) {
+      throw new ConflictException(
+        'Ce cours est déjà une copie : supprimez-la pour reporter l’original ailleurs.',
+      );
+    }
+    if (targetWeekId === source.weekId) {
+      throw new BadRequestException('Choisissez une autre semaine que celle du cours.');
+    }
+    const target = await this.prisma.week.findUnique({
+      where: { id: targetWeekId },
+      select: { yearId: true },
+    });
+    if (!target || target.yearId !== source.week.yearId) {
+      throw new NotFoundException('Semaine introuvable pour cette année.');
+    }
+
+    const copy = await this.duplicate(id, targetWeekId);
+    await this.prisma.timetableEntry.update({
+      where: { id },
+      data: { postponedToId: copy.id },
+    });
+    return this.get(copy.id);
+  }
+
   async update(id: number, input: UpdateTimetableEntry): Promise<TimetableEntry> {
     const existing = await this.prisma.timetableEntry.findUniqueOrThrow({
       where: { id },
+      include: {
+        postponedFrom: { select: { id: true } },
+        teachers: { select: { teacherId: true } },
+      },
     });
+    if (existing.postponedToId) {
+      throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
+    }
+    // Une copie garde les informations de son original : seuls son placement et ses salles changent
+    if (existing.postponedFrom) {
+      if (changesPostponedCopyIdentity(existing, input)) {
+        throw new ConflictException(POSTPONED_COPY_MESSAGE);
+      }
+    }
 
     // Vérifiée avant le placement : une durée invalide n'a pas à être évaluée
     if (input.durationMinutes !== undefined) {
@@ -435,6 +571,13 @@ export class TimetableService {
   }
 
   async remove(id: number): Promise<void> {
+    const existing = await this.prisma.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      select: { postponedToId: true },
+    });
+    if (existing.postponedToId) {
+      throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
+    }
     await this.prisma.timetableEntry.delete({ where: { id } });
   }
 
@@ -449,7 +592,8 @@ export class TimetableService {
 
     const rows = await this.prisma.timetableEntry.groupBy({
       by: ['promotionId', 'groupId', 'subgroupId'],
-      where: { weekId, weekday: null },
+      // Une référence reportée ne compte plus : seule sa copie est à placer
+      where: { weekId, weekday: null, postponedToId: null },
       _count: { _all: true },
     });
 

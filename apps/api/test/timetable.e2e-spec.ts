@@ -1123,3 +1123,137 @@ describe('Placer malgré un enseignant indisponible', () => {
       .expect(400);
   });
 });
+
+describe('Reporter un cours à une autre semaine', () => {
+  let otherWeekId = 0;
+  const add = async (body: object) =>
+    bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .post(`/api/weeks/${weekId}/timetable-entries`)
+        .send({ promotionId, teachingId, durationMinutes: 60, courseType: 'CM', ...body })
+        .expect(201),
+    );
+  const postpone = (app: INestApplication<App>, id: number, target: number) =>
+    request(app.getHttpServer())
+      .post(`/api/timetable-entries/${id}/postpone`)
+      .send({ weekId: target });
+  const get = async (id: number) =>
+    bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer()).get(`/api/timetable-entries/${id}`).expect(200),
+    );
+
+  beforeAll(async () => {
+    otherWeekId = (await prisma.week.create({ data: { yearId, name: 'S02', number: 2 } })).id;
+  });
+
+  it('crée une copie en attente dans la semaine cible et gèle l’original', async () => {
+    const original = await add({});
+
+    const copy = bodyOf<TimetableEntry>(
+      await postpone(asAdmin, original.id, otherWeekId).expect(201),
+    );
+
+    expect(copy).toMatchObject({
+      weekId: otherWeekId,
+      promotionId,
+      courseType: 'CM',
+      durationMinutes: 60,
+      weekday: null,
+      startTime: null,
+      postponement: { role: 'COPY', entryId: original.id, weekId: weekId, weekName: 'S01' },
+    });
+    expect((await get(original.id)).postponement).toEqual({
+      role: 'REFERENCE',
+      entryId: copy.id,
+      weekId: otherWeekId,
+      weekName: 'S02',
+      weekday: null,
+      startTime: null,
+      durationMinutes: 60,
+    });
+
+    // La copie garde les informations de l'original : seuls placement et salles changent
+    const patchCopy = (body: object) =>
+      request(asAdmin.getHttpServer()).patch(`/api/timetable-entries/${copy.id}`).send(body);
+    await patchCopy({ durationMinutes: 90 }).expect(409);
+    await patchCopy({ isEvaluation: true }).expect(409);
+    await patchCopy({ teacherIds: [999999999] }).expect(409);
+    await patchCopy({ groupId: groupAId, subgroupId: null }).expect(409);
+    // Renvoyer les valeurs actuelles n'est pas un changement ; les salles se choisissent librement
+    await patchCopy({
+      durationMinutes: 60,
+      isEvaluation: false,
+      teacherIds: [],
+      roomIds: [roomId],
+    }).expect(200);
+    expect(bodyOf<TimetableEntry>(await patchCopy({ roomIds: [] }).expect(200)).rooms).toEqual([]);
+
+    // La référence est gelée et ne compte plus parmi les cours en attente
+    const request403 = request(asAdmin.getHttpServer());
+    await request403
+      .patch(`/api/timetable-entries/${original.id}`)
+      .send({ durationMinutes: 90 })
+      .expect(409);
+    await request403.delete(`/api/timetable-entries/${original.id}`).expect(409);
+    const waiting = bodyOf<WaitingCounts>(
+      await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${otherWeekId}/waiting-counts`)
+        .expect(200),
+    );
+    expect(waiting.promotions[promotionId]).toBe(1);
+
+    // Une fois la copie placée, la référence dit où la retrouver dans la semaine de report
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/timetable-entries/${copy.id}`)
+      .send({ weekday: 'SATURDAY', startTime: '08:00' })
+      .expect(200);
+    expect((await get(original.id)).postponement).toMatchObject({
+      weekday: 'SATURDAY',
+      startTime: '08:00',
+      durationMinutes: 60,
+    });
+
+    // Supprimer la copie dégèle l'original
+    await request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${copy.id}`).expect(204);
+    expect((await get(original.id)).postponement).toBeNull();
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/timetable-entries/${original.id}`)
+      .send({ durationMinutes: 90 })
+      .expect(200);
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${original.id}`)
+      .expect(204);
+  });
+
+  it('refuse un report de report, un cours placé et la semaine d’origine', async () => {
+    const original = await add({});
+    const copy = bodyOf<TimetableEntry>(
+      await postpone(asAdmin, original.id, otherWeekId).expect(201),
+    );
+
+    // Ni la copie, ni la référence ne se reportent de nouveau
+    await postpone(asAdmin, copy.id, weekId).expect(409);
+    await postpone(asAdmin, original.id, otherWeekId).expect(409);
+
+    // Un cours posé dans la grille ne se reporte pas
+    const placed = await add({ weekday: 'SATURDAY', startTime: '08:00' });
+    await postpone(asAdmin, placed.id, otherWeekId).expect(409);
+
+    // Reporter vers la semaine du cours n'a pas de sens
+    const waiting = await add({});
+    await postpone(asAdmin, waiting.id, weekId).expect(400);
+    await postpone(asAdmin, waiting.id, 999999999).expect(404);
+
+    for (const id of [copy.id, original.id, placed.id, waiting.id]) {
+      await request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${id}`).expect(204);
+    }
+  });
+
+  it('refuse un utilisateur sans droits', async () => {
+    const original = await add({});
+    await postpone(asViewer, original.id, otherWeekId).expect(403);
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${original.id}`)
+      .expect(204);
+  });
+});

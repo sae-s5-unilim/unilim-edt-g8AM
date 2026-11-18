@@ -527,17 +527,23 @@ model TimetableEntry {
   /// Pourquoi la génération n'a pas pu placer ce cours (il est alors en attente, sans jour ni
   /// heure). Effacé dès que le cours est posé dans la grille.
   unplacedReason  String?    @map("unplaced_reason")
+  /// Report vers une autre semaine : cette ligne est la « référence » (reste en place, gelée) et
+  /// pointe vers sa copie, dans la semaine cible. Supprimer la copie remet le champ à vide et
+  /// dégèle la référence. Une copie est pointée par sa référence et ne peut pas être reportée.
+  postponedToId   Int?       @unique @map("postponed_to_id")
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")
 
-  week      Week                    @relation(fields: [weekId], references: [id], onDelete: Cascade)
-  slot      Slot?                   @relation(fields: [slotId], references: [id], onDelete: Cascade)
-  teaching  Teaching                @relation(fields: [teachingId], references: [id], onDelete: NoAction)
-  promotion Promotion               @relation(fields: [promotionId], references: [id], onDelete: NoAction)
-  group     Group?                  @relation(fields: [groupId], references: [id], onDelete: NoAction)
-  subgroup  Subgroup?               @relation(fields: [subgroupId], references: [id], onDelete: NoAction)
-  rooms     TimetableEntryRoom[]
-  teachers  TimetableEntryTeacher[]
+  postponedTo   TimetableEntry?         @relation("Postponement", fields: [postponedToId], references: [id], onDelete: SetNull)
+  postponedFrom TimetableEntry?         @relation("Postponement")
+  week          Week                    @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  slot          Slot?                   @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  teaching      Teaching                @relation(fields: [teachingId], references: [id], onDelete: NoAction)
+  promotion     Promotion               @relation(fields: [promotionId], references: [id], onDelete: NoAction)
+  group         Group?                  @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  subgroup      Subgroup?               @relation(fields: [subgroupId], references: [id], onDelete: NoAction)
+  rooms         TimetableEntryRoom[]
+  teachers      TimetableEntryTeacher[]
 
   @@index([weekId, promotionId])
   @@map("timetable_entries")
@@ -610,19 +616,19 @@ enum GenerationStatus {
 /// le worker `solver/` le dépile, résout, puis écrit les cours placés. L'écran suit
 /// l'avancement en relisant ce ticket.
 model Generation {
-  id            Int              @id @default(autoincrement())
-  weekId        Int              @map("week_id")
+  id                Int              @id @default(autoincrement())
+  weekId            Int              @map("week_id")
   /// Promotion concernée : le worker ne touche qu'aux cours de cette promotion.
-  promotionId   Int              @map("promotion_id")
+  promotionId       Int              @map("promotion_id")
   /// true : repart des créneaux prévisionnels. false : conserve les cours déjà placés.
-  fromScratch   Boolean          @default(true) @map("from_scratch")
+  fromScratch       Boolean          @default(true) @map("from_scratch")
   /// Contraintes et préférences retenues, ex. `{ "USE_PREF_17_19H": true }`.
-  constraints   Json
-  status        GenerationStatus @default(PENDING)
+  constraints       Json
+  status            GenerationStatus @default(PENDING)
   /// Cours que le solveur n'a pas su placer, avec leur motif.
-  errors        Json?
+  errors            Json?
   /// Nombre de cours écrits dans l'emploi du temps.
-  placedCount   Int?             @map("placed_count")
+  placedCount       Int?             @map("placed_count")
   /// Motif d'un échec du worker (données manquantes, erreur inattendue).
   failureReason     String?          @map("failure_reason")
   /// Statut brut du solveur CP-SAT (OPTIMAL, FEASIBLE, INFEASIBLE, TIMEOUT, UNKNOWN).

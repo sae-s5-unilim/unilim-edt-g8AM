@@ -59,6 +59,8 @@ export interface CalendarContent {
    * Indique si le cours placé est verrouillé : la génération automatique ne le déplace pas.
    */
   isLocked?: boolean;
+  /** Cours reporté depuis une autre semaine : seuls son placement et ses salles changent. */
+  isPostponedCopy?: boolean;
   /**
    * Indique si le slot est remplacé.
    */
