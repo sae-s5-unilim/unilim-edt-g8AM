@@ -40,6 +40,15 @@ from optimisation.eviter_trous import (
 # Un cours non placé coûte plus que toutes les autres pénalités qu'il pourrait recevoir une fois
 # placé (au pire quelques centaines de points) : le solveur place tout ce qui peut l'être (#220).
 POIDS_COURS_NON_PLACE = 10_000
+# Pause déjeuner sacrifiée (#232) : seulement quand des cours déjà placés ne laissent pas le choix.
+# Plus forte qu'un cours non placé : le solveur laisse un cours en attente plutôt que de la sacrifier.
+POIDS_PAUSE_SACRIFIEE = 20_000
+# Par créneau (30 min) de cours dans la pause habituelle (1 h 30 depuis le début de la fenêtre, soit
+# 12:00-13:30 par défaut ; #232), du lundi au vendredi : l'entamer
+# reste possible (un cours long n'a parfois pas d'autre place) mais en dernier recours, donc plus
+# cher que les préférences courantes (tardifs 100, plage souhaitée 50, jeudi 8…), moins que
+# l'autonomie de secours (500) et bien moins qu'un cours non placé.
+POIDS_PAUSE_ENTAMEE = 200
 POIDS_TARDIFS = 100
 POIDS_DEBUT = -5
 POIDS_TROUS = 3
@@ -141,6 +150,8 @@ def construire_objectif(
     p = modele.penalites
     modele.model.Minimize(
         POIDS_COURS_NON_PLACE * sum(cours_non_places(modele))
+        + POIDS_PAUSE_SACRIFIEE * sum(p.pause_sacrifiee)
+        + POIDS_PAUSE_ENTAMEE * sum(p.pause_entamee)
         + POIDS_JUMELAGE * sum(p.jumelage)
         + POIDS_PREFERENCE_NON_AMPHI * sum(p.amphi)
         + sum(p.surplus_capacite)

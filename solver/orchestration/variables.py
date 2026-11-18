@@ -11,7 +11,16 @@ from models.cours import Cours
 from models.enseignant import Enseignant
 from models.jours import Jour
 from models.salle import Salle
-from orchestration.grille import CRANEAUX_COUNT, FIN_SAMEDI, HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, jours, normalize_time
+from orchestration.grille import (
+    CRANEAUX_COUNT,
+    FIN_SAMEDI,
+    HORAIRE_TO_INDEX,
+    creneaux,
+    duree_en_creneaux,
+    garde_une_pause,
+    jours,
+    normalize_time,
+)
 from orchestration.indisponibilites import Indisponibilites
 from orchestration.modele import CoursFixe, ModeleEdt, Occupation
 from orchestration.options import Options
@@ -68,11 +77,13 @@ def _departs_possibles(
     indispos: Indisponibilites,
     options: Options,
     pause_indices: Set[int],
+    pause_creneaux: int,
 ) -> Iterator[Tuple[int, Jour, int, int]]:
     """
     (jour, créneau de début, créneau de fin exclu) compatibles avec le samedi, la pause et les
-    enseignants. Du lundi au vendredi, aucun cours ne chevauche la pause déjeuner de l'année ; le
-    samedi n'a pas de pause mais ferme à 13:00 (#232).
+    enseignants. Du lundi au vendredi, un départ qui ne laisserait à lui seul aucune pause dans la
+    fenêtre de l'année est écarté ; la pause avec les autres cours de la journée est une contrainte
+    (`contraintes.pause_dejeuner`). Le samedi n'a pas de pause mais ferme à 13:00 (#232).
     """
     teacher_codes = [e.code for e in ens_config]
     for id_jour, jour in enumerate(jours):
@@ -83,7 +94,9 @@ def _departs_possibles(
         fin_journee = FIN_SAMEDI if samedi else CRANEAUX_COUNT
         for start_idx in range(0, fin_journee - duree_creneaux + 1):
             end_idx = start_idx + duree_creneaux
-            if not samedi and any(slot in pause_indices for slot in range(start_idx, end_idx)):
+            if not samedi and not garde_une_pause(
+                set(range(start_idx, end_idx)), pause_indices, pause_creneaux
+            ):
                 continue
             if teacher_codes and indispos.enseignant_bloque(teacher_codes, id_jour, start_idx, end_idx):
                 continue
@@ -124,7 +137,9 @@ def _creer_variables_du_cours(
             return
 
     for ens_config in configs:
-        for id_jour, jour, start_idx, end_idx in _departs_possibles(ens_config, duree_creneaux, indispos, options, modele.pause_indices):
+        for id_jour, jour, start_idx, end_idx in _departs_possibles(
+            ens_config, duree_creneaux, indispos, options, modele.pause_indices, modele.pause_creneaux
+        ):
             slot_range = range(start_idx, end_idx)
             if nb_salles > 1:
                 creneau_ouvert = True
@@ -167,6 +182,10 @@ def _enregistrer_occupation(
         modele.penalites.autonomie.append(var)
     modele.occuper_groupes(var, id_jour, modele.publics[id_cours], slot_range)
     collecter_penalites(modele.penalites, var, cours_item, id_jour, start_idx, slot_range, options)
+    if jours[id_jour] != Jour.SAMEDI:
+        dans_la_pause = sum(1 for t in slot_range if t in modele.pause_habituelle)
+        if dans_la_pause:
+            modele.penalites.pause_entamee.append(dans_la_pause * var)
 
 
 def _variables_jumelage(

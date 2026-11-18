@@ -8,7 +8,15 @@ from models.cours import Cours
 from models.jours import Jour
 from models.salle import Salle
 from orchestration.contraintes import LIMITE_PAR_DEFAUT, STATUS_LIMITS
-from orchestration.grille import MOTIF_DUREE_INVALIDE, PAUSE_INDICES, creneaux, duree_en_creneaux, heure_fin, jours
+from orchestration.grille import (
+    MOTIF_DUREE_INVALIDE,
+    PAUSE_INDICES,
+    creneaux,
+    duree_en_creneaux,
+    garde_une_pause,
+    heure_fin,
+    jours,
+)
 from orchestration.indisponibilites import Indisponibilites, plage_touche
 from orchestration.options import Options
 from salles.jumelage import est_jumele
@@ -70,6 +78,7 @@ def diagnostiquer_cours(
     options: Options,
     charges: Optional[Dict[int, float]] = None,
     pause_indices: Set[int] = PAUSE_INDICES,
+    pause_creneaux: int = 2,
 ) -> Tuple[str, str]:
     """
     Détermine la raison précise pour laquelle un cours ne peut pas être placé.
@@ -99,14 +108,15 @@ def diagnostiquer_cours(
     filtered_lunch = []
     for (id_j, start, s) in candidats:
         fin = start + duree_c
-        # Pause déjeuner de l'année, du lundi au vendredi seulement (#232)
-        if jours[id_j] == Jour.SAMEDI or not any(k in pause_indices for k in range(start, fin)):
+        # Pause déjeuner de l'année, du lundi au vendredi seulement (#232) : le cours seul doit en
+        # laisser une dans la fenêtre
+        if jours[id_j] == Jour.SAMEDI or garde_une_pause(set(range(start, fin)), pause_indices, pause_creneaux):
             filtered_lunch.append((id_j, start, s))
     candidats = filtered_lunch
     if not candidats:
         return (
             "CONSTRAINT_LUNCH",
-            f"{c.id} ({c.nom_groupe}) : Bloqué par PAUSE DÉJEUNER (Durée {c.duree * 60}min impossible à caser sans toucher la pause {_plage_pause(pause_indices)}).",
+            f"{c.id} ({c.nom_groupe}) : Bloqué par PAUSE DÉJEUNER (Durée {c.duree * 60}min impossible à caser sans supprimer la pause de {pause_creneaux * 30} min entre {_plage_pause(pause_indices)}).",
         )
 
     # --- TEST 2.5 : AMPHI RÉSERVÉ AUX PROMOTIONS COMPLÈTES ---

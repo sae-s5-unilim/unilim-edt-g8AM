@@ -56,15 +56,19 @@ def do_generation(
     constraints: Optional[Dict[str, bool]] = None,
     creneaux_precedents: Optional[CreneauxPrecedents] = None,
     cm_futurs: Optional[Set[int]] = None,
-    pause: Tuple[str, str] = PAUSE_PAR_DEFAUT,
+    pause: Tuple[str, str, int] = PAUSE_PAR_DEFAUT,
 ) -> Dict[str, Any]:
-    """`pause` : pause déjeuner de l'année (« 12:00 », « 13:30 »), du lundi au vendredi (#232)."""
+    """
+    `pause` : pause déjeuner de l'année, du lundi au vendredi (#232) : fenêtre et durée à garder
+    libre d'affilée, ex. (« 12:00 », « 14:00 », 60).
+    """
     tic = datetime.datetime.now()
 
     # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
     options = Options.depuis_demande(constraints)
     indispos = Indisponibilites(indisponibilites_enseignants, indisponibilites_salles, options)
-    modele = ModeleEdt(cours, indices_pause(*pause))
+    debut_pause, fin_pause, minutes_pause = pause
+    modele = ModeleEdt(cours, indices_pause(debut_pause, fin_pause), duree_en_creneaux(minutes_pause / 60))
 
     creer_variables(modele, salles, indispos, options)
     ajouter_penalites_trous(modele, options)

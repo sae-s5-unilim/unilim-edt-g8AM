@@ -731,7 +731,20 @@ describe('Déplacer un cours', () => {
       expect(data.reasons[2]?.['10:00']).toBeUndefined();
     });
 
-    it('refuse tout créneau qui chevauche la pause déjeuner de l’année (12:00-13:30 par défaut)', async () => {
+    it('garde 1 h de pause déjeuner entre 12:00 et 14:00 (réglage par défaut de l’année)', async () => {
+      // Le groupe B a cours le vendredi de 13:30 à 15:00
+      await prisma.timetableEntry.create({
+        data: {
+          weekId,
+          promotionId,
+          teachingId,
+          groupId: groupBId,
+          courseType: 'TD',
+          durationMinutes: 90,
+          weekday: 'FRIDAY',
+          startTime: new Date('1970-01-01T13:30:00Z'),
+        },
+      });
       const course = await prisma.timetableEntry.create({
         data: {
           weekId,
@@ -749,14 +762,13 @@ describe('Déplacer un cours', () => {
         .get(`/api/weeks/${weekId}/placement-options?timetableId=${course.id}`)
         .expect(200);
       const data = bodyOf<PlacementOptionsResponse>(res);
-      // Vendredi (index 4) : 11:00 finit à 12:00, pile au début de la pause
-      expect(data.availability[4]?.['11:00']).toBe(true);
-      // 11:30 et 13:00 chevauchent la pause (12:00-13:30)
-      expect(data.availability[4]?.['11:30']).toBe(false);
-      expect(data.reasons[4]?.['11:30']).toBe(
-        'Le cours empiéterait sur la pause déjeuner (12:00–13:30).',
+      // Vendredi (index 4) : 11:30-12:30 laisse 12:30-13:30 libre (1 h)
+      expect(data.availability[4]?.['11:30']).toBe(true);
+      // 12:00-13:00 ne laisse que 30 min avant le cours de 13:30
+      expect(data.availability[4]?.['12:00']).toBe(false);
+      expect(data.reasons[4]?.['12:00']).toBe(
+        'Les étudiants n’auraient plus 1 h de pause déjeuner entre 12:00 et 14:00.',
       );
-      expect(data.availability[4]?.['13:00']).toBe(false);
     });
 
     it('refuse le déplacement d’un cours vers un créneau invalide selon les règles (400)', async () => {

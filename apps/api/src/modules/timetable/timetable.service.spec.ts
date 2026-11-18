@@ -143,11 +143,13 @@ describe('TimetableService', () => {
         }),
       },
       week: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 10 }) },
-      // Pause déjeuner de l'année : 12:00-13:30 (#232)
+      // Pause déjeuner de l'année : 1 h libre entre 12:00 et 14:00 (#232)
       year: {
-        findUniqueOrThrow: vi
-          .fn()
-          .mockResolvedValue({ lunchStartTime: time('12:00'), lunchEndTime: time('13:30') }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          lunchStartTime: time('12:00'),
+          lunchEndTime: time('14:00'),
+          lunchMinutes: 60,
+        }),
       },
       teaching: { findUniqueOrThrow: vi.fn().mockResolvedValue({ yearId: 3 }) },
       teacher: { findMany: vi.fn().mockResolvedValue([]) },
@@ -168,9 +170,9 @@ describe('TimetableService', () => {
       const options = await service.placementOptions(10, 1);
 
       expect(options.duration).toBe(60);
-      // Lundi 10:00 : le TD finit à 11:00, avant la pause (12:00-13:30)
+      // Lundi 10:00 : le TD finit à 11:00, la pause de 12:00 à 13:00 est respectée
       expect(options.availability[0]?.['10:00']).toBe(true);
-      // Lundi 12:30 : le TD chevaucherait la pause
+      // Lundi 12:30 : le TD ne laisserait que 30 min libres avant le CM de 13:00
       expect(options.availability[0]?.['12:30']).toBe(false);
       // Samedi, sans pause : 12:00 tient avant la fermeture de 13:00, 12:30 la dépasse, et la
       // grille s'arrête au dernier début possible, 12:30
@@ -183,7 +185,7 @@ describe('TimetableService', () => {
       const options = await service.placementOptions(10, 1);
 
       expect(options.reasons[0]?.['12:30']).toBe(
-        'Le cours empiéterait sur la pause déjeuner (12:00–13:30).',
+        'Les étudiants n’auraient plus 1 h de pause déjeuner entre 12:00 et 14:00.',
       );
       expect(options.reasons[0]?.['14:00']).toBe(
         'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
@@ -233,15 +235,15 @@ describe('TimetableService', () => {
   });
 
   describe('update', () => {
-    it('refuse une nouvelle durée qui empiète sur la pause déjeuner, en donnant la raison', async () => {
-      // Avec 2 h 30, le TD finit à 12:30, dans la pause de l'année (12:00-13:30)
+    it('refuse une nouvelle durée qui supprime la pause déjeuner, en donnant la raison', async () => {
+      // Avec 2 h 30, le TD finit à 12:30 : il ne reste que 30 min avant le CM de 13:00
       expect(await rejectionReasons(service.update(1, { durationMinutes: 150 }))).toEqual([
-        'Le cours empiéterait sur la pause déjeuner (12:00–13:30).',
+        'Les étudiants n’auraient plus 1 h de pause déjeuner entre 12:00 et 14:00.',
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
 
-    it('accepte une nouvelle durée qui s’arrête avant la pause déjeuner', async () => {
+    it('accepte une nouvelle durée qui laisse au moins 1 h de pause', async () => {
       const updated = await service.update(1, { durationMinutes: 90 });
 
       expect(updated.durationMinutes).toBe(90);
@@ -618,7 +620,7 @@ describe('TimetableService', () => {
     });
 
     it('refuse un cours posé alors que les étudiants ont déjà cours, en donnant la raison', async () => {
-      // Le CM de la promotion occupe le lundi de 13:00 à 15:00 (14:00 : après la pause)
+      // Le CM de la promotion occupe le lundi de 13:00 à 15:00
       expect(
         await rejectionReasons(
           service.create(10, newEntry({ weekday: 'MONDAY', startTime: '14:00' })),

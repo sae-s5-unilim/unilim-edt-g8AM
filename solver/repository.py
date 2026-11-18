@@ -728,14 +728,17 @@ def load_previous_week_slots(conn: Connection, week_id: int, promotion_id: int) 
     return slots
 
 
-def load_lunch_break(conn: Connection, year_id: int) -> Tuple[str, str]:
-    """Pause déjeuner de l'année (« 12:00 », « 13:30 »), réglée dans l'application (#232)."""
+def load_lunch_break(conn: Connection, year_id: int) -> Tuple[str, str, int]:
+    """Pause déjeuner de l'année : fenêtre et durée, ex. (« 12:00 », « 14:00 », 60) (#232)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT lunch_start_time, lunch_end_time FROM years WHERE id = %s", (year_id,))
+        cur.execute(
+            "SELECT lunch_start_time, lunch_end_time, lunch_minutes FROM years WHERE id = %s",
+            (year_id,),
+        )
         row = cur.fetchone()
         if row is None:
             raise LookupError(f"Année {year_id} introuvable.")
-        return _hhmm(row["lunch_start_time"]), _hhmm(row["lunch_end_time"])
+        return _hhmm(row["lunch_start_time"]), _hhmm(row["lunch_end_time"]), row["lunch_minutes"]
 
 
 def week_year_id(conn: Connection, week_id: int) -> int:

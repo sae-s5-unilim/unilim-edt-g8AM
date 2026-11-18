@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkAvailabilityConflict,
   findAvailabilityConflict,
+  updateYearSchema,
   validateAvailabilitiesList,
   type AvailabilityConflictCheckItem,
 } from './referentials.js';
@@ -333,5 +334,44 @@ describe('Vérification des conflits de disponibilités', () => {
     ];
 
     expect(validateAvailabilitiesList(list)).toBeNull();
+  });
+});
+
+describe('updateYearSchema : pause déjeuner (#232)', () => {
+  it('accepte 1 h de pause entre 12:00 et 14:00', () => {
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:00',
+        lunchEndTime: '14:00',
+        lunchMinutes: 60,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuse une durée plus longue que sa fenêtre', () => {
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:00',
+        lunchEndTime: '13:00',
+        lunchMinutes: 90,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('refuse une pause hors de la grille de 30 min', () => {
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:15',
+        lunchEndTime: '14:00',
+        lunchMinutes: 60,
+      }).success,
+    ).toBe(false);
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:00',
+        lunchEndTime: '14:00',
+        lunchMinutes: 45,
+      }).success,
+    ).toBe(false);
   });
 });
