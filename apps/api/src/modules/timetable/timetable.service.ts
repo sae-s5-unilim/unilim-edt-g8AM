@@ -21,6 +21,7 @@ import {
   toUnavailableRanges,
 } from '../../common/availability';
 import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
+import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { Weekday } from '../../generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -234,33 +235,42 @@ export class TimetableService {
     const weekday = input.weekday ?? null;
     const startTime = input.startTime == null ? null : fromTimeOfDay(input.startTime);
 
-    // Un cours posé directement dans la grille passe par les mêmes contrôles qu'un déplacement
-    if (weekday !== null && startTime !== null) {
-      const context = await this.newEntryPlacementContext(weekId, input, audience);
-      // Le corps d'un ajout ne porte pas de `force` : une règle qu'on pourrait passer outre refuse aussi
-      assertPlacementAllowed(context, weekday, startTime, { confirmable: false });
+    const write = (db: Prisma.TransactionClient) =>
+      db.timetableEntry.create({
+        data: {
+          weekId,
+          promotionId: input.promotionId,
+          groupId: input.groupId ?? null,
+          subgroupId: input.subgroupId ?? null,
+          teachingId: input.teachingId,
+          courseType: input.courseType,
+          durationMinutes: input.durationMinutes,
+          weekday: weekday,
+          startTime: startTime,
+          isNeutralized: input.isNeutralized,
+          isEvaluation: input.isEvaluation,
+          isAutonomous: input.isAutonomous,
+          isLocked: input.isLocked,
+          isReplaced: input.isReplaced,
+          rooms: { create: input.roomIds.map((roomId) => ({ roomId })) },
+          teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
+        },
+        include: ENTRY_INCLUDE,
+      });
+
+    // Un cours en attente ne réserve rien : il s'écrit sans verrou
+    if (weekday === null || startTime === null) {
+      return toEntry(await write(this.prisma));
     }
 
-    const row = await this.prisma.timetableEntry.create({
-      data: {
-        weekId,
-        promotionId: input.promotionId,
-        groupId: input.groupId ?? null,
-        subgroupId: input.subgroupId ?? null,
-        teachingId: input.teachingId,
-        courseType: input.courseType,
-        durationMinutes: input.durationMinutes,
-        weekday: weekday,
-        startTime: startTime,
-        isNeutralized: input.isNeutralized,
-        isEvaluation: input.isEvaluation,
-        isAutonomous: input.isAutonomous,
-        isLocked: input.isLocked,
-        isReplaced: input.isReplaced,
-        rooms: { create: input.roomIds.map((roomId) => ({ roomId })) },
-        teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
-      },
-      include: ENTRY_INCLUDE,
+    // Un cours posé directement dans la grille passe par les mêmes contrôles qu'un déplacement.
+    // La semaine est lue puis écrite sous son verrou : une réservation prise entre-temps est vue.
+    const target = await this.newEntryPlacementTarget(input, audience);
+    const row = await withWeekLock(this.prisma, weekId, async (tx) => {
+      const context = await this.buildPlacementContext(tx, weekId, target);
+      // Le corps d'un ajout ne porte pas de `force` : une règle qu'on pourrait passer outre refuse aussi
+      assertPlacementAllowed(context, weekday, startTime, { confirmable: false });
+      return write(tx);
     });
     return toEntry(row);
   }
@@ -312,9 +322,22 @@ export class TimetableService {
   }
 
   async update(id: number, input: UpdateTimetableEntry): Promise<TimetableEntry> {
-    const existing = await this.prisma.timetableEntry.findUniqueOrThrow({
+    // La semaine d'un cours ne change jamais : on peut la lire avant de prendre son verrou
+    const { weekId } = await this.prisma.timetableEntry.findUniqueOrThrow({
       where: { id },
+      select: { weekId: true },
     });
+    return withWeekLock(this.prisma, weekId, (tx) => this.updateWithinLock(tx, id, input));
+  }
+
+  /** Modifie un cours, la semaine étant verrouillée : tout ce qui est lu ici est à jour. */
+  private async updateWithinLock(
+    db: Prisma.TransactionClient,
+    id: number,
+    input: UpdateTimetableEntry,
+  ): Promise<TimetableEntry> {
+    // Relu sous le verrou : une modification simultanée du même cours est déjà enregistrée
+    const existing = await db.timetableEntry.findUniqueOrThrow({ where: { id } });
 
     // Vérifiée avant le placement : une durée invalide n'a pas à être évaluée
     if (input.durationMinutes !== undefined) {
@@ -366,7 +389,7 @@ export class TimetableService {
       targetStartTime !== undefined
     ) {
       // On évalue le créneau avec la durée, les enseignants et les salles demandés
-      const context = await this.loadPlacementContext(existing.weekId, id, {
+      const context = await this.loadPlacementContext(db, existing.weekId, id, {
         ...input,
         audience: newAudience?.audience,
       });
@@ -426,7 +449,7 @@ export class TimetableService {
       };
     }
 
-    const row = await this.prisma.timetableEntry.update({
+    const row = await db.timetableEntry.update({
       where: { id },
       data,
       include: ENTRY_INCLUDE,
@@ -481,7 +504,8 @@ export class TimetableService {
    * `reasons` explique chaque créneau refusé par la première règle enfreinte (#312).
    */
   async placementOptions(weekId: number, timetableId: number): Promise<PlacementOptionsResponse> {
-    const context = await this.loadPlacementContext(weekId, timetableId);
+    // Simple affichage : lu sans verrou
+    const context = await this.loadPlacementContext(this.prisma, weekId, timetableId);
     const availability: Record<number, Record<string, boolean>> = {};
     const reasons: Record<number, Record<string, string>> = {};
     const forceable: Record<number, Record<string, true>> = {};
@@ -523,11 +547,12 @@ export class TimetableService {
    * modification pas encore enregistrée.
    */
   private async loadPlacementContext(
+    db: Prisma.TransactionClient,
     weekId: number,
     timetableId: number,
     overrides: PlacementOverrides = {},
   ): Promise<PlacementContext> {
-    const targetEntry = await this.prisma.timetableEntry.findUnique({
+    const targetEntry = await db.timetableEntry.findUnique({
       where: { id: timetableId },
       include: {
         teachers: {
@@ -586,6 +611,7 @@ export class TimetableService {
         : targetEntry.rooms.map((link) => link.room);
 
     return this.buildPlacementContext(
+      db,
       weekId,
       {
         audience: overrides.audience ?? audienceOf(targetEntry),
@@ -598,24 +624,23 @@ export class TimetableService {
     );
   }
 
-  /** Contexte de placement d'un cours pas encore créé, décrit par le corps de la requête. */
-  private async newEntryPlacementContext(
-    weekId: number,
+  /** Description d'un cours pas encore créé, tirée du corps de la requête. */
+  private async newEntryPlacementTarget(
     input: CreateTimetableEntry,
     audience: EntryAudience,
-  ): Promise<PlacementContext> {
+  ): Promise<PlacementTarget> {
     const teaching = await this.prisma.teaching.findUniqueOrThrow({
       where: { id: input.teachingId },
       select: { yearId: true },
     });
 
-    return this.buildPlacementContext(weekId, {
+    return {
       audience,
       yearId: teaching.yearId,
       teachers: await this.findTeachers(input.teacherIds),
       rooms: await this.findRooms(input.roomIds),
       duration: input.durationMinutes,
-    });
+    };
   }
 
   /**
@@ -623,6 +648,7 @@ export class TimetableService {
    * indisponibilités utiles. `excludedId` écarte le cours lui-même quand il est déjà enregistré.
    */
   private async buildPlacementContext(
+    db: Prisma.TransactionClient,
     weekId: number,
     target: PlacementTarget,
     excludedId?: number,
@@ -632,7 +658,7 @@ export class TimetableService {
     const roomIds = rooms.map((room) => room.id);
 
     // Récupérer tous les autres cours déjà posés sur la semaine
-    const weekRows = await this.prisma.timetableEntry.findMany({
+    const weekRows = await db.timetableEntry.findMany({
       where: {
         weekId,
         ...(excludedId !== undefined ? { id: { not: excludedId } } : {}),
@@ -680,7 +706,7 @@ export class TimetableService {
     // Indisponibilités des enseignants concernés
     const teacherAvailabilities =
       teacherIds.length > 0
-        ? await this.prisma.teacherAvailability.findMany({
+        ? await db.teacherAvailability.findMany({
             where: { teacherId: { in: teacherIds }, OR: [{ weekId: null }, { weekId }] },
           })
         : [];
@@ -688,7 +714,7 @@ export class TimetableService {
     // Indisponibilités des salles concernées
     const roomAvailabilities =
       roomIds.length > 0
-        ? await this.prisma.roomAvailability.findMany({
+        ? await db.roomAvailability.findMany({
             where: {
               roomId: { in: roomIds },
               yearId: target.yearId,
