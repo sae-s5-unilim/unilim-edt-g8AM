@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-16 (`main` à 04dda4c). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-20 (`main` à c0ba378). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.

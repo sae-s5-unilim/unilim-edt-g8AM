@@ -1,11 +1,11 @@
 """
-Tests de la capacité examen des salles pour une évaluation (#272, rectification) :
+Tests de la capacité examen des salles pour une évaluation :
 
 1. Une évaluation peut en théorie se tenir dans n'importe quelle salle : rien n'est refusé.
 2. Elle est malgré tout préférée dans une salle dont la capacité examen suffit pour l'effectif,
    quand une telle salle est libre.
 3. Un cours ordinaire (pas une évaluation) n'est pas concerné : il continue de se régler sur la
-   capacité normale des salles, comme avant #272.
+   capacité normale des salles, comme avant la capacité examen.
 4. Quand la meilleure salle seule manque de 3 places ou plus en condition examen, l'évaluation est
    répartie sur deux salles dont les capacités examen réunies suffisent (405 points). À 2 places
    manquantes (400 points), elle reste dans une seule salle.
@@ -73,7 +73,7 @@ def test_une_evaluation_preferere_la_salle_a_la_capacite_examen_suffisante() -> 
 
 
 def test_une_evaluation_est_quand_meme_placee_si_seule_une_salle_peu_espacee_est_libre() -> None:
-    # Rectification #272 : rien n'est refusé, la préférence ne bloque jamais le placement.
+    # Rien n'est refusé, la préférence ne bloque jamais le placement.
     resultat = generer([SALLE_ESPACEE])
 
     assert resultat["errors"] == []

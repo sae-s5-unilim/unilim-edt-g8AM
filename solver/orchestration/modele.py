@@ -62,9 +62,9 @@ class Penalites:
     jours_presence_enseignant: List[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
     trous_enseignants: List[Any] = field(default_factory=list)
-    # Places manquantes en condition examen, pour une évaluation (#272)
+    # Places manquantes en condition examen, pour une évaluation
     capacite_examen_insuffisante: List[Any] = field(default_factory=list)
-    # Évaluation répartie sur deux salles faute de capacité examen suffisante (#272)
+    # Évaluation répartie sur deux salles faute de capacité examen suffisante
     repartition_evaluation: List[cp_model.IntVar] = field(default_factory=list)
 
 

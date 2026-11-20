@@ -25,7 +25,7 @@ CAPACITE_SEUIL_AMPHI = 100
 # plutôt que de consommer un amphi si une salle normale suffisante est disponible.
 POIDS_PREFERENCE_NON_AMPHI = 50
 
-# Une évaluation peut en théorie se tenir dans n'importe quelle salle (#272) : rien n'empêche de la
+# Une évaluation peut en théorie se tenir dans n'importe quelle salle : rien n'empêche de la
 # placer dans une salle dont la capacité examen ne suffit pas pour l'effectif. On essaie malgré
 # tout de l'éviter : cette pénalité compte par place manquante.
 POIDS_CAPACITE_EXAMEN_INSUFFISANTE = 200
@@ -104,7 +104,7 @@ def salle_autorisee_pour_cours(cours: Cours, salle: Salle) -> bool:
 def surplus_capacite_salle(cours: Cours, salle: Salle, pour_examen: bool = False) -> int:
     """
     Mesure l'écart entre la capacité de la salle et l'effectif du cours : la capacité examen pour
-    une évaluation (#272), la capacité normale sinon.
+    une évaluation, la capacité normale sinon.
     Plus le surplus est grand, plus la salle est surdimensionnée pour ce groupe.
     Minimiser ce surplus incite le solveur à choisir la plus petite salle adaptée.
     """
@@ -115,7 +115,7 @@ def surplus_capacite_salle(cours: Cours, salle: Salle, pour_examen: bool = False
 def manque_capacite_examen(cours: Cours, salle: Salle) -> int:
     """
     Places manquantes dans une salle pour accueillir l'effectif du cours en condition examen.
-    Une évaluation peut malgré tout y être placée (#272) : minimiser ce manque incite le solveur à
+    Une évaluation peut malgré tout y être placée : minimiser ce manque incite le solveur à
     préférer une salle à la capacité examen suffisante, sans jamais refuser les autres.
     """
     return max(0, cours.effectif - salle.capacite_examen)

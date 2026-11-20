@@ -9,6 +9,7 @@ import type {
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WEEK_LOCK_NAMESPACE } from '../src/common/week-lock';
 import { loadEnv } from '../src/config/env';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { createTestApp, unique } from './helpers';
@@ -1121,5 +1122,105 @@ describe('Placer malgré un enseignant indisponible', () => {
       .patch(`/api/timetable-entries/${entries.cm}`)
       .send({ weekday: 'TUESDAY', startTime: '10:00', force: true })
       .expect(400);
+  });
+});
+
+describe('Écritures simultanées sur une même semaine', () => {
+  /** Un TD du groupe A le samedi à 10:00, dans la salle de test. */
+  const slot = () => ({
+    promotionId,
+    groupId: groupAId,
+    teachingId,
+    courseType: 'TD',
+    durationMinutes: 60,
+    weekday: 'SATURDAY',
+    startTime: '10:00',
+    roomIds: [roomId],
+  });
+  const post = (body: object) =>
+    request(asAdmin.getHttpServer()).post(`/api/weeks/${weekId}/timetable-entries`).send(body);
+  const remove = (id: number) =>
+    request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${id}`).expect(204);
+
+  /**
+   * Prend le verrou de la semaine comme le ferait une autre écriture, y réserve le créneau,
+   * puis exécute `during` avant de valider. La réservation n'est pas encore validée pendant
+   * `during` : sans verrou, une requête lancée à ce moment verrait le créneau libre.
+   */
+  async function whileRivalBooksSlot(during: () => Promise<void>): Promise<number> {
+    return prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${WEEK_LOCK_NAMESPACE}::int, ${weekId}::int)`;
+        const rival = await tx.timetableEntry.create({
+          data: {
+            weekId,
+            promotionId,
+            groupId: groupAId,
+            teachingId,
+            courseType: 'TD',
+            durationMinutes: 60,
+            weekday: 'SATURDAY',
+            startTime: new Date('1970-01-01T10:00:00Z'),
+            rooms: { create: { roomId } },
+          },
+        });
+        await during();
+        return rival.id;
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('n’accepte qu’un seul de plusieurs ajouts lancés en même temps sur un créneau', async () => {
+    const responses = await Promise.all(Array.from({ length: 5 }, () => post(slot())));
+
+    const created = responses.filter((res) => res.status === 201);
+    expect(responses.map((res) => res.status).sort()).toEqual([201, 400, 400, 400, 400]);
+
+    await Promise.all(created.map((res) => remove(bodyOf<TimetableEntry>(res).id)));
+  });
+
+  it('fait attendre un ajout, puis le refuse si le créneau a été pris entre-temps', async () => {
+    let settled = false;
+    let pending: Promise<{ status: number }> | undefined;
+
+    const rivalId = await whileRivalBooksSlot(async () => {
+      pending = post(slot()).then((res) => {
+        settled = true;
+        return res;
+      });
+      // L'ajout doit rester bloqué tant que l'autre écriture n'est pas validée
+      await pause(300);
+      expect(settled).toBe(false);
+    });
+
+    expect((await pending)?.status).toBe(400);
+    await remove(rivalId);
+  });
+
+  it('fait attendre un déplacement, puis le refuse si le créneau a été pris entre-temps', async () => {
+    // Un cours en attente, qu'on tentera de poser sur le créneau disputé
+    const waiting = bodyOf<TimetableEntry>(
+      await post({ ...slot(), weekday: null, startTime: null }).expect(201),
+    );
+    let settled = false;
+    let pending: Promise<{ status: number }> | undefined;
+
+    const rivalId = await whileRivalBooksSlot(async () => {
+      pending = request(asAdmin.getHttpServer())
+        .patch(`/api/timetable-entries/${waiting.id}`)
+        .send({ weekday: 'SATURDAY', startTime: '10:00' })
+        .then((res) => {
+          settled = true;
+          return res;
+        });
+      await pause(300);
+      expect(settled).toBe(false);
+    });
+
+    expect((await pending)?.status).toBe(400);
+    await Promise.all([remove(rivalId), remove(waiting.id)]);
   });
 });

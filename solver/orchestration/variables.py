@@ -120,7 +120,7 @@ def _creer_variables_du_cours(
             return
 
     # Une évaluation à une seule salle peut aussi être répartie sur deux salles, quand aucune ne la
-    # loge seule en condition examen (#272) : option proposée à côté de la salle seule, et choisie
+    # loge seule en condition examen : option proposée à côté de la salle seule, et choisie
     # par le solveur seulement si elle coûte moins que les places manquantes.
     repartir = cours_item.est_evaluation and nb_salles == 1
     salles_repartition = (
@@ -197,8 +197,8 @@ def _variables_jumelage(
     Renvoie False quand les salles libres ne suffisent pas : le départ est alors abandonné.
 
     `repartition_evaluation` : une évaluation qui ne demande qu'une salle, répartie sur
-    NB_SALLES_REPARTITION_EVALUATION salles quand aucune ne la loge seule en condition examen
-    (#272). Les capacités examen réunies doivent suffire, quelles que soient les options, et la
+    NB_SALLES_REPARTITION_EVALUATION salles quand aucune ne la loge seule en condition examen.
+    Les capacités examen réunies doivent suffire, quelles que soient les options, et la
     répartition coûte POIDS_REPARTITION_EVALUATION au lieu de la pénalité de jumelage.
     """
     n = NB_SALLES_REPARTITION_EVALUATION if repartition_evaluation else None
@@ -244,7 +244,7 @@ def _variables_jumelage(
     else:
         modele.penalites.jumelage.append(depart)
     # Minimiser le surplus de capacité cumulée des salles jumelées ; capacité examen pour une
-    # évaluation (#272). Le manque de capacité examen n'est pas mesuré ici : une évaluation
+    # évaluation. Le manque de capacité examen n'est pas mesuré ici : une évaluation
     # répartie doit déjà loger tout le monde en condition examen, et une évaluation dont
     # l'enseignement demande plusieurs salles est un cas rare.
     capacite_salle = (
@@ -310,8 +310,8 @@ def _variables_une_salle(
 
         # Optimisation de la taille : pénaliser le surplus de places pour loger les petits
         # groupes dans les plus petites salles adaptées selon le nombre de places. En condition
-        # examen pour une évaluation (#272) : capacité examen plutôt que normale, et préférer une
-        # salle dont la capacité examen suffit, sans jamais le refuser (#272, rectification).
+        # examen pour une évaluation : capacité examen plutôt que normale, et préférer une
+        # salle dont la capacité examen suffit, sans jamais le refuser.
         surplus = surplus_capacite_salle(cours_item, salle, pour_examen=cours_item.est_evaluation)
         if surplus > 0:
             modele.penalites.surplus_capacite.append(surplus * var)

@@ -162,7 +162,7 @@ def contraindre_jumelage(
 ) -> None:
     """
     Pose les contraintes d'un départ possible : N salles, assez de places, assez de postes.
-    `n` et `pour_examen` servent à répartir une évaluation sur plusieurs salles (#272) : un nombre
+    `n` et `pour_examen` servent à répartir une évaluation sur plusieurs salles : un nombre
     de salles imposé par le solveur, et des places comptées en capacité examen.
     """
     n = n or nb_salles_demandees(cours)
