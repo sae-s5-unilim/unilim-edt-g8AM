@@ -62,6 +62,7 @@ class Penalites:
     jours_presence_enseignant: List[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
     trous_enseignants: List[Any] = field(default_factory=list)
+    equilibre_groupes: List[Any] = field(default_factory=list)
 
 
 @dataclass
