@@ -24,7 +24,7 @@ function leaf(
 }
 
 /**
- * Vérifie, avant de générer une semaine, les semaines précédentes de l'année (#428) :
+ * Vérifie, avant de générer une semaine, les semaines précédentes de l'année :
  * - les créneaux du prévisionnel qui n'ont ni cours placé ni cours reporté ;
  * - le volume horaire de chaque groupe, qui doit être le même au sein d'une promotion.
  *

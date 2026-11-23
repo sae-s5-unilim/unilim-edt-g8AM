@@ -35,7 +35,7 @@ export class GenerationsController {
   /**
    * `GET /api/weeks/:weekId/generation-check?promotionIds=1,2` : à consulter avant de générer.
    * Signale les cours du prévisionnel des semaines passées sans cours placé ni reporté, et les
-   * groupes qui n'ont pas le même volume horaire (#428). Ne bloque rien : l'écran avertit.
+   * groupes qui n'ont pas le même volume horaire. Ne bloque rien : l'écran avertit.
    */
   @Get('weeks/:weekId/generation-check')
   check(

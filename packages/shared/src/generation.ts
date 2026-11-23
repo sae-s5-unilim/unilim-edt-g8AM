@@ -314,7 +314,7 @@ export interface Generation {
 }
 
 // ---------------------------------------------------------------------------
-// Vérification avant une génération (#428)
+// Vérification avant une génération
 // ---------------------------------------------------------------------------
 
 /** `?promotionIds=1,2,3` : les promotions à générer ; absent, toutes celles de l'année. */

@@ -3,7 +3,7 @@ import type { GenerationCheck } from '@unilim-edt/shared';
 import { getGenerationCheck } from '@/services/timetableService';
 
 /**
- * Vérifie, avant de lancer une génération, les semaines précédentes (#428) : cours du prévisionnel
+ * Vérifie, avant de lancer une génération, les semaines précédentes : cours du prévisionnel
  * sans cours placé ni reporté, groupes qui n'ont pas le même volume horaire. S'il y a un écart, la
  * fenêtre `GenerationCheckPopup` affiche `check` et l'utilisateur choisit de générer quand même ou
  * d'annuler. Sans écart, rien ne s'affiche.

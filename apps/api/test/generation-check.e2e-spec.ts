@@ -11,7 +11,7 @@ import { createTestApp, unique } from './helpers';
 const bodyOf = <T>(res: { body: unknown }): T => res.body as T;
 
 /**
- * Vérification avant une génération (#428) : les créneaux des semaines passées sans cours placé
+ * Vérification avant une génération : les créneaux des semaines passées sans cours placé
  * ni reporté, et le volume horaire de chaque groupe. Un cours reporté compte comme présent.
  */
 const prisma = new PrismaClient({

@@ -167,7 +167,7 @@ const dayLabelToIndex = (dayLabel: string): number => {
 // Un placement qui enfreint une règle qu'on peut passer outre (enseignant indisponible) est
 // soumis à confirmation avant d'être enregistré.
 const placementConfirmation = useConfirmPlacement();
-// Avertit, avant de générer, des cours passés non placés et des groupes à volume inégal (#428)
+// Avertit, avant de générer, des cours passés non placés et des groupes à volume inégal
 const generationCheck = useGenerationCheck();
 
 const persistEventPlacement = async (payload: {
