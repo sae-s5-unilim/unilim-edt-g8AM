@@ -128,7 +128,7 @@ marche, une demande reste « en attente ».
 | Méthode | Adresse                           | Rôle     | État | Rôle de la route                                                                                                                        |
 | ------- | --------------------------------- | -------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | GET     | `/generation/constraints`         | connecté | fait | Contraintes et préférences proposées                                                                                                    |
-| POST    | `/generations`                    | ADMIN    | fait | Demande une génération (202, la réponse est immédiate)                                                                                  |
+| POST    | `/generations`                    | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) ; `parameters` : réglages numériques (`cmMaxHoursPerDay`)                        |
 | GET     | `/generations/:id`                | connecté | fait | État : en attente, en cours, terminée, échouée                                                                                          |
 | GET     | `/generations?weekId=`            | connecté | fait | Historique d'une semaine, le plus récent en premier                                                                                     |
 | GET     | `/weeks/:weekId/generation-check` | connecté | fait | À consulter avant de générer (`?promotionIds=1,2`) : cours des semaines passées sans cours placé ni reporté, volume horaire des groupes |

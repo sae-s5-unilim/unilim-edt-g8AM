@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import {
   type Generation,
+  type GenerationParameters,
   type PreferenceScore,
   type Teacher,
   type TimetableEntry,
@@ -1439,7 +1440,11 @@ async function showStoredTimetable(weekId: number) {
  * Seules les promotions cochées dans la fenêtre sont générées ; les autres gardent leur emploi du
  * temps.
  */
-async function performGeneration(constraints: string[], promotionIds: number[]) {
+async function performGeneration(
+  constraints: string[],
+  promotionIds: number[],
+  parameters: Partial<GenerationParameters> = {},
+) {
   selectedConstraints.value = constraints;
 
   // Un avertissement, pas un blocage : avant de vider l'écran, on laisse le choix de continuer
@@ -1507,6 +1512,7 @@ async function performGeneration(constraints: string[], promotionIds: number[]) 
         // Régénérer conserve les cours déjà placés et complète autour.
         fromScratch: !isRegenerate,
         constraints: constraintMap,
+        parameters,
       });
       createdResults.push({ promo, ticket: created.data });
     }

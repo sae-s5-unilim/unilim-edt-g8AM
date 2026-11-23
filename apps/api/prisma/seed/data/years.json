@@ -3,6 +3,34 @@
     "key": "2024-2025-S",
     "name": "2024-2025",
     "startDate": "2024-09-02",
+    "schoolZone": "Zone A",
+    "vacations": [
+      {
+        "name": "Vacances de la Toussaint (Zone A)",
+        "startDate": "2024-10-19",
+        "endDate": "2024-11-03"
+      },
+      {
+        "name": "Vacances de Noël (Zone A)",
+        "startDate": "2024-12-21",
+        "endDate": "2025-01-05"
+      },
+      {
+        "name": "Vacances d'Hiver (Zone A)",
+        "startDate": "2025-02-22",
+        "endDate": "2025-03-09"
+      },
+      {
+        "name": "Vacances de Printemps (Zone A)",
+        "startDate": "2025-04-19",
+        "endDate": "2025-05-04"
+      },
+      {
+        "name": "Pont de l'Ascension (Zone A)",
+        "startDate": "2025-05-29",
+        "endDate": "2025-06-01"
+      }
+    ],
     "periodicity": "SEMESTER",
     "periods": [
       1,

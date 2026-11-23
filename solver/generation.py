@@ -59,15 +59,17 @@ def do_generation(
     jours_feries: Optional[Set[int]] = None,
     pause: Tuple[str, str, int] = PAUSE_PAR_DEFAUT,
     preferences_enseignants: Optional[List[PreferenceEnseignant]] = None,
+    parametres: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Any]:
     """
     `pause` : pause déjeuner de l'année, du lundi au vendredi (#232) : fenêtre et durée à garder
     libre d'affilée, ex. (« 12:00 », « 14:00 », 60).
+    `parametres` : réglages numériques de la demande, ex. {"cmMaxHoursPerDay": 6}.
     """
     tic = datetime.datetime.now()
 
     # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
-    options = Options.depuis_demande(constraints, jours_feries=jours_feries)
+    options = Options.depuis_demande(constraints, jours_feries=jours_feries, parametres=parametres)
     indispos = Indisponibilites(
         indisponibilites_enseignants,
         indisponibilites_salles,
