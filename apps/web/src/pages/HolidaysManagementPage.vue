@@ -483,7 +483,7 @@ onMounted(() => {
             </button>
           </div>
 
-          <div class="text-[11px] text-ink-muted">
+          <div class="text-xs text-ink-muted">
             <span class="font-medium text-slate-600">Règle des vacances :</span>
             les semaines de congés ne consomment aucun numéro de semaine (S1 à S38).
           </div>
@@ -539,12 +539,9 @@ onMounted(() => {
       <div v-if="activeTab === 'feries'" class="flex flex-col gap-2">
         <div class="flex items-center justify-between text-xs text-ink-muted px-1">
           <span>Jours chômés interdisant tout cours sur cette journée.</span>
-          <button
-            type="button"
-            class="text-indigo-600 hover:text-indigo-800 font-medium"
-            @click="openCreateModal(false)"
-          >
-            + Ajouter un jour férié
+          <button type="button" class="btn btn-sm" @click="openCreateModal(false)">
+            <Icon name="Plus" :size="15" />
+            Ajouter un jour férié
           </button>
         </div>
 
@@ -668,12 +665,9 @@ onMounted(() => {
             >Périodes d'interruption des enseignements selon la {{ selectedZone }}. Les semaines de
             cours sautent ces périodes.</span
           >
-          <button
-            type="button"
-            class="text-indigo-600 hover:text-indigo-800 font-medium"
-            @click="openCreateModal(true)"
-          >
-            + Ajouter des vacances
+          <button type="button" class="btn btn-sm" @click="openCreateModal(true)">
+            <Icon name="Plus" :size="15" />
+            Ajouter des vacances
           </button>
         </div>
 
@@ -858,7 +852,7 @@ onMounted(() => {
                       <span
                         v-for="h in getHolidaysInWeek(w)"
                         :key="h.id"
-                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-amber-100 text-amber-900 border border-amber-300"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-900 border border-amber-300"
                       >
                         <Icon name="AlertTriangle" :size="12" class="text-amber-700" />
                         {{ h.name }} ({{ formatShortDate(h.startDate) }})
