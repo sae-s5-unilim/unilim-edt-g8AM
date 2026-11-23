@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import { incompatibleConstraints, withoutIncompatible } from './generationConstraints';
+import { DEFAULT_CM_MAX_HOURS_PER_DAY, type GenerationParameters } from '@unilim-edt/shared';
+import {
+  CM_DAILY_LIMIT,
+  buildGenerationParameters,
+  incompatibleConstraints,
+  isValidCmMaxHours,
+  withoutIncompatible,
+} from './generationConstraints';
 
 interface Constraint {
   id: string;
@@ -29,10 +36,19 @@ const externalReason = (constraintId: string): string | undefined =>
 
 const emit = defineEmits<{
   close: [];
-  generate: [constraints: string[], promotionIds: number[]];
+  generate: [
+    constraints: string[],
+    promotionIds: number[],
+    parameters: Partial<GenerationParameters>,
+  ];
 }>();
 
 const constraints = ref<Constraint[]>([]);
+// Heures de CM maximum par jour : n'est demandé que si « Répartir les CM » est cochée
+const cmMaxHours = ref<number>(DEFAULT_CM_MAX_HOURS_PER_DAY);
+const cmHoursInvalid = computed(
+  () => selectedConstraints.value.has(CM_DAILY_LIMIT) && !isValidCmMaxHours(cmMaxHours.value),
+);
 const selectedConstraints = ref<Set<string>>(new Set());
 const selectedPromotions = ref<Set<number>>(new Set());
 const loading = ref(false);
@@ -113,8 +129,13 @@ const toggleConstraint = (constraintId: string) => {
 };
 
 const handleGenerate = () => {
-  if (selectedPromotions.value.size === 0) return;
-  emit('generate', Array.from(selectedConstraints.value), Array.from(selectedPromotions.value));
+  if (selectedPromotions.value.size === 0 || cmHoursInvalid.value) return;
+  emit(
+    'generate',
+    Array.from(selectedConstraints.value),
+    Array.from(selectedPromotions.value),
+    buildGenerationParameters(selectedConstraints.value, cmMaxHours.value),
+  );
   emit('close');
 };
 
@@ -232,6 +253,30 @@ const deselectAll = () => {
               <div v-if="disabledReason(constraint.id)" class="constraint-disabled-reason">
                 {{ disabledReason(constraint.id) }}
               </div>
+              <!-- Heures de CM maximum par jour, réglées à chaque génération -->
+              <label
+                v-if="constraint.id === CM_DAILY_LIMIT"
+                class="constraint-description flex items-center gap-2"
+                @click.stop
+              >
+                <span>Heures de CM maximum par jour</span>
+                <input
+                  v-model.number="cmMaxHours"
+                  type="number"
+                  name="cm_max_hours_per_day"
+                  min="0.5"
+                  max="11.5"
+                  step="0.5"
+                  :disabled="!selectedConstraints.has(CM_DAILY_LIMIT)"
+                  class="w-20 px-2 py-1 border border-slate-300 rounded text-slate-800 disabled:bg-slate-100 disabled:text-slate-400"
+                />
+              </label>
+              <div
+                v-if="cmHoursInvalid && constraint.id === CM_DAILY_LIMIT"
+                class="constraint-disabled-reason"
+              >
+                Un nombre d'heures par tranches de 30 min, entre 0,5 et 11,5.
+              </div>
             </div>
           </div>
         </div>
@@ -248,7 +293,7 @@ const deselectAll = () => {
         </button>
         <button
           type="submit"
-          :disabled="selectedPromotions.size === 0"
+          :disabled="selectedPromotions.size === 0 || cmHoursInvalid"
           class="px-4 py-2 text-sm font-semibold text-black bg-ffd8e4 border border-black rounded hover:enabled:bg-ffc4d6 disabled:opacity-50 disabled:cursor-not-allowed transition"
           style="background-color: #ffd8e4"
         >

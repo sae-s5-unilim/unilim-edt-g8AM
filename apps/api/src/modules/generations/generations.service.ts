@@ -1,8 +1,10 @@
 import { ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import {
   defaultGenerationConstraints,
+  defaultGenerationParameters,
   generationConstraintsSchema,
   generationErrorSchema,
+  generationParametersSchema,
   GENERATION_CONSTRAINTS,
   type CreateGeneration,
   type Generation,
@@ -33,12 +35,19 @@ function toGeneration(row: GenerationRow): Generation {
     ...defaults,
     ...(row.constraints as Record<string, unknown> | null),
   });
+  // Pareil pour les réglages numériques : une demande plus ancienne n'a pas de `parameters`
+  const defaultParameters = defaultGenerationParameters();
+  const parameters = generationParametersSchema.safeParse({
+    ...defaultParameters,
+    ...(row.parameters as Record<string, unknown> | null),
+  });
   return {
     id: row.id,
     weekId: row.weekId,
     promotionId: row.promotionId,
     fromScratch: row.fromScratch,
     constraints: constraints.success ? constraints.data : defaults,
+    parameters: parameters.success ? parameters.data : defaultParameters,
     status: row.status,
     errors: errors === null ? null : errors.success ? errors.data : [],
 
@@ -108,6 +117,7 @@ export class GenerationsService {
         promotionId: input.promotionId,
         fromScratch: input.fromScratch,
         constraints: input.constraints ?? defaultGenerationConstraints(),
+        parameters: { ...defaultGenerationParameters(), ...input.parameters },
         requestedById,
       },
     });

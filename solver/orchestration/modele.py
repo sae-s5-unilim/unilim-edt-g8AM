@@ -72,6 +72,8 @@ class Penalites:
     # Évaluation répartie sur deux salles faute de capacité examen suffisante
     repartition_evaluation: List[cp_model.IntVar] = field(default_factory=list)
     equilibre_groupes: List[Any] = field(default_factory=list)
+    # Créneaux de CM au-delà de la limite d'une journée
+    cm_exces_jour: List[Any] = field(default_factory=list)
 
 
 @dataclass

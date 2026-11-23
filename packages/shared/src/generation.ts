@@ -38,6 +38,7 @@ export const generationConstraintIds = [
   'USE_PREF_SAME_AS_PREVIOUS_WEEK',
   'USE_PREF_CM_BEFORE_TD_TP',
   'USE_PREF_TEACHER_FEW_DAYS',
+  'USE_PREF_CM_DAILY_LIMIT',
 ] as const;
 
 export const generationConstraintIdSchema = z.enum(generationConstraintIds);
@@ -216,6 +217,14 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     enabled: true,
     preference: true,
   },
+  {
+    id: 'USE_PREF_CM_DAILY_LIMIT',
+    name: 'Répartir les CM sur la semaine',
+    description:
+      'Évite les journées chargées en cours magistraux : au-delà du nombre d’heures de CM choisi par jour, le solveur répartit les CM sur d’autres jours quand il le peut.',
+    enabled: true,
+    preference: true,
+  },
 ];
 
 /** Contraintes retenues pour une génération : identifiant -> activée ou non. */
@@ -227,6 +236,29 @@ export const defaultGenerationConstraints = (): GenerationConstraints =>
   Object.fromEntries(
     GENERATION_CONSTRAINTS.map((constraint) => [constraint.id, constraint.enabled]),
   ) as GenerationConstraints;
+
+/**
+ * Réglages numériques d'une génération, à côté des cases à cocher. Une clé absente prend sa valeur
+ * par défaut (`defaultGenerationParameters`). Le solveur relit les mêmes clés.
+ */
+export const generationParametersSchema = z.object({
+  /** Heures de CM par jour au-delà desquelles la répartition est pénalisée (USE_PREF_CM_DAILY_LIMIT). */
+  cmMaxHoursPerDay: z
+    .number()
+    .min(0.5)
+    .max(11.5)
+    .refine((hours) => Number.isInteger(hours * 2), {
+      message: 'Un nombre d’heures par tranches de 30 min.',
+    }),
+});
+export type GenerationParameters = z.infer<typeof generationParametersSchema>;
+
+export const DEFAULT_CM_MAX_HOURS_PER_DAY = 6;
+
+/** Valeurs proposées par défaut, quand la demande n'en précise aucune. */
+export const defaultGenerationParameters = (): GenerationParameters => ({
+  cmMaxHoursPerDay: DEFAULT_CM_MAX_HOURS_PER_DAY,
+});
 
 // ---------------------------------------------------------------------------
 // Demandes de génération
@@ -242,6 +274,8 @@ export const createGenerationSchema = z.object({
    */
   fromScratch: z.boolean().default(true),
   constraints: generationConstraintsSchema.optional(),
+  /** Réglages numériques ; ceux qui manquent prennent leur valeur par défaut. */
+  parameters: generationParametersSchema.partial().optional(),
 });
 export type CreateGeneration = z.infer<typeof createGenerationSchema>;
 
@@ -291,6 +325,8 @@ export interface Generation {
   promotionId: number;
   fromScratch: boolean;
   constraints: GenerationConstraints;
+  /** Réglages numériques retenus, complétés par les valeurs par défaut. */
+  parameters: GenerationParameters;
   status: GenerationStatus;
   /** Renseignées quand la génération est terminée : les cours restés sur le carreau. */
   errors: GenerationError[] | null;

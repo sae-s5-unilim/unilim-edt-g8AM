@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-23 (`main` à c4499e1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à d02da54). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -150,6 +150,17 @@ examen ; le manque n'y est pas mesuré.
 une demi-heure après 17h30 (100), ce qu'il ne fait pas pour un permanent. Les cours déjà placés
 comptent (un jour où l'enseignant vient déjà ne coûte rien de plus). Le bilan des jours de présence
 par enseignant est écrit dans les journaux du worker.
+
+**Répartir les CM sur la semaine** (`USE_PREF_CM_DAILY_LIMIT`, `optimisation/limite_cm_jour.py`) : une
+journée entière de CM est éprouvante pour les étudiants. Pour chaque jour, les créneaux de CM (ceux à
+placer et ceux déjà posés, tous de la même promotion) au-delà de la limite coûtent **5** chacun
+(`POIDS_CM_JOUR_EXCEDENT`, par créneau de 30 min). Le solveur dépasse quand c'est le seul moyen de tout
+placer. Le poids est choisi pour qu'une journée entière de CM (9 créneaux de trop avec la limite par
+défaut de 6 h, soit 45) coûte moins qu'une inversion CM / TD-TP (100) : l'ordre pédagogique reste
+prioritaire. La limite est un **réglage numérique** de la demande (`parameters.cmMaxHoursPerDay`, 6 par
+défaut, par tranches de 30 min entre 0,5 et 11,5), saisi dans la fenêtre de génération. Ces réglages
+voyagent à côté des cases à cocher : colonne `generations.parameters`, schéma
+`generationParametersSchema` (shared), `do_generation(parametres=...)`, `Options.cm_max_creneaux_par_jour`.
 
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en

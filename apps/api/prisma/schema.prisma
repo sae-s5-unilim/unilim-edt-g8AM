@@ -662,6 +662,8 @@ model Generation {
   fromScratch       Boolean          @default(true) @map("from_scratch")
   /// Contraintes et préférences retenues, ex. `{ "USE_PREF_17_19H": true }`.
   constraints       Json
+  /// Réglages numériques de la demande, ex. `{ "cmMaxHoursPerDay": 6 }`. Vide : valeurs par défaut.
+  parameters        Json             @default("{}")
   status            GenerationStatus @default(PENDING)
   /// Cours que le solveur n'a pas su placer, avec leur motif.
   errors            Json?

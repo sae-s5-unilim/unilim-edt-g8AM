@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GENERATION_CONSTRAINTS } from '@unilim-edt/shared';
 import {
+  CM_DAILY_LIMIT,
   buildConstraintMap,
+  buildGenerationParameters,
   incompatibleConstraints,
+  isValidCmMaxHours,
   withoutIncompatible,
 } from './generationConstraints';
 
@@ -80,5 +83,20 @@ describe('catalogue partagé', () => {
       (c) => c.id,
     );
     expect(withoutIncompatible(defaults)).toEqual(defaults);
+  });
+});
+
+describe('heures de CM par jour', () => {
+  it('accepte des heures par tranches de 30 min entre 0,5 et 11,5', () => {
+    for (const heures of [0.5, 3, 6, 11.5]) expect(isValidCmMaxHours(heures)).toBe(true);
+    for (const heures of [0, 0.25, 12, -1, '6', null, Number.NaN]) {
+      expect(isValidCmMaxHours(heures)).toBe(false);
+    }
+  });
+
+  it('n’envoie le réglage que si la préférence est cochée', () => {
+    expect(buildGenerationParameters([CM_DAILY_LIMIT], 4.5)).toEqual({ cmMaxHoursPerDay: 4.5 });
+    expect(buildGenerationParameters(['USE_PREF_17_19H'], 4.5)).toEqual({});
+    expect(buildGenerationParameters([CM_DAILY_LIMIT], 0.1)).toEqual({});
   });
 });
