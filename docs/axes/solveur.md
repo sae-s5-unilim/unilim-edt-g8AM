@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-23 (`main` à c4499e1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à d02da54). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -197,6 +197,23 @@ Pour travailler hors conteneur (PostgreSQL démarré, migrations appliquées), v
 `pip install -r requirements-dev.txt`, puis `python worker.py` avec `DATABASE_URL`, et
 `python -m pytest` dans `solver/`. Les tests du solveur ne font **pas** partie de `pnpm test` ; la CI
 les exécute dans un job séparé.
+
+## Vérification avant une génération
+
+`GET /weeks/:weekId/generation-check` (`generations/generation-check.service.ts`, #428) ne résout
+rien : l'écran l'appelle avant de lancer une génération et **avertit sans bloquer** (fenêtre
+`GenerationCheckPopup`, « Générer quand même » ou « Annuler »). Elle regarde les semaines
+**strictement antérieures** de l'année, pour les promotions à générer :
+
+- les créneaux du prévisionnel (hors créneaux neutralisés) qui n'ont ni cours placé, ni cours reporté ;
+- le volume horaire de chaque groupe (un sous-groupe, ou un groupe sans sous-groupe, comme
+  `equilibre_groupes.py`) : tous ceux d'une promotion doivent avoir le même volume placé ou reporté.
+
+Un créneau compte une seule fois. Un cours **reporté** (sa référence pointe vers sa copie, placée ou en
+attente, dans une autre semaine) compte comme présent, et la copie, qui n'a pas de créneau, n'ajoute
+jamais ses heures. C'est un constat sur les semaines passées, complémentaire de `equilibre_groupes.py`
+qui équilibre, pendant la génération, la semaine en cours. Si la vérification échoue, la génération
+n'est pas empêchée.
 
 ## Pièges connus
 

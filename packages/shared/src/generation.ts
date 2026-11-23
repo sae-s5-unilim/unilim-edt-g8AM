@@ -312,3 +312,62 @@ export interface Generation {
   startedAt: string | null;
   finishedAt: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Vérification avant une génération (#428)
+// ---------------------------------------------------------------------------
+
+/** `?promotionIds=1,2,3` : les promotions à générer ; absent, toutes celles de l'année. */
+export const generationCheckQuerySchema = z.object({
+  promotionIds: z
+    .string()
+    .regex(/^\d+(,\d+)*$/, 'Une liste d’identifiants séparés par des virgules.')
+    .transform((list) => list.split(',').map(Number))
+    .optional(),
+});
+export type GenerationCheckQuery = z.infer<typeof generationCheckQuerySchema>;
+
+/** Un créneau du prévisionnel d'une semaine passée qui n'a ni cours placé, ni cours reporté. */
+export interface GenerationCheckMissingSlot {
+  slotId: number;
+  weekId: number;
+  weekName: string;
+  promotionId: number;
+  teachingTitle: string;
+  courseType: CourseType;
+  /** Public du créneau : la promotion, le groupe ou le sous-groupe. */
+  audience: string;
+  durationMinutes: number;
+}
+
+/** Volume horaire d'un groupe (ou d'un sous-groupe, ou d'un groupe sans sous-groupe) jusque-là. */
+export interface GenerationCheckGroup {
+  id: number;
+  name: string;
+  kind: 'group' | 'subgroup';
+  /** Ce que le prévisionnel prévoyait pour lui, sur les semaines passées de l'année. */
+  expectedMinutes: number;
+  /** Ce qui est placé, ou reporté vers une autre semaine (un report compte comme présent). */
+  coveredMinutes: number;
+}
+
+export interface GenerationCheckPromotion {
+  promotionId: number;
+  promotionName: string;
+  groups: GenerationCheckGroup[];
+  /** Vrai quand tous les groupes ont le même volume placé ou reporté. */
+  isBalanced: boolean;
+}
+
+/**
+ * `GET /api/weeks/:weekId/generation-check` : ce que l'on constate avant de générer la semaine,
+ * sur les semaines précédentes de l'année. Un cours reporté compte comme déjà présent, sans
+ * ajouter ses heures une seconde fois ; un créneau neutralisé n'a pas d'heures à placer.
+ */
+export interface GenerationCheck {
+  weekId: number;
+  missingSlots: GenerationCheckMissingSlot[];
+  promotions: GenerationCheckPromotion[];
+  /** Vrai s'il manque des cours placés ou si des groupes n'ont pas le même volume. */
+  hasIssues: boolean;
+}
