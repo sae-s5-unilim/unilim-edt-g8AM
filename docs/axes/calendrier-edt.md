@@ -42,6 +42,9 @@
   30 minutes (constantes `OPENING_TIME`, `WEEKDAY_CLOSING_TIME`, `SATURDAY_CLOSING_TIME` de
   `packages/shared/src/common.ts`, reprises par le solveur). L'API refuse une durée qui n'est pas un
   multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
+  Côté front, les fenêtres d'ajout et de modification ne laissent pas le navigateur valider le
+  champ (`novalidate`, son message était incompréhensible) : `features/calendar/durationError.ts`
+  (`minutesError`, `hoursError`) dit ce qui ne va pas et propose les deux valeurs valables voisines.
 - **Pause déjeuner** (#232) : réglée par année, une durée dans une fenêtre (`Year.lunchStartTime`,
   `lunchEndTime`, `lunchMinutes` ; par défaut 1 h entre 12:00 et 14:00), modifiable par
   `PATCH /years/:yearId`. Du lundi au vendredi, les étudiants de chaque public et chaque enseignant
@@ -49,6 +52,12 @@
   (`keepsLunchBreak` dans `findViolations`) et le solveur (`contraintes.pause_dejeuner`) appliquent
   la même règle avec les mêmes valeurs (`repository.load_lunch_break`). Les cours déjà placés ne sont
   pas déplacés quand elle change. Pas encore de saisie dans le front.
+- Les trois fenêtres de cours (ajout à l'EDT, ajout et modification d'un créneau) partagent
+  `features/calendar/RemovableChips.vue` : les enseignants et salles choisis en pastilles, chacune
+  avec sa croix « Retirer … ». Choisir un enseignant ou une salle dans la liste l'ajoute aussitôt :
+  il n'y a plus de bouton « Ajouter ». Pied de la modification comme la maquette : « Supprimer » à gauche,
+  « Enregistrer » à droite (vert au prévisionnel, rose à l'EDT, précédé d'« Annuler »).
+  « Mettre en attente » n'apparaît que pour un cours posé dans la grille (`isPlaced`).
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,

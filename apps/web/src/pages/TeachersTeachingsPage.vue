@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import { useTeacherService } from '@/services/teacherService';
 import { useTeachingService } from '@/services/teachingService';
@@ -13,10 +13,13 @@ import RoomsListManager from '@/features/rooms/RoomsListManager.vue';
 import { Teacher } from '@/types/models/teachers';
 import { Teaching } from '@/types/models/teachings';
 import { Room } from '@/types/models/rooms';
+import { useYearsStore } from '@/stores/yearsStore';
 
 const teachers = ref<Teacher[]>([]);
 const teachings = ref<Teaching[]>([]);
-const yearId = ref<number>(1);
+// L'année choisie en haut de la page (la plus récente à l'arrivée), au lieu de l'année 1.
+const yearsStore = useYearsStore();
+const yearId = computed(() => yearsStore.selectedYearId);
 
 const selectedTeacherIds = ref<number[]>([]);
 const selectedTeachingIds = ref<number[]>([]);
@@ -42,6 +45,7 @@ const handleRoomDeleted = (roomId: number) => {
 
 const loadTeachings = async () => {
   try {
+    if (yearId.value === null) return;
     teachings.value = await teachingService.getTeachings(yearId.value);
   } catch (error) {
     console.error('Erreur lors du rechargement des enseignements:', error);
@@ -95,6 +99,7 @@ const handleTeacherDelete = async (teacher: Teacher) => {
 // Fonction pour recharger les enseignants
 const loadTeachers = async () => {
   try {
+    if (yearId.value === null) return;
     teachers.value = await teacherService.getTeachers(yearId.value);
   } catch (error) {
     console.error('Erreur lors du rechargement des enseignants:', error);
@@ -105,31 +110,33 @@ const loadTeachers = async () => {
 
 const activeTab = ref<'teachings' | 'teachers' | 'rooms'>('teachings');
 const tabs = computed(() => [
-  { key: 'teachings' as const, label: `Enseignements (${teachings.value.length})` },
-  { key: 'teachers' as const, label: `Enseignants (${teachers.value.length})` },
+  { key: 'teachings' as const, label: 'Enseignements' },
+  { key: 'teachers' as const, label: 'Enseignants' },
   { key: 'rooms' as const, label: 'Salles' },
 ]);
 
-onMounted(async () => {
-  try {
-    // Récupère les enseignants
-    teachers.value = await teacherService.getTeachers(yearId.value);
-
-    // Récupère la liste des enseignements
-    teachings.value = await teachingService.getTeachings(yearId.value);
-  } catch (e) {
-    console.error(e);
-    throw e;
-  }
-});
+watch(
+  yearId,
+  async (id) => {
+    if (id === null) return;
+    try {
+      teachers.value = await teacherService.getTeachers(id);
+      teachings.value = await teachingService.getTeachings(id);
+    } catch (e) {
+      console.error(e);
+      throw e;
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
   <AdminLayout>
     <div class="flex flex-col gap-3 sm:gap-4 pb-8">
-      <!-- Onglets responsive pour écrans < xl (14 pouces, tablettes, mobiles) -->
+      <!-- Une liste à la fois, sur tous les écrans : on choisit laquelle avec ces onglets. -->
       <div
-        class="inline-flex xl:hidden self-start flex-wrap gap-0.5 rounded-ctl border border-slate-300 bg-white p-0.5"
+        class="inline-flex self-start flex-wrap gap-0.5 rounded-ctl border border-slate-300 bg-white p-0.5"
         role="group"
         aria-label="Liste affichée"
       >
@@ -139,7 +146,7 @@ onMounted(async () => {
           type="button"
           :aria-pressed="activeTab === tab.key"
           :class="[
-            'rounded px-3 py-1.5 text-xs sm:text-sm font-semibold',
+            'rounded px-3 py-1.5 text-sm font-semibold',
             activeTab === tab.key ? 'bg-brand text-ink ring-1 ring-ink' : 'text-ink-muted',
           ]"
           @click="activeTab = tab.key"
@@ -148,51 +155,36 @@ onMounted(async () => {
         </button>
       </div>
 
-      <!-- Contenu : disposition en 2 rangées sur écrans xl+, plein écran par onglet sur < xl -->
-      <div class="flex flex-col gap-4 sm:gap-6">
-        <!-- Rangée du haut : Enseignants + Salles (masquée sous xl quand l'onglet Enseignements est actif) -->
-        <div
-          class="gap-4 sm:gap-6 min-h-[500px] h-[60vh] flex-shrink-0"
-          :class="activeTab === 'teachings' ? 'hidden xl:flex' : 'flex'"
-        >
-          <TeachersListManager
-            class="h-full order-1"
-            :class="[
-              'xl:flex-1 xl:min-w-0',
-              activeTab === 'teachers' ? 'w-full block' : 'hidden xl:block',
-            ]"
-            :year-id="yearId"
-            :selected-teacher-ids="selectedTeacherIds"
-            @update="handleTeacherUpdate"
-            @delete="handleTeacherDelete"
-          />
-          <RoomsListManager
-            class="h-full order-2"
-            :class="[
-              'xl:flex-none xl:w-[20rem] xl:min-w-[20rem]',
-              activeTab === 'rooms' ? 'w-full block' : 'hidden xl:block',
-            ]"
-            :selected-room-ids="selectedRoomIds"
-            @select="handleRoomSelect"
-            @successfully-added="handleRoomAdded"
-            @successfully-edited="handleRoomEdited"
-            @successfully-deleted="handleRoomDeleted"
-          />
-        </div>
-
-        <!-- Rangée du bas : Enseignements (pleine largeur) -->
-        <TeachingsListManager
-          class="order-3 min-h-[500px] h-[70vh] flex-shrink-0"
-          :class="[
-            'xl:block xl:w-full xl:flex-none',
-            activeTab === 'teachings' ? 'w-full block' : 'hidden xl:block',
-          ]"
-          :year-id="yearId"
-          :selected-teaching-ids="selectedTeachingIds"
-          @update="handleTeachingUpdate"
-          @delete="handleTeachingDelete"
-        />
-      </div>
+      <!-- Les listes restent montées (v-show) : recherche et sélection survivent au changement d'onglet. -->
+      <TeachingsListManager
+        v-if="yearId !== null"
+        v-show="activeTab === 'teachings'"
+        :key="`enseignements-${yearId}`"
+        class="min-h-[500px] h-[70vh]"
+        :year-id="yearId"
+        :selected-teaching-ids="selectedTeachingIds"
+        @update="handleTeachingUpdate"
+        @delete="handleTeachingDelete"
+      />
+      <TeachersListManager
+        v-if="yearId !== null"
+        v-show="activeTab === 'teachers'"
+        :key="`enseignants-${yearId}`"
+        class="min-h-[500px] h-[70vh]"
+        :year-id="yearId"
+        :selected-teacher-ids="selectedTeacherIds"
+        @update="handleTeacherUpdate"
+        @delete="handleTeacherDelete"
+      />
+      <RoomsListManager
+        v-show="activeTab === 'rooms'"
+        class="min-h-[500px] h-[70vh]"
+        :selected-room-ids="selectedRoomIds"
+        @select="handleRoomSelect"
+        @successfully-added="handleRoomAdded"
+        @successfully-edited="handleRoomEdited"
+        @successfully-deleted="handleRoomDeleted"
+      />
     </div>
   </AdminLayout>
 </template>
