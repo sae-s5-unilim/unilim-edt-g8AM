@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue';
-import type { PlacementOptionsResponse } from '@unilim-edt/shared';
+import { dureeReservee, dureeTiersTemps, type PlacementOptionsResponse } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
@@ -540,6 +540,13 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
       const teachingTitle = event.teaching?.title || 'N/A';
       const courseType = event.type || 'CM';
       const resourceCode = extractResourceCode(teachingTitle);
+      const isEvaluation = Boolean(event.is_evaluation);
+      const tiersTempsMarkerLeft = isEvaluation
+        ? (event.duration / SLOT_MINUTES) * slotWidth.value
+        : null;
+      const tiersTempsEndTime = isEvaluation
+        ? formatTime(parseTimeToMinutes(startTimeStr) + dureeTiersTemps(event.duration))
+        : null;
 
       // Un cours sur plusieurs salles s'affiche en une partie par salle, l'une sous l'autre
       // (roomParts.ts)
@@ -557,6 +564,8 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
           ),
           startTime: startTimeStr,
           endTime,
+          tiersTempsMarkerLeft,
+          tiersTempsEndTime,
           professorNames,
           resourceCode,
           courseType,
@@ -620,6 +629,13 @@ const dayRows = computed(() => {
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
         const courseType = eventData.event.type || 'CM';
         const resourceCode = extractResourceCode(teachingTitle);
+        const isEvaluation = Boolean(eventData.event.is_evaluation);
+        const tiersTempsMarkerLeft = isEvaluation
+          ? (eventData.event.duration / SLOT_MINUTES) * slotWidth.value
+          : null;
+        const tiersTempsEndTime = isEvaluation
+          ? formatTime(parseTimeToMinutes(startTime) + dureeTiersTemps(eventData.event.duration))
+          : null;
 
         return roomParts(eventData.event.rooms, eventData.event.salle || 'N/A').map(
           (part, partIndex) => ({
@@ -635,6 +651,8 @@ const dayRows = computed(() => {
             ),
             startTime,
             endTime,
+            tiersTempsMarkerLeft,
+            tiersTempsEndTime,
             professorNames,
             resourceCode,
             courseType,
@@ -768,7 +786,10 @@ function computeEventStyle(
   part: Pick<RoomPart, 'offset' | 'size'> = { offset: 0, size: 1 },
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
-  const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + event.duration);
+  // Une évaluation occupe la grille jusqu'à la fin du tiers temps, pas seulement sa durée
+  // normale : le repère et le texte à l'intérieur du bloc montrent les deux.
+  const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
+  const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
   const boundedStart = Math.max(eventStart, startMinutes);
   const boundedEnd = Math.min(eventEnd, endMinutes);
@@ -997,9 +1018,18 @@ const hasEvents = computed(() => props.events.length > 0);
                 >
                   <Pencil :size="12" class="text-gray-700" />
                 </button>
+                <!-- Fin de la durée normale : le bloc continue pour le tiers temps -->
+                <div
+                  v-if="item.tiersTempsMarkerLeft !== null"
+                  class="horizontal-event__tiers-temps-marker"
+                  :style="{ left: `${item.tiersTempsMarkerLeft}px` }"
+                />
                 <div class="horizontal-event__content">
                   <p class="horizontal-event__summary" :class="{ truncate: !isExporting }">
                     {{ item.courseSummary }}
+                  </p>
+                  <p v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
+                    Tiers temps jusqu'à {{ item.tiersTempsEndTime }}
                   </p>
                 </div>
               </div>
@@ -1323,6 +1353,23 @@ const hasEvents = computed(() => props.events.length > 0);
   color: #0f172a;
   word-break: break-word;
   line-height: 1.3;
+}
+
+/* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps. */
+.horizontal-event__tiers-temps-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 2px dashed rgba(31, 41, 55, 0.55);
+  pointer-events: none;
+}
+
+.horizontal-event__tiers-temps {
+  font-size: 0.6rem;
+  color: #1f2937;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.1;
 }
 
 .horizontal-event--compact {
