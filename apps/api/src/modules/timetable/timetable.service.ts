@@ -9,6 +9,7 @@ import {
   PLACEMENT_CONFIRMATION_MESSAGE,
   SATURDAY_CLOSING_TIME,
   timeOfDayToMinutes,
+  dureeReservee,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
   type PlacementOptionsResponse,
@@ -381,7 +382,10 @@ export class TimetableService {
       'startTime' in input ||
       input.durationMinutes !== undefined ||
       input.teacherIds !== undefined ||
-      input.roomIds !== undefined;
+      input.roomIds !== undefined ||
+      // Cocher « Évaluation » étend le créneau occupé jusqu'à la fin du tiers temps : ça
+      // peut, à lui seul, rendre un placement déjà posé impossible.
+      input.isEvaluation !== undefined;
 
     if (
       changesPlacement &&
@@ -621,6 +625,7 @@ export class TimetableService {
         teachers,
         rooms,
         duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
+        isEvaluation: overrides.isEvaluation ?? targetEntry.isEvaluation,
       },
       timetableId,
     );
@@ -642,6 +647,7 @@ export class TimetableService {
       teachers: await this.findTeachers(input.teacherIds),
       rooms: await this.findRooms(input.roomIds),
       duration: input.durationMinutes,
+      isEvaluation: input.isEvaluation,
     };
   }
 
@@ -655,7 +661,7 @@ export class TimetableService {
     target: PlacementTarget,
     excludedId?: number,
   ): Promise<PlacementContext> {
-    const { teachers, rooms } = target;
+    const { teachers, rooms, isEvaluation } = target;
     const teacherIds = teachers.map((teacher) => teacher.id);
     const roomIds = rooms.map((room) => room.id);
 
@@ -697,7 +703,10 @@ export class TimetableService {
         {
           weekday: row.weekday,
           start,
-          end: start + row.durationMinutes,
+          // Une évaluation occupe son créneau jusqu'à la fin du tiers temps, pas seulement la
+          // durée des étudiants sans aménagement : les cours suivants ne peuvent pas
+          // commencer avant.
+          end: start + dureeReservee(row.durationMinutes, row.isEvaluation),
           audience: audienceOf(row),
           teacherIds: rowTeacherIds,
           roomIds: row.rooms.map((link) => link.roomId),
@@ -738,6 +747,7 @@ export class TimetableService {
       duration: target.duration,
       lunch: { start: toMinutes(year.lunchStartTime), end: toMinutes(year.lunchEndTime) },
       lunchMinutes: year.lunchMinutes,
+      isEvaluation,
       weekEntries,
       teacherAvailabilities,
       roomAvailabilities,
@@ -827,6 +837,7 @@ interface PlacementOverrides {
   roomIds?: number[];
   /** Nouveau public du cours, quand la modification en change. */
   audience?: EntryAudience;
+  isEvaluation?: boolean;
 }
 
 interface EntryAudience {
@@ -854,6 +865,8 @@ interface PlacementContext {
   lunch: MinuteRange;
   /** Durée libre d'affilée à garder dans cette fenêtre. */
   lunchMinutes: number;
+  /** Une évaluation occupe le créneau jusqu'à la fin du tiers temps, pas seulement `duration`. */
+  isEvaluation: boolean;
   weekEntries: PlacedEntry[];
   teacherAvailabilities: Array<
     AvailabilityRule & { teacherId: number; weekday: Weekday; nature: string }
@@ -864,7 +877,10 @@ interface PlacementContext {
 }
 
 /** Cours à évaluer, enregistré ou pas encore créé. */
-type PlacementTarget = Pick<PlacementContext, 'audience' | 'teachers' | 'rooms' | 'duration'> & {
+type PlacementTarget = Pick<
+  PlacementContext,
+  'audience' | 'teachers' | 'rooms' | 'duration' | 'isEvaluation'
+> & {
   yearId: number;
 };
 
@@ -991,7 +1007,11 @@ function findViolations(
   weekday: Weekday,
   startMinutes: number,
 ): Violation[] {
-  const target: MinuteRange = { start: startMinutes, end: startMinutes + context.duration };
+  // Une évaluation refuse un placement qui ne laisse pas la place pour le tiers temps.
+  const target: MinuteRange = {
+    start: startMinutes,
+    end: startMinutes + dureeReservee(context.duration, context.isEvaluation),
+  };
   const overlaps = (range: MinuteRange): boolean =>
     Math.max(target.start, range.start) < Math.min(target.end, range.end);
 

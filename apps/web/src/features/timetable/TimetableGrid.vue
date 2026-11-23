@@ -2,6 +2,8 @@
 import { computed, ref, onMounted, watch } from 'vue';
 import {
   SATURDAY_CLOSING_TIME,
+  dureeReservee,
+  dureeTiersTemps,
   timeOfDayToMinutes,
   type PlacementOptionsResponse,
 } from '@unilim-edt/shared';
@@ -356,6 +358,17 @@ const dayColumns = computed(() => {
         const isShortEvent = eventData.event.duration <= 60;
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
         const resourceCode = extractResourceCode(teachingTitle);
+        // Une évaluation occupe le créneau jusqu'à la fin du tiers temps : un repère en
+        // pointillés marque, dans le bloc, la fin de la durée normale (startTime/endTime), et le
+        // texte donne l'heure de fin exacte du tiers temps.
+        const isEvaluation = Boolean(eventData.event.is_evaluation);
+        const tiersTempsMarkerTop = isEvaluation
+          ? (eventData.event.duration / SLOT_MINUTES) * slotHeight.value
+          : null;
+        const tiersTempsEndTime =
+          isEvaluation && eventData.event.start_time
+            ? formatTime(parseTimeToMinutes(startTime) + dureeTiersTemps(eventData.event.duration))
+            : null;
 
         return roomParts(eventData.event.rooms, eventData.event.salle ?? 'N/A').map(
           (part, partIndex) => ({
@@ -370,6 +383,8 @@ const dayColumns = computed(() => {
             ),
             startTime,
             endTime,
+            tiersTempsMarkerTop,
+            tiersTempsEndTime,
             roomLabel: part.roomLabel,
             professorNames,
             groupLabel,
@@ -565,7 +580,10 @@ function computeEventStyle(
   part: Pick<RoomPart, 'offset' | 'size'> = { offset: 0, size: 1 },
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
-  const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + event.duration);
+  // Une évaluation occupe la grille jusqu'à la fin du tiers temps, pas seulement sa durée
+  // normale : le repère et le texte à l'intérieur du bloc montrent les deux.
+  const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
+  const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
   const boundedStart = Math.max(eventStart, startMinutes);
   const boundedEnd = Math.min(eventEnd, endMinutes);
@@ -850,6 +868,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
               <Pencil :size="12" class="text-gray-700" />
             </button>
 
+            <!-- Fin de la durée normale : le bloc continue pour le tiers temps -->
+            <div
+              v-if="item.tiersTempsMarkerTop !== null"
+              class="timetable-event__tiers-temps-marker"
+              :style="{ top: `${item.tiersTempsMarkerTop}px` }"
+            />
+
             <template v-if="item.isShortEvent || compact">
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
@@ -857,6 +882,9 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
               <p class="timetable-event__compact">
                 <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }} ·
                 {{ item.professorNames }}
+              </p>
+              <p v-if="item.tiersTempsEndTime" class="timetable-event__tiers-temps">
+                Tiers temps jusqu'à {{ item.tiersTempsEndTime }}
               </p>
             </template>
             <template v-else>
@@ -867,6 +895,9 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
                 <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }}
               </p>
               <p class="timetable-event__prof">{{ item.professorNames }}</p>
+              <p v-if="item.tiersTempsEndTime" class="timetable-event__tiers-temps">
+                Tiers temps jusqu'à {{ item.tiersTempsEndTime }}
+              </p>
             </template>
           </div>
         </div>
@@ -1115,6 +1146,23 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 .timetable-event--short .timetable-event__title {
   font-size: 0.8rem;
   margin-bottom: 2px;
+}
+
+/* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps. */
+.timetable-event__tiers-temps-marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed rgba(31, 41, 55, 0.55);
+  pointer-events: none;
+}
+
+.timetable-event__tiers-temps {
+  font-size: 0.65rem;
+  color: #1f2937;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.1;
 }
 
 @media (max-width: 768px) {
