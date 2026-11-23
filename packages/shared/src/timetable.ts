@@ -30,6 +30,22 @@ export interface TimetableTeacher {
   lastName: string;
 }
 
+/**
+ * Report d'un cours vers une autre semaine. `REFERENCE` : le cours est resté en place, gelé, et
+ * `entryId` désigne sa copie ; `COPY` : le cours est la copie, et `entryId` désigne la référence.
+ */
+export interface TimetablePostponement {
+  role: 'REFERENCE' | 'COPY';
+  /** L'autre cours du report. */
+  entryId: number;
+  weekId: number;
+  weekName: string;
+  /** Placement de l'autre cours : vide tant qu'il est en attente. */
+  weekday: Weekday | null;
+  startTime: TimeOfDay | null;
+  durationMinutes: number;
+}
+
 export interface TimetableEntry {
   id: number;
   weekId: number;
@@ -57,9 +73,25 @@ export interface TimetableEntry {
   /** Pourquoi la génération n'a pas pu le placer ; null s'il est placé ou mis en attente à la main. */
   unplacedReason: string | null;
   isReplaced: boolean;
+  /** Vide pour un cours qui n'a pas été reporté. */
+  postponement: TimetablePostponement | null;
   rooms: TimetableRoom[];
   teachers: TimetableTeacher[];
 }
+
+/** Un cours reporté (la référence) est gelé tant que sa copie existe. */
+export const POSTPONED_REFERENCE_MESSAGE =
+  'Ce cours a été reporté : il est gelé tant que sa copie existe. Supprimez la copie pour le modifier.';
+
+/** Une copie reportée garde les informations de son original : seuls son placement et ses salles changent. */
+export const POSTPONED_COPY_MESSAGE =
+  'Ce cours est un report : seuls son placement et ses salles peuvent être modifiés (public, enseignants et durée restent ceux de l’original).';
+
+/** `POST /api/timetable-entries/:id/postpone` : reporte un cours en attente à une autre semaine. */
+export const postponeTimetableEntrySchema = z.object({
+  weekId: idSchema,
+});
+export type PostponeTimetableEntry = z.infer<typeof postponeTimetableEntrySchema>;
 
 /**
  * `GET /api/timetable-entries?weekId=3&groupId=12`
