@@ -215,13 +215,32 @@ def test_indisponibilite_salle_respectee() -> None:
 # ==============================================================================
 
 
-def test_pause_dejeuner_ne_contient_aucun_cours() -> None:
+def _minutes(horaire: str) -> int:
+    heures, minutes = horaire.split(":")
+    return int(heures) * 60 + int(minutes)
+
+
+def _pause_gardee(events: list, debut: str = "12:00", fin: str = "14:00", duree: int = 60) -> bool:
+    """Vrai si les cours laissent `duree` minutes libres d'affilée dans la fenêtre [debut, fin]."""
+    occupes = sorted(
+        (max(_minutes(e["startTime"]), _minutes(debut)), min(_minutes(e["endTime"]), _minutes(fin)))
+        for e in events
+    )
+    libre_depuis = _minutes(debut)
+    for d, f in occupes:
+        if d >= f:
+            continue
+        if d - libre_depuis >= duree:
+            return True
+        libre_depuis = max(libre_depuis, f)
+    return _minutes(fin) - libre_depuis >= duree
+
+
+def test_un_cours_qui_ne_laisse_pas_de_pause_n_est_pas_place() -> None:
     """
-    Aucun cours ne peut chevaucher la pause déjeuner (12:00 à 13:30).
-    Même si un créneau commence avant 12:00, il ne peut pas déborder sur 12:00-13:30.
+    Pause déjeuner par défaut (#232) : 1 h libre d'affilée entre 12:00 et 14:00. Un cours de 3 h
+    dans la seule fenêtre libre 11:00-14:00 ne la laisserait pas.
     """
-    # Lundi : seule la fenêtre 11:00 à 14:00 est libre pour l'enseignant, tout le reste est bloqué.
-    # Un cours de 2 h ne peut PAS être placé car il chevaucherait la pause déjeuner.
     indispos = [
         IndisponibiliteEnseignant(1, ENSEIGNANT.code, Jour.LUNDI, "08:00", "11:00"),
         IndisponibiliteEnseignant(2, ENSEIGNANT.code, Jour.LUNDI, "14:00", "19:30"),
@@ -230,19 +249,14 @@ def test_pause_dejeuner_ne_contient_aucun_cours() -> None:
         for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
     ]
 
-    c = creer_cours(1, duree=2.0)
-    res = generer([c], indispos_profs=indispos)
+    res = generer([creer_cours(1, duree=3.0)], indispos_profs=indispos)
 
-    # Impossible à placer car 12:00-13:30 est interdit
     assert len(res["events"]) == 0
     assert len(res["errors"]) == 1
 
 
 def test_cours_places_autour_de_la_pause_dejeuner() -> None:
-    """
-    Un cours peut se terminer à 12:00 et le suivant commencer à 13:30.
-    """
-    # Fenêtre ouverte de 10:00 à 15:30 le lundi uniquement
+    """Deux cours de 2 h dans 10:00-15:30 : placés tous les deux, en gardant 1 h entre 12:00 et 14:00."""
     indispos = [
         IndisponibiliteEnseignant(1, ENSEIGNANT.code, Jour.LUNDI, "08:00", "10:00"),
         IndisponibiliteEnseignant(2, ENSEIGNANT.code, Jour.LUNDI, "15:30", "19:30"),
@@ -251,19 +265,10 @@ def test_cours_places_autour_de_la_pause_dejeuner() -> None:
         for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
     ]
 
-    c1 = creer_cours(1, duree=2.0)
-    c2 = creer_cours(2, duree=2.0)
-
-    res = generer([c1, c2], indispos_profs=indispos)
+    res = generer([creer_cours(1, duree=2.0), creer_cours(2, duree=2.0)], indispos_profs=indispos)
 
     assert len(res["events"]) == 2
-    events = sorted(res["events"], key=lambda e: e["startTime"])
-    # Premier cours : 10:00 - 12:00
-    assert events[0]["startTime"] == "10:00"
-    assert events[0]["endTime"] == "12:00"
-    # Second cours : 13:30 - 15:30 (la pause 12:00-13:30 a été respectée)
-    assert events[1]["startTime"] == "13:30"
-    assert events[1]["endTime"] == "15:30"
+    assert _pause_gardee(res["events"])
 
 
 # ==============================================================================

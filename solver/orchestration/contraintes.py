@@ -12,6 +12,7 @@ from typing import Any, DefaultDict, Dict, List, Set, Tuple
 
 from ortools.sat.python import cp_model
 
+from models.jours import Jour
 from orchestration.grille import HORAIRE_TO_INDEX, duree_en_creneaux, jours
 from orchestration.modele import ModeleEdt, Occupation
 from orchestration.options import Options
@@ -51,6 +52,8 @@ def ajouter_contraintes(modele: ModeleEdt, options: Options) -> None:
     pas_de_chevauchement(modele.room_time_usage, modele)
     pas_de_chevauchement(modele.teacher_time_usage, modele)
     pas_de_chevauchement(modele.group_time_usage, modele)
+    pause_dejeuner(modele, modele.group_time_usage)
+    pause_dejeuner(modele, modele.teacher_time_usage)
     if options.constraint_teacher_hours_limit:
         limite_heures_enseignants(modele)
     if options.constraint_teacher_daily_hours_limit:
@@ -95,6 +98,43 @@ def pas_de_chevauchement(occupation: Occupation, modele: ModeleEdt) -> None:
         for vars_in_slot in slot_lists:
             if len(vars_in_slot) > 1:
                 modele.model.Add(sum(vars_in_slot) <= 1)
+
+
+def pause_dejeuner(modele: ModeleEdt, occupation: Occupation) -> None:
+    """
+    Pause déjeuner de l'année (#232), du lundi au vendredi : chaque groupe (ou chaque enseignant,
+    selon l'occupation) garde au moins `pause_creneaux` créneaux libres d'affilée dans la fenêtre
+    `pause_indices`.
+
+    Une variable par position possible de la pause dans la fenêtre : si elle vaut 1, aucun cours
+    n'occupe les créneaux de cette position. Au moins une position doit être retenue. Si des cours
+    déjà placés empêchent toute pause, une variable « pause sacrifiée » prend le relais, avec une
+    pénalité plus forte qu'un cours non placé : le solveur ne la choisit que s'il n'a pas le choix,
+    et la génération ne devient jamais impossible pour autant.
+    """
+    fenetre = sorted(modele.pause_indices)
+    k = modele.pause_creneaux
+    positions = [
+        fenetre[i : i + k]
+        for i in range(len(fenetre) - k + 1)
+        if fenetre[i + k - 1] - fenetre[i] == k - 1
+    ]
+    model = modele.model
+    for (entite, id_jour), slot_vars in occupation.items():
+        if jours[id_jour] == Jour.SAMEDI:
+            continue
+        if not any(slot_vars[t] for t in fenetre):
+            continue
+        libres = []
+        for position in positions:
+            libre = model.NewBoolVar(f"pause_{entite}_{id_jour}_{position[0]}")
+            for t in position:
+                for var in slot_vars[t]:
+                    model.Add(var == 0).OnlyEnforceIf(libre)
+            libres.append(libre)
+        sacrifiee = model.NewBoolVar(f"pause_sacrifiee_{entite}_{id_jour}")
+        model.AddBoolOr([*libres, sacrifiee])
+        modele.penalites.pause_sacrifiee.append(sacrifiee)
 
 
 def limite_heures_enseignants(modele: ModeleEdt) -> None:

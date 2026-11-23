@@ -3,11 +3,13 @@
  * la même condition (libre, ou possible après confirmation) sont fusionnés en une seule zone.
  */
 
+import { SATURDAY_CLOSING_TIME, timeOfDayToMinutes } from '@unilim-edt/shared';
+
 const SLOT_MINUTES = 30;
 const OPENING_HOUR = 8;
-/** Dernier début proposé : 19:00 en semaine, 11:30 le samedi (fermeture à 19:30 et 12:00). */
+/** Dernier début proposé : 19:00 en semaine, 12:30 le samedi (fermeture à 19:30 et 13:00). */
 const LAST_START_MINUTES = 19 * 60;
-const SATURDAY_LAST_START_MINUTES = 11 * 60 + 30;
+const SATURDAY_LAST_START_MINUTES = timeOfDayToMinutes(SATURDAY_CLOSING_TIME) - SLOT_MINUTES;
 const SATURDAY_INDEX = 5;
 
 /** Plage continue de la grille, en minutes depuis minuit : de `start` inclus à `end` exclu. */

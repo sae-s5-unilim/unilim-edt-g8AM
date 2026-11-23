@@ -35,8 +35,17 @@
   pas être assigné(e) : la fenêtre revérifie avant d'enregistrer, et l'API refuse de toute façon
   (`… a déjà un cours à ce moment`). `endTime` de cette vérification est en minutes d'horloge
   (`endTimeFor`, `busyTeachers.ts`).
-- Les journées vont de 8 h à 19 h 30 et les créneaux se calent sur 30 minutes. L'API refuse une
-  durée qui n'est pas un multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
+- Les journées vont de 8 h à 19 h 30, **le samedi de 8 h à 13 h**, et les créneaux se calent sur
+  30 minutes (constantes `OPENING_TIME`, `WEEKDAY_CLOSING_TIME`, `SATURDAY_CLOSING_TIME` de
+  `packages/shared/src/common.ts`, reprises par le solveur). L'API refuse une durée qui n'est pas un
+  multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
+- **Pause déjeuner** (#232) : réglée par année, une durée dans une fenêtre (`Year.lunchStartTime`,
+  `lunchEndTime`, `lunchMinutes` ; par défaut 1 h entre 12:00 et 14:00), modifiable par
+  `PATCH /years/:yearId`. Du lundi au vendredi, les étudiants de chaque public et chaque enseignant
+  gardent au moins cette durée libre d'affilée dans la fenêtre ; le samedi n'en a pas. L'API
+  (`keepsLunchBreak` dans `findViolations`) et le solveur (`contraintes.pause_dejeuner`) appliquent
+  la même règle avec les mêmes valeurs (`repository.load_lunch_break`). Les cours déjà placés ne sont
+  pas déplacés quand elle change. Pas encore de saisie dans le front.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,

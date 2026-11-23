@@ -88,7 +88,7 @@ def _trous_par_entite_jour(modele: ModeleEdt, occupation: Occupation) -> Iterato
         # - il est encadré par des cours : actif_avant[t - 1] == 1 et actif_apres[t + 1] == 1
         # - il n'est pas occupé : occ_vars[t] == 0
         for t in range(1, CRANEAUX_COUNT - 1):
-            if t in PAUSE_INDICES:
+            if t in modele.pause_indices:
                 continue
 
             dans_plage = modele.model.NewBoolVar(f"plage_{entite}_{id_jour}_{t}")
@@ -138,6 +138,7 @@ def ajouter_penalites_eviter_trous_enseignant(modele: ModeleEdt, options: Option
 def analyser_trous_groupes(
     events: List[Dict[str, Any]],
     cours: List[Cours],
+    pause_indices: Set[int] = PAUSE_INDICES,
 ) -> List[str]:
     """
     Rapporte les trous constatés dans l'emploi du temps des groupes et produit un bilan best-effort.
@@ -183,7 +184,7 @@ def analyser_trous_groupes(
         trous_slots = [
             s
             for s in range(min_slot + 1, max_slot)
-            if s not in slots_occupes and s not in PAUSE_INDICES
+            if s not in slots_occupes and s not in pause_indices
         ]
 
         if trous_slots:
@@ -211,6 +212,7 @@ def analyser_trous_groupes(
 def analyser_trous_enseignants(
     events: List[Dict[str, Any]],
     cours: List[Cours],
+    pause_indices: Set[int] = PAUSE_INDICES,
 ) -> List[str]:
     """
     Rapporte les trous constatés dans l'emploi du temps de chaque enseignant et produit un bilan
@@ -253,7 +255,7 @@ def analyser_trous_enseignants(
         trous_slots = [
             s
             for s in range(min_slot + 1, max_slot)
-            if s not in slots_occupes and s not in PAUSE_INDICES
+            if s not in slots_occupes and s not in pause_indices
         ]
 
         if trous_slots:

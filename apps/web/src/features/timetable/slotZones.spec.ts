@@ -16,12 +16,12 @@ describe('matchingRanges', () => {
     ]);
   });
 
-  it('va jusqu’au dernier début de la journée : 19:00 en semaine, 11:30 le samedi', () => {
+  it('va jusqu’au dernier début de la journée : 19:00 en semaine, 12:30 le samedi', () => {
     expect(matchingRanges(4, () => true)).toEqual([
       { start: minutes('08:00'), end: minutes('19:30') },
     ]);
     expect(matchingRanges(5, () => true)).toEqual([
-      { start: minutes('08:00'), end: minutes('12:00') },
+      { start: minutes('08:00'), end: minutes('13:00') },
     ]);
   });
 
