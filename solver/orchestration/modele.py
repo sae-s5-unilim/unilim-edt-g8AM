@@ -66,6 +66,7 @@ class Penalites:
     capacite_examen_insuffisante: List[Any] = field(default_factory=list)
     # Évaluation répartie sur deux salles faute de capacité examen suffisante
     repartition_evaluation: List[cp_model.IntVar] = field(default_factory=list)
+    equilibre_groupes: List[Any] = field(default_factory=list)
 
 
 @dataclass

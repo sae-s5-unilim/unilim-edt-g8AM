@@ -159,6 +159,8 @@ d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONO
 pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
 est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
 
+**Équilibre horaire entre groupes** (`optimisation/equilibre_groupes.py`) : toujours actif dans l'objectif. Lorsque des conflits de ressources ou d'indisponibilités empêchent de placer tous les cours d'une semaine, le solveur minimise l'écart de volume horaire entre les sous-groupes d'une même promotion (`POIDS_EQUILIBRE_ECART_MAX = 4` par minute d'écart max-min et `1` par minute d'écart au maximum), tout en restant inférieur à `POIDS_COURS_NON_PLACE` (10 000) pour ne jamais sacrifier un cours plaçable.
+
 **Volume horaire quotidien des enseignants** (`USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT`,
 `orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le volume
 horaire d'un enseignant sur une même journée selon son statut (4 h chercheur, 6 h vacataire, 7 h
