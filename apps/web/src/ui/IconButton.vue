@@ -64,7 +64,7 @@ const props = withDefaults(
   <button
     type="button"
     :class="[
-      'icon-button flex justify-center items-center cursor-pointer text-black border border-black/10 brightness-100 transition-[filter] duration-200 hover:brightness-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+      'icon-button flex justify-center items-center cursor-pointer text-black border border-black/10 brightness-100 transition-[filter] duration-200 hover:brightness-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
       props.padding ?? (props.small ? 'p-2' : 'p-4'),
       props.rounded ?? 'rounded-ctl',
       {

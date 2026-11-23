@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-13 (`main` à 44b6901). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-20 (`main` à c0ba378). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -97,6 +97,14 @@ cocher l'une grise l'autre avec la raison (la génération avec les deux prend u
 sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`). Seule la fenêtre
 l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
 
+**Éviter les trous** (`USE_PREF_EVITER_TROUS` pour les groupes, `USE_PREF_EVITER_TROUS_ENSEIGNANT`
+pour les enseignants, `optimisation/eviter_trous.py`) : pour chaque groupe ou enseignant et chaque
+jour, un créneau libre encadré par des cours de la journée est un trou (la pause déjeuner ne compte
+pas). Les deux préférences partagent le même calcul (`_trous_par_entite_jour`), appliqué à
+`group_time_usage` ou à `teacher_time_usage`. Poids **8** par demi-heure de trou pour un groupe ;
+pour un enseignant, **12**, et **25** pour un vacataire (`Enseignant.est_vacataire`, `poids_trous`).
+Contrainte flexible : un trou imposé par les disponibilités ne bloque jamais le placement.
+
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;
 la semaine 1 n'en a pas) garde si possible le même jour et la même heure. Un cours est reconnu d'une
@@ -116,6 +124,25 @@ cours. D'une semaine à l'autre, un TD/TP dont le CM n'a pas encore eu lieu et e
 pas son placement (la pénalité est la même quel que soit le créneau) : l'ordre entre semaines reste à
 faire (#265).
 
+**Évaluations : plages et salles** (#272). Une évaluation (`Cours.est_evaluation`) peut avoir lieu à
+n'importe quelle heure : comme tout cours, elle ne chevauche ni la pause déjeuner ni la fin de
+journée (`_departs_possibles`, `orchestration/variables.py`), rien de plus. Elle peut aussi se tenir
+dans n'importe quelle salle, mais le solveur préfère une salle dont la **capacité examen** suffit
+pour l'effectif : **200** par place manquante (`POIDS_CAPACITE_EXAMEN_INSUFFISANTE`,
+`manque_capacite_examen`, `salles/optimisation.py`), et le surplus de places se mesure sur la
+capacité examen plutôt que normale (`surplus_capacite_salle(..., pour_examen=True)`). Toujours
+activée, sans case dans la fenêtre, comme « éviter l'amphi ».
+
+Une évaluation dont l'enseignement ne demande qu'une salle peut aussi être **répartie sur deux
+salles** : à chaque créneau, une option jumelée est proposée à côté de la salle seule
+(`_variables_jumelage(..., repartition_evaluation=True)`). Les capacités examen des deux salles
+réunies doivent loger tout l'effectif (quelles que soient les options), et la répartition coûte
+**405** (`POIDS_REPARTITION_EVALUATION`), sans la pénalité de jumelage habituelle : le solveur
+répartit dès qu'il manque 3 places ou plus dans la meilleure salle seule (3 × 200 > 405 > 2 × 200).
+Une évaluation répartie sort comme un cours jumelé, un seul événement avec ses deux salles. Pour une
+évaluation dont l'enseignement demande déjà plusieurs salles, seul le surplus passe en capacité
+examen ; le manque n'y est pas mesuré.
+
 **Regrouper les cours des enseignants** (`USE_PREF_TEACHER_FEW_DAYS`,
 `optimisation/regrouper_jours_enseignant.py`) : pour chaque enseignant et chaque jour, une variable
 « présent » vaut 1 s'il a au moins un cours ce jour-là. Chaque jour de présence coûte **50**, et
@@ -131,6 +158,28 @@ prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est 
 d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
 pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
 est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
+
+**Équilibre horaire entre groupes** (`optimisation/equilibre_groupes.py`) : toujours actif dans l'objectif. Lorsque des conflits de ressources ou d'indisponibilités empêchent de placer tous les cours d'une semaine, le solveur minimise l'écart de volume horaire entre les sous-groupes d'une même promotion (`POIDS_EQUILIBRE_ECART_MAX = 4` par minute d'écart max-min et `1` par minute d'écart au maximum), tout en restant inférieur à `POIDS_COURS_NON_PLACE` (10 000) pour ne jamais sacrifier un cours plaçable.
+
+**Volume horaire quotidien des enseignants** (`USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT`,
+`orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le volume
+horaire d'un enseignant sur une même journée selon son statut (4 h chercheur, 6 h vacataire, 7 h
+personnel ou autre statut), pour qu'il n'enchaîne pas 8 h de cours le même jour. Les cours
+déjà placés de la promotion comptent ; comme la limite hebdomadaire, elle ne porte que sur les cours
+de la promotion générée : les heures posées dans les autres promotions ne s'y ajoutent pas, un
+enseignant peut donc dépasser sa limite en cumulant plusieurs promotions.
+
+**Cours consécutifs maximum pour un enseignant** (`USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT`,
+`orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le nombre de
+cours d'affilée, sans pause, selon le statut (2 pour un chercheur, 3 pour un vacataire, un
+personnel ou un autre statut). La pause déjeuner et les créneaux libres coupent l'enchaînement. Même
+périmètre que la limite quotidienne : les cours de la promotion générée.
+
+**Créneaux souhaités par les enseignants** (`kind = PREFERRED`, `repository.load_teacher_preferences`,
+`orchestration/indisponibilites.py`) : un enseignant peut déclarer des plages horaires préférées
+sans bloquer ni pénaliser le reste de la journée. Chaque demi-heure placée dans une plage préférée
+reçoit une récompense (`POIDS_CRENEAU_PREFERE = -15`), favorisant ces créneaux sans jamais les
+imposer ni empêcher un placement ailleurs.
 
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans
@@ -157,6 +206,12 @@ les exécute dans un job séparé.
   dans `repository.py` pour que le solveur le voie.
 - Les résolutions peuvent durer de quelques secondes à plusieurs minutes selon la promotion et la
   semaine ; ne pas supposer une durée.
+- Le solveur s'arrête au bout de **90 s par promotion** (`max_time_in_seconds`,
+  `ModeleEdt.resoudre`, `orchestration/modele.py`), sans compter la construction du modèle. Atteint,
+  il rend sa meilleure solution du moment (`FEASIBLE`) : des cours peuvent rester en attente avec le
+  motif « conflit global » alors que la semaine a de la place. Les trois promotions, traitées l'une
+  après l'autre, doivent tenir dans le délai d'attente de l'écran (`TIMETABLE_GENERATION_TIMEOUT`,
+  6 min) : l'augmenter oblige à vérifier celui-ci.
 
 ## Suivi
 

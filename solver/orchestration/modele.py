@@ -52,6 +52,7 @@ class Penalites:
     surplus_capacite: List[Any] = field(default_factory=list)
     amphi: List[cp_model.IntVar] = field(default_factory=list)
     indispo_souhaitee: List[cp_model.IntVar] = field(default_factory=list)
+    creneau_prefere_enseignant: List[Any] = field(default_factory=list)
     changement_salle_enseignant: List[Any] = field(default_factory=list)
     changement_salle_groupe: List[Any] = field(default_factory=list)
     regularite: List[cp_model.IntVar] = field(default_factory=list)
@@ -60,6 +61,13 @@ class Penalites:
     cm_avant_td_tp: List[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
     jours_presence_enseignant: List[Any] = field(default_factory=list)
+    # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
+    trous_enseignants: List[Any] = field(default_factory=list)
+    # Places manquantes en condition examen, pour une évaluation
+    capacite_examen_insuffisante: List[Any] = field(default_factory=list)
+    # Évaluation répartie sur deux salles faute de capacité examen suffisante
+    repartition_evaluation: List[cp_model.IntVar] = field(default_factory=list)
+    equilibre_groupes: List[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -97,6 +105,7 @@ class ModeleEdt:
 
         # Suivi des variables par enseignant pour les limites d'heures
         self.teacher_course_vars: DefaultDict[Tuple[int, int], List[cp_model.IntVar]] = defaultdict(list)
+        self.teacher_course_day_vars: DefaultDict[Tuple[int, int, int], List[cp_model.IntVar]] = defaultdict(list)
         self.all_teachers: Dict[int, Enseignant] = {}
         self.teacher_teaching_limits: Dict[Tuple[int, int, str], int] = {}
 
@@ -137,13 +146,19 @@ class ModeleEdt:
             for slot in slot_range:
                 groupe_slots[slot].append(var)
 
-    def enregistrer_variable_enseignant(self, enseignant: Enseignant, id_cours: int, var: cp_model.IntVar) -> None:
+    def enregistrer_variable_enseignant(
+        self, enseignant: Enseignant, id_cours: int, id_jour: int, var: cp_model.IntVar
+    ) -> None:
         self.all_teachers[enseignant.id] = enseignant
         self.teacher_course_vars[(enseignant.id, id_cours)].append(var)
+        self.teacher_course_day_vars[(enseignant.id, id_cours, id_jour)].append(var)
 
     def resoudre(self) -> Tuple[cp_model.CpSolver, Any]:
         print("Résolution...")
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = 60.0  # 60s par promotion pour un temps total raisonnable
+        # 90 s par promotion : 60 s ne suffisaient pas à placer tous les cours d'une promotion
+        # chargée (BUT1, semaine 9). Les trois promotions doivent tenir dans le délai d'attente de
+        # l'écran (TIMETABLE_GENERATION_TIMEOUT, apps/web/src/constants).
+        solver.parameters.max_time_in_seconds = 90.0
         status = solver.Solve(self.model)
         return solver, status

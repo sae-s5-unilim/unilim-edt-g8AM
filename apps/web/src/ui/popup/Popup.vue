@@ -44,6 +44,7 @@ useDialogEscape(
           small
           aria-label="Fermer"
           title="Fermer"
+          class="hover:brightness-75"
           @click="emit('close')"
         />
       </div>

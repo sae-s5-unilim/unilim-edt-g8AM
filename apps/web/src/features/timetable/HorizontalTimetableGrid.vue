@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue';
-import type { PlacementOptionsResponse } from '@unilim-edt/shared';
+import { dureeReservee, dureeTiersTemps, type PlacementOptionsResponse } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
@@ -9,6 +9,7 @@ import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
 import { dayRowHeight, displaySizes } from './displaySizes';
+import { roomParts, type RoomPart } from './roomParts';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import { themeColors } from '@/css/theme';
@@ -119,6 +120,7 @@ const moveToWaitingZone = async (event: EdtEvent) => {
       `/timetable-entries/${event.id}`,
       toPlacementPayload({ dayIndex: null, startTime: null }),
     );
+    hoveredEventInfo.value = null;
     emit('refresh');
   } catch (e) {
     console.error(e);
@@ -536,27 +538,39 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
         ? '/'
         : event.teachers.map((t) => t.user.acronym).join(', ');
       const teachingTitle = event.teaching?.title || 'N/A';
-      const roomName = event.salle || 'N/A';
       const courseType = event.type || 'CM';
-      const courseSummary = formatCourseSummary(teachingTitle, professorNames, roomName);
       const resourceCode = extractResourceCode(teachingTitle);
+      const isEvaluation = Boolean(event.is_evaluation);
+      const tiersTempsMarkerLeft = isEvaluation
+        ? (event.duration / SLOT_MINUTES) * slotWidth.value
+        : null;
+      const tiersTempsEndTime = isEvaluation
+        ? formatTime(parseTimeToMinutes(startTimeStr) + dureeTiersTemps(event.duration))
+        : null;
 
-      displayEvents.push({
-        key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}`,
-        event,
-        style: computeEventStyle(
+      // Un cours sur plusieurs salles s'affiche en une partie par salle, l'une sous l'autre
+      // (roomParts.ts)
+      roomParts(event.rooms, event.salle || 'N/A').forEach((part, partIndex) => {
+        displayEvents.push({
+          key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}-${partIndex}`,
           event,
-          eventData.lane,
-          eventData.totalLanes,
-          false,
-          totalVerticalLanes,
-        ),
-        startTime: startTimeStr,
-        endTime,
-        professorNames,
-        resourceCode,
-        courseType,
-        courseSummary,
+          style: computeEventStyle(
+            event,
+            eventData.lane,
+            eventData.totalLanes,
+            false,
+            totalVerticalLanes,
+            part,
+          ),
+          startTime: startTimeStr,
+          endTime,
+          tiersTempsMarkerLeft,
+          tiersTempsEndTime,
+          professorNames,
+          resourceCode,
+          courseType,
+          courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
+        });
       });
     });
   });
@@ -598,7 +612,7 @@ const dayRows = computed(() => {
       rowLabel: 'Général',
       groupType: 'default',
       isFirstRowForDay: true,
-      events: eventsWithLanes.map((eventData, index) => {
+      events: eventsWithLanes.flatMap((eventData, index) => {
         const startTime = eventData.event.start_time
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
@@ -613,22 +627,38 @@ const dayRows = computed(() => {
           ? '/'
           : eventData.event.teachers.map((t) => t.user.acronym).join(', ');
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
-        const roomName = eventData.event.salle || 'N/A';
         const courseType = eventData.event.type || 'CM';
-        const courseSummary = formatCourseSummary(teachingTitle, professorNames, roomName);
         const resourceCode = extractResourceCode(teachingTitle);
+        const isEvaluation = Boolean(eventData.event.is_evaluation);
+        const tiersTempsMarkerLeft = isEvaluation
+          ? (eventData.event.duration / SLOT_MINUTES) * slotWidth.value
+          : null;
+        const tiersTempsEndTime = isEvaluation
+          ? formatTime(parseTimeToMinutes(startTime) + dureeTiersTemps(eventData.event.duration))
+          : null;
 
-        return {
-          key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}`,
-          event: eventData.event,
-          style: computeEventStyle(eventData.event, eventData.lane, eventData.totalLanes, false, 1),
-          startTime,
-          endTime,
-          professorNames,
-          resourceCode,
-          courseType,
-          courseSummary,
-        };
+        return roomParts(eventData.event.rooms, eventData.event.salle || 'N/A').map(
+          (part, partIndex) => ({
+            key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}-${partIndex}`,
+            event: eventData.event,
+            style: computeEventStyle(
+              eventData.event,
+              eventData.lane,
+              eventData.totalLanes,
+              false,
+              1,
+              part,
+            ),
+            startTime,
+            endTime,
+            tiersTempsMarkerLeft,
+            tiersTempsEndTime,
+            professorNames,
+            resourceCode,
+            courseType,
+            courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
+          }),
+        );
       }),
     };
   });
@@ -753,9 +783,13 @@ function computeEventStyle(
   verticalSpan: number = 1,
   _isGroupView: boolean = false,
   totalVerticalLanes: number = 1,
+  part: Pick<RoomPart, 'offset' | 'size'> = { offset: 0, size: 1 },
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
-  const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + event.duration);
+  // Une évaluation occupe la grille jusqu'à la fin du tiers temps, pas seulement sa durée
+  // normale : le repère et le texte à l'intérieur du bloc montrent les deux.
+  const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
+  const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
   const boundedStart = Math.max(eventStart, startMinutes);
   const boundedEnd = Math.min(eventEnd, endMinutes);
@@ -778,9 +812,10 @@ function computeEventStyle(
     background = themeColors.course.evaluation;
   }
 
+  // La place du cours dans la ligne, puis celle de sa partie quand il occupe plusieurs salles
   const laneHeight = totalVerticalLanes > 0 ? 100 / totalVerticalLanes : 100;
-  const topPosition = verticalLane * laneHeight;
-  const heightSpan = verticalSpan * laneHeight;
+  const topPosition = verticalLane * laneHeight + part.offset * verticalSpan * laneHeight;
+  const heightSpan = verticalSpan * laneHeight * part.size;
 
   return {
     left: `${left}px`,
@@ -987,9 +1022,18 @@ const hasEvents = computed(() => props.events.length > 0);
                 >
                   <Pencil :size="14" />
                 </button>
+                <!-- Fin de la durée normale : le bloc continue pour le tiers temps -->
+                <div
+                  v-if="item.tiersTempsMarkerLeft !== null"
+                  class="horizontal-event__tiers-temps-marker"
+                  :style="{ left: `${item.tiersTempsMarkerLeft}px` }"
+                />
                 <div class="horizontal-event__content">
                   <p class="horizontal-event__summary" :class="{ truncate: !isExporting }">
                     {{ item.courseSummary }}
+                  </p>
+                  <p v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
+                    Tiers temps jusqu'à {{ item.tiersTempsEndTime }}
                   </p>
                 </div>
               </div>
@@ -1313,6 +1357,23 @@ const hasEvents = computed(() => props.events.length > 0);
   color: #0f172a;
   word-break: break-word;
   line-height: 1.3;
+}
+
+/* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps. */
+.horizontal-event__tiers-temps-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 2px dashed rgba(31, 41, 55, 0.55);
+  pointer-events: none;
+}
+
+.horizontal-event__tiers-temps {
+  font-size: 0.6rem;
+  color: #1f2937;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.1;
 }
 
 .horizontal-event--compact {

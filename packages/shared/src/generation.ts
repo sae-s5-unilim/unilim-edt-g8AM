@@ -24,6 +24,8 @@ export const generationConstraintIds = [
   'USE_CONSTRAINT_ROOM_TOO_SMALL_PC',
   'USE_CONSTRAINT_REQUIRED_ROOM',
   'USE_CONSTRAINT_TEACHER_HOURS_LIMIT',
+  'USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT',
+  'USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT',
   'USE_PREF_CM_MORNING',
   'USE_PREF_17_19H',
   'USE_PREF_GROUP_COURSES',
@@ -32,6 +34,7 @@ export const generationConstraintIds = [
   'USE_PREF_TEACHER_SAME_ROOM',
   'USE_PREF_GROUP_SAME_ROOM',
   'USE_PREF_EVITER_TROUS',
+  'USE_PREF_EVITER_TROUS_ENSEIGNANT',
   'USE_PREF_SAME_AS_PREVIOUS_WEEK',
   'USE_PREF_CM_BEFORE_TD_TP',
   'USE_PREF_TEACHER_FEW_DAYS',
@@ -106,6 +109,22 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     preference: false,
   },
   {
+    id: 'USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT',
+    name: 'Volume horaire quotidien',
+    description:
+      'Respecte le volume horaire quotidien maximum des enseignants en fonction de leur statut.',
+    enabled: true,
+    preference: false,
+  },
+  {
+    id: 'USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT',
+    name: 'Cours consécutifs maximum',
+    description:
+      'Limite le nombre de cours consécutifs pour un enseignant en fonction de son statut.',
+    enabled: true,
+    preference: false,
+  },
+  {
     id: 'USE_PREF_CM_MORNING',
     name: 'Cours magistraux le matin',
     description: 'Préfère placer les CM le matin.',
@@ -162,6 +181,14 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
     name: 'Éviter les trous pour les groupes',
     description:
       'Minimise les créneaux libres entre le premier et le dernier cours de la journée pour chaque groupe.',
+    enabled: true,
+    preference: true,
+  },
+  {
+    id: 'USE_PREF_EVITER_TROUS_ENSEIGNANT',
+    name: 'Éviter les trous pour les enseignants',
+    description:
+      'Minimise les créneaux libres entre le premier et le dernier cours de la journée pour chaque enseignant.',
     enabled: true,
     preference: true,
   },
