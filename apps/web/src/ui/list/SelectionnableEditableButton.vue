@@ -60,8 +60,8 @@ const handleDrag = (event: DragEvent) => {
       aria-label="Supprimer"
       title="Supprimer"
       small
-      padding="p-2"
-      :icon-size="16"
+      padding="p-2.5"
+      :icon-size="18"
       @click="handleDelete"
     />
 
@@ -72,8 +72,8 @@ const handleDrag = (event: DragEvent) => {
       aria-label="Modifier"
       title="Modifier"
       small
-      padding="p-2"
-      :icon-size="16"
+      padding="p-2.5"
+      :icon-size="18"
       @click="handleEdit"
     />
   </div>

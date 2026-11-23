@@ -54,8 +54,10 @@ body {
   .page-head {
     @apply flex flex-wrap items-center justify-between gap-3;
   }
+  /* Hauteur de ligne fixe : le titre est au même endroit sur toutes les pages, qu'il ait des
+     contrôles à côté ou non. */
   .page-title {
-    @apply text-xl font-bold text-ink;
+    @apply text-xl font-bold leading-10 text-ink;
   }
 
   /* États d'un écran : vide, erreur. */

@@ -66,8 +66,9 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   `.btn-sm`, `.btn-icon`, `.btn-close`, `.card`, `.page-head`, `.page-title`, `.state-empty`,
   `.banner-error`, `.badge-course` + `.badge-course-cm|td|tp|sae`, `.table-scroll` et `.table-head`
   (tableau long : le bloc défile en hauteur, l'en-tête reste en haut, sur fond gris foncé ; utilisés
-  par les deux tableaux de la page Service). Tailwind ne les met dans le CSS que lorsqu'une page s'en
-  sert.
+  par les deux tableaux de la page Service et par celui des utilisateurs). `.page-title` a une hauteur
+  de ligne fixe (40 px) : le titre est au même endroit sur toutes les pages. Tailwind ne les met dans
+  le CSS que lorsqu'une page s'en sert.
 - Lot 1 (#403) : les composants de `ui/` utilisent ce thème (fenêtres, boutons, champs, recherche,
   filtre, listes) avec les mêmes propriétés et événements. Les fenêtres (`Popup`,
   `PopupComponent`) sont des `role="dialog"` reliées à leur titre ; **Échap ferme la fenêtre du
@@ -84,7 +85,9 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - Lot 2 (#404), Enseignants/Enseignements : un élément de liste peut porter une ligne `detail`
   (champ facultatif de `Item`, affiché par `SelectionnableButton`). Les listes la remplissent avec
   `teacherListDetail` (acronyme · statut), `roomListDetail` (places · postes) et `teachingListDetail`
-  (volumes CM · TD · TP de la formation initiale).
+  (volumes CM · TD · TP de la formation initiale). Une seule liste s'affiche à la fois, sur tous les
+  écrans : on la choisit par des onglets Enseignements / Enseignants / Salles, sans nombre.
+  Les cartes des listes (`ui/list`) font 15 px de texte.
 - Lot 2 (#404), Affectations : compteur de résultats, « Réessayer » en cas d'erreur, pastilles
   `.badge-course-*`, bascules PC et autonomie avec `aria-pressed` (elles enregistrent tout de suite).
 - Lot 2 (#404), Utilisateurs : recherche, filtre de rôle et « Sans mot de passe (n) »
@@ -103,7 +106,7 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 
 Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant de bureau sont remplacés.
 
-- **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 88 px à gauche (liens clavier, `aria-current` sur
+- **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 96 px à gauche (88 px dans la maquette : « Configurations » n'y tenait pas) (liens clavier, `aria-current` sur
   la section ouverte, « Déconnexion » en bas). `MainLayout` lui passe la même liste filtrée par rôle qu'avant.
 - **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`.
 - **En-tête des sections** (`AdminLayout`) : titre de la section (`h1.page-title`, libellé du menu), sélecteur
