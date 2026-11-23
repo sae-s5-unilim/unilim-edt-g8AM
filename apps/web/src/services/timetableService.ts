@@ -79,3 +79,17 @@ export async function hasPlacedCourses(weekId: number, promotionIds: number[]): 
   }
   return false;
 }
+
+/**
+ * Reporte un cours en attente à une autre semaine : une copie en attente y est créée, le cours
+ * d'origine reste en place comme référence gelée. Renvoie la copie.
+ */
+export async function postponeEntry(entryId: number, weekId: number): Promise<TimetableEntry> {
+  return (await api.post<TimetableEntry>(`/timetable-entries/${entryId}/postpone`, { weekId }))
+    .data;
+}
+
+/** Retire un cours (une copie reportée, par exemple : la référence redevient modifiable). */
+export async function deleteEntry(entryId: number): Promise<void> {
+  await api.delete(`/timetable-entries/${entryId}`);
+}

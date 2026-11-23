@@ -186,6 +186,7 @@ describe('adapters - availabilities', () => {
       isReplaced: false,
       isLocked: false,
       unplacedReason: null,
+      postponement: null,
       rooms: [],
       teachers: [],
     };
@@ -217,6 +218,7 @@ describe('adapters - cours de l’emploi du temps', () => {
     isAutonomous: false,
     isLocked: false,
     unplacedReason: 'Aucune salle assez grande.',
+    postponement: null,
     isReplaced: false,
     rooms: [],
     teachers: [],
@@ -226,5 +228,18 @@ describe('adapters - cours de l’emploi du temps', () => {
     const event = toLegacyEdtEvent({ ...entry, isLocked: true });
     expect(event.is_locked).toBe(true);
     expect(event.unplaced_reason).toBe('Aucune salle assez grande.');
+  });
+
+  it('transmet le report d’un cours', () => {
+    const postponement = {
+      role: 'COPY' as const,
+      entryId: 4,
+      weekId: 9,
+      weekName: 'S09',
+      weekday: null,
+      startTime: null,
+      durationMinutes: 60,
+    };
+    expect(toLegacyEdtEvent({ ...entry, postponement }).postponement).toEqual(postponement);
   });
 });

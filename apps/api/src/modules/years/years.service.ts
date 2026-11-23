@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
-import type { Alert, Week, Year } from '@unilim-edt/shared';
-import type { createYearSchema, updateYearSchema } from '@unilim-edt/shared';
+import type { Alert, UpdateYear, Week, Year } from '@unilim-edt/shared';
+import type { createYearSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
+import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { HolidaysService } from '../holidays/holidays.service';
 
@@ -16,6 +17,9 @@ type YearRow = {
   periodicity: Year['periodicity'];
   startDate?: Date | null;
   schoolZone?: string | null;
+  lunchStartTime: Date;
+  lunchEndTime: Date;
+  lunchMinutes: number;
   periods: { id: number; number: number }[];
 };
 
@@ -25,6 +29,9 @@ const toYear = (y: YearRow): Year => ({
   periodicity: y.periodicity,
   startDate: y.startDate ? y.startDate.toISOString().slice(0, 10) : null,
   schoolZone: y.schoolZone ?? 'Zone A',
+  lunchStartTime: toTimeOfDay(y.lunchStartTime),
+  lunchEndTime: toTimeOfDay(y.lunchEndTime),
+  lunchMinutes: y.lunchMinutes,
   periods: y.periods.map((p) => ({ id: p.id, number: p.number })),
 });
 
@@ -68,6 +75,9 @@ export class YearsService {
         periodicity: input.periodicity,
         startDate,
         schoolZone: input.schoolZone ?? 'Zone A',
+        lunchStartTime: fromTimeOfDay(input.lunchStartTime),
+        lunchEndTime: fromTimeOfDay(input.lunchEndTime),
+        lunchMinutes: input.lunchMinutes,
         periods: { create: Array.from({ length: periodCount }, (_, i) => ({ number: i + 1 })) },
         weeks: {
           create: Array.from({ length: input.weekCount }, (_, i) => ({
@@ -96,9 +106,20 @@ export class YearsService {
     return toYear(year);
   }
 
-  /** Met à jour le nom, la date de rentrée ou la zone scolaire de l'année. */
-  async update(id: number, input: z.output<typeof updateYearSchema>): Promise<Year> {
-    const data: { name?: string; startDate?: Date | null; schoolZone?: string | null } = {};
+  /**
+   * Met à jour le nom, la date de rentrée, la zone scolaire ou la pause déjeuner de l'année. Les
+   * cours déjà placés ne sont pas déplacés quand la pause change (#232) : ceux qui la chevauchent
+   * seront refusés à leur prochaine modification, et la génération suivante l'appliquera.
+   */
+  async update(id: number, input: UpdateYear): Promise<Year> {
+    const data: {
+      name?: string;
+      startDate?: Date | null;
+      schoolZone?: string | null;
+      lunchStartTime?: Date;
+      lunchEndTime?: Date;
+      lunchMinutes?: number;
+    } = {};
     if (input.name !== undefined) data.name = input.name;
     if (input.startDate !== undefined) {
       data.startDate = input.startDate ? new Date(`${input.startDate}T00:00:00.000Z`) : null;
@@ -106,6 +127,10 @@ export class YearsService {
     if (input.schoolZone !== undefined) {
       data.schoolZone = input.schoolZone;
     }
+    if (input.lunchStartTime !== undefined)
+      data.lunchStartTime = fromTimeOfDay(input.lunchStartTime);
+    if (input.lunchEndTime !== undefined) data.lunchEndTime = fromTimeOfDay(input.lunchEndTime);
+    if (input.lunchMinutes !== undefined) data.lunchMinutes = input.lunchMinutes;
     const year = await this.prisma.year.update({
       where: { id },
       data,
@@ -178,6 +203,9 @@ export class YearsService {
             periodicity: source.periodicity,
             startDate: effectiveStartDate,
             schoolZone: effectiveSchoolZone,
+            lunchStartTime: source.lunchStartTime,
+            lunchEndTime: source.lunchEndTime,
+            lunchMinutes: source.lunchMinutes,
           },
         });
         // Tout ce qui est copié appartient à l'année source : l'identifiant d'origine a toujours

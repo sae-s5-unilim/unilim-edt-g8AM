@@ -4,6 +4,7 @@ import {
   createYearSchema,
   updateYearSchema,
   type Alert,
+  type UpdateYear,
   type Week,
   type Year,
 } from '@unilim-edt/shared';
@@ -35,11 +36,12 @@ export class YearsController {
     return this.years.create(body);
   }
 
+  /** Modifie une année : nom, date de rentrée, zone scolaire ou pause déjeuner (lue par l'API et le solveur). */
   @Patch('years/:yearId')
   @Roles('ADMIN')
   update(
     @Param('yearId', IdPipe) yearId: number,
-    @Body(new ZodValidationPipe(updateYearSchema)) body: z.output<typeof updateYearSchema>,
+    @Body(new ZodValidationPipe(updateYearSchema)) body: UpdateYear,
   ): Promise<Year> {
     return this.years.update(yearId, body);
   }

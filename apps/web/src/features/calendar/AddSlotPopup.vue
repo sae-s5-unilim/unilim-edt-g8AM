@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
+import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api, errorMessage } from '@/api/client';
@@ -12,11 +13,13 @@ import { usePromotionService } from '@/services/groups/promotionService';
 import { Teaching } from '@/types/models/teachings';
 import { Period } from '@/types/models/periods';
 import TeachingSearchSelect from './TeachingSearchSelect.vue';
+import { minutesError } from './durationError';
 import { type Teacher } from '@/types/models/teachers.js';
 import { useGroupService } from '@/services/groups/groupService.js';
 import { type Subgroup, type Group } from '@/types/models/groups.js';
 import { useSubgroupService } from '@/services/groups/subgroupService.js';
 import { courseTypeSchema } from '@unilim-edt/shared';
+import { sortTeachings } from '@/features/teachings/sortTeachings';
 
 const calendarStore = useCalendarStore();
 const promotionService = usePromotionService();
@@ -25,6 +28,7 @@ const subgroupService = useSubgroupService();
 const showPopup = computed(() => calendarStore.showingAddSlotPopup);
 
 const formId = useId();
+const durationId = useId();
 const popupData = computed(() => calendarStore.addSlotPopupData);
 
 const periods = ref<Array<Period>>([]);
@@ -143,7 +147,7 @@ const fetchTeachings = async () => {
     teachingsLoading.value = true;
     teachingsError.value = null;
     const data = await useTeachingService().getTeachings(popupData.value.yearId);
-    teachings.value = Array.isArray(data) ? data : [];
+    teachings.value = Array.isArray(data) ? sortTeachings(data) : [];
   } catch (error) {
     console.error('Erreur lors du chargement des ressources:', error);
     teachingsError.value = 'Impossible de charger la liste des ressources.';
@@ -418,18 +422,10 @@ const createSlot = async () => {
   timeError.value = null;
   createSlotError.value = null;
 
-  // Un enseignant ou une salle choisi dans la liste, sans clic sur « Ajouter », est pris en compte
-  // (sauf l'enseignant d'un cours en autonomie : il n'en a pas).
-  if (!isAutonomous.value) handleAddTeacher();
-  handleAddRoom();
+  if (!popupData.value) return;
 
-  if (!popupData.value || !canSubmit.value) return;
-
-  if (duration.value % 30) {
-    console.error('Durée invalide du cours');
-    timeError.value = 'La durée du cours doit être une tranche de 30 minutes';
-    return;
-  }
+  timeError.value = minutesError(duration.value);
+  if (timeError.value || !canSubmit.value) return;
 
   const selection = groupOrSubgroupIdToAdd.value;
   const subgroupId =
@@ -477,7 +473,7 @@ const createSlot = async () => {
 <template>
   <Popup title="Ajouter un nouveau cours" :show="showPopup" @close="closePopup">
     <template #content>
-      <form v-if="popupData" :id="formId" class="space-y-4" @submit.prevent="createSlot">
+      <form v-if="popupData" :id="formId" class="space-y-4" novalidate @submit.prevent="createSlot">
         <!-- Sélecteur de ressource -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>
@@ -581,36 +577,24 @@ const createSlot = async () => {
             >
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="teacher in selectedTeachersDetails"
-              :key="teacher.id"
-              class="flex items-center gap-2 bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ teacher.name }}</span>
-              <button
-                type="button"
-                class="text-emerald-600 hover:text-emerald-800"
-                @click="removeTeacher(teacher.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500">
-              {{
-                isAutonomous
-                  ? 'Aucun professeur sélectionné (cours en autonomie).'
-                  : 'Aucun professeur sélectionné.'
-              }}
-            </span>
-          </div>
+          <RemovableChips
+            :items="selectedTeachersDetails"
+            :empty-text="
+              isAutonomous
+                ? 'Aucun professeur sélectionné (cours en autonomie).'
+                : 'Aucun professeur sélectionné.'
+            "
+            @remove="removeTeacher"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
+              aria-label="Ajouter un professeur"
               name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
               :disabled="teachersLoading || isAutonomous"
+              @change="handleAddTeacher"
             >
               <option value="" disabled>
                 {{
@@ -618,7 +602,7 @@ const createSlot = async () => {
                     ? 'Cours en autonomie (aucun professeur)'
                     : teachersLoading
                       ? 'Chargement...'
-                      : 'Sélectionner un professeur'
+                      : 'Ajouter un professeur…'
                 }}
               </option>
               <option
@@ -629,14 +613,6 @@ const createSlot = async () => {
                 {{ teacher.name }}
               </option>
             </select>
-            <button
-              type="button"
-              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="teacherIdToAdd === '' || isAutonomous"
-              @click="handleAddTeacher"
-            >
-              Ajouter
-            </button>
           </div>
           <p class="text-xs text-gray-500">
             {{
@@ -655,65 +631,52 @@ const createSlot = async () => {
             <span class="text-xs text-gray-500">{{ selectedRoomIds.length }} assignée(s)</span>
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="room in selectedRoomsDetails"
-              :key="room.id"
-              class="flex items-center gap-2 bg-blue-50 text-blue-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ room.name }}</span>
-              <button
-                type="button"
-                class="text-blue-600 hover:text-blue-800"
-                @click="removeRoom(room.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedRoomIds.length" class="text-sm text-gray-500"
-              >Aucune salle sélectionnée.</span
-            >
-          </div>
+          <RemovableChips
+            :items="selectedRoomsDetails"
+            empty-text="Aucune salle sélectionnée."
+            @remove="removeRoom"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="roomIdToAdd"
+              aria-label="Ajouter une salle"
               name="room_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="roomsLoading"
+              @change="handleAddRoom"
             >
               <option value="" disabled>
-                {{ roomsLoading ? 'Chargement...' : 'Sélectionner une salle' }}
+                {{ roomsLoading ? 'Chargement...' : 'Ajouter une salle…' }}
               </option>
               <option v-for="room in availableRoomOptions" :key="room.id" :value="room.id">
                 {{ room.name }}
               </option>
             </select>
-            <button
-              type="button"
-              class="px-4 py-2 rounded-md bg-blue-500 text-white text-sm disabled:opacity-50"
-              :disabled="roomIdToAdd === ''"
-              @click="handleAddRoom"
-            >
-              Ajouter
-            </button>
           </div>
           <p v-if="roomsError" class="text-xs text-rose-600">{{ roomsError }}</p>
         </div>
 
         <!-- Durée en minutes -->
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Durée (en minutes)</label>
+          <label :for="durationId" class="block text-sm font-medium text-gray-700 mb-1"
+            >Durée (en minutes)</label
+          >
           <input
+            :id="durationId"
             v-model.number="duration"
             type="number"
             name="duration"
+            :aria-invalid="timeError ? 'true' : undefined"
+            :aria-describedby="timeError ? `${durationId}-erreur` : undefined"
             min="30"
             step="30"
             placeholder="ex : 60"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
-          <p v-if="timeError" class="text-xs text-rose-600">{{ timeError }}</p>
+          <p v-if="timeError" :id="`${durationId}-erreur`" class="text-xs text-rose-600">
+            {{ timeError }}
+          </p>
         </div>
 
         <!-- Évaluation -->
@@ -763,19 +726,12 @@ const createSlot = async () => {
 
     <template #footer>
       <p v-if="createSlotError" class="text-xs text-rose-600 pb-3">{{ createSlotError }}</p>
-      <button
-        type="submit"
-        :form="formId"
-        :disabled="!canSubmit"
-        :class="[
-          'w-full py-3 px-4 rounded-lg transition-colors',
-          canSubmit
-            ? 'bg-emerald-500 text-white hover:bg-emerald-600'
-            : 'bg-gray-300 text-gray-500 cursor-not-allowed',
-        ]"
-      >
-        Ajouter en zone d'attente
-      </button>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn" @click="closePopup">Annuler</button>
+        <button type="submit" :form="formId" :disabled="!canSubmit" class="btn btn-primary">
+          Ajouter en zone d'attente
+        </button>
+      </div>
     </template>
   </Popup>
 

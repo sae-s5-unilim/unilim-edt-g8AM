@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-23 (`main` à e1da70f). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à e4877c4). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -25,6 +25,9 @@
 - Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
+- Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
+  intitulé, les nombres comparés comme des nombres (`features/teachings/sortTeachings.ts`, le même tri pour toutes les listes d'enseignements : calendrier, Enseignants/Enseignements, ajout d'un cours, Affectations), recherche sans accents et à
+  plusieurs mots (`filterTeachings`), utilisable au clavier (Échap ferme et rend le focus).
 
 ## Règles et invariants
 
@@ -35,8 +38,26 @@
   pas être assigné(e) : la fenêtre revérifie avant d'enregistrer, et l'API refuse de toute façon
   (`… a déjà un cours à ce moment`). `endTime` de cette vérification est en minutes d'horloge
   (`endTimeFor`, `busyTeachers.ts`).
-- Les journées vont de 8 h à 19 h 30 et les créneaux se calent sur 30 minutes. L'API refuse une
-  durée qui n'est pas un multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
+- Les journées vont de 8 h à 19 h 30, **le samedi de 8 h à 13 h**, et les créneaux se calent sur
+  30 minutes (constantes `OPENING_TIME`, `WEEKDAY_CLOSING_TIME`, `SATURDAY_CLOSING_TIME` de
+  `packages/shared/src/common.ts`, reprises par le solveur). L'API refuse une durée qui n'est pas un
+  multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
+  Côté front, les fenêtres d'ajout et de modification ne laissent pas le navigateur valider le
+  champ (`novalidate`, son message était incompréhensible) : `features/calendar/durationError.ts`
+  (`minutesError`, `hoursError`) dit ce qui ne va pas et propose les deux valeurs valables voisines.
+- **Pause déjeuner** (#232) : réglée par année, une durée dans une fenêtre (`Year.lunchStartTime`,
+  `lunchEndTime`, `lunchMinutes` ; par défaut 1 h entre 12:00 et 14:00), modifiable par
+  `PATCH /years/:yearId`. Du lundi au vendredi, les étudiants de chaque public et chaque enseignant
+  gardent au moins cette durée libre d'affilée dans la fenêtre ; le samedi n'en a pas. L'API
+  (`keepsLunchBreak` dans `findViolations`) et le solveur (`contraintes.pause_dejeuner`) appliquent
+  la même règle avec les mêmes valeurs (`repository.load_lunch_break`). Les cours déjà placés ne sont
+  pas déplacés quand elle change. Pas encore de saisie dans le front.
+- Les trois fenêtres de cours (ajout à l'EDT, ajout et modification d'un créneau) partagent
+  `features/calendar/RemovableChips.vue` : les enseignants et salles choisis en pastilles, chacune
+  avec sa croix « Retirer … ». Choisir un enseignant ou une salle dans la liste l'ajoute aussitôt :
+  il n'y a plus de bouton « Ajouter ». Pied de la modification comme la maquette : « Supprimer » à gauche,
+  « Enregistrer » à droite (vert au prévisionnel, rose à l'EDT, précédé d'« Annuler »).
+  « Mettre en attente » n'apparaît que pour un cours posé dans la grille (`isPlaced`).
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
@@ -66,6 +87,19 @@
   donc si l'original n'a pas d'enseignant à lui, la copie reprend ceux de son créneau (et le
   remplaçant) comme enseignants directs.
   Aucun contrôle de placement n'est fait, puisqu'elle n'est pas posée.
+- **Report vers une autre semaine** (`POST /timetable-entries/:id/postpone`, ADMIN, corps `{ weekId }`) :
+  seul un cours **en attente** est reportable. Une copie, en attente aussi (même logique que
+  `duplicate`), est créée dans la semaine cible, de n'importe quelle semaine de l'année sauf celle du
+  cours. L'original reste en place comme **référence** : `postponedToId` pointe vers la copie, et la
+  référence est gelée (`PATCH` et `DELETE` répondent 409) tant que la copie existe. Supprimer la copie
+  remet `postponedToId` à vide (`ON DELETE SET NULL`) et dégèle la référence. Pas de report de report :
+  une copie, ou une référence déjà reportée, est refusée (409). Une copie garde les informations de son
+  original : seuls son placement (jour, heure) et ses salles se modifient ; changer son public, ses
+  enseignants, sa durée ou sa nature (évaluation, autonomie, neutralisé, remplacé) répond 409
+  (renvoyer les valeurs actuelles est accepté). L'écran de modification grise ces champs. Chaque cours renvoie `postponement`
+  (`role` `REFERENCE` ou `COPY`, et l'autre cours : `entryId`, `weekId`, `weekName`). La référence ne
+  compte ni dans `waiting-counts`, ni dans les statistiques et heures dues (seule la copie compte), et
+  le solveur l'ignore (`load_courses`) ; `writer.write_timetable` ne supprime ni la référence ni la copie.
 - **Seule l'indisponibilité d'un enseignant peut être forcée** (règle `forceable` dans
   `findViolations`) : l'API répond 409 « Placement à confirmer », le front affiche
   `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).

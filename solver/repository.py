@@ -228,6 +228,7 @@ def load_courses(
          LEFT JOIN groups pg ON pg.id = sg.group_id
          LEFT JOIN timetable_entries te ON te.slot_id = s.id
              WHERE s.week_id = %s
+               AND te.postponed_to_id IS NULL
                AND COALESCE(s.promotion_id, g.promotion_id, pg.promotion_id) = %s
              ORDER BY s.id
             """,
@@ -773,6 +774,19 @@ def load_previous_week_slots(conn: Connection, week_id: int, promotion_id: int) 
         key = (row["teaching_id"], row["course_type"], *audience)
         slots.setdefault(key, set()).add((day_index, _hhmm(row["start_time"])))
     return slots
+
+
+def load_lunch_break(conn: Connection, year_id: int) -> Tuple[str, str, int]:
+    """Pause déjeuner de l'année : fenêtre et durée, ex. (« 12:00 », « 14:00 », 60) (#232)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT lunch_start_time, lunch_end_time, lunch_minutes FROM years WHERE id = %s",
+            (year_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            raise LookupError(f"Année {year_id} introuvable.")
+        return _hhmm(row["lunch_start_time"]), _hhmm(row["lunch_end_time"]), row["lunch_minutes"]
 
 
 def week_year_id(conn: Connection, week_id: int) -> int:

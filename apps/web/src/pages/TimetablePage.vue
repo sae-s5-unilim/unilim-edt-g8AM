@@ -14,10 +14,13 @@ import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.
 import {
   getEdtGroups,
   getEdtWeeks,
+  deleteEntry,
   getWaitingCounts,
   hasPlacedCourses,
+  postponeEntry,
 } from '@/services/timetableService';
 import { previousWeek } from '@/features/timetable/previousWeek';
+import { postponedPlacementLabel } from '@/features/timetable/postponement';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
@@ -211,6 +214,40 @@ const onDropToStaging = async (event: DragEvent) => {
   }
 };
 
+/** Semaines où un cours en attente peut être reporté : toutes, sauf la sienne. */
+const postponeTargets = computed(() => weeks.value.filter((w) => w.id !== selectedWeekId.value));
+
+/** Un cours dont la copie existe est gelé : on ne le modifie ni ne le glisse. */
+const isFrozenReference = (event: EdtEvent) => event.postponement?.role === 'REFERENCE';
+
+/** Reporte un cours en attente à la semaine choisie : une copie y apparaît, l'original est gelé. */
+const postponeStagedEvent = async (event: EdtEvent, targetWeekId: number) => {
+  placementError.value = null;
+  try {
+    await postponeEntry(event.id, targetWeekId);
+    await loadEventsForSelection();
+  } catch (err) {
+    placementError.value = errorMessage(err);
+  }
+};
+
+/** Va à la semaine de l'autre cours du report (la copie, ou la référence). */
+const goToPostponedWeek = (event: EdtEvent) => {
+  const index = weeks.value.findIndex((w) => w.id === event.postponement?.weekId);
+  if (index >= 0) selectedWeekIndex.value = index;
+};
+
+/** Supprime la copie : la référence, dans l'autre semaine, redevient modifiable. */
+const deletePostponedCopy = async (event: EdtEvent) => {
+  placementError.value = null;
+  try {
+    await deleteEntry(event.id);
+    await loadEventsForSelection();
+  } catch (err) {
+    placementError.value = errorMessage(err);
+  }
+};
+
 const onStagingDragStart = (event: DragEvent, item: EdtEvent) => {
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move';
@@ -233,6 +270,7 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
     isEvaluation: Boolean(event.is_evaluation),
     isAutonomous: Boolean(event.is_autonomous),
     isLocked: Boolean(event.is_locked),
+    isPostponedCopy: event.postponement?.role === 'COPY',
     teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
     teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
     assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
@@ -2299,19 +2337,24 @@ async function followGeneration(
               <div
                 v-for="(event, idx) in stagedEvents"
                 :key="idx"
-                draggable="true"
-                class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 cursor-move hover:shadow-md transition-shadow group relative"
-                @dragstart="onStagingDragStart($event, event)"
+                :draggable="!isFrozenReference(event)"
+                class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 hover:shadow-md transition-shadow group relative"
+                :class="isFrozenReference(event) ? 'opacity-60' : 'cursor-move'"
+                @dragstart="!isFrozenReference(event) && onStagingDragStart($event, event)"
                 @dragend="onStagingDragEnd"
-                @dblclick.stop="openEditPopupForStagedEvent(event)"
+                @dblclick.stop="!isFrozenReference(event) && openEditPopupForStagedEvent(event)"
               >
-                <!-- Edit Button -->
+                <!-- En bas à droite pour ne pas recouvrir le type du cours, et toujours visible
+                     pour rester accessible au clavier et au toucher (maquette). -->
                 <button
-                  class="absolute top-2 right-2 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                  v-if="!isFrozenReference(event)"
+                  type="button"
+                  class="absolute bottom-1.5 right-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
                   title="Modifier le créneau"
+                  aria-label="Modifier le créneau"
                   @click.stop="openEditPopupForStagedEvent(event)"
                 >
-                  <Pencil :size="12" class="text-gray-700" />
+                  <Pencil :size="14" />
                 </button>
                 <div class="flex justify-between items-start mb-2">
                   <span class="font-bold text-slate-800 text-sm">{{
@@ -2339,7 +2382,7 @@ async function followGeneration(
                 >
                   {{ event.unplaced_reason }}
                 </p>
-                <div class="text-xs text-slate-500 flex gap-1 flex-wrap">
+                <div class="text-xs text-slate-500 flex gap-1 flex-wrap pr-8">
                   <span
                     v-for="g in Array.isArray(event.cible) ? event.cible : [event.cible]"
                     :key="g"
@@ -2347,6 +2390,59 @@ async function followGeneration(
                     >{{ g }}</span
                   >
                 </div>
+
+                <!-- Report vers une autre semaine : référence gelée, copie, ou cours reportable -->
+                <div
+                  v-if="event.postponement"
+                  class="mt-2 text-xs text-violet-800 bg-violet-50 rounded px-1.5 py-1 flex flex-col gap-1"
+                >
+                  <span>
+                    {{
+                      event.postponement.role === 'REFERENCE'
+                        ? `Reporté en ${event.postponement.weekName} (gelé tant que la copie existe)`
+                        : `Reporté depuis ${event.postponement.weekName}`
+                    }}
+                  </span>
+                  <!-- Une fois la copie placée, où la retrouver dans la semaine de report -->
+                  <span v-if="postponedPlacementLabel(event.postponement)" class="font-medium">
+                    {{ postponedPlacementLabel(event.postponement) }}
+                  </span>
+                  <div class="flex gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      class="underline hover:no-underline"
+                      @click.stop="goToPostponedWeek(event)"
+                    >
+                      {{
+                        event.postponement.role === 'REFERENCE'
+                          ? 'Aller à la copie'
+                          : 'Aller à la référence'
+                      }}
+                    </button>
+                    <button
+                      v-if="event.postponement.role === 'COPY'"
+                      type="button"
+                      class="underline hover:no-underline text-red-700"
+                      @click.stop="deletePostponedCopy(event)"
+                    >
+                      Supprimer la copie
+                    </button>
+                  </div>
+                </div>
+                <select
+                  v-else-if="!isReaderOrExtended && postponeTargets.length > 0"
+                  class="mt-2 w-full text-xs border border-slate-200 rounded px-1.5 py-1 bg-white"
+                  aria-label="Reporter ce cours à une autre semaine"
+                  @click.stop
+                  @change="
+                    postponeStagedEvent(event, Number(($event.target as HTMLSelectElement).value))
+                  "
+                >
+                  <option value="" selected disabled>Reporter à la semaine…</option>
+                  <option v-for="w in postponeTargets" :key="w.id" :value="w.id">
+                    {{ w.name }}
+                  </option>
+                </select>
               </div>
             </div>
           </div>

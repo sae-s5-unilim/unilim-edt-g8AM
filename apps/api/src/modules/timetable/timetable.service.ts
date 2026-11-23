@@ -7,11 +7,16 @@ import {
 import {
   LOCK_WITHOUT_PLACEMENT_MESSAGE,
   PLACEMENT_CONFIRMATION_MESSAGE,
+  POSTPONED_COPY_MESSAGE,
+  POSTPONED_REFERENCE_MESSAGE,
+  SATURDAY_CLOSING_TIME,
+  timeOfDayToMinutes,
   dureeReservee,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
   type PlacementOptionsResponse,
   type TimetableEntry,
+  type TimetablePostponement,
   type UpdateTimetableEntry,
   type WaitingCounts,
   type CourseType,
@@ -26,6 +31,53 @@ import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { Weekday } from '../../generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
+
+/**
+ * Une copie reportée garde les informations de son original : public, enseignants, durée et
+ * nature du cours. Renvoie vrai si la modification en change une (renvoyer la valeur actuelle,
+ * comme le fait l'écran de modification, n'est pas un changement).
+ */
+function changesPostponedCopyIdentity(
+  existing: {
+    groupId: number | null;
+    subgroupId: number | null;
+    durationMinutes: number;
+    isNeutralized: boolean;
+    isEvaluation: boolean;
+    isAutonomous: boolean;
+    isReplaced: boolean;
+    teachers: { teacherId: number }[];
+  },
+  input: UpdateTimetableEntry,
+): boolean {
+  const differs = <T>(sent: T | undefined, current: T) => sent !== undefined && sent !== current;
+  const sentTeachers = input.teacherIds === undefined ? null : [...new Set(input.teacherIds)];
+  const currentTeachers = new Set(existing.teachers.map(({ teacherId }) => teacherId));
+  return (
+    differs(input.durationMinutes, existing.durationMinutes) ||
+    differs(input.isNeutralized, existing.isNeutralized) ||
+    differs(input.isEvaluation, existing.isEvaluation) ||
+    differs(input.isAutonomous, existing.isAutonomous) ||
+    differs(input.isReplaced, existing.isReplaced) ||
+    ('groupId' in input && (input.groupId ?? null) !== existing.groupId) ||
+    ('subgroupId' in input && (input.subgroupId ?? null) !== existing.subgroupId) ||
+    (sentTeachers !== null &&
+      (sentTeachers.length !== currentTeachers.size ||
+        sentTeachers.some((id) => !currentTeachers.has(id))))
+  );
+}
+
+/** Ce qu'il faut savoir de l'autre cours d'un report : où il est, et où il est placé. */
+const POSTPONEMENT_SELECT = {
+  id: true,
+  weekId: true,
+  weekday: true,
+  startTime: true,
+  durationMinutes: true,
+  week: { select: { name: true } },
+} satisfies Prisma.TimetableEntrySelect;
+
+type PostponedEntry = Prisma.TimetableEntryGetPayload<{ select: typeof POSTPONEMENT_SELECT }>;
 
 const ENTRY_INCLUDE = {
   teaching: { select: { id: true, title: true, apogeeCode: true } },
@@ -63,6 +115,8 @@ const ENTRY_INCLUDE = {
       },
     },
   },
+  postponedTo: { select: POSTPONEMENT_SELECT },
+  postponedFrom: { select: POSTPONEMENT_SELECT },
 } satisfies Prisma.TimetableEntryInclude;
 
 /** Pas de la grille : un cours commence et dure par tranches de 30 min. */
@@ -71,8 +125,8 @@ const SLOT_MINUTES = 30;
 const OPENING_MINUTES = 8 * 60;
 /** Fermeture du lundi au vendredi (19:30). */
 const WEEKDAY_CLOSING_MINUTES = 19 * 60 + 30;
-/** Fermeture du samedi (12:00). */
-const SATURDAY_CLOSING_MINUTES = 12 * 60;
+/** Fermeture du samedi (13:00), commune avec le front et le solveur (#232). */
+const SATURDAY_CLOSING_MINUTES = timeOfDayToMinutes(SATURDAY_CLOSING_TIME);
 
 type EntryRow = Prisma.TimetableEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>;
 
@@ -128,9 +182,33 @@ function toEntry(row: EntryRow): TimetableEntry {
     isLocked: row.isLocked,
     unplacedReason: row.unplacedReason,
     isReplaced: row.isReplaced,
+    postponement: toPostponement(row),
     rooms: row.rooms.map((link) => link.room),
     teachers,
   };
+}
+
+/** Ce qu'il faut savoir de l'autre cours d'un report : sa semaine et, s'il est placé, son créneau. */
+function postponementOf(
+  role: TimetablePostponement['role'],
+  other: PostponedEntry,
+): TimetablePostponement {
+  return {
+    role,
+    entryId: other.id,
+    weekId: other.weekId,
+    weekName: other.week.name,
+    weekday: other.weekday,
+    startTime: other.startTime === null ? null : toTimeOfDay(other.startTime),
+    durationMinutes: other.durationMinutes,
+  };
+}
+
+/** Une référence désigne sa copie (`postponedTo`) ; une copie désigne sa référence (`postponedFrom`). */
+function toPostponement(row: EntryRow): TimetablePostponement | null {
+  if (row.postponedTo) return postponementOf('REFERENCE', row.postponedTo);
+  if (row.postponedFrom) return postponementOf('COPY', row.postponedFrom);
+  return null;
 }
 
 @Injectable()
@@ -277,7 +355,7 @@ export class TimetableService {
   }
 
   /** Duplique un cours à la main, et le met dans la zone d'attente. */
-  async duplicate(id: number): Promise<TimetableEntry> {
+  async duplicate(id: number, targetWeekId?: number): Promise<TimetableEntry> {
     const source = await this.prisma.timetableEntry.findUniqueOrThrow({
       where: { id },
       include: {
@@ -299,7 +377,7 @@ export class TimetableService {
 
     const row = await this.prisma.timetableEntry.create({
       data: {
-        weekId: source.weekId,
+        weekId: targetWeekId ?? source.weekId,
         promotionId: source.promotionId,
         groupId: source.groupId,
         subgroupId: source.subgroupId,
@@ -322,6 +400,53 @@ export class TimetableService {
     return toEntry(row);
   }
 
+  /**
+   * Reporte un cours en attente à une autre semaine : une copie, en attente aussi, est créée dans
+   * la semaine cible et le cours d'origine reste en place comme référence, gelée tant que la copie
+   * existe. Seul un cours en attente est reportable, une copie ne l'est pas (pas de report de
+   * report : on supprime la copie, ce qui dégèle la référence, puis on reporte de nouveau).
+   */
+  async postpone(id: number, targetWeekId: number): Promise<TimetableEntry> {
+    const source = await this.prisma.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      include: {
+        week: { select: { yearId: true } },
+        postponedFrom: { select: { id: true } },
+      },
+    });
+
+    if (source.weekday !== null) {
+      throw new ConflictException(
+        'Seul un cours en attente peut être reporté : retirez-le d’abord de la grille.',
+      );
+    }
+    if (source.postponedToId) {
+      throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
+    }
+    if (source.postponedFrom) {
+      throw new ConflictException(
+        'Ce cours est déjà une copie : supprimez-la pour reporter l’original ailleurs.',
+      );
+    }
+    if (targetWeekId === source.weekId) {
+      throw new BadRequestException('Choisissez une autre semaine que celle du cours.');
+    }
+    const target = await this.prisma.week.findUnique({
+      where: { id: targetWeekId },
+      select: { yearId: true },
+    });
+    if (!target || target.yearId !== source.week.yearId) {
+      throw new NotFoundException('Semaine introuvable pour cette année.');
+    }
+
+    const copy = await this.duplicate(id, targetWeekId);
+    await this.prisma.timetableEntry.update({
+      where: { id },
+      data: { postponedToId: copy.id },
+    });
+    return this.get(copy.id);
+  }
+
   async update(id: number, input: UpdateTimetableEntry): Promise<TimetableEntry> {
     // La semaine d'un cours ne change jamais : on peut la lire avant de prendre son verrou
     const { weekId } = await this.prisma.timetableEntry.findUniqueOrThrow({
@@ -338,7 +463,22 @@ export class TimetableService {
     input: UpdateTimetableEntry,
   ): Promise<TimetableEntry> {
     // Relu sous le verrou : une modification simultanée du même cours est déjà enregistrée
-    const existing = await db.timetableEntry.findUniqueOrThrow({ where: { id } });
+    const existing = await db.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      include: {
+        postponedFrom: { select: { id: true } },
+        teachers: { select: { teacherId: true } },
+      },
+    });
+    if (existing.postponedToId) {
+      throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
+    }
+    // Une copie garde les informations de son original : seuls son placement et ses salles changent
+    if (existing.postponedFrom) {
+      if (changesPostponedCopyIdentity(existing, input)) {
+        throw new ConflictException(POSTPONED_COPY_MESSAGE);
+      }
+    }
 
     // Vérifiée avant le placement : une durée invalide n'a pas à être évaluée
     if (input.durationMinutes !== undefined) {
@@ -462,6 +602,13 @@ export class TimetableService {
   }
 
   async remove(id: number): Promise<void> {
+    const existing = await this.prisma.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      select: { postponedToId: true },
+    });
+    if (existing.postponedToId) {
+      throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
+    }
     await this.prisma.timetableEntry.delete({ where: { id } });
   }
 
@@ -476,7 +623,8 @@ export class TimetableService {
 
     const rows = await this.prisma.timetableEntry.groupBy({
       by: ['promotionId', 'groupId', 'subgroupId'],
-      where: { weekId, weekday: null },
+      // Une référence reportée ne compte plus : seule sa copie est à placer
+      where: { weekId, weekday: null, postponedToId: null },
       _count: { _all: true },
     });
 
@@ -522,7 +670,7 @@ export class TimetableService {
       reasons[dayIndex] = dayReasons;
       forceable[dayIndex] = dayForceable;
 
-      // Derniers débuts proposés : 19:00 en semaine, 11:30 le samedi
+      // Derniers débuts proposés : 19:00 en semaine, 12:30 le samedi
       const closingMinutes = closingMinutesOf(weekday);
       for (
         let startMinutes = OPENING_MINUTES;
@@ -753,11 +901,19 @@ export class TimetableService {
           })
         : [];
 
+    // Pause déjeuner de l'année (#232)
+    const year = await this.prisma.year.findUniqueOrThrow({
+      where: { id: target.yearId },
+      select: { lunchStartTime: true, lunchEndTime: true, lunchMinutes: true },
+    });
+
     return {
       audience: target.audience,
       teachers,
       rooms,
       duration: target.duration,
+      lunch: { start: toMinutes(year.lunchStartTime), end: toMinutes(year.lunchEndTime) },
+      lunchMinutes: year.lunchMinutes,
       isEvaluation,
       weekEntries,
       teacherAvailabilities,
@@ -874,6 +1030,10 @@ interface PlacementContext {
   teachers: Array<{ id: number; acronym: string }>;
   rooms: Array<{ id: number; name: string }>;
   duration: number;
+  /** Fenêtre de la pause déjeuner de l'année, en minutes depuis minuit (#232). */
+  lunch: MinuteRange;
+  /** Durée libre d'affilée à garder dans cette fenêtre. */
+  lunchMinutes: number;
   /** Une évaluation occupe le créneau jusqu'à la fin du tiers temps, pas seulement `duration`. */
   isEvaluation: boolean;
   weekEntries: PlacedEntry[];
@@ -1075,19 +1235,22 @@ function findViolations(
   if (target.start < OPENING_MINUTES || target.end > closingMinutesOf(weekday)) {
     refuse(
       isSaturday
-        ? 'Le cours finirait après la fermeture de l’établissement le samedi (12 h).'
-        : 'Le cours finirait après la fermeture de l’établissement (19 h 30).',
+        ? `Le cours finirait après la fermeture de l’établissement le samedi (${SATURDAY_CLOSING_TIME}).`
+        : 'Le cours finirait après la fermeture de l’établissement (19:30).',
     );
   }
 
-  // 2. Pause déjeuner d'au moins 1 h entre 12 h et 14 h (sauf le samedi)
+  // 2. Pause déjeuner de l'année, du lundi au vendredi : les étudiants et chaque enseignant
+  // gardent au moins `lunchMinutes` libres d'affilée dans la fenêtre (#232). Le samedi n'en a pas.
   if (!isSaturday) {
-    if (!checkLunchBreak(studentEntries, target)) {
-      refuse('Les étudiants n’auraient plus une heure de pause déjeuner entre 12 h et 14 h.');
+    const pause = `${formatDuration(context.lunchMinutes)} de pause déjeuner entre ${formatMinutes(context.lunch.start)} et ${formatMinutes(context.lunch.end)}`;
+    if (!keepsLunchBreak([...studentEntries, target], context.lunch, context.lunchMinutes)) {
+      refuse(`Les étudiants n’auraient plus ${pause}.`);
     }
     for (const teacher of context.teachers) {
-      if (!checkLunchBreak(teacherEntries(teacher.id), target)) {
-        refuse(`${teacher.acronym} n’aurait plus une heure de pause déjeuner entre 12 h et 14 h.`);
+      const busy = [...teacherEntries(teacher.id), target];
+      if (!keepsLunchBreak(busy, context.lunch, context.lunchMinutes)) {
+        refuse(`${teacher.acronym} n’aurait plus ${pause}.`);
       }
     }
   }
@@ -1137,60 +1300,36 @@ function findViolations(
   return violations;
 }
 
-function checkLunchBreak(
-  existingEntries: Array<{ start: number; end: number }>,
-  target: { start: number; end: number },
-): boolean {
-  const LUNCH_START = 12 * 60; // 720 (12:00)
-  const LUNCH_MID = 12 * 60 + 30; // 750 (12:30)
-  const LUNCH_END = 14 * 60; // 840 (14:00)
-  const MIN_BREAK = 60; // 60 min
-
-  // Le cours testé lui-même ne peut pas occuper plus de 60 min dans [12:00, 14:00],
-  // sinon il ne reste pas 1h continue possible pour déjeuner.
-  const targetOverlap = Math.max(
-    0,
-    Math.min(LUNCH_END, target.end) - Math.max(LUNCH_START, target.start),
-  );
-  if (targetOverlap > 60) {
-    return false;
-  }
-
-  // Cours existants du matin (commençant avant 12h30)
-  const morningEntries = existingEntries.filter((e) => e.start < LUNCH_MID);
-  const existingMorningEnd =
-    morningEntries.length > 0 ? Math.max(...morningEntries.map((e) => e.end)) : null;
-
-  // Cours existants de l'après-midi (se terminant après 12h30)
-  const afternoonEntries = existingEntries.filter((e) => e.end > LUNCH_MID);
-  const existingAfternoonStart =
-    afternoonEntries.length > 0 ? Math.min(...afternoonEntries.map((e) => e.start)) : null;
-
-  // 1. Si le cours testé est placé le matin (début avant 12h30)
-  if (target.start < LUNCH_MID) {
-    const effectiveMorningEnd =
-      existingMorningEnd !== null ? Math.max(existingMorningEnd, target.end) : target.end;
-    if (existingAfternoonStart !== null) {
-      if (existingAfternoonStart - effectiveMorningEnd < MIN_BREAK) {
-        return false;
-      }
+/**
+ * Vrai si les cours `busy` d'une journée laissent au moins `minutes` libres d'affilée dans la
+ * fenêtre `window` (pause déjeuner, #232).
+ */
+function keepsLunchBreak(busy: MinuteRange[], window: MinuteRange, minutes: number): boolean {
+  const inside = busy
+    .map((range) => ({
+      start: Math.max(range.start, window.start),
+      end: Math.min(range.end, window.end),
+    }))
+    .filter((range) => range.start < range.end)
+    .sort((a, b) => a.start - b.start);
+  let freeFrom = window.start;
+  for (const range of inside) {
+    if (range.start - freeFrom >= minutes) {
+      return true;
     }
+    freeFrom = Math.max(freeFrom, range.end);
   }
+  return window.end - freeFrom >= minutes;
+}
 
-  // 2. Si le cours testé est placé l'après-midi (fin après 12h30)
-  if (target.end > LUNCH_MID) {
-    const effectiveAfternoonStart =
-      existingAfternoonStart !== null
-        ? Math.min(existingAfternoonStart, target.start)
-        : target.start;
-    if (existingMorningEnd !== null) {
-      if (effectiveAfternoonStart - existingMorningEnd < MIN_BREAK) {
-        return false;
-      }
-    }
+/** « 1 h », « 1 h 30 », « 30 min ». */
+function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) {
+    return `${rest} min`;
   }
-
-  return true;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest}`;
 }
 
 /** Fin de journée. Le dimanche, l'établissement « ferme dès l'ouverture » : aucun créneau. */

@@ -28,7 +28,7 @@ async function logout(): Promise<void> {
 
 <template>
   <nav
-    class="flex h-full w-[88px] flex-none flex-col items-stretch gap-1 border-r border-slate-200 bg-white px-2 py-3"
+    class="flex h-full w-24 flex-none flex-col items-stretch gap-1 border-r border-slate-200 bg-white px-2 py-3"
     aria-label="Navigation principale"
   >
     <img src="@/assets/logo-iut.png" alt="IUT du Limousin" class="mx-auto mb-3 w-14" />
@@ -38,7 +38,7 @@ async function logout(): Promise<void> {
       :to="'/' + item.route"
       :aria-current="currentSection === item.route ? 'page' : undefined"
       :class="[
-        'relative flex flex-col items-center gap-1 rounded-ctl px-1 py-[9px] text-center text-[11.5px] font-semibold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+        'relative flex flex-col items-center gap-1 rounded-ctl px-1 py-[9px] text-center text-[11px] font-semibold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
         currentSection === item.route
           ? 'bg-brand-tint text-pink-900 before:absolute before:-left-2 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r before:bg-brand-ink'
           : 'text-ink-muted hover:bg-slate-100 hover:text-ink',
@@ -50,7 +50,7 @@ async function logout(): Promise<void> {
     <div class="flex-1"></div>
     <button
       type="button"
-      class="flex flex-col items-center gap-1 rounded-ctl px-1 py-[9px] text-[11.5px] font-semibold text-ink-muted hover:bg-slate-100 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+      class="flex flex-col items-center gap-1 rounded-ctl px-1 py-[9px] text-[11px] font-semibold text-ink-muted hover:bg-slate-100 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
       @click="logout"
     >
       <Icon name="Power" :size="20" color="currentColor" />

@@ -89,8 +89,12 @@ def write_timetable(
     with conn.cursor() as cur:
         if replace:
             cur.execute(
+                # Un cours reporté (la référence) et sa copie ne sont pas à régénérer : on les garde
                 "DELETE FROM timetable_entries"
-                " WHERE week_id = %s AND promotion_id = %s AND NOT is_locked",
+                " WHERE week_id = %s AND promotion_id = %s AND NOT is_locked"
+                " AND postponed_to_id IS NULL"
+                " AND id NOT IN (SELECT postponed_to_id FROM timetable_entries"
+                " WHERE postponed_to_id IS NOT NULL)",
                 (week_id, promotion_id),
             )
 

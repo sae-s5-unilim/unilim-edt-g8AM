@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   checkAvailabilityConflict,
   findAvailabilityConflict,
+  syncHolidaysSchema,
+  updateHolidaySchema,
+  updateYearSchema,
   validateAvailabilitiesList,
   type AvailabilityConflictCheckItem,
 } from './referentials.js';
@@ -353,5 +356,77 @@ describe('Vérification des conflits de disponibilités', () => {
       { weekday: 'TUESDAY', weekId: null, startTime: '14:00', endTime: '16:00', kind: 'PREFERRED' },
     ];
     expect(validateAvailabilitiesList(withUnavailable)).not.toBeNull();
+  });
+});
+
+describe('updateYearSchema : pause déjeuner (#232)', () => {
+  it('accepte 1 h de pause entre 12:00 et 14:00', () => {
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:00',
+        lunchEndTime: '14:00',
+        lunchMinutes: 60,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuse une durée plus longue que sa fenêtre', () => {
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:00',
+        lunchEndTime: '13:00',
+        lunchMinutes: 90,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('refuse une pause hors de la grille de 30 min', () => {
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:15',
+        lunchEndTime: '14:00',
+        lunchMinutes: 60,
+      }).success,
+    ).toBe(false);
+    expect(
+      updateYearSchema.safeParse({
+        lunchStartTime: '12:00',
+        lunchEndTime: '14:00',
+        lunchMinutes: 45,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('Schémas des jours fériés', () => {
+  it("ne remplit pas les champs absents d'une modification partielle", () => {
+    expect(updateHolidaySchema.parse({ name: 'Pont' })).toEqual({ name: 'Pont' });
+    expect(updateHolidaySchema.parse({ isActive: false })).toEqual({ isActive: false });
+  });
+
+  it('accepte une zone scolaire connue ou aucune zone', () => {
+    expect(syncHolidaysSchema.parse({})).toEqual({});
+    expect(syncHolidaysSchema.parse({ zone: 'Zone B' })).toEqual({ zone: 'Zone B' });
+    expect(syncHolidaysSchema.safeParse({ zone: 'Zone Z' }).success).toBe(false);
+  });
+});
+
+describe('updateYearSchema : année et pause déjeuner ensemble', () => {
+  it('accepte le nom, la date de rentrée et la zone sans pause', () => {
+    expect(
+      updateYearSchema.safeParse({
+        name: '2026-2027',
+        startDate: '2026-09-01',
+        schoolZone: 'Zone A',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuse une pause incomplète', () => {
+    expect(updateYearSchema.safeParse({ lunchStartTime: '12:00' }).success).toBe(false);
+    expect(
+      updateYearSchema.safeParse({ name: 'X', lunchStartTime: '12:00', lunchEndTime: '14:00' })
+        .success,
+    ).toBe(false);
   });
 });

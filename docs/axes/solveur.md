@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-20 (`main` à c0ba378). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à c4499e1). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -200,6 +200,17 @@ les exécute dans un job séparé.
 
 ## Pièges connus
 
+- **Pause déjeuner et samedi** (#232) : la pause de l'année (fenêtre et durée) est lue en base
+  (`repository.load_lunch_break`) et passée à `do_generation(pause=...)`. Du lundi au vendredi, chaque
+  groupe et chaque enseignant garde la durée libre d'affilée dans la fenêtre (`contraintes.pause_dejeuner`,
+  une variable par position possible de la pause). Si des cours déjà placés l'empêchent, la pause est
+  « sacrifiée » avec une pénalité de 20 000 (`POIDS_PAUSE_SACRIFIEE`), plus forte qu'un cours non placé :
+  la génération ne devient jamais impossible. Entamer la fenêtre, même en gardant la pause, reste un
+  dernier recours : chaque créneau de cours dans la pause habituelle (1 h 30 depuis le début de la fenêtre, 12:00-13:30 par défaut) coûte 200 (`POIDS_PAUSE_ENTAMEE`), plus que
+  les préférences courantes, moins que l'autonomie de secours (500). `_departs_possibles` écarte déjà un départ qui, seul, ne
+  laisserait pas de pause ; la fenêtre ne compte pas comme un trou. Le samedi n'a pas de pause et ferme à
+  13:00 (`FIN_SAMEDI`). Sans `pause`, la génération prend 1 h entre 12:00 et 14:00 (`PAUSE_PAR_DEFAUT`).
+
 - Les identifiants de contraintes sont partagés entre `packages/shared` et `solver/` : les changer
   d'un seul côté casse silencieusement la génération.
 - Le worker lit la base directement : un nouveau champ de référentiel ou de créneau doit être lu
@@ -212,6 +223,11 @@ les exécute dans un job séparé.
   motif « conflit global » alors que la semaine a de la place. Les trois promotions, traitées l'une
   après l'autre, doivent tenir dans le délai d'attente de l'écran (`TIMETABLE_GENERATION_TIMEOUT`,
   6 min) : l'augmenter oblige à vérifier celui-ci.
+
+- Les **jours fériés et vacances** actifs de l'année (table `holidays`) rendent des jours de la semaine
+  indisponibles : `repository.load_week_holidays` les lit, `Options.jours_feries` les porte et
+  `orchestration/variables.py` n'y crée aucune variable de placement. Sans dates sur la semaine,
+  rien n'est exclu.
 
 ## Suivi
 

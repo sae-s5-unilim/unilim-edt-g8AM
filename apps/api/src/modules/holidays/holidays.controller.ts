@@ -1,8 +1,10 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
 import {
   createHolidaySchema,
+  syncHolidaysSchema,
   updateHolidaySchema,
   type Holiday,
+  type SyncHolidays,
   type Week,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
@@ -48,9 +50,9 @@ export class HolidaysController {
   @Roles('ADMIN')
   sync(
     @Param('yearId', IdPipe) yearId: number,
-    @Body('zone') zone?: string,
+    @Body(new ZodValidationPipe(syncHolidaysSchema)) body: SyncHolidays,
   ): Promise<{ message: string; count: number; holidays: Holiday[] }> {
-    return this.holidays.syncOfficialHolidays(yearId, zone);
+    return this.holidays.syncOfficialHolidays(yearId, body.zone);
   }
 
   @Post('years/:yearId/recalculate-weeks')
