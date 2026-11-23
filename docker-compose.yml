@@ -1,5 +1,4 @@
 # Nouvelle stack : PostgreSQL + API NestJS + worker de génération.
-# L'ancienne application reste dans legacy/.
 #
 #   Développement : pnpm db:up          → seulement la base, l'API tourne avec pnpm dev:api
 #   Tout lancer   : docker compose up --build

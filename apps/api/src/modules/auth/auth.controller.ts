@@ -36,7 +36,6 @@ export class AuthController {
 
   /**
    * Connexion par identifiant et mot de passe ; dépose le cookie de session.
-   * Référence : legacy/app/Http/Controllers/AuthController.php.
    */
   @Public()
   @Post('login')

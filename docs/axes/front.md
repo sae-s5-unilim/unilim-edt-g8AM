@@ -2,7 +2,7 @@
 
 > Dernière vérification : 2026-11-16 (`main` à cbee8cd). Mettre à jour cette ligne à chaque relecture.
 
-`apps/web` : Vue 3 + TypeScript + Vite + vue-router, repris de `legacy/`.
+`apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
 ## Arborescence
 

@@ -141,8 +141,7 @@ attente ou en cours, est refusée (409).
 1. Décrire les données échangées dans `packages/shared` (schéma Zod + type), puis
    `pnpm --filter @unilim-edt/shared build`.
 2. Écrire la logique dans un service du module (`apps/api/src/modules/…`), le contrôleur ne
-   faisant que valider et déléguer. Référence fonctionnelle : le fichier `legacy/` cité dans le
-   commentaire de la route.
+   faisant que valider et déléguer.
 3. Remplacer `toImplement(…)` par l'appel au service ; garder le `@Roles` existant.
 4. Ajouter les tests (`apps/api/test/*.e2e-spec.ts`) et mettre à jour ce tableau.
 5. Côté front, le service ou le composant qui appelle déjà cette adresse n'a plus qu'à lire la

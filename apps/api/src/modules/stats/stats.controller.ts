@@ -16,10 +16,7 @@ import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { StatsService } from './stats.service';
 
-/**
- * Statistiques et exports. Références : legacy/app/Http/Controllers/StatsController.php et
- * l'export CSV des heures dues (PR #71).
- */
+/** Statistiques et exports, dont l'export CSV des heures dues. */
 @Controller()
 export class StatsController {
   constructor(private readonly stats: StatsService) {}
