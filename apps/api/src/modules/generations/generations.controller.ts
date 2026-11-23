@@ -1,14 +1,18 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
   createGenerationSchema,
+  generationCheckQuerySchema,
   type CreateGeneration,
   type Generation,
+  type GenerationCheck,
+  type GenerationCheckQuery,
   type GenerationConstraint,
 } from '@unilim-edt/shared';
 import { Me, type CurrentUser } from '../../common/auth/current-user';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { GenerationCheckService } from './generation-check.service';
 import { GenerationsService } from './generations.service';
 
 /**
@@ -17,12 +21,28 @@ import { GenerationsService } from './generations.service';
  */
 @Controller()
 export class GenerationsController {
-  constructor(private readonly generations: GenerationsService) {}
+  constructor(
+    private readonly generations: GenerationsService,
+    private readonly generationCheck: GenerationCheckService,
+  ) {}
 
   /** Contraintes et préférences proposées à l'utilisateur avant de lancer une génération. */
   @Get('generation/constraints')
   constraints(): readonly GenerationConstraint[] {
     return this.generations.constraints();
+  }
+
+  /**
+   * `GET /api/weeks/:weekId/generation-check?promotionIds=1,2` : à consulter avant de générer.
+   * Signale les cours du prévisionnel des semaines passées sans cours placé ni reporté, et les
+   * groupes qui n'ont pas le même volume horaire. Ne bloque rien : l'écran avertit.
+   */
+  @Get('weeks/:weekId/generation-check')
+  check(
+    @Param('weekId', IdPipe) weekId: number,
+    @Query(new ZodValidationPipe(generationCheckQuerySchema)) query: GenerationCheckQuery,
+  ): Promise<GenerationCheck> {
+    return this.generationCheck.check(weekId, query.promotionIds);
   }
 
   /** Demande une génération. Répond 202 : le travail commence après la réponse. */

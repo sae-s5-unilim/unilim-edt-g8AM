@@ -11,6 +11,8 @@ import {
 import { api, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
+import { useGenerationCheck } from '@/composables/useGenerationCheck';
+import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
 import {
   getEdtGroups,
@@ -166,6 +168,8 @@ const dayLabelToIndex = (dayLabel: string): number => {
 // Un placement qui enfreint une règle qu'on peut passer outre (enseignant indisponible) est
 // soumis à confirmation avant d'être enregistré.
 const placementConfirmation = useConfirmPlacement();
+// Avertit, avant de générer, des cours passés non placés et des groupes à volume inégal
+const generationCheck = useGenerationCheck();
 
 const persistEventPlacement = async (payload: {
   eventId: number;
@@ -1443,6 +1447,15 @@ async function performGeneration(
 ) {
   selectedConstraints.value = constraints;
 
+  // Un avertissement, pas un blocage : avant de vider l'écran, on laisse le choix de continuer
+  const checkedWeekId = selectedWeekId.value;
+  if (
+    checkedWeekId &&
+    !(await generationCheck.confirmBeforeGenerating(checkedWeekId, promotionIds))
+  ) {
+    return;
+  }
+
   const isRegenerate = isRegenerateMode.value;
   if (isRegenerate) {
     regenerating.value = true;
@@ -2454,6 +2467,13 @@ async function followGeneration(
         </div>
       </section>
     </div>
+    <GenerationCheckPopup
+      v-if="generationCheck.check.value"
+      :show="true"
+      :check="generationCheck.check.value"
+      @confirm="generationCheck.confirm"
+      @cancel="generationCheck.cancel"
+    />
     <ConfirmViolationsPopup
       v-if="placementConfirmation.reasons.value"
       :show="true"

@@ -1,4 +1,10 @@
-import type { Promotion, TimetableEntry, WaitingCounts, Week } from '@unilim-edt/shared';
+import type {
+  GenerationCheck,
+  Promotion,
+  TimetableEntry,
+  WaitingCounts,
+  Week,
+} from '@unilim-edt/shared';
 import { api } from '@/api/client';
 
 /**
@@ -92,4 +98,22 @@ export async function postponeEntry(entryId: number, weekId: number): Promise<Ti
 /** Retire un cours (une copie reportée, par exemple : la référence redevient modifiable). */
 export async function deleteEntry(entryId: number): Promise<void> {
   await api.delete(`/timetable-entries/${entryId}`);
+}
+
+/**
+ * Ce que l'on constate avant de générer la semaine, sur les semaines précédentes (cours sans cours
+ * placé ni reporté, groupes qui n'ont pas le même volume). Jamais mis en cache : il change à
+ * chaque placement.
+ */
+export async function getGenerationCheck(
+  weekId: number,
+  promotionIds: number[],
+): Promise<GenerationCheck> {
+  return (
+    await api.get<GenerationCheck>(`/weeks/${weekId}/generation-check`, {
+      params: promotionIds.length > 0 ? { promotionIds: promotionIds.join(',') } : {},
+      cache: false,
+      forceRefresh: true,
+    })
+  ).data;
 }
