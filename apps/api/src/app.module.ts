@@ -10,6 +10,7 @@ import { CalendarModule } from './modules/calendar/calendar.module';
 import { DisplayModule } from './modules/display/display.module';
 import { GenerationsModule } from './modules/generations/generations.module';
 import { GroupsModule } from './modules/groups/groups.module';
+import { HolidaysModule } from './modules/holidays/holidays.module';
 import { RoomsModule } from './modules/rooms/rooms.module';
 import { StatsModule } from './modules/stats/stats.module';
 import { TeachersModule } from './modules/teachers/teachers.module';
@@ -29,6 +30,7 @@ import { PrismaModule } from './prisma/prisma.module';
     UsersModule,
     // Axe « Référentiels »
     YearsModule,
+    HolidaysModule,
     GroupsModule,
     RoomsModule,
     TeachersModule,

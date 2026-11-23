@@ -1,6 +1,6 @@
 # Axe Référentiels
 
-> Dernière vérification : 2026-10-22 (`main` à 42326cb). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à c4499e1). Mettre à jour cette ligne à chaque relecture.
 
 Années, périodes et semaines, promotions → groupes → sous-groupes, salles, enseignants,
 enseignements, libellés, couleurs des types de cours.
@@ -24,6 +24,17 @@ enseignements, libellés, couleurs des types de cours.
 - `POST /years/:yearId/clone` copie tout sauf les cours placés, pause déjeuner comprise.
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.
+- Une année peut avoir une **date de rentrée** et une **zone scolaire** (`schoolZone` : Zone A, B, C ou
+  Corse, Zone A par défaut) ; le même `PATCH /years/:yearId` les modifie. Les semaines reçoivent alors
+  des dates (`startDate`, `endDate`).
+- **Jours fériés et vacances** (module `holidays`) : `isVacation` distingue une période de vacances
+  d'un jour férié ; seules les entrées `isActive` comptent. La synchronisation
+  (`POST /years/:yearId/holidays/sync`) lit calendrier.api.gouv.fr et data.education.gouv.fr, avec un
+  repli sur des calendriers intégrés si le réseau échoue, et **remplace toutes les vacances** de
+  l'année (y compris celles saisies à la main) ; les jours fériés déjà présents sont conservés.
+- `recalculate-weeks` date les semaines de cours à partir de la date de rentrée, en **sautant** les
+  semaines dont au moins trois jours ouvrés tombent dans des vacances actives. Le solveur ne place
+  rien un jour férié ou en vacances (`solveur.md`).
 - Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` avec une nature,
   interprétées par `apps/api/src/common/availability.ts` (voir `donnees.md`).
 - Un enseignement peut exiger des salles informatiques (champ ajouté par une migration d'octobre) ;

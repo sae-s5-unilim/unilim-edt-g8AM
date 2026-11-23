@@ -172,5 +172,6 @@ class ModeleEdt:
         # chargée (BUT1, semaine 9). Les trois promotions doivent tenir dans le délai d'attente de
         # l'écran (TIMETABLE_GENERATION_TIMEOUT, apps/web/src/constants).
         solver.parameters.max_time_in_seconds = 90.0
+        solver.parameters.random_seed = 42
         status = solver.Solve(self.model)
         return solver, status

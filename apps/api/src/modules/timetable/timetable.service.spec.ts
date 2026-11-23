@@ -115,7 +115,11 @@ describe('TimetableService', () => {
       update: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
     };
-    week: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
+    week: {
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
+      findUnique: ReturnType<typeof vi.fn>;
+    };
+    holiday: { findMany: ReturnType<typeof vi.fn> };
     year: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
     teaching: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
     teacher: { findMany: ReturnType<typeof vi.fn> };
@@ -144,7 +148,11 @@ describe('TimetableService', () => {
           isLocked: false,
         }),
       },
-      week: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 10 }) },
+      week: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 10 }),
+        findUnique: vi.fn().mockResolvedValue({ id: 10, startDate: null, endDate: null }),
+      },
+      holiday: { findMany: vi.fn().mockResolvedValue([]) },
       // Pause déjeuner de l'année : 1 h libre entre 12:00 et 14:00 (#232)
       year: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({
@@ -813,6 +821,35 @@ describe('TimetableService', () => {
       ];
       expect(data).toMatchObject({
         teachers: { create: [{ teacherId: 7 }, { teacherId: 8 }] },
+      });
+    });
+
+    describe('jours fériés et vacances', () => {
+      it('refuse strictement de poser un cours sur un jour férié actif', async () => {
+        prisma.week.findUnique.mockResolvedValue({
+          id: 10,
+          startDate: new Date('2024-11-11T00:00:00.000Z'),
+          endDate: new Date('2024-11-16T00:00:00.000Z'),
+        });
+        prisma.holiday.findMany.mockResolvedValue([
+          {
+            name: 'Armistice 1918',
+            startDate: new Date('2024-11-11T00:00:00.000Z'),
+            endDate: new Date('2024-11-11T00:00:00.000Z'),
+            isActive: true,
+          },
+        ]);
+
+        const reasons = await rejectionReasons(
+          service.create(
+            10,
+            newEntry({ weekday: 'MONDAY', startTime: '09:00', durationMinutes: 60 }),
+          ),
+        );
+
+        expect(reasons).toContain(
+          'Le 2024-11-11 est un jour férié ou chômé (Armistice 1918). Aucun cours ne peut être placé ce jour-là.',
+        );
       });
     });
   });

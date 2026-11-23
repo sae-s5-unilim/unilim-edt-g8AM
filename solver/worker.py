@@ -211,6 +211,15 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
     previous_week_slots = repository.load_previous_week_slots(conn, week_id, promotion_id)
     # Pour respecter l'ordre pédagogique CM avant TD/TP d'une semaine à l'autre
     future_cm_teachings = repository.load_future_cm_teachings(conn, week_id, promotion_id)
+    # Jours fériés ou chômés de la semaine
+    week_holidays = repository.load_week_holidays(conn, week_id)
+    if week_holidays:
+        logger.info(
+            "Demande %s : jours fériés ou chômés pour la semaine %s : %s",
+            generation_id,
+            week_id,
+            week_holidays,
+        )
 
     result = do_generation(
         courses,
@@ -220,6 +229,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         constraints=constraints,
         creneaux_precedents=previous_week_slots,
         cm_futurs=future_cm_teachings,
+        jours_feries=week_holidays,
         pause=repository.load_lunch_break(conn, year_id),
         preferences_enseignants=teacher_preferences,
     )

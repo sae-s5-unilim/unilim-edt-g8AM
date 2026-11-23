@@ -96,6 +96,8 @@ def _departs_possibles(
         samedi = jour == Jour.SAMEDI
         if samedi and options.constraint_saturday:
             continue
+        if id_jour in options.jours_feries:
+            continue
 
         fin_journee = FIN_SAMEDI if samedi else CRANEAUX_COUNT
         for start_idx in range(0, fin_journee - duree_creneaux + 1):

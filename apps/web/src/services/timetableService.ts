@@ -28,12 +28,26 @@ export async function getEdtGroups(yearId: number): Promise<{ data: { years: Edt
   return { data: { years } };
 }
 
-/** Semaines d'une année : `{ id, name, week_number }`. */
-export async function getEdtWeeks(
-  yearId: number,
-): Promise<{ data: { id: number; name: string; week_number: number }[] }> {
+/** Semaines d'une année : `{ id, name, week_number, startDate, endDate }`. */
+export async function getEdtWeeks(yearId: number): Promise<{
+  data: {
+    id: number;
+    name: string;
+    week_number: number;
+    startDate?: string | null;
+    endDate?: string | null;
+  }[];
+}> {
   const weeks = (await api.get<Week[]>(`/years/${yearId}/weeks`)).data;
-  return { data: weeks.map((w) => ({ id: w.id, name: w.name, week_number: w.number })) };
+  return {
+    data: weeks.map((w) => ({
+      id: w.id,
+      name: w.name,
+      week_number: w.number,
+      startDate: w.startDate,
+      endDate: w.endDate,
+    })),
+  };
 }
 
 /**

@@ -10,6 +10,7 @@ Le vocabulaire des modèles reste celui du solveur (Cours, Groupe, Salle...), po
 
 from __future__ import annotations
 
+import datetime
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from psycopg import Connection
@@ -846,4 +847,46 @@ def load_future_cm_teachings(conn: Connection, week_id: int, promotion_id: int) 
         future_cm_teachings = {row["teaching_id"] for row in cur.fetchall()}
 
     return future_cm_teachings - past_cm_teachings
+
+
+def load_week_holidays(conn: Connection, week_id: int) -> Set[int]:
+    """
+    Indices des jours (0=Lundi, 1=Mardi, 2=Mercredi, 3=Jeudi, 4=Vendredi, 5=Samedi)
+    qui tombent sur un jour férié ou une période de vacances active.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT start_date, end_date, year_id FROM weeks WHERE id = %s", (week_id,))
+        week_row = cur.fetchone()
+        if not week_row or not week_row["start_date"]:
+            return set()
+
+        start_date = week_row["start_date"]
+        end_date = week_row["end_date"] or start_date
+        year_id = week_row["year_id"]
+
+        cur.execute(
+            """
+            SELECT start_date, end_date
+              FROM holidays
+             WHERE year_id = %s
+               AND is_active = true
+               AND start_date <= %s
+               AND end_date >= %s
+            """,
+            (year_id, end_date, start_date),
+        )
+        holiday_rows = cur.fetchall()
+
+    if not holiday_rows:
+        return set()
+
+    closed_days: Set[int] = set()
+    for day_idx in range(6):  # 0: Lundi .. 5: Samedi
+        day_date = start_date + datetime.timedelta(days=day_idx)
+        for h in holiday_rows:
+            if h["start_date"] <= day_date <= h["end_date"]:
+                closed_days.add(day_idx)
+                break
+
+    return closed_days
 

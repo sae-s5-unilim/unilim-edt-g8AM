@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-20 (`main` à c0ba378). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à c4499e1). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -223,6 +223,11 @@ les exécute dans un job séparé.
   motif « conflit global » alors que la semaine a de la place. Les trois promotions, traitées l'une
   après l'autre, doivent tenir dans le délai d'attente de l'écran (`TIMETABLE_GENERATION_TIMEOUT`,
   6 min) : l'augmenter oblige à vérifier celui-ci.
+
+- Les **jours fériés et vacances** actifs de l'année (table `holidays`) rendent des jours de la semaine
+  indisponibles : `repository.load_week_holidays` les lit, `Options.jours_feries` les porte et
+  `orchestration/variables.py` n'y crée aucune variable de placement. Sans dates sur la semaine,
+  rien n'est exclu.
 
 ## Suivi
 

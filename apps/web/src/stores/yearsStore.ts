@@ -5,6 +5,8 @@ import { api } from '@/api/client';
 export interface Year {
   id: number;
   name: string;
+  startDate?: string | null;
+  schoolZone?: string | null;
 }
 
 const yearCollator = new Intl.Collator('fr', { numeric: true });

@@ -144,6 +144,16 @@ const routes: RouteRecordRaw[] = [
       roles: ADMIN,
     },
   },
+  {
+    path: '/configurations/jours-feries',
+    component: () => import('@/pages/HolidaysManagementPage.vue'),
+    meta: {
+      title: 'Jours fériés et vacances',
+      description:
+        'Gestion du calendrier scolaire, date de rentrée, jours fériés et vacances universitaires.',
+      roles: ADMIN,
+    },
+  },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
 

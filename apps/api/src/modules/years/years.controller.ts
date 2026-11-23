@@ -36,14 +36,14 @@ export class YearsController {
     return this.years.create(body);
   }
 
-  /** Change la pause déjeuner de l'année, lue par l'API et par le solveur (#232). */
+  /** Modifie une année : nom, date de rentrée, zone scolaire ou pause déjeuner (lue par l'API et le solveur). */
   @Patch('years/:yearId')
   @Roles('ADMIN')
   update(
     @Param('yearId', IdPipe) yearId: number,
     @Body(new ZodValidationPipe(updateYearSchema)) body: UpdateYear,
   ): Promise<Year> {
-    return this.years.updateLunchBreak(yearId, body);
+    return this.years.update(yearId, body);
   }
 
   /**
@@ -56,7 +56,7 @@ export class YearsController {
     @Param('yearId', IdPipe) yearId: number,
     @Body(new ZodValidationPipe(cloneYearSchema)) body: z.output<typeof cloneYearSchema>,
   ): Promise<Year> {
-    return this.years.clone(yearId, body.name);
+    return this.years.clone(yearId, body.name, body.startDate, body.schoolZone);
   }
 
   @Get('years/:yearId/weeks')

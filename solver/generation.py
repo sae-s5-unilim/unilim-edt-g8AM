@@ -56,6 +56,7 @@ def do_generation(
     constraints: Optional[Dict[str, bool]] = None,
     creneaux_precedents: Optional[CreneauxPrecedents] = None,
     cm_futurs: Optional[Set[int]] = None,
+    jours_feries: Optional[Set[int]] = None,
     pause: Tuple[str, str, int] = PAUSE_PAR_DEFAUT,
     preferences_enseignants: Optional[List[PreferenceEnseignant]] = None,
 ) -> Dict[str, Any]:
@@ -66,7 +67,7 @@ def do_generation(
     tic = datetime.datetime.now()
 
     # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
-    options = Options.depuis_demande(constraints)
+    options = Options.depuis_demande(constraints, jours_feries=jours_feries)
     indispos = Indisponibilites(
         indisponibilites_enseignants,
         indisponibilites_salles,
