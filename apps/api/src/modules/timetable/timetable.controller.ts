@@ -20,10 +20,8 @@ import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { TimetableService } from './timetable.service';
 
 /**
- * Emploi du temps : les cours placés dans une semaine.
- *
- * Référence : legacy/app/Http/Controllers/Api/TimetableController.php (events, storeOne,
- * updatePlacement). La génération est portée par le module « generations » et le worker solver/.
+ * Emploi du temps : les cours placés dans une semaine. La génération est portée par le module
+ * « generations » et le worker solver/.
  */
 @Controller()
 export class TimetableController {

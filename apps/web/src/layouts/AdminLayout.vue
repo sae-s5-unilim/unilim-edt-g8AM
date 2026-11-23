@@ -202,7 +202,7 @@ async function saveApogeeCodes() {
               @next="handleNextYear"
             />
             <button
-              v-if="!isReaderOrExtended && !isConfigurationsRoute"
+              v-if="!isReaderOrExtended"
               type="button"
               class="btn btn-icon"
               aria-label="Ajouter une année"

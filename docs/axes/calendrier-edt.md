@@ -128,7 +128,9 @@
   multiple de 30 supérieur, utilisée dans `findViolations` et dans les autres cours de la semaine
   côté `timetable.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
   le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
-  durée normale et le texte de l'heure de fin exacte du tiers temps. **Le calendrier prévisionnel**
+  durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
+  résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
+  dans les deux vues). **Le calendrier prévisionnel**
   (`checkAvailability`, `calendar.service.ts`) n'est pas concerné : il reste un avertissement, pas un
   refus, comme pour le reste de ses règles.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :

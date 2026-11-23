@@ -3,10 +3,6 @@
 Calendrier prévisionnel et génération des emplois du temps du département Informatique de
 l'IUT du Limousin. Projet repris et réécrit par le groupe G8 (SAE S5A.01).
 
-> **Pivot en cours.** L'application est en cours de réécriture sur une nouvelle stack.
-> L'ancienne application Laravel reste disponible dans [`legacy/`](legacy/README.md) jusqu'à
-> ce que la nouvelle version couvre toutes ses fonctionnalités.
-
 ## Stack
 
 | Partie          | Technologie                             | Dossier           |

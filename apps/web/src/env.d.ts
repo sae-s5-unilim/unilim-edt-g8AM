@@ -3,7 +3,6 @@
 interface ImportMetaEnv {
   readonly VITE_BLAGUE_NYAN?: string;
   readonly VITE_BLAGUE_NYAN_VOLUME?: string;
-  readonly VITE_BLAGUE_NYAN_LOCAL?: string;
 }
 
 declare module '*.vue' {
