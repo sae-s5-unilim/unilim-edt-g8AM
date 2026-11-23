@@ -615,28 +615,60 @@ export class TimetableService {
   /**
    * Nombre de cours en attente (sans jour ni heure) d'une semaine, par public.
    *
-   * Chaque cours est compté sur son seul public : un cours de groupe ne compte ni pour sa
-   * promotion ni pour ses sous-groupes, sinon un même cours apparaîtrait plusieurs fois.
+   * Chaque public compte ce que la zone d'attente affiche quand on le choisit (mêmes règles que
+   * `audienceFilter`) : une promotion, tous ses cours ; un groupe, les siens et ceux de sa
+   * promotion ; un sous-groupe, les siens, ceux de son groupe et ceux de sa promotion. Un même
+   * cours compte donc pour plusieurs publics, et les nombres ne s'additionnent pas.
    */
   async waitingCounts(weekId: number): Promise<WaitingCounts> {
-    await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
-
-    const rows = await this.prisma.timetableEntry.groupBy({
-      by: ['promotionId', 'groupId', 'subgroupId'],
-      // Une référence reportée ne compte plus : seule sa copie est à placer
-      where: { weekId, weekday: null, postponedToId: null },
-      _count: { _all: true },
+    const week = await this.prisma.week.findUniqueOrThrow({
+      where: { id: weekId },
+      select: { yearId: true },
     });
 
-    const counts: WaitingCounts = { promotions: {}, groups: {}, subgroups: {} };
+    const [rows, groups] = await Promise.all([
+      this.prisma.timetableEntry.groupBy({
+        by: ['promotionId', 'groupId', 'subgroupId'],
+        // Une référence reportée ne compte plus : seule sa copie est à placer
+        where: { weekId, weekday: null, postponedToId: null },
+        _count: { _all: true },
+      }),
+      this.prisma.group.findMany({
+        where: { promotion: { yearId: week.yearId } },
+        select: { id: true, promotionId: true, subgroups: { select: { id: true } } },
+      }),
+    ]);
+
+    // Cours de toute la promotion, d'un groupe (hors sous-groupes) et d'un sous-groupe
+    const byPromotion = new Map<number, number>();
+    const promotionWide = new Map<number, number>();
+    const byGroup = new Map<number, number>();
+    const groupOnly = new Map<number, number>();
+    const bySubgroup = new Map<number, number>();
+    const add = (map: Map<number, number>, id: number, count: number) =>
+      map.set(id, (map.get(id) ?? 0) + count);
     for (const row of rows) {
       const count = row._count._all;
-      if (row.subgroupId !== null) {
-        counts.subgroups[row.subgroupId] = (counts.subgroups[row.subgroupId] ?? 0) + count;
-      } else if (row.groupId !== null) {
-        counts.groups[row.groupId] = (counts.groups[row.groupId] ?? 0) + count;
-      } else {
-        counts.promotions[row.promotionId] = (counts.promotions[row.promotionId] ?? 0) + count;
+      add(byPromotion, row.promotionId, count);
+      if (row.groupId !== null) add(byGroup, row.groupId, count);
+      if (row.subgroupId !== null) add(bySubgroup, row.subgroupId, count);
+      if (row.groupId !== null && row.subgroupId === null) add(groupOnly, row.groupId, count);
+      if (row.groupId === null && row.subgroupId === null) {
+        add(promotionWide, row.promotionId, count);
+      }
+    }
+
+    const counts: WaitingCounts = { promotions: {}, groups: {}, subgroups: {} };
+    const put = (target: Record<string, number>, id: number, count: number) => {
+      if (count > 0) target[id] = count;
+    };
+    for (const [promotionId, count] of byPromotion) put(counts.promotions, promotionId, count);
+    for (const group of groups) {
+      const promotion = promotionWide.get(group.promotionId) ?? 0;
+      put(counts.groups, group.id, (byGroup.get(group.id) ?? 0) + promotion);
+      const parent = groupOnly.get(group.id) ?? 0;
+      for (const subgroup of group.subgroups) {
+        put(counts.subgroups, subgroup.id, (bySubgroup.get(subgroup.id) ?? 0) + parent + promotion);
       }
     }
     return counts;

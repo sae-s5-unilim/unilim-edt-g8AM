@@ -960,7 +960,7 @@ describe('Cours en attente', () => {
         .expect(200),
     );
 
-  it('compte chaque cours en attente sur son seul public', async () => {
+  it('compte pour chaque public les cours que sa zone d’attente affiche', async () => {
     const before = await counts();
     const created = [
       await create({ courseType: 'CM' }),
@@ -976,10 +976,12 @@ describe('Cours en attente', () => {
     const after = await counts();
     const gained = (kind: keyof WaitingCounts, id: number) =>
       (after[kind][id] ?? 0) - (before[kind][id] ?? 0);
-    expect(gained('promotions', promotionId)).toBe(1);
-    expect(gained('groups', groupAId)).toBe(3);
-    expect(gained('subgroups', subgroupId)).toBe(1);
-    expect(gained('groups', groupBId)).toBe(0);
+    // La promotion voit ses 5 cours en attente ; le groupe A, ses 3 et le CM ; son sous-groupe,
+    // son TP, les 3 du groupe A et le CM ; le groupe B, le CM seulement.
+    expect(gained('promotions', promotionId)).toBe(5);
+    expect(gained('groups', groupAId)).toBe(4);
+    expect(gained('subgroups', subgroupId)).toBe(5);
+    expect(gained('groups', groupBId)).toBe(1);
 
     for (const entry of created) {
       await request(asAdmin.getHttpServer())

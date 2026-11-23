@@ -115,9 +115,10 @@ autre règle enfreinte répond 400, même avec `force`. `placement-options` marq
 `forceable`.
 
 Un cours en attente (sans jour ni heure) que la génération n'a pas pu placer porte le motif du
-refus (`unplacedReason`), effacé dès qu'il est posé. `waiting-counts` compte chaque cours en
-attente sur son seul public : un cours de groupe ne compte ni pour sa promotion, ni pour ses
-sous-groupes.
+refus (`unplacedReason`), effacé dès qu'il est posé. `waiting-counts` donne, pour chaque public,
+le nombre de cours que la zone d'attente affiche quand on le choisit : une promotion compte tous
+ses cours, un groupe les siens et ceux de sa promotion, un sous-groupe les siens, ceux de son
+groupe et ceux de sa promotion.
 
 ## Axe « Solveur »
 

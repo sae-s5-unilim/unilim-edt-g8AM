@@ -246,8 +246,10 @@ export type PlacementOptionsResponse = z.infer<typeof placementOptionsResponseSc
 
 /**
  * `GET /api/weeks/:weekId/waiting-counts` : nombre de cours en attente (sans jour ni heure)
- * d'une semaine, par public. Chaque cours est compté une seule fois, sur son propre public :
- * un cours de groupe ne compte ni pour sa promotion, ni pour ses sous-groupes.
+ * d'une semaine, par public. Chaque public compte ce que la zone d'attente affiche quand on le
+ * choisit : une promotion, tous ses cours ; un groupe, les siens et ceux de sa promotion ; un
+ * sous-groupe, les siens, ceux de son groupe et ceux de sa promotion. Les nombres ne
+ * s'additionnent donc pas.
  * Clés : identifiant du public ; un public absent n'a aucun cours en attente.
  */
 export interface WaitingCounts {
