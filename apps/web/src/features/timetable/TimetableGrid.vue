@@ -74,6 +74,7 @@ const openEditPopup = (event: EdtEvent) => {
     isEvaluation: Boolean(event.is_evaluation),
     isAutonomous: Boolean(event.is_autonomous),
     isLocked: Boolean(event.is_locked),
+    isPostponedCopy: event.postponement?.role === 'COPY',
     teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
     teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
     assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),

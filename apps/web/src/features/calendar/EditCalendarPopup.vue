@@ -61,6 +61,9 @@ const promotionService = usePromotionService();
 const audienceOptions = ref<AudienceOption[]>([]);
 const audience = ref<string>(PROMOTION_AUDIENCE);
 const initialAudience = ref<string>(PROMOTION_AUDIENCE);
+/** Une copie reportée garde public, enseignants, durée et nature de l'original. */
+const isPostponedCopy = computed(() => Boolean(popupData.value?.slot?.isPostponedCopy));
+
 const canChangeAudience = computed(
   () => !isPrevisional.value && Boolean(popupData.value?.slot?.timetableId),
 );
@@ -769,6 +772,9 @@ const slotTypeLabel = computed(() => {
       </div>
 
       <form v-if="popupData" :id="formId" class="space-y-4" novalidate @submit.prevent="updateSlot">
+        <p v-if="isPostponedCopy" class="text-xs text-violet-800 bg-violet-50 rounded px-2 py-1">
+          Cours reporté : seuls son placement et ses salles peuvent être modifiés.
+        </p>
         <div>
           <span class="text-sm text-gray-500">Type</span>
           <p class="text-base font-semibold text-gray-700">{{ slotTypeLabel }}</p>
@@ -776,7 +782,9 @@ const slotTypeLabel = computed(() => {
         <!-- Public du cours : seulement pour un cours placé de l'emploi du temps -->
         <div v-if="canChangeAudience && audienceOptions.length > 1">
           <label class="block text-sm font-medium text-gray-700 mb-1">Public</label>
-          <AudienceSelect v-model="audience" :options="audienceOptions" />
+          <fieldset :disabled="isPostponedCopy" class="contents">
+            <AudienceSelect v-model="audience" :options="audienceOptions" />
+          </fieldset>
         </div>
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -793,6 +801,7 @@ const slotTypeLabel = computed(() => {
                 ? 'Aucun professeur sélectionné (cours en autonomie).'
                 : 'Aucun professeur sélectionné.'
             "
+            :disabled="isPostponedCopy"
             @remove="removeTeacher"
           />
 
@@ -802,7 +811,7 @@ const slotTypeLabel = computed(() => {
               aria-label="Ajouter un professeur"
               name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
-              :disabled="teachersLoading || isAutonomous"
+              :disabled="teachersLoading || isAutonomous || isPostponedCopy"
               @change="handleAddTeacher"
             >
               <option value="" disabled>
@@ -924,6 +933,7 @@ const slotTypeLabel = computed(() => {
             name="duration"
             :aria-invalid="timeError ? 'true' : undefined"
             :aria-describedby="timeError ? `${hoursId}-erreur` : undefined"
+            :disabled="isPostponedCopy"
             min="0.5"
             :max="MAX_SLOT_HOURS"
             step="0.5"
@@ -946,6 +956,7 @@ const slotTypeLabel = computed(() => {
             v-model="isEvaluation"
             type="checkbox"
             name="is_evaluation"
+            :disabled="isPostponedCopy"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50"
           />
           <label for="isEvaluation" class="text-sm font-medium text-gray-700 select-none"
@@ -959,7 +970,7 @@ const slotTypeLabel = computed(() => {
             v-model="isAutonomous"
             type="checkbox"
             name="is_autonomous"
-            :disabled="isEvaluation"
+            :disabled="isEvaluation || isPostponedCopy"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <label
@@ -1000,11 +1011,21 @@ const slotTypeLabel = computed(() => {
             v-if="isPlaced"
             type="button"
             class="btn flex-1 border-amber-500 bg-amber-100 hover:bg-amber-200"
+            :disabled="isPostponedCopy"
+            :title="
+              isPostponedCopy ? 'Un cours reporté ne peut pas être remis en attente' : undefined
+            "
             @click="moveToWaitingZone"
           >
             Mettre en attente
           </button>
-          <button type="button" class="btn btn-edit flex-1" @click="duplicateSlot">
+          <button
+            type="button"
+            class="btn btn-edit flex-1"
+            :disabled="isPostponedCopy"
+            :title="isPostponedCopy ? 'Un cours reporté ne peut pas être dupliqué' : undefined"
+            @click="duplicateSlot"
+          >
             Dupliquer
           </button>
         </div>

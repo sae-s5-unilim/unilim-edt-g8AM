@@ -3,11 +3,12 @@ import Icon from '@/ui/Icon.vue';
 
 /**
  * Pastilles des enseignants ou des salles choisis pour un cours, chacune avec sa croix « Retirer »
- * (maquette). Sans élément, la phrase `emptyText` les remplace.
+ * (maquette). Sans élément, la phrase `emptyText` les remplace. `disabled` masque les croix.
  */
 defineProps<{
   items: { id: Id; name: string }[];
   emptyText: string;
+  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{ remove: [id: Id] }>();
@@ -22,6 +23,7 @@ const emit = defineEmits<{ remove: [id: Id] }>();
     >
       {{ item.name }}
       <button
+        v-if="!disabled"
         type="button"
         class="flex h-6 w-6 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
         :aria-label="`Retirer ${item.name}`"

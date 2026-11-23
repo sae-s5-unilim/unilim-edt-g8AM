@@ -3,11 +3,13 @@ import {
   createTimetableEntrySchema,
   listTimetableEntriesQuerySchema,
   placementOptionsQuerySchema,
+  postponeTimetableEntrySchema,
   updateTimetableEntrySchema,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
   type PlacementOptionsQuery,
   type PlacementOptionsResponse,
+  type PostponeTimetableEntry,
   type TimetableEntry,
   type UpdateTimetableEntry,
   type WaitingCounts,
@@ -66,6 +68,16 @@ export class TimetableController {
   @Roles('ADMIN')
   duplicate(@Param('id', IdPipe) id: number): Promise<TimetableEntry> {
     return this.timetable.duplicate(id);
+  }
+
+  /** Reporte un cours en attente à une autre semaine : copie en attente, original gelé. */
+  @Post('/timetable-entries/:id/postpone')
+  @Roles('ADMIN')
+  postpone(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(postponeTimetableEntrySchema)) body: PostponeTimetableEntry,
+  ): Promise<TimetableEntry> {
+    return this.timetable.postpone(id, body.weekId);
   }
 
   @Delete('timetable-entries/:id')
