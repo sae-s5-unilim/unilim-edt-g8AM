@@ -5,8 +5,6 @@ defineProps<{
   detail?: string;
   selected?: boolean;
 }>();
-
-defineEmits(['dragstart']);
 </script>
 
 <template>
@@ -19,8 +17,6 @@ defineEmits(['dragstart']);
         ? 'bg-brand-tint border-brand-ink font-semibold'
         : 'bg-white border-slate-200 hover:bg-slate-50',
     ]"
-    draggable="true"
-    @dragstart="$emit('dragstart', $event)"
   >
     <p>{{ name }}</p>
     <p v-if="detail" class="mt-0.5 text-[13px] font-normal text-ink-muted">{{ detail }}</p>

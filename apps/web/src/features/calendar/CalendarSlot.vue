@@ -25,6 +25,41 @@ const openEditPopup = () => {
   });
 };
 
+// Glisser le créneau sur une autre case du même type en crée une copie (la case la reçoit).
+const handleDragStart = (event: DragEvent) => {
+  if (props.readonly || !props.contentType) {
+    event.preventDefault();
+    return;
+  }
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy';
+    event.dataTransfer.setData('text/plain', teacherCodeDisplay.value);
+  }
+  // Changer l'affichage pendant `dragstart` fait annuler le glisser par Chrome : on attend la fin
+  // de l'événement.
+  const dragged = { type: props.contentType, content: props.content };
+  setTimeout(() => calendarStore.startSlotDrag(dragged), 0);
+};
+
+const handleDragEnd = () => {
+  calendarStore.endSlotDrag();
+};
+
+const handleContextMenu = (event: MouseEvent) => {
+  if (props.readonly || !props.contentType) {
+    return;
+  }
+  event.preventDefault();
+  calendarStore.showContextMenu({
+    x: event.clientX,
+    y: event.clientY,
+    type: props.contentType,
+    groupData: props.groupData,
+    weekData: props.weekData,
+    slot: props.content,
+  });
+};
+
 const teacherCodeDisplay = computed(() => {
   if (props.content.isAutonomous) {
     return '/';
@@ -39,8 +74,10 @@ const teacherCodeDisplay = computed(() => {
 
 <template>
   <div
+    :draggable="!readonly && contentType !== null"
+    :title="readonly ? undefined : 'Glisser sur une autre case pour copier. Clic droit : menu.'"
     :class="[
-      'relative h-full px-2 flex items-center justify-center border-r-2 border-r-gray-200 cursor-pointer transition-colors duration-150 group',
+      'calendar-slot relative h-full px-2 flex items-center justify-center border-r-2 border-r-gray-200 cursor-pointer transition-colors duration-150 group',
       {
         'bg-yellow-200 hover:bg-yellow-300': contentType === SlotType.CM,
         'bg-red-200 hover:bg-red-300': contentType === SlotType.TD,
@@ -50,6 +87,9 @@ const teacherCodeDisplay = computed(() => {
     ]"
     style="width: 96px"
     @dblclick.stop="openEditPopup"
+    @dragstart="handleDragStart"
+    @dragend="handleDragEnd"
+    @contextmenu="handleContextMenu"
   >
     <p class="text-gray-600 text-ellipsis overflow-hidden text-nowrap text-sm font-semibold">
       {{ teacherCodeDisplay }} - {{ content.hours }}h

@@ -9,7 +9,7 @@ import { addPendingId } from '@/features/calendar/pendingSelection';
 import { hoursError } from '@/features/calendar/durationError';
 import { useTeacherService } from '@/services/teacherService';
 import { Teaching } from '@/types/models/teachings';
-import { SlotType } from '@/types/models/calendars';
+import { buildSlotPayload } from '@/features/calendar/slotPayload';
 
 const calendarStore = useCalendarStore();
 const showPopup = computed(() => calendarStore.showingAddCalendarPopup);
@@ -36,6 +36,7 @@ const initialState = {
 
 const replacementProfessor = ref(initialState.replacementProfessor);
 const slotDuration = ref(initialState.hours);
+const initialHours = ref(initialState.hours);
 const evaluation = ref(initialState.evaluation);
 const autonomous = ref(initialState.autonomous);
 const replaced = ref(initialState.replaced);
@@ -164,12 +165,14 @@ const syncTeacherSelection = (ids: number[]) => {
   initialTeacherIds.value = [...ids];
 };
 
-// Mettre à jour les données quand un enseignant est déposé
+// Reprend l'enseignant et les heures déjà choisis avant l'ouverture de la fenêtre.
 watch(
   popupData,
   (newData) => {
     const ids = newData?.teacherIds ?? [];
     syncTeacherSelection(ids);
+    slotDuration.value = newData?.hours ?? initialState.hours;
+    initialHours.value = slotDuration.value;
   },
   { immediate: true },
 );
@@ -202,10 +205,6 @@ const selectedTeachersDetails = computed(() => {
     if (option) {
       return option;
     }
-    const fallbackName = JSON.parse(localStorage.getItem('lastTeacherDrag') || '{}');
-    if (fallbackName?.id === id) {
-      return { id, name: fallbackName.name ?? `Prof ${id}` };
-    }
     return { id, name: `Prof ${id}` };
   });
 });
@@ -226,7 +225,7 @@ const removeTeacher = (teacherId: number) => {
 const hasChanges = computed(() => {
   return (
     replacementProfessor.value !== initialState.replacementProfessor ||
-    slotDuration.value !== initialState.hours ||
+    slotDuration.value !== initialHours.value ||
     evaluation.value !== initialState.evaluation ||
     replaced.value !== initialState.replaced ||
     neutralized.value !== initialState.neutralized ||
@@ -258,7 +257,7 @@ const modifyCalendar = async () => {
   try {
     timeError.value = hoursError(slotDuration.value);
     if (timeError.value) return;
-    const parsedDuration = parseFloat(slotDuration.value) * 60;
+    const parsedHours = parseFloat(slotDuration.value);
 
     if (!autonomous.value && !selectedTeacherIds.value.length) {
       console.error('Aucun enseignant sélectionné pour le créneau.');
@@ -266,22 +265,18 @@ const modifyCalendar = async () => {
       return;
     }
 
-    const content = {
+    const content = buildSlotPayload({
       weekId: popupData.value.weekData.id,
       teachingId: props.teaching.id,
-      courseType: popupData.value.type,
-      durationMinutes: parsedDuration,
-      promotionId:
-        popupData.value.type == SlotType.CM ? popupData.value.groupData.promotionId : null,
-      groupId: popupData.value.type == SlotType.TD ? popupData.value.groupData.id : null,
-      subgroupId: popupData.value.type == SlotType.TP ? popupData.value.groupData.id : null,
+      type: popupData.value.type,
+      groupData: popupData.value.groupData,
+      hours: parsedHours,
       teacherIds: selectedTeacherIds.value,
-      substituteTeacherId: null, // TODO
       isNeutralized: neutralized.value,
       isEvaluation: evaluation.value,
       isAutonomous: autonomous.value,
       isReplaced: replaced.value,
-    };
+    });
 
     await api.post(`/slots`, content);
 
@@ -348,7 +343,7 @@ const modifyCalendar = async () => {
             {{
               autonomous
                 ? "Ce cours est en autonomie : aucun enseignant n'est assigné."
-                : 'Glissez-déposez un enseignant ou utilisez la liste ci-dessus pour en ajouter un second.'
+                : 'Utilisez la liste ci-dessus pour ajouter un second enseignant.'
             }}
           </p>
           <p v-if="teachersError" class="text-xs text-rose-600">{{ teachersError }}</p>
