@@ -11,6 +11,7 @@ import { Period } from '@/types/models/periods';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import { usePeriodService } from '@/services/periodsService';
 import { teachingListDetail } from '@/features/teachings/teachingListDetail';
+import { sortTeachings } from '@/features/teachings/sortTeachings';
 
 const labelsStore = useLabelsStore();
 
@@ -53,7 +54,7 @@ const fetchTeachings = () => {
   }
   teachingService
     .getTeachings(props.yearId, periods.value)
-    .then((response) => (teachings.value = response))
+    .then((response) => (teachings.value = sortTeachings(response)))
     .catch((error) => (errorMessage.value = error));
 };
 
