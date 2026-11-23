@@ -21,7 +21,9 @@ enseignements, libellés, couleurs des types de cours.
   (`/teachings/:id/rooms`, `/teachings/:id/teachers`, `/teachers/:id/teachings`).
 - Volumes horaires d'un enseignement : `{ initial, continued }`, en heures.
 - Supprimer un élément utilisé est **refusé (409)** ; les éléments rattachés partent en cascade.
-- `POST /years/:yearId/clone` copie tout sauf les cours placés.
+- `POST /years/:yearId/clone` copie tout sauf les cours placés, pause déjeuner comprise.
+- Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
+  `PATCH /years/:yearId` : voir `calendrier-edt.md`.
 - Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` avec une nature,
   interprétées par `apps/api/src/common/availability.ts` (voir `donnees.md`).
 - Un enseignement peut exiger des salles informatiques (champ ajouté par une migration d'octobre) ;

@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch } from 'vue';
-import { dureeReservee, dureeTiersTemps, type PlacementOptionsResponse } from '@unilim-edt/shared';
+import {
+  SATURDAY_CLOSING_TIME,
+  dureeReservee,
+  dureeTiersTemps,
+  timeOfDayToMinutes,
+  type PlacementOptionsResponse,
+} from '@unilim-edt/shared';
 import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
@@ -20,6 +26,8 @@ const DAYS: string[] = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Same
 const START_HOUR = 8;
 const END_HOUR = 20;
 const SLOT_MINUTES = 30;
+/** Fermeture du samedi (13:00), commune avec l'API et le solveur. */
+const SATURDAY_CLOSING_MINUTES = timeOfDayToMinutes(SATURDAY_CLOSING_TIME);
 
 interface SlotType {
   id: number;
@@ -405,7 +413,7 @@ const isBlockedSlot = (day: string, time: string): boolean => {
   const timeInMinutes = hours * 60 + minutes;
 
   if (day === 'Samedi') {
-    return timeInMinutes >= 12 * 60;
+    return timeInMinutes >= SATURDAY_CLOSING_MINUTES;
   } else {
     return timeInMinutes >= 19 * 60 + 30;
   }
@@ -949,8 +957,8 @@ const hasEvents = computed(() => props.events.length > 0);
                 class="horizontal-blocked-zone"
                 :class="{ 'is-exporting': isExporting }"
                 :style="{
-                  left: `${((12 * 60 - startMinutes) / SLOT_MINUTES) * slotWidth}px`,
-                  width: `${((endMinutes - 12 * 60) / SLOT_MINUTES) * slotWidth}px`,
+                  left: `${((SATURDAY_CLOSING_MINUTES - startMinutes) / SLOT_MINUTES) * slotWidth}px`,
+                  width: `${((endMinutes - SATURDAY_CLOSING_MINUTES) / SLOT_MINUTES) * slotWidth}px`,
                 }"
               />
               <div

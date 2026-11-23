@@ -9,13 +9,22 @@ fichier ne fait que les appeler dans l'ordre. Les noms réexportés ici restent 
 from __future__ import annotations
 
 import datetime
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from models.cours import Cours
 from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, PreferenceEnseignant
 from models.salle import Salle
 from orchestration.contraintes import ajouter_contraintes
-from orchestration.grille import CRANEAUX_COUNT, HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, jours, normalize_time
+from orchestration.grille import (
+    CRANEAUX_COUNT,
+    HORAIRE_TO_INDEX,
+    PAUSE_PAR_DEFAUT,
+    creneaux,
+    duree_en_creneaux,
+    indices_pause,
+    jours,
+    normalize_time,
+)
 from orchestration.indisponibilites import Indisponibilites
 from orchestration.indisponibilites import build_unavailability_map as _build_unavailability_map
 from orchestration.modele import ModeleEdt
@@ -47,8 +56,13 @@ def do_generation(
     constraints: Optional[Dict[str, bool]] = None,
     creneaux_precedents: Optional[CreneauxPrecedents] = None,
     cm_futurs: Optional[Set[int]] = None,
+    pause: Tuple[str, str, int] = PAUSE_PAR_DEFAUT,
     preferences_enseignants: Optional[List[PreferenceEnseignant]] = None,
 ) -> Dict[str, Any]:
+    """
+    `pause` : pause déjeuner de l'année, du lundi au vendredi (#232) : fenêtre et durée à garder
+    libre d'affilée, ex. (« 12:00 », « 14:00 », 60).
+    """
     tic = datetime.datetime.now()
 
     # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
@@ -59,7 +73,8 @@ def do_generation(
         options,
         preferences_enseignants or (),
     )
-    modele = ModeleEdt(cours)
+    debut_pause, fin_pause, minutes_pause = pause
+    modele = ModeleEdt(cours, indices_pause(debut_pause, fin_pause), duree_en_creneaux(minutes_pause / 60))
 
     creer_variables(modele, salles, indispos, options)
     ajouter_penalites_trous(modele, options)
