@@ -220,6 +220,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         constraints=constraints,
         creneaux_precedents=previous_week_slots,
         cm_futurs=future_cm_teachings,
+        pause=repository.load_lunch_break(conn, year_id),
         preferences_enseignants=teacher_preferences,
     )
     events = result.get("events", [])
