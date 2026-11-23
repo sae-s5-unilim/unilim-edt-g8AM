@@ -1,5 +1,6 @@
 {
   "name": "unilim-edt",
+  "version": "1.0.0",
   "private": true,
   "description": "Calendrier prévisionnel et génération des emplois du temps — IUT du Limousin",
   "packageManager": "pnpm@11.25.0",
