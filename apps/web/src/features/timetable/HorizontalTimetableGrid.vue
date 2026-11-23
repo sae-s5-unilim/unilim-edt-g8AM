@@ -14,10 +14,11 @@ import type { EdtEvent } from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
-import { displaySizes } from './displaySizes';
+import { dayRowHeight, displaySizes } from './displaySizes';
 import { roomParts, type RoomPart } from './roomParts';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
+import { themeColors } from '@/css/theme';
 import type { CalendarContent } from '@/types/models/calendars';
 
 const DAYS: string[] = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
@@ -817,7 +818,7 @@ function computeEventStyle(
   }
   let background = typeColors.value[type] ?? '#E5E7EB';
   if (event.is_evaluation) {
-    background = '#FF10F0'; // Fluo Pink for evaluations
+    background = themeColors.course.evaluation;
   }
 
   // La place du cours dans la ligne, puis celle de sa partie quand il occupe plusieurs salles
@@ -903,7 +904,9 @@ const hasEvents = computed(() => props.events.length > 0);
       v-if="hasEvents"
       class="horizontal-timetable-wrapper"
       :class="{ 'is-exporting': isExporting, 'is-compact': isCompactView }"
-      :style="{ '--day-row-min-height': `${sizes.dayRowMinHeight}px` }"
+      :style="{
+        '--day-row-min-height': `${dayRowHeight(sizes, leafGroupRows.length)}px`,
+      }"
     >
       <div class="horizontal-grid">
         <div class="horizontal-header">
@@ -1020,11 +1023,13 @@ const hasEvents = computed(() => props.events.length > 0);
               >
                 <button
                   v-if="isEditMode"
-                  class="absolute top-1 right-1 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                  type="button"
+                  class="absolute top-0.5 right-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-white/80 text-slate-700 opacity-0 transition-opacity hover:bg-white group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 [@media(hover:none)]:opacity-100"
+                  aria-label="Modifier le créneau"
                   title="Modifier le créneau"
                   @click.stop="openEditPopup(item.event)"
                 >
-                  <Pencil :size="12" class="text-gray-700" />
+                  <Pencil :size="14" />
                 </button>
                 <!-- Fin de la durée normale : le bloc continue pour le tiers temps -->
                 <div
@@ -1229,7 +1234,7 @@ const hasEvents = computed(() => props.events.length > 0);
 }
 
 .horizontal-row__promo-label {
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   font-weight: 500;
   color: #475569;
   text-transform: uppercase;
@@ -1254,7 +1259,7 @@ const hasEvents = computed(() => props.events.length > 0);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: #0f172a;
   border-bottom: 1px solid #e5e7eb;
@@ -1265,12 +1270,12 @@ const hasEvents = computed(() => props.events.length > 0);
 /* Vue compacte : la hauteur d'un jour dépend de la liste des groupes, on la resserre aussi. */
 .horizontal-timetable-wrapper.is-compact .horizontal-row__group-item {
   padding: 0 0.25rem;
-  font-size: 0.64rem;
+  font-size: 0.6875rem;
   line-height: 1.1;
 }
 
 .horizontal-timetable-wrapper.is-compact .horizontal-event__summary {
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
   line-height: 1.1;
 }
 
@@ -1334,9 +1339,9 @@ const hasEvents = computed(() => props.events.length > 0);
   flex-direction: column;
   justify-content: center;
   padding: 1px 3px;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   line-height: 1.2;
-  color: #1f2937;
+  color: #0f172a;
   z-index: 10;
   white-space: normal;
 }
@@ -1357,7 +1362,7 @@ const hasEvents = computed(() => props.events.length > 0);
 
 .horizontal-event__summary {
   font-weight: 600;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: #0f172a;
   word-break: break-word;
   line-height: 1.3;
@@ -1388,7 +1393,7 @@ const hasEvents = computed(() => props.events.length > 0);
 }
 
 .horizontal-event--compact .horizontal-event__summary {
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   flex-shrink: 0;
 }
 

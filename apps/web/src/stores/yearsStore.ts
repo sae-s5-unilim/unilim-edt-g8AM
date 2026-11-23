@@ -7,6 +7,20 @@ export interface Year {
   name: string;
 }
 
+const yearCollator = new Intl.Collator('fr', { numeric: true });
+
+/**
+ * Position de l'année la plus récente : celle dont le nom vient en dernier (« 2025-2026 » après
+ * « 2024-2025 »), quel que soit l'ordre de création. -1 sans année.
+ */
+export function latestYearIndex(years: ReadonlyArray<Pick<Year, 'name'>>): number {
+  return years.reduce(
+    (best, year, index) =>
+      best === -1 || yearCollator.compare(year.name, years[best].name) > 0 ? index : best,
+    -1,
+  );
+}
+
 export const useYearsStore = defineStore('years', () => {
   const years = ref<Year[]>([]);
   const selectedYearIndex = ref(0);
@@ -47,9 +61,13 @@ export const useYearsStore = defineStore('years', () => {
       const response = await api.get<Year[]>('/years', {
         cache: force ? { forceRefresh: true } : undefined,
       });
+      const firstLoad = !isLoaded.value;
       years.value = response.data;
       isLoaded.value = true;
-      if (selectedYearIndex.value >= years.value.length) {
+      // Au premier chargement, toutes les pages partent de l'année la plus récente.
+      if (firstLoad) {
+        selectedYearIndex.value = Math.max(0, latestYearIndex(years.value));
+      } else if (selectedYearIndex.value >= years.value.length) {
         selectedYearIndex.value = Math.max(0, years.value.length - 1);
       }
     } catch (error) {

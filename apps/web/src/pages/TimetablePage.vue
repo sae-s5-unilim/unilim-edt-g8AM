@@ -44,6 +44,8 @@ import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import { useAuthStore } from '@/stores/authStore';
 import { useDragAutoScroll } from '@/composables/useDragAutoScroll';
+import { buildPromoValue } from '@/features/timetable/selectedGroupDisplay';
+import { latestYearIndex } from '@/stores/yearsStore';
 
 // La page défile quand on glisse un cours près du haut ou du bas de la fenêtre.
 useDragAutoScroll();
@@ -564,11 +566,13 @@ onMounted(async () => {
     schoolYears.value = Array.isArray(yearsResponse.data) ? yearsResponse.data : [];
 
     if (schoolYears.value.length > 0) {
-      const firstYearId = schoolYears.value[0].id;
+      // L'EDT s'ouvre sur l'année la plus récente, comme les autres pages.
+      selectedSchoolYearIndex.value = Math.max(0, latestYearIndex(schoolYears.value));
+      const yearId = schoolYears.value[selectedSchoolYearIndex.value].id;
       const [groupsResponse, weeksResponse] = await Promise.all([
-        getEdtGroups(firstYearId),
-        getEdtWeeks(firstYearId),
-        checkCurrentTeacher(firstYearId),
+        getEdtGroups(yearId),
+        getEdtWeeks(yearId),
+        checkCurrentTeacher(yearId),
       ]);
 
       if (groupsResponse.data?.years) {
@@ -797,16 +801,10 @@ watch(
 watch(
   yearGroups,
   (groups) => {
+    // Sans choix, l'EDT s'ouvre sur la première promotion entière (et non sur son premier groupe).
     if (!selectedGroup.value && groups.length > 0) {
-      const firstYear = groups.find((year) => year.groups.length > 0);
-      if (firstYear?.groups[0]) {
-        const firstItem = firstYear.groups[0];
-        if (firstItem.type === 'group') {
-          selectedGroup.value = `GROUP::${firstItem.id}`;
-        } else if (firstItem.type === 'subgroup') {
-          selectedGroup.value = `SUBGROUP::${firstItem.id}`;
-        }
-      }
+      const firstYear = groups.find((year) => year.groups.length > 0) ?? groups[0];
+      selectedGroup.value = buildPromoValue(firstYear.label);
     }
   },
   { immediate: true },
@@ -2056,7 +2054,7 @@ async function followGeneration(
                 <h4 class="text-xs font-semibold tracking-wider text-slate-600 uppercase">
                   Score par préférence
                 </h4>
-                <span class="text-[11px] text-slate-400">Score de 0 = 100% satisfaite</span>
+                <span class="text-xs text-ink-muted">Score de 0 = 100% satisfaite</span>
               </div>
 
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -2071,13 +2069,13 @@ async function followGeneration(
                   "
                 >
                   <div class="flex flex-col pr-2">
-                    <span class="text-[11px] leading-tight font-medium">{{ pref.name }}</span>
-                    <span v-if="pref.unit && pref.count > 0" class="text-[10px] opacity-75">
+                    <span class="text-xs leading-tight font-medium">{{ pref.name }}</span>
+                    <span v-if="pref.unit && pref.count > 0" class="text-xs opacity-80">
                       {{ pref.count }} {{ pref.unit }}
                     </span>
                   </div>
                   <span
-                    class="rounded px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap"
+                    class="rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
                     :class="
                       pref.score === 0
                         ? 'bg-emerald-200/80 text-emerald-800'
@@ -2319,7 +2317,7 @@ async function followGeneration(
             >
               <div
                 v-if="stagedEvents.length === 0"
-                class="flex flex-col items-center justify-center h-32 text-slate-400 text-sm text-center italic"
+                class="flex flex-col items-center justify-center h-32 text-ink-muted text-sm text-center italic"
               >
                 <p>Glissez des cours ici pour<br />les mettre en attente</p>
               </div>

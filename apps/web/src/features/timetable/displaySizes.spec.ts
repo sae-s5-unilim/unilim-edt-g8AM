@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dayRowHeight,
   displaySizes,
   readCompactPreference,
   saveCompactPreference,
@@ -8,7 +9,12 @@ import {
 
 describe('displaySizes', () => {
   it('garde les tailles habituelles hors vue compacte', () => {
-    expect(displaySizes(false)).toEqual({ slotHeight: 28, slotWidth: 60, dayRowMinHeight: 110 });
+    expect(displaySizes(false)).toEqual({
+      slotHeight: 28,
+      slotWidth: 60,
+      dayRowMinHeight: 110,
+      groupLineMinHeight: 24,
+    });
   });
 
   it('rapproche les créneaux en vue compacte', () => {
@@ -17,6 +23,18 @@ describe('displaySizes', () => {
     expect(compact.slotHeight).toBeLessThan(normal.slotHeight);
     expect(compact.slotWidth).toBeLessThan(normal.slotWidth);
     expect(compact.dayRowMinHeight).toBeLessThan(normal.dayRowMinHeight);
+    expect(compact.groupLineMinHeight).toBeLessThan(normal.groupLineMinHeight);
+  });
+});
+
+describe('dayRowHeight', () => {
+  it('garde la hauteur minimale d’un jour avec peu de groupes', () => {
+    expect(dayRowHeight(displaySizes(true), 2)).toBe(70);
+  });
+
+  it('grandit avec le nombre de lignes de groupes, même en vue compacte', () => {
+    expect(dayRowHeight(displaySizes(true), 6)).toBe(6 * 20);
+    expect(dayRowHeight(displaySizes(false), 6)).toBe(6 * 24);
   });
 });
 

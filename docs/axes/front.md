@@ -60,7 +60,7 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 
 - `src/css/theme.ts` : couleurs nommées, toutes reprises de l'application. `brand` (rose du bouton
   principal, `brand-ink` pour du texte rose), `edit` (violet), `success` (vert, **texte foncé**),
-  `danger` (rouge, texte blanc), `course-cm|td|tp|sae` (et `-bar`), `ink` (texte). Rayons `ctl` et
+  `danger` (rouge, texte blanc), `course-cm|td|tp|sae` (et `-bar`), `course-evaluation`, `ink` (texte). Rayons `ctl` et
   `card`, ombres `card` et `pop`. `theme.spec.ts` vérifie les contrastes (WCAG AA).
 - `tailwind.config.js` les expose : `bg-brand`, `text-brand-ink`, `rounded-card`, `shadow-pop`…
 - `css/app.css` (`@layer components`) : `.btn` + `.btn-primary|edit|success|danger|ghost`,
@@ -80,7 +80,11 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   `features/auth/AuthLayout.vue` (logo, carte, pied de page).
 - Lot 2 (#404), Statistiques : `features/stats/StatsChartCard.vue` (graphique ou tableau,
   même contenu) et `statsRows.ts` (palette pastel, indicateurs calculés sur la réponse de l'API, sans
-  requête en plus). Les appels et l'export CSV ne changent pas.
+  requête en plus : heures placées et part d'évaluations). Les types de cours y ont les couleurs de
+  l'emploi du temps (`courseTypeColor` : celles de `/course-type-styles`, sinon le thème), et les
+  évaluations le rose des grilles. Les parts des camemberts gardent un ordre fixe (types CM, TD, TP,
+  SAÉ ; promotions et évaluations par libellé : `sortCourseTypes`, `sortByLabel`) : un filtre les
+  redimensionne sans les réordonner. Les appels et l'export CSV ne changent pas.
 - Lot 2 (#404), Groupes : le guide d'ajout se masque ; le choix est gardé dans le navigateur
   (`localStorage`, clé `edt_groupes_guide_masque`, lecture protégée si le stockage est indisponible).
 - Lot 2 (#404), Enseignants/Enseignements : un élément de liste peut porter une ligne `detail`
