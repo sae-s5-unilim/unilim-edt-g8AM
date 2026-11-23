@@ -53,6 +53,8 @@ POIDS_JEUDI_APREM = 8
 POIDS_CM_MATIN = -10
 # Plage souhaitée (indisponibilité de nature FLEXIBLE) : évitée si possible. Poids fixe, non réglable.
 POIDS_INDISPO_SOUHAITEE = 50
+# Créneau préféré d'un enseignant (kind PREFERRED) : favorisé par demi-heure sans être imposé.
+POIDS_CRENEAU_PREFERE = -15
 # Préférence légère : un cours déplacé par rapport à la semaine précédente coûte autant qu'une
 # place vide dans une salle ; elle départage deux placements équivalents, sans l'emporter sur
 # le jeudi après-midi libre (8) ou la fin de journée (100).
@@ -143,6 +145,8 @@ def construire_objectif(
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
+    if modele.penalites.creneau_prefere_enseignant:
+        print("- Favoriser les créneaux souhaités par les enseignants")
 
     p = modele.penalites
     modele.model.Minimize(
@@ -162,6 +166,7 @@ def construire_objectif(
         + POIDS_JEUDI_APREM * sum(p.jeudi_aprem)
         + POIDS_CM_MATIN * sum(p.cm_matin)
         + POIDS_INDISPO_SOUHAITEE * sum(p.indispo_souhaitee)
+        + POIDS_CRENEAU_PREFERE * sum(p.creneau_prefere_enseignant)
         + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
         + sum(p.jours_presence_enseignant)
         + sum(p.trous_enseignants)
