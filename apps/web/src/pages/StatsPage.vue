@@ -365,7 +365,10 @@ async function exportCsv() {
       <p v-if="loadError" class="banner-error" role="alert">{{ loadError }}</p>
       <div class="page-head">
         <h1 class="page-title">Statistiques globales</h1>
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <!-- Les filtres passent à la ligne quand la place manque (écran de 1024 px). -->
+        <div
+          class="flex max-w-full flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3"
+        >
           <div class="flex items-center gap-2">
             <label for="year-select" class="text-sm font-medium text-gray-700 whitespace-nowrap"
               >Année :</label

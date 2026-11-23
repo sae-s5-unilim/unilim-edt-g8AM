@@ -1165,8 +1165,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-event__tiers-temps {
-  font-size: 0.65rem;
-  color: #1f2937;
+  font-size: 0.75rem;
+  color: #0f172a;
   font-weight: 600;
   font-style: italic;
   line-height: 1.1;

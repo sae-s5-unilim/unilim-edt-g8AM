@@ -2389,10 +2389,11 @@ async function followGeneration(
                   >
                 </div>
 
-                <!-- Report vers une autre semaine : référence gelée, copie, ou cours reportable -->
+                <!-- Report vers une autre semaine : référence gelée, copie, ou cours reportable.
+                     Marge à droite : le crayon « Modifier » est dans le coin inférieur droit. -->
                 <div
                   v-if="event.postponement"
-                  class="mt-2 text-xs text-violet-800 bg-violet-50 rounded px-1.5 py-1 flex flex-col gap-1"
+                  class="mt-2 mr-9 text-xs text-violet-800 bg-violet-50 rounded px-1.5 py-1 flex flex-col gap-1"
                 >
                   <span>
                     {{
@@ -2429,7 +2430,7 @@ async function followGeneration(
                 </div>
                 <select
                   v-else-if="!isReaderOrExtended && postponeTargets.length > 0"
-                  class="mt-2 w-full text-xs border border-slate-200 rounded px-1.5 py-1 bg-white"
+                  class="mt-2 w-[calc(100%-2.25rem)] text-xs border border-slate-200 rounded px-1.5 py-1 bg-white"
                   aria-label="Reporter ce cours à une autre semaine"
                   @click.stop
                   @change="
