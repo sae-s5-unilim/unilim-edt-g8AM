@@ -9,8 +9,8 @@ pnpm --filter @unilim-edt/api prisma:reset   # efface la base locale et recharge
 
 Le calendrier prévisionnel, les enseignants et leurs comptes viennent d'un **prévisionnel au format
 CSV** (une ligne par enseignant, semaine, ressource et public), converti par
-`convertir-previsionnel.ts`. Les promotions, les salles et les libellés viennent des seeders de
-l'ancienne application (`legacy/database/seeders`).
+`convertir-previsionnel.ts`. Les promotions, les salles et les libellés viennent des données de l'ancienne
+application, reprises dans `data/`.
 
 | Fichier                    | Contenu                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------- |

@@ -19,7 +19,7 @@ const EVERYONE: Role[] = ['ADMIN', 'SUPERVISOR', 'VIEWER'];
 const READERS: Role[] = ['SUPERVISOR', 'VIEWER'];
 const ADMIN: Role[] = ['ADMIN'];
 
-/** Mêmes adresses que l'ancienne application (legacy/routes/web.php). */
+/** Mêmes adresses que l'ancienne application. */
 const routes: RouteRecordRaw[] = [
   {
     path: '/',

@@ -1038,11 +1038,21 @@ const hasEvents = computed(() => props.events.length > 0);
                   :style="{ left: `${item.tiersTempsMarkerLeft}px` }"
                 />
                 <div class="horizontal-event__content">
-                  <p class="horizontal-event__summary" :class="{ truncate: !isExporting }">
-                    {{ item.courseSummary }}
-                  </p>
-                  <p v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
-                    Tiers temps jusqu'à {{ item.tiersTempsEndTime }}
+                  <!-- Une seule ligne : la carte d'un sous-groupe ne fait que 23 px de haut, trop peu
+                       pour mettre le tiers temps en dessous. -->
+                  <p
+                    class="horizontal-event__summary"
+                    :class="{ truncate: !isExporting }"
+                    :title="
+                      item.tiersTempsEndTime
+                        ? `${item.courseSummary} · Tiers temps jusqu'à ${item.tiersTempsEndTime}`
+                        : undefined
+                    "
+                  >
+                    {{ item.courseSummary
+                    }}<span v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
+                      · Tiers temps jusqu'à {{ item.tiersTempsEndTime }}</span
+                    >
                   </p>
                 </div>
               </div>
@@ -1378,11 +1388,7 @@ const hasEvents = computed(() => props.events.length > 0);
 }
 
 .horizontal-event__tiers-temps {
-  font-size: 0.6rem;
-  color: #1f2937;
-  font-weight: 600;
   font-style: italic;
-  line-height: 1.1;
 }
 
 .horizontal-event--compact {

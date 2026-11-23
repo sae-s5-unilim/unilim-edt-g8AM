@@ -1,6 +1,6 @@
 # Git, pull requests et relectures
 
-> Dernière vérification : 2026-10-19 (`main` à 07a74d9). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à d02da54). Mettre à jour cette ligne à chaque relecture.
 
 Cycle : `issue → branche → commits → pull request → relecture → squash → main → tag`.
 
@@ -54,6 +54,12 @@ En relecture, PR fusionnée = Terminé).
 
 `v0.x.y` avant la soutenance, `v1.0.0` à la soutenance. On n'étiquette que `main`, une étiquette ne se
 modifie jamais, une Release GitHub par étiquette.
+
+Publier une version : une PR « chore: version X.Y.Z » qui change le champ `version` des
+`package.json` (racine, `apps/api`, `apps/web`, `packages/shared`), fusionnée comme les autres ;
+puis une étiquette annotée `vX.Y.Z` sur le commit de fusion, poussée seule ; puis la Release
+GitHub, dont les notes décrivent ce que fait l'application, la mise en service et les limites connues.
+La première version publiée est la `v1.0.0`.
 
 ## Pièges
 

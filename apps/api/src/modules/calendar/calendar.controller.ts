@@ -38,8 +38,6 @@ import type {} from 'multer';
  * Calendrier prévisionnel : les créneaux (slots) « telle semaine, tel enseignement, tel public,
  * tel type, telle durée, tels enseignants ». Modèle : `Slot` et `SlotTeacher` dans
  * apps/api/prisma/schema.prisma.
- *
- * Référence : legacy/app/Http/Controllers/Api/CalendarController.php.
  */
 
 @Controller()
