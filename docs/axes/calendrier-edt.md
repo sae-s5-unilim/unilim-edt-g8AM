@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-18 (`main` à 04dda4c). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à 74d7519). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -31,9 +31,10 @@
 - Ajout à la main : `POST /weeks/:weekId/timetable-entries` ; déplacement possible :
   `GET /weeks/:weekId/placement-options` ; vérification d'un créneau :
   `POST /slots/check-availability`. Dans la fenêtre de modification d'un cours placé, un enseignant
-  occupé à cet horaire est listé grisé (« Occupé ») et ne peut pas être assigné : la fenêtre
-  revérifie avant d'enregistrer, et l'API refuse de toute façon (`… a déjà un cours à ce moment`).
-  `endTime` de cette vérification est en minutes d'horloge (`endTimeFor`, `busyTeachers.ts`).
+  ou une salle occupé(e) à cet horaire est listé(e) grisé(e) (« Occupé » / « Occupée ») et ne peut
+  pas être assigné(e) : la fenêtre revérifie avant d'enregistrer, et l'API refuse de toute façon
+  (`… a déjà un cours à ce moment`). `endTime` de cette vérification est en minutes d'horloge
+  (`endTimeFor`, `busyTeachers.ts`).
 - Les journées vont de 8 h à 19 h 30 et les créneaux se calent sur 30 minutes. L'API refuse une
   durée qui n'est pas un multiple de 30 min, pour un créneau prévisionnel comme pour un cours placé.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
@@ -97,6 +98,11 @@
   L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
+- **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
+  un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
+  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en une partie par salle,
+  côte à côte ou l'une sous l'autre (`features/timetable/roomParts.ts`) ; chaque partie porte sa
+  salle, et déplacer ou modifier l'une agit sur le cours entier.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`), chaque cours

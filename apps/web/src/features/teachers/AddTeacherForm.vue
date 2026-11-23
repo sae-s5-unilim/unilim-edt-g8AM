@@ -112,9 +112,12 @@ const handleAdd = () => {
       :options="statusOptions"
     />
     <FormActions>
-      <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto"
-        >Ajouter</FormButton
+      <FormButton
+        type="submit"
+        class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
       >
+        Ajouter
+      </FormButton>
     </FormActions>
   </form>
   <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />

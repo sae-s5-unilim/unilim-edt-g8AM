@@ -17,7 +17,7 @@ from psycopg import Connection
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe, TypeGroupe
-from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, PreferenceEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
@@ -493,9 +493,12 @@ def _to_unavailable_ranges(
         exc_unavail: List[Tuple[str, str, str]] = []
 
         for row in key_rows:
+            kind_lower = str(row["kind"]).lower()
+            if kind_lower == "preferred":
+                continue
             nature = (row.get("nature") or "STRICT").upper()
             span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
-            is_avail = str(row["kind"]).lower() == "available"
+            is_avail = kind_lower == "available"
             if _is_exceptional_row(row):
                 (exc_avail if is_avail else exc_unavail).append(span)
             else:
@@ -578,6 +581,7 @@ def load_teacher_unavailabilities(
               JOIN users u ON u.id = te.user_id
              WHERE te.year_id = %s
                AND (ta.week_id IS NULL OR ta.week_id = %s)
+               AND ta.kind != 'preferred'
             """,
             (year_id, week_id),
         )
@@ -614,6 +618,48 @@ def load_teacher_unavailabilities(
             continue
         for start, end, nature in spans:
             result.append(IndisponibiliteEnseignant(0, acronym, jour, start, end, nature=nature))
+    return result
+
+
+def load_teacher_preferences(
+    conn: Connection,
+    year_id: int,
+    week_id: int,
+) -> List[PreferenceEnseignant]:
+    """Créneaux horaires souhaités (kind='preferred') déclarés par les enseignants."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT ta.id,
+                   u.acronym AS key,
+                   ta.weekday,
+                   ta.start_time,
+                   ta.end_time
+              FROM teacher_availabilities ta
+              JOIN teachers te ON te.id = ta.teacher_id
+              JOIN users u ON u.id = te.user_id
+             WHERE te.year_id = %s
+               AND (ta.week_id IS NULL OR ta.week_id = %s)
+               AND ta.kind = 'preferred'
+            """,
+            (year_id, week_id),
+        )
+        rows = cur.fetchall()
+
+    result: List[PreferenceEnseignant] = []
+    for row in rows:
+        jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(row["weekday"], -1))
+        if jour is None:
+            continue
+        result.append(
+            PreferenceEnseignant(
+                row["id"],
+                row["key"],
+                jour,
+                _hhmm(row["start_time"]),
+                _hhmm(row["end_time"]),
+            )
+        )
     return result
 
 

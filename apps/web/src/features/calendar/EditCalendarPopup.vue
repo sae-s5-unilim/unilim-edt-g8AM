@@ -3,7 +3,12 @@ import type { AvailabilityConflicts } from '@unilim-edt/shared';
 import { computed, ref, watch, useId } from 'vue';
 import { api, errorMessage, errorDetails } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
-import { busySelectedIds, busyTeachersMessage, endTimeFor } from '@/features/calendar/busyTeachers';
+import {
+  busyRoomsMessage,
+  busySelectedIds,
+  busyTeachersMessage,
+  endTimeFor,
+} from '@/features/calendar/busyTeachers';
 import { indexToWeekday } from '@/services/adapters';
 import { useRoomService } from '@/services/roomService';
 import { useTeacherService } from '@/services/teacherService';
@@ -293,6 +298,12 @@ watch(selectedTeacherIds, () => {
   }
 });
 
+watch(selectedRoomIds, () => {
+  if (roomsError.value && roomsError.value.includes('salle')) {
+    roomsError.value = null;
+  }
+});
+
 const selectedTeachersDetails = computed(() => {
   return selectedTeacherIds.value.map((id) => {
     const option = teacherOptions.value.find((teacher) => teacher.id === id);
@@ -375,7 +386,22 @@ const handleAddTeacher = () => {
 };
 
 const handleAddRoom = () => {
-  selectedRoomIds.value = addPendingId(selectedRoomIds.value, roomIdToAdd.value);
+  // Une salle occupée à cet horaire ne s'assigne pas
+  if (allBusyRoomIds.value.includes(Number(roomIdToAdd.value))) {
+    roomIdToAdd.value = '';
+    return;
+  }
+  const withPending = addPendingId(selectedRoomIds.value, roomIdToAdd.value);
+
+  if (withPending !== selectedRoomIds.value) {
+    selectedRoomIds.value = withPending;
+
+    // Trigger availability check immediately
+    if (checkConflictsTimeout.value) clearTimeout(checkConflictsTimeout.value);
+    checkConflictsTimeout.value = setTimeout(() => {
+      void checkConflicts();
+    }, 100);
+  }
   roomIdToAdd.value = '';
 };
 
@@ -572,6 +598,7 @@ const updateSlot = async () => {
   }
 
   teachersError.value = null;
+  roomsError.value = null;
   if (!isAutonomous.value && !selectedTeacherIds.value.length) {
     console.error('Aucun enseignant sélectionné pour le créneau.');
     teachersError.value = 'Sélectionnez au moins un enseignant.';
@@ -580,8 +607,8 @@ const updateSlot = async () => {
 
   try {
     if (!isPrevisional.value && popupData.value.slot.timetableId) {
-      // Un enseignant occupé à cet horaire ne s'assigne pas : on revérifie juste avant d'envoyer,
-      // la dernière vérification peut dater de la sélection précédente (#329).
+      // Un enseignant ou une salle occupé(e) à cet horaire ne s'assigne pas : on revérifie juste
+      // avant d'envoyer, la dernière vérification peut dater de la sélection précédente (#329).
       await checkConflicts();
       const busyIds = busySelectedIds(selectedTeacherIds.value, allBusyTeacherIds.value);
       if (busyIds.length > 0) {
@@ -589,6 +616,15 @@ const updateSlot = async () => {
           busyIds.map(
             (id) =>
               selectedTeachersDetails.value.find((teacher) => teacher.id === id)?.name ?? `#${id}`,
+          ),
+        );
+        return;
+      }
+      const busyRoomIds = busySelectedIds(selectedRoomIds.value, allBusyRoomIds.value);
+      if (busyRoomIds.length > 0) {
+        roomsError.value = busyRoomsMessage(
+          busyRoomIds.map(
+            (id) => selectedRoomsDetails.value.find((room) => room.id === id)?.name ?? `#${id}`,
           ),
         );
         return;
@@ -911,6 +947,17 @@ const slotTypeLabel = computed(() => {
                   {{ room.name }}
                 </option>
               </optgroup>
+              <optgroup label="Indisponibles/Occupées">
+                <option
+                  v-for="room in groupedRoomOptions.busy"
+                  :key="room.id"
+                  :value="room.id"
+                  class="text-gray-400"
+                  disabled
+                >
+                  {{ room.name }} (Occupée)
+                </option>
+              </optgroup>
             </select>
             <button
               type="button"
@@ -921,6 +968,7 @@ const slotTypeLabel = computed(() => {
               Ajouter
             </button>
           </div>
+          <p v-if="roomsError" class="text-xs text-rose-600">{{ roomsError }}</p>
         </div>
 
         <div>

@@ -10,6 +10,7 @@ import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
 import { displaySizes } from './displaySizes';
 import { buildGridTemplateColumns } from './gridColumns';
+import { roomParts, type RoomPart } from './roomParts';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import type { CalendarContent } from '@/types/models/calendars';
@@ -106,6 +107,7 @@ const moveToWaitingZone = async (event: EdtEvent) => {
       `/timetable-entries/${event.id}`,
       toPlacementPayload({ dayIndex: null, startTime: null }),
     );
+    hoveredEventInfo.value = null;
     emit('refresh');
   } catch (e) {
     console.error(e);
@@ -326,7 +328,8 @@ const dayColumns = computed(() => {
     return {
       day,
       lanes,
-      events: eventsWithColumns.map((eventData, index) => {
+      // Un cours sur plusieurs salles s'affiche en une partie par salle, côte à côte (roomParts.ts)
+      events: eventsWithColumns.flatMap((eventData, index) => {
         const startTime = eventData.event.start_time
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
@@ -349,23 +352,27 @@ const dayColumns = computed(() => {
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
         const resourceCode = extractResourceCode(teachingTitle);
 
-        return {
-          key: `${day}-${eventData.event.id}-${startTime}-${index}`,
-          event: eventData.event,
-          style: computeEventStyle(
-            eventData.event,
-            eventData.column,
-            eventData.span,
-            eventData.totalColumns,
-          ),
-          startTime,
-          endTime,
-          professorNames,
-          groupLabel,
-          courseType,
-          isShortEvent,
-          resourceCode,
-        };
+        return roomParts(eventData.event.rooms, eventData.event.salle ?? 'N/A').map(
+          (part, partIndex) => ({
+            key: `${day}-${eventData.event.id}-${startTime}-${index}-${partIndex}`,
+            event: eventData.event,
+            style: computeEventStyle(
+              eventData.event,
+              eventData.column,
+              eventData.span,
+              eventData.totalColumns,
+              part,
+            ),
+            startTime,
+            endTime,
+            roomLabel: part.roomLabel,
+            professorNames,
+            groupLabel,
+            courseType,
+            isShortEvent,
+            resourceCode,
+          }),
+        );
       }),
     };
   });
@@ -550,6 +557,7 @@ function computeEventStyle(
   column: number = 0,
   span: number = 1,
   totalColumns: number = 1,
+  part: Pick<RoomPart, 'offset' | 'size'> = { offset: 0, size: 1 },
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + event.duration);
@@ -576,9 +584,10 @@ function computeEventStyle(
     background = '#FF10F0'; // Fluo Pink for evaluations
   }
 
+  // La place du cours, puis celle de sa partie quand il occupe plusieurs salles
   const columnWidth = 100 / totalColumns;
-  const leftPosition = column * columnWidth;
-  const width = columnWidth * span;
+  const leftPosition = column * columnWidth + part.offset * columnWidth * span;
+  const width = columnWidth * span * part.size;
 
   return {
     top: `${top}px`,
@@ -841,7 +850,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
                 {{ item.resourceCode }}
               </p>
               <p class="timetable-event__compact">
-                <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.event.salle }} ·
+                <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }} ·
                 {{ item.professorNames }}
               </p>
             </template>
@@ -850,7 +859,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
                 {{ item.resourceCode }}
               </p>
               <p class="timetable-event__info">
-                <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.event.salle }}
+                <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }}
               </p>
               <p class="timetable-event__prof">{{ item.professorNames }}</p>
             </template>
