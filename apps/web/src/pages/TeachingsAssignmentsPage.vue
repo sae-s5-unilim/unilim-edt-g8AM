@@ -13,6 +13,7 @@ import { themeColors } from '@/css/theme';
 import { useYearsStore } from '@/stores/yearsStore';
 import { usePromotionService } from '@/services/groups/promotionService';
 import type { Promotion } from '@/types/models/groups';
+import { compareTeachingTitles } from '@/features/teachings/sortTeachings';
 
 const yearsStore = useYearsStore();
 const promotionService = usePromotionService();
@@ -127,7 +128,8 @@ const filteredTeachings = computed(() => {
     );
   }
 
-  return list;
+  // Même ordre que les autres listes d'enseignements.
+  return [...list].sort((a, b) => compareTeachingTitles(a.title, b.title));
 });
 
 // Map des affectations par teachingId -> Map de teacherId -> Set<CourseType>

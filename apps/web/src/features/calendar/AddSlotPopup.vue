@@ -19,6 +19,7 @@ import { useGroupService } from '@/services/groups/groupService.js';
 import { type Subgroup, type Group } from '@/types/models/groups.js';
 import { useSubgroupService } from '@/services/groups/subgroupService.js';
 import { courseTypeSchema } from '@unilim-edt/shared';
+import { sortTeachings } from '@/features/teachings/sortTeachings';
 
 const calendarStore = useCalendarStore();
 const promotionService = usePromotionService();
@@ -146,7 +147,7 @@ const fetchTeachings = async () => {
     teachingsLoading.value = true;
     teachingsError.value = null;
     const data = await useTeachingService().getTeachings(popupData.value.yearId);
-    teachings.value = Array.isArray(data) ? data : [];
+    teachings.value = Array.isArray(data) ? sortTeachings(data) : [];
   } catch (error) {
     console.error('Erreur lors du chargement des ressources:', error);
     teachingsError.value = 'Impossible de charger la liste des ressources.';

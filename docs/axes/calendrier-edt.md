@@ -25,6 +25,9 @@
 - Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
+- Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
+  intitulé, les nombres comparés comme des nombres (`features/teachings/sortTeachings.ts`, le même tri pour toutes les listes d'enseignements : calendrier, Enseignants/Enseignements, ajout d'un cours, Affectations), recherche sans accents et à
+  plusieurs mots (`filterTeachings`), utilisable au clavier (Échap ferme et rend le focus).
 
 ## Règles et invariants
 

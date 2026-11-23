@@ -120,7 +120,8 @@ const selectedPeriodName = computed(() => props.periods?.[selectedPeriodId.value
       @next="handleNextPeriod"
     />
 
-    <div class="overflow-y-auto scrollbar-visible flex-1 min-h-0">
+    <!-- Marge à droite : les cartes ne collent pas à la barre de défilement. -->
+    <div class="overflow-y-auto scrollbar-visible flex-1 min-h-0 pr-2">
       <SelectionnableEditableButtonList
         v-if="visibleItems.length > 0"
         class="w-full"
