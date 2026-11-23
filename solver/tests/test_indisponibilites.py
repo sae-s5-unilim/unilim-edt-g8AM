@@ -13,8 +13,13 @@ from generation import CRANEAUX_COUNT, _build_unavailability_map, do_generation,
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe
-from models.indispo import IndisponibiliteEnseignant
+from models.cours import Cours, TypeCours
+from models.enseignant import Enseignant
+from models.groupe import Groupe
+from models.indispo import IndisponibiliteEnseignant, PreferenceEnseignant
 from models.jours import Jour
+from models.matiere import Matiere
+from models.salle import Salle
 from models.matiere import Matiere
 from models.salle import Salle
 from repository import _to_unavailable_ranges
@@ -177,3 +182,69 @@ def test_indisponibilite_flexible_accepte_le_placement_si_aucun_autre_choix():
     assert len(resultat["events"]) == 1
     assert resultat["events"][0]["startTime"] == "08:00"
     assert resultat["events"][0]["dayIndex"] == 0
+
+
+# --- créneaux souhaités / préférés (kind PREFERRED) -----------------------------------------
+
+
+def test_to_unavailable_ranges_ignore_les_creneaux_preferes():
+    rows = [
+        {"key": "ABC", "weekday": "tuesday", "kind": "preferred", "nature": "FLEXIBLE", "start_time": "14:00", "end_time": "16:00", "recurrent": True},
+    ]
+    assert _to_unavailable_ranges(rows) == {}
+
+
+def test_creneau_prefere_est_favorise_par_le_solveur():
+    # L'enseignant est libre lundi et mardi, mais préfère mardi 14:00-16:00.
+    # Même avec la préférence matin par défaut, le créneau préféré (14:00-16:00 mardi) doit l'emporter.
+    preferences = [PreferenceEnseignant(1, "ABC", Jour.MARDI, "14:00", "16:00")]
+    cours_item = Cours(
+        1,
+        Matiere(1, "R101", "Dev"),
+        [Groupe(1, "G1", 20)],
+        TypeCours.TD,
+        [Enseignant(1, "ABC", "Nom", "Prénom")],
+        2.0,
+    )
+    salle = Salle(1, "B201", 30, 15, 30)
+
+    resultat = do_generation(
+        [cours_item],
+        [salle],
+        [],
+        [],
+        constraints={"USE_PREF_COURSES_MORNING": True},
+        preferences_enseignants=preferences,
+    )
+
+    assert len(resultat["events"]) == 1
+    assert resultat["events"][0]["dayIndex"] == 1
+    assert resultat["events"][0]["startTime"] == "14:00"
+
+
+def test_creneau_prefere_reste_flexible_si_indisponible():
+    # L'enseignant préfère mardi 14:00-16:00 mais est strictement indisponible mardi toute la journée.
+    # Le cours doit tout de même être placé un autre jour sans bloquer la génération.
+    preferences = [PreferenceEnseignant(1, "ABC", Jour.MARDI, "14:00", "16:00")]
+    plages = [indispo(Jour.MARDI, "08:00", "19:30")]
+    cours_item = Cours(
+        1,
+        Matiere(1, "R101", "Dev"),
+        [Groupe(1, "G1", 20)],
+        TypeCours.TD,
+        [Enseignant(1, "ABC", "Nom", "Prénom")],
+        2.0,
+    )
+    salle = Salle(1, "B201", 30, 15, 30)
+
+    resultat = do_generation(
+        [cours_item],
+        [salle],
+        plages,
+        [],
+        constraints=None,
+        preferences_enseignants=preferences,
+    )
+
+    assert len(resultat["events"]) == 1
+    assert resultat["events"][0]["dayIndex"] != 1
