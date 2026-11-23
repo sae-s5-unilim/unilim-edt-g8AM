@@ -48,6 +48,11 @@ const schemas = {
       key: z.string(),
       name: z.string(),
       startDate: z.string().optional(),
+      schoolZone: z.string().optional(),
+      /** Vacances de l'année ; sans elles, le calendrier intégré de la zone A sert de repli. */
+      vacations: z
+        .array(z.object({ name: z.string(), startDate: z.string(), endDate: z.string() }))
+        .optional(),
       periodicity: z.enum(Periodicity),
       periods: z.array(z.number().int().positive()),
       weeks: z.array(z.object({ number: z.number().int().positive(), name: z.string() })),
@@ -254,6 +259,7 @@ async function main(): Promise<void> {
             data: {
               name: y.name,
               startDate,
+              schoolZone: y.schoolZone,
               periodicity: y.periodicity,
               periods: { create: y.periods.map((number) => ({ number })) },
               weeks: { create: y.weeks },
@@ -293,8 +299,8 @@ async function main(): Promise<void> {
               }
             }
 
-            // Vacances Zone A
-            const vacations = getDefaultZoneAVacations(startYear, endYear);
+            // Vacances : celles du fichier, sinon le calendrier intégré de la zone A
+            const vacations = y.vacations ?? getDefaultZoneAVacations(startYear, endYear);
             for (const vac of vacations) {
               holidaysData.push({
                 yearId: year.id,
