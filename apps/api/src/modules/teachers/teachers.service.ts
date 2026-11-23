@@ -343,6 +343,53 @@ export class TeachersService {
     });
   }
 
+  /**
+   * Modifie la ligne d'une seule semaine (exception ponctuelle sur une règle récurrente ou
+   * modification d'une règle isolée). La ligne est détachée de sa série récurrente.
+   */
+  async updateAvailability(
+    id: number,
+    input: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability> {
+    const current = await this.prisma.teacherAvailability.findUniqueOrThrow({
+      where: { id },
+    });
+    const others = (
+      await this.prisma.teacherAvailability.findMany({
+        where: { teacherId: current.teacherId, id: { not: id } },
+      })
+    ).map(toAvailability);
+
+    const conflict = findAvailabilityConflict(
+      {
+        weekId: current.weekId,
+        recurrent: false,
+        kind: input.kind,
+        weekday: input.weekday,
+        startTime: input.startTime,
+        endTime: input.endTime,
+      },
+      others,
+    );
+    if (conflict) {
+      throw new ConflictException(conflict.reason);
+    }
+
+    const updated = await this.prisma.teacherAvailability.update({
+      where: { id },
+      data: {
+        recurrent: false,
+        seriesId: null,
+        kind: input.kind,
+        ...(input.nature ? { nature: input.nature } : {}),
+        weekday: input.weekday,
+        startTime: fromTimeOfDay(input.startTime),
+        endTime: fromTimeOfDay(input.endTime),
+      },
+    });
+    return toAvailability(updated);
+  }
+
   async removeSeries(seriesId: string): Promise<void> {
     await this.prisma.teacherAvailability.deleteMany({
       where: { seriesId },

@@ -119,6 +119,16 @@ export class TeachersController {
     return this.teachers.removeAvailability(id);
   }
 
+  @Patch('teacher-availabilities/:id')
+  @Roles('ADMIN')
+  updateAvailability(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(updateAvailabilitySeriesSchema))
+    body: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability> {
+    return this.teachers.updateAvailability(id, body);
+  }
+
   @Delete('teacher-availabilities/series/:seriesId')
   @Roles('ADMIN')
   @HttpCode(204)

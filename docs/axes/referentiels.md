@@ -35,8 +35,14 @@ enseignements, libellés, couleurs des types de cours.
 - `recalculate-weeks` date les semaines de cours à partir de la date de rentrée, en **sautant** les
   semaines dont au moins trois jours ouvrés tombent dans des vacances actives. Le solveur ne place
   rien un jour férié ou en vacances (`solveur.md`).
-- Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` avec une nature,
-  interprétées par `apps/api/src/common/availability.ts` (voir `donnees.md`).
+- Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` / `PREFERRED`
+  avec une nature (`STRICT` ou `FLEXIBLE`), interprétées par `apps/api/src/common/availability.ts`
+  (voir `donnees.md`). Une règle récurrente est matérialisée semaine par semaine (`recurrent = true`,
+  `seriesId` partagé, `weekId` renseigné) ; toute la série peut être modifiée ou supprimée d'un coup
+  (`PATCH` / `DELETE` sur `/series/:seriesId`), tandis qu'une exception ponctuelle supprime ou
+  modifie la ligne d'une seule semaine (`DELETE` / `PATCH` sur `/:id`, détachant la ligne de sa série).
+  Quand une semaine est ajoutée à l'année, `applyRecurringRulesToWeek` lui applique les séries
+  récurrentes en cours.
 - Un enseignement peut exiger des salles informatiques (champ ajouté par une migration d'octobre) ;
   le solveur le lit : voir `solveur.md`.
 - Un enseignement peut **avoir lieu en autonomie** (`allowsAutonomy`, case « Peut avoir lieu en

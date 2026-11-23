@@ -177,8 +177,23 @@ describe('Salles', () => {
       ),
     ).toBe(true);
 
-    // Suppression d'une seule semaine (exception ponctuelle)
+    // Modification d'une seule semaine (exception ponctuelle : détachée de la série)
     const firstRowId = availabilities[0]!.id;
+    const patchedOne = await request(server)
+      .patch(`/api/room-availabilities/${firstRowId}`)
+      .send({ weekday: 'WEDNESDAY', startTime: '08:00', endTime: '10:00', kind: 'UNAVAILABLE' })
+      .expect(200);
+    expect(bodyOf<Availability>(patchedOne)).toEqual(
+      expect.objectContaining({
+        id: firstRowId,
+        recurrent: false,
+        seriesId: null,
+        startTime: '08:00',
+        endTime: '10:00',
+      }),
+    );
+
+    // Suppression d'une seule semaine (exception ponctuelle)
     await request(server).delete(`/api/room-availabilities/${firstRowId}`).expect(204);
     const afterOneDeleted = await request(server)
       .get(`/api/rooms/${room.id}/availabilities?yearId=${year.id}`)
@@ -347,9 +362,23 @@ describe('Salles', () => {
       ),
     ).toBe(true);
 
-    // Suppression d'une semaine, puis de la série.
+    // Modification puis suppression d'une semaine, puis de la série.
+    const firstTeacherRowId = bodyOf<Availability[]>(renamed)[0]!.id;
+    const patchedTeacherRow = await request(server)
+      .patch(`/api/teacher-availabilities/${firstTeacherRowId}`)
+      .send({ weekday: 'THURSDAY', startTime: '14:00', endTime: '16:00', kind: 'UNAVAILABLE' })
+      .expect(200);
+    expect(bodyOf<Availability>(patchedTeacherRow)).toEqual(
+      expect.objectContaining({
+        id: firstTeacherRowId,
+        recurrent: false,
+        seriesId: null,
+        startTime: '14:00',
+        endTime: '16:00',
+      }),
+    );
     await request(server)
-      .delete(`/api/teacher-availabilities/${bodyOf<Availability[]>(renamed)[0]!.id}`)
+      .delete(`/api/teacher-availabilities/${firstTeacherRowId}`)
       .expect(204);
     await request(server)
       .delete(`/api/teacher-availabilities/series/${wednesdaySeriesId}`)

@@ -451,16 +451,39 @@ async function main(): Promise<void> {
         });
 
         await tx.roomAvailability.createMany({
-          data: data.roomAvailabilities.map((u) => ({
-            roomId: lookup(roomIds, u.room, 'Salle'),
-            yearId: lookup(yearIds, u.year, 'Année'),
-            weekId: u.week === undefined ? null : lookup(weekIds, `${u.year}|${u.week}`, 'Semaine'),
+          data: data.roomAvailabilities.flatMap((u) => {
+            const roomId = lookup(roomIds, u.room, 'Salle');
+            const yearId = lookup(yearIds, u.year, 'Année');
             // Les données d'origine ne contiennent que des indisponibilités.
-            kind: 'UNAVAILABLE',
-            weekday: u.weekday,
-            startTime: toTime(u.start),
-            endTime: toTime(u.end),
-          })),
+            if (u.week !== undefined) {
+              return [
+                {
+                  roomId,
+                  yearId,
+                  weekId: lookup(weekIds, `${u.year}|${u.week}`, 'Semaine'),
+                  recurrent: false as boolean,
+                  seriesId: null as string | null,
+                  kind: 'UNAVAILABLE' as const,
+                  weekday: u.weekday,
+                  startTime: toTime(u.start),
+                  endTime: toTime(u.end),
+                },
+              ];
+            }
+            const seriesId: string | null = crypto.randomUUID();
+            const yearDef = data.years.find((y) => y.key === u.year);
+            return (yearDef?.weeks ?? []).map((w) => ({
+              roomId,
+              yearId,
+              weekId: lookup(weekIds, `${u.year}|${w.number}`, 'Semaine'),
+              recurrent: true as boolean,
+              seriesId,
+              kind: 'UNAVAILABLE' as const,
+              weekday: u.weekday,
+              startTime: toTime(u.start),
+              endTime: toTime(u.end),
+            }));
+          }),
         });
 
         // Calendrier prévisionnel

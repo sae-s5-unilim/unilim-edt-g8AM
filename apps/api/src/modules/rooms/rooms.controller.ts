@@ -77,6 +77,16 @@ export class RoomsController {
     return this.rooms.removeAvailability(id);
   }
 
+  @Patch('room-availabilities/:id')
+  @Roles('ADMIN')
+  updateAvailability(
+    @Param('id', IdPipe) id: number,
+    @Body(new ZodValidationPipe(updateAvailabilitySeriesSchema))
+    body: z.output<typeof updateAvailabilitySeriesSchema>,
+  ): Promise<Availability> {
+    return this.rooms.updateAvailability(id, body);
+  }
+
   @Delete('room-availabilities/series/:seriesId')
   @Roles('ADMIN')
   @HttpCode(204)

@@ -23,10 +23,50 @@ const backupAvailability = ref<TeacherAvailabilityInput | null>(null);
 const blockOtherDays = ref<boolean>(false);
 const selectedDays = ref<Array<'0' | '1' | '2' | '3' | '4' | '5'>>(['0']);
 const selectedWeeks = ref<number[]>([]);
+const recurringEditScope = ref<'ALL' | 'EXCEPTION'>('ALL');
+const exceptionAction = ref<'CANCEL' | 'REPLACE'>('CANCEL');
+const exceptionWeeks = ref<number[]>([]);
 
 const availableRecurringWeeks = computed(() => {
   return props.weeks.filter((w) => !selectedWeeks.value.includes(Number(w.value)));
 });
+
+const effectiveRecurringWeekIds = (item?: TeacherAvailabilityInput | null): number[] => {
+  if (!item) return [];
+  if (item.week_ids && item.week_ids.length > 0) {
+    return [...item.week_ids];
+  }
+  return props.weeks.map((w) => Number(w.value));
+};
+
+const availableExceptionWeeks = computed(() => {
+  const base =
+    editingIndex.value !== null
+      ? (backupAvailability.value ?? localAvailabilities.value[editingIndex.value])
+      : null;
+  const activeIds = new Set(effectiveRecurringWeekIds(base));
+  return props.weeks.filter(
+    (w) => activeIds.has(Number(w.value)) && !exceptionWeeks.value.includes(Number(w.value)),
+  );
+});
+
+const handleExceptionWeekSelect = (event: Event) => {
+  const target = event.target as HTMLSelectElement;
+  const val = Number(target.value);
+  if (val && !exceptionWeeks.value.includes(val)) {
+    exceptionWeeks.value.push(val);
+    exceptionWeeks.value.sort((a, b) => {
+      const labelA = props.weeks.find((w) => Number(w.value) === a)?.label || '';
+      const labelB = props.weeks.find((w) => Number(w.value) === b)?.label || '';
+      return labelA.localeCompare(labelB, undefined, { numeric: true });
+    });
+  }
+  target.value = '';
+};
+
+const removeExceptionWeek = (wId: number) => {
+  exceptionWeeks.value = exceptionWeeks.value.filter((id) => id !== wId);
+};
 
 const getWeekLabel = (wId: number | string | null | undefined): string => {
   if (wId == null) return '';
@@ -66,6 +106,12 @@ const isAllWeeks = (weekIds?: number[]): boolean =>
   !weekIds ||
   weekIds.length === 0 ||
   (props.weeks.length > 0 && weekIds.length >= props.weeks.length);
+
+const excludedWeeksOf = (weekIds?: number[]): number[] => {
+  if (!weekIds || weekIds.length === 0 || props.weeks.length === 0) return [];
+  const active = new Set(weekIds);
+  return props.weeks.map((w) => Number(w.value)).filter((id) => !active.has(id));
+};
 
 const hasErrorAvailability = ref(false);
 const errorAvailability = ref('');
@@ -170,27 +216,33 @@ const addAvailability = () => {
   selectedWeeks.value = [];
 };
 
-const editAvailability = (index: number) => {
+const editAvailability = (index: number, scope: 'ALL' | 'EXCEPTION' = 'ALL') => {
   hasErrorAvailability.value = false;
   errorAvailability.value = '';
   editingIndex.value = index;
   isEditing.value = true;
   isNewAvailability.value = false;
+  recurringEditScope.value = scope;
+  exceptionAction.value = 'CANCEL';
+  exceptionWeeks.value = [];
   const item = localAvailabilities.value[index];
   if (!item.nature) {
     item.nature = 'STRICT';
   }
   selectedDays.value = [item.day_id_enum];
-  if (item.week_ids && item.week_ids.length > 0) {
+  if (item.is_recurring) {
+    selectedWeeks.value = isAllWeeks(item.week_ids) ? [] : [...(item.week_ids ?? [])];
+  } else if (item.week_ids && item.week_ids.length > 0) {
     selectedWeeks.value = [...item.week_ids];
-  } else if (item.is_recurring) {
-    selectedWeeks.value = [];
   } else if (item.week_id != null) {
     selectedWeeks.value = [item.week_id];
   } else {
     selectedWeeks.value = [];
   }
-  backupAvailability.value = { ...item };
+  backupAvailability.value = {
+    ...item,
+    week_ids: item.week_ids ? [...item.week_ids] : undefined,
+  };
   blockOtherDays.value = false;
 };
 
@@ -298,6 +350,75 @@ const submitAvailability = (isRecurring: boolean) => {
 
   hasErrorAvailability.value = false;
   errorAvailability.value = '';
+  if (
+    !isNewAvailability.value &&
+    current.is_recurring &&
+    recurringEditScope.value === 'EXCEPTION'
+  ) {
+    if (exceptionWeeks.value.length === 0) {
+      hasErrorAvailability.value = true;
+      errorAvailability.value = "Veuillez sélectionner au moins une semaine pour l'exception";
+      return;
+    }
+    if (exceptionAction.value === 'REPLACE') {
+      if (toMinutes(startTime) >= toMinutes(endTime) || !startTime || !endTime) {
+        hasErrorAvailability.value = true;
+        errorAvailability.value = "L'heure de fin doit être supérieure à l'heure de début";
+        return;
+      }
+      const otherIntervals = localAvailabilities.value
+        .filter((_, idx) => idx !== editingIndex.value)
+        .map((a) => ({ ...fromLegacyAvailability(a), weekIds: a.week_ids }));
+      for (const wId of exceptionWeeks.value) {
+        const candidateItem = fromLegacyAvailability({
+          ...current,
+          is_recurring: false,
+          week_id: wId,
+          week_ids: undefined,
+        });
+        const conflict = findAvailabilityConflict(candidateItem, otherIntervals);
+        if (conflict) {
+          hasErrorAvailability.value = true;
+          errorAvailability.value = conflict.reason;
+          return;
+        }
+      }
+    }
+
+    const baseItem = backupAvailability.value ?? current;
+    const remainingWeeks = effectiveRecurringWeekIds(baseItem).filter(
+      (wId) => !exceptionWeeks.value.includes(wId),
+    );
+    const replacementRules: TeacherAvailabilityInput[] =
+      exceptionAction.value === 'REPLACE'
+        ? exceptionWeeks.value.map((wId) => ({
+            day_id_enum: current.day_id_enum,
+            available_from: startTime,
+            available_to: endTime,
+            week_id: wId,
+            week_ids: undefined,
+            is_recurring: false,
+            kind: current.kind,
+            nature: current.nature ?? 'STRICT',
+            series_id: null,
+          }))
+        : [];
+
+    if (remainingWeeks.length === 0) {
+      localAvailabilities.value.splice(editingIndex.value, 1, ...replacementRules);
+    } else {
+      localAvailabilities.value[editingIndex.value] = {
+        ...baseItem,
+        week_ids: remainingWeeks,
+        week_id: null,
+        is_recurring: true,
+      };
+      localAvailabilities.value.push(...replacementRules);
+    }
+    saveEdit();
+    return;
+  }
+
   if (toMinutes(startTime) >= toMinutes(endTime) || !startTime || !endTime) {
     hasErrorAvailability.value = true;
     errorAvailability.value = "L'heure de fin doit être supérieure à l'heure de début";
@@ -490,6 +611,18 @@ const submitAvailability = (isRecurring: boolean) => {
             <td v-if="availability.is_recurring" class="border-b border-gray-200 px-3 py-2 text-xs">
               <span v-if="isAllWeeks(availability.week_ids)" class="text-gray-500"> Toutes </span>
               <span
+                v-else-if="
+                  excludedWeeksOf(availability.week_ids).length > 0 &&
+                  excludedWeeksOf(availability.week_ids).length <= 5 &&
+                  (availability.week_ids?.length ?? 0) >
+                    excludedWeeksOf(availability.week_ids).length
+                "
+                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200"
+              >
+                Toutes sauf sem.
+                {{ excludedWeeksOf(availability.week_ids).map(getWeekNumber).join(', ') }}
+              </span>
+              <span
                 v-else
                 class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
               >
@@ -504,6 +637,15 @@ const submitAvailability = (isRecurring: boolean) => {
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-center">
               <div class="flex gap-1.5 justify-center items-center">
+                <button
+                  v-if="availability.is_recurring"
+                  type="button"
+                  class="px-2 py-1 rounded-lg text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors"
+                  title="Ajouter une exception sur une ou plusieurs semaines"
+                  @click="editAvailability(index, 'EXCEPTION')"
+                >
+                  Exception
+                </button>
                 <IconButton
                   icon-class="Pencil"
                   bg-color="#E8DEF8"
@@ -512,7 +654,7 @@ const submitAvailability = (isRecurring: boolean) => {
                   rounded="rounded-lg"
                   :icon-size="16"
                   title="Modifier"
-                  @click="editAvailability(index)"
+                  @click="editAvailability(index, 'ALL')"
                 />
                 <IconButton
                   icon-class="Trash"
@@ -556,11 +698,149 @@ const submitAvailability = (isRecurring: boolean) => {
       >
         <div class="flex flex-col gap-3 pb-3 border-b border-gray-200">
           <h4 class="text-lg font-semibold text-gray-800">
-            {{ isNewAvailability ? 'Ajouter une plage horaire' : 'Modifier la plage horaire' }}
+            {{
+              isNewAvailability
+                ? 'Ajouter une plage horaire'
+                : localAvailabilities[editingIndex].is_recurring &&
+                    recurringEditScope === 'EXCEPTION'
+                  ? 'Exception sur une règle récurrente'
+                  : 'Modifier la plage horaire'
+            }}
           </h4>
 
+          <!-- Portée de la modification d'une règle récurrente existante -->
+          <div
+            v-if="!isNewAvailability && localAvailabilities[editingIndex].is_recurring"
+            class="flex flex-col gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3"
+          >
+            <span class="text-xs font-semibold text-slate-700">Portée de la modification :</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                :class="[
+                  'px-3 py-2 rounded-lg border text-left text-xs font-medium transition-all',
+                  recurringEditScope === 'ALL'
+                    ? 'bg-blue-50 border-blue-400 text-blue-900 ring-1 ring-blue-400'
+                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50',
+                ]"
+                @click="recurringEditScope = 'ALL'"
+              >
+                <div class="font-semibold">Modifier pour toutes les semaines</div>
+                <div class="text-[11px] text-gray-500 mt-0.5">
+                  Met à jour toute la série récurrente.
+                </div>
+              </button>
+              <button
+                type="button"
+                :class="[
+                  'px-3 py-2 rounded-lg border text-left text-xs font-medium transition-all',
+                  recurringEditScope === 'EXCEPTION'
+                    ? 'bg-amber-50 border-amber-400 text-amber-900 ring-1 ring-amber-400'
+                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50',
+                ]"
+                @click="recurringEditScope = 'EXCEPTION'"
+              >
+                <div class="font-semibold">Exception sur certaines semaines</div>
+                <div class="text-[11px] text-gray-500 mt-0.5">
+                  Annuler ou remplacer la plage pour une ou plusieurs semaines.
+                </div>
+              </button>
+            </div>
+
+            <!-- Choix des semaines et de l'action d'exception -->
+            <div
+              v-if="recurringEditScope === 'EXCEPTION'"
+              class="flex flex-col gap-3 pt-2 border-t border-slate-200 mt-1"
+            >
+              <div class="flex flex-col gap-1.5">
+                <label class="text-xs font-semibold text-slate-700">
+                  Semaine(s) concernée(s) par l'exception :
+                </label>
+                <select
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                  @change="handleExceptionWeekSelect"
+                >
+                  <option value="" disabled selected>
+                    Sélectionner une semaine où s'applique cette règle
+                  </option>
+                  <option
+                    v-for="w in availableExceptionWeeks"
+                    :key="String(w.value)"
+                    :value="w.value"
+                  >
+                    {{ w.label }}
+                  </option>
+                </select>
+                <div
+                  v-if="exceptionWeeks.length > 0"
+                  class="flex flex-wrap items-center gap-1.5 pt-1"
+                >
+                  <span
+                    v-for="wId in exceptionWeeks"
+                    :key="wId"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-900 border border-amber-300"
+                  >
+                    {{ getWeekLabel(wId) }}
+                    <button
+                      type="button"
+                      class="hover:text-amber-950 focus:outline-none ml-0.5 text-amber-700 font-bold"
+                      title="Retirer cette semaine"
+                      @click="removeExceptionWeek(wId)"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <span class="text-xs font-semibold text-slate-700">Action sur ces semaines :</span>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    :class="[
+                      'px-3 py-2 rounded-lg border text-left text-xs transition-all',
+                      exceptionAction === 'CANCEL'
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-1 ring-emerald-400 font-semibold'
+                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50',
+                    ]"
+                    @click="exceptionAction = 'CANCEL'"
+                  >
+                    <div>Annuler la règle sur ces semaines</div>
+                    <div class="text-[11px] font-normal text-gray-500 mt-0.5">
+                      Le créneau redevient libre pour la ou les semaines choisies.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    :class="[
+                      'px-3 py-2 rounded-lg border text-left text-xs transition-all',
+                      exceptionAction === 'REPLACE'
+                        ? 'bg-amber-50 border-amber-400 text-amber-900 ring-1 ring-amber-400 font-semibold'
+                        : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50',
+                    ]"
+                    @click="exceptionAction = 'REPLACE'"
+                  >
+                    <div>Remplacer par une autre plage</div>
+                    <div class="text-[11px] font-normal text-gray-500 mt-0.5">
+                      Applique les nouveaux horaires ci-dessous sur ces semaines.
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Sélection de la nature de la règle : Indisponible vs Disponible uniquement vs Créneau souhaité -->
-          <div class="flex flex-col gap-1.5">
+          <div
+            v-if="
+              isNewAvailability ||
+              !localAvailabilities[editingIndex].is_recurring ||
+              recurringEditScope === 'ALL' ||
+              exceptionAction === 'REPLACE'
+            "
+            class="flex flex-col gap-1.5"
+          >
             <span class="text-sm font-medium text-gray-700">Nature de la règle :</span>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
@@ -660,7 +940,15 @@ const submitAvailability = (isRecurring: boolean) => {
           </p>
         </div>
 
-        <div class="flex flex-col gap-4">
+        <div
+          v-if="
+            isNewAvailability ||
+            !localAvailabilities[editingIndex].is_recurring ||
+            recurringEditScope === 'ALL' ||
+            exceptionAction === 'REPLACE'
+          "
+          class="flex flex-col gap-4"
+        >
           <div
             v-if="localAvailabilities[editingIndex].kind === 'PREFERRED'"
             class="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-900"
@@ -734,7 +1022,12 @@ const submitAvailability = (isRecurring: boolean) => {
           </div>
 
           <!-- Sélection des semaines en mode récurrent -->
-          <div v-if="localAvailabilities[editingIndex].is_recurring" class="flex flex-col gap-1.5">
+          <div
+            v-if="
+              localAvailabilities[editingIndex].is_recurring && recurringEditScope !== 'EXCEPTION'
+            "
+            class="flex flex-col gap-1.5"
+          >
             <label class="text-sm font-medium text-gray-700">Semaines d'application</label>
             <div class="relative">
               <select
@@ -785,7 +1078,7 @@ const submitAvailability = (isRecurring: boolean) => {
 
           <!-- Sélection de la semaine en mode exceptionnel (inchangé) -->
           <FormField
-            v-else
+            v-else-if="!localAvailabilities[editingIndex].is_recurring"
             id="week"
             v-model="localAvailabilities[editingIndex].week_id"
             name="week_id"
@@ -871,9 +1164,9 @@ const submitAvailability = (isRecurring: boolean) => {
               />
             </div>
           </div>
-          <div v-if="hasErrorAvailability" class="text-red-500 text-xs">
-            <p>{{ errorAvailability }}</p>
-          </div>
+        </div>
+        <div v-if="hasErrorAvailability" class="text-red-500 text-xs">
+          <p>{{ errorAvailability }}</p>
         </div>
 
         <div class="flex gap-3 justify-end pt-3 border-t border-gray-200">
