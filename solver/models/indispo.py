@@ -18,3 +18,13 @@ class IndisponibiliteSalle:
     creneau_debut: str
     creneau_fin: str
     nature: str = "STRICT"
+
+@dataclass
+class PreferenceEnseignant:
+    """Créneau horaire souhaité (favorisé sans être imposé) par un enseignant."""
+
+    id: int
+    enseignant_code: str
+    jour: Jour
+    creneau_debut: str
+    creneau_fin: str
