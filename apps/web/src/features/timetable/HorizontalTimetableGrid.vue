@@ -9,6 +9,7 @@ import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
 import { displaySizes } from './displaySizes';
+import { roomParts, type RoomPart } from './roomParts';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import type { CalendarContent } from '@/types/models/calendars';
@@ -118,6 +119,7 @@ const moveToWaitingZone = async (event: EdtEvent) => {
       `/timetable-entries/${event.id}`,
       toPlacementPayload({ dayIndex: null, startTime: null }),
     );
+    hoveredEventInfo.value = null;
     emit('refresh');
   } catch (e) {
     console.error(e);
@@ -535,27 +537,30 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
         ? '/'
         : event.teachers.map((t) => t.user.acronym).join(', ');
       const teachingTitle = event.teaching?.title || 'N/A';
-      const roomName = event.salle || 'N/A';
       const courseType = event.type || 'CM';
-      const courseSummary = formatCourseSummary(teachingTitle, professorNames, roomName);
       const resourceCode = extractResourceCode(teachingTitle);
 
-      displayEvents.push({
-        key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}`,
-        event,
-        style: computeEventStyle(
+      // Un cours sur plusieurs salles s'affiche en une partie par salle, l'une sous l'autre
+      // (roomParts.ts)
+      roomParts(event.rooms, event.salle || 'N/A').forEach((part, partIndex) => {
+        displayEvents.push({
+          key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}-${partIndex}`,
           event,
-          eventData.lane,
-          eventData.totalLanes,
-          false,
-          totalVerticalLanes,
-        ),
-        startTime: startTimeStr,
-        endTime,
-        professorNames,
-        resourceCode,
-        courseType,
-        courseSummary,
+          style: computeEventStyle(
+            event,
+            eventData.lane,
+            eventData.totalLanes,
+            false,
+            totalVerticalLanes,
+            part,
+          ),
+          startTime: startTimeStr,
+          endTime,
+          professorNames,
+          resourceCode,
+          courseType,
+          courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
+        });
       });
     });
   });
@@ -597,7 +602,7 @@ const dayRows = computed(() => {
       rowLabel: 'Général',
       groupType: 'default',
       isFirstRowForDay: true,
-      events: eventsWithLanes.map((eventData, index) => {
+      events: eventsWithLanes.flatMap((eventData, index) => {
         const startTime = eventData.event.start_time
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
@@ -612,22 +617,29 @@ const dayRows = computed(() => {
           ? '/'
           : eventData.event.teachers.map((t) => t.user.acronym).join(', ');
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
-        const roomName = eventData.event.salle || 'N/A';
         const courseType = eventData.event.type || 'CM';
-        const courseSummary = formatCourseSummary(teachingTitle, professorNames, roomName);
         const resourceCode = extractResourceCode(teachingTitle);
 
-        return {
-          key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}`,
-          event: eventData.event,
-          style: computeEventStyle(eventData.event, eventData.lane, eventData.totalLanes, false, 1),
-          startTime,
-          endTime,
-          professorNames,
-          resourceCode,
-          courseType,
-          courseSummary,
-        };
+        return roomParts(eventData.event.rooms, eventData.event.salle || 'N/A').map(
+          (part, partIndex) => ({
+            key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}-${partIndex}`,
+            event: eventData.event,
+            style: computeEventStyle(
+              eventData.event,
+              eventData.lane,
+              eventData.totalLanes,
+              false,
+              1,
+              part,
+            ),
+            startTime,
+            endTime,
+            professorNames,
+            resourceCode,
+            courseType,
+            courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
+          }),
+        );
       }),
     };
   });
@@ -752,6 +764,7 @@ function computeEventStyle(
   verticalSpan: number = 1,
   _isGroupView: boolean = false,
   totalVerticalLanes: number = 1,
+  part: Pick<RoomPart, 'offset' | 'size'> = { offset: 0, size: 1 },
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + event.duration);
@@ -777,9 +790,10 @@ function computeEventStyle(
     background = '#FF10F0'; // Fluo Pink for evaluations
   }
 
+  // La place du cours dans la ligne, puis celle de sa partie quand il occupe plusieurs salles
   const laneHeight = totalVerticalLanes > 0 ? 100 / totalVerticalLanes : 100;
-  const topPosition = verticalLane * laneHeight;
-  const heightSpan = verticalSpan * laneHeight;
+  const topPosition = verticalLane * laneHeight + part.offset * verticalSpan * laneHeight;
+  const heightSpan = verticalSpan * laneHeight * part.size;
 
   return {
     left: `${left}px`,

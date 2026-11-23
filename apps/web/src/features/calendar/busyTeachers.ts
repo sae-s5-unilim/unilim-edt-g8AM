@@ -34,3 +34,12 @@ export function busyTeachersMessage(names: readonly string[]): string {
     ? `${list} est occupé à ce moment : retirez cet enseignant ou choisissez-en un autre.`
     : `${list} sont occupés à ce moment : retirez ces enseignants ou choisissez-en d'autres.`;
 }
+
+/** Le message affiché quand on essaie d'enregistrer avec une salle occupée. */
+export function busyRoomsMessage(names: readonly string[]): string {
+  if (names.length === 0) return '';
+  const list = names.join(', ');
+  return names.length === 1
+    ? `${list} est occupée à ce moment : retirez cette salle ou choisissez-en une autre.`
+    : `${list} sont occupées à ce moment : retirez ces salles ou choisissez-en d'autres.`;
+}

@@ -15,7 +15,12 @@ from orchestration.grille import (
 )
 from orchestration.modele import ModeleEdt, Penalites
 from orchestration.options import Options
-from salles.optimisation import POIDS_PREFERENCE_NON_AMPHI
+from salles.optimisation import (
+    POIDS_CAPACITE_EXAMEN_INSUFFISANTE,
+    POIDS_PREFERENCE_NON_AMPHI,
+    POIDS_REPARTITION_EVALUATION,
+)
+from optimisation.equilibre_groupes import ajouter_penalites_equilibre_groupes
 from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
 from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
 from salles.stabilite_enseignant import (
@@ -134,6 +139,7 @@ def construire_objectif(
     ajouter_penalites_eviter_trous_enseignant(modele, options)
     ajouter_penalites_ordre_cm_td_tp(modele, options, cm_futurs)
     ajouter_penalites_jours_presence(modele, options)
+    ajouter_penalites_equilibre_groupes(modele)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -144,6 +150,8 @@ def construire_objectif(
         + POIDS_JUMELAGE * sum(p.jumelage)
         + POIDS_PREFERENCE_NON_AMPHI * sum(p.amphi)
         + sum(p.surplus_capacite)
+        + POIDS_CAPACITE_EXAMEN_INSUFFISANTE * sum(p.capacite_examen_insuffisante)
+        + POIDS_REPARTITION_EVALUATION * sum(p.repartition_evaluation)
         + POIDS_CHANGEMENT_SALLE_ENSEIGNANT * sum(p.changement_salle_enseignant)
         + POIDS_CHANGEMENT_SALLE_GROUPE * sum(p.changement_salle_groupe)
         + POIDS_TROUS_GROUPE * sum(p.trous_groupes)
@@ -157,6 +165,7 @@ def construire_objectif(
         + POIDS_SEMAINE_PRECEDENTE * sum(p.regularite)
         + sum(p.jours_presence_enseignant)
         + sum(p.trous_enseignants)
+        + sum(p.equilibre_groupes)
         + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
     )
 
@@ -287,6 +296,24 @@ def calculer_scores_preferences(
             "score": score,
             "count": score,
             "unit": "sièges inutilisés",
+        }
+
+    if p.capacite_examen_insuffisante:
+        count = val_sum(p.capacite_examen_insuffisante)
+        scores["PREF_CAPACITE_EXAMEN"] = {
+            "name": "Capacité examen des salles d'évaluation",
+            "score": count * POIDS_CAPACITE_EXAMEN_INSUFFISANTE,
+            "count": count,
+            "unit": "place(s) manquante(s) en condition examen",
+        }
+
+    if p.repartition_evaluation:
+        count = val_sum(p.repartition_evaluation)
+        scores["PREF_REPARTITION_EVALUATION"] = {
+            "name": "Évaluations réparties sur deux salles",
+            "score": count * POIDS_REPARTITION_EVALUATION,
+            "count": count,
+            "unit": "évaluation(s) répartie(s)",
         }
 
     return scores

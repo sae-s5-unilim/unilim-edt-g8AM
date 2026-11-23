@@ -25,7 +25,13 @@ from salles.jumelage import (
     nb_salles_demandees,
     salles_eligibles,
 )
-from salles.optimisation import est_un_amphi, salle_autorisee_pour_cours, surplus_capacite_salle
+from salles.optimisation import (
+    NB_SALLES_REPARTITION_EVALUATION,
+    est_un_amphi,
+    manque_capacite_examen,
+    salle_autorisee_pour_cours,
+    surplus_capacite_salle,
+)
 
 
 def creer_variables(modele: ModeleEdt, salles: List[Salle], indispos: Indisponibilites, options: Options) -> None:
@@ -115,6 +121,14 @@ def _creer_variables_du_cours(
             modele.jumelage_motifs[id_cours] = motif
             return
 
+    # Une évaluation à une seule salle peut aussi être répartie sur deux salles, quand aucune ne la
+    # loge seule en condition examen : option proposée à côté de la salle seule, et choisie
+    # par le solveur seulement si elle coûte moins que les places manquantes.
+    repartir = cours_item.est_evaluation and nb_salles == 1
+    salles_repartition = (
+        salles_eligibles(cours_item, salles, options.constraint_required_room) if repartir else []
+    )
+
     for ens_config in configs:
         for id_jour, jour, start_idx, end_idx in _departs_possibles(ens_config, duree_creneaux, indispos, options):
             slot_range = range(start_idx, end_idx)
@@ -130,6 +144,11 @@ def _creer_variables_du_cours(
             # l'effectif. Elle n'a aucune pénalité de jumelage, donc CP-SAT la choisira en priorité
             # absolue face au jumelage si elle est libre.
             _variables_une_salle(modele, id_cours, cours_item, ens_config, salles, id_jour, jour, start_idx, slot_range, indispos, options)
+            if repartir:
+                _variables_jumelage(
+                    modele, id_cours, cours_item, ens_config, salles_repartition, id_jour, jour,
+                    start_idx, slot_range, indispos, options, repartition_evaluation=True,
+                )
 
     if nb_salles > 1 and creneau_ouvert and not modele.course_assignments[id_cours]:
         # Des créneaux convenaient à l'enseignant, mais jamais avec N salles libres ensemble.
@@ -173,11 +192,19 @@ def _variables_jumelage(
     slot_range: range,
     indispos: Indisponibilites,
     options: Options,
+    repartition_evaluation: bool = False,
 ) -> bool:
     """
     Cours jumelé : un départ, puis N salles choisies parmi celles libres à ce créneau.
     Renvoie False quand les salles libres ne suffisent pas : le départ est alors abandonné.
+
+    `repartition_evaluation` : une évaluation qui ne demande qu'une salle, répartie sur
+    NB_SALLES_REPARTITION_EVALUATION salles quand aucune ne la loge seule en condition examen.
+    Les capacités examen réunies doivent suffire, quelles que soient les options, et la
+    répartition coûte POIDS_REPARTITION_EVALUATION au lieu de la pénalité de jumelage.
     """
+    n = NB_SALLES_REPARTITION_EVALUATION if repartition_evaluation else None
+    capacite_active = repartition_evaluation or options.constraint_room_too_small
     end_idx = slot_range.stop
     salles_libres = [
         s for s in salles_jumelables
@@ -185,7 +212,12 @@ def _variables_jumelage(
         and not indispos.salle_indisponible(s.numero, id_jour, start_idx, end_idx)
     ]
     if not creneau_jumelable(
-        cours_item, salles_libres, options.constraint_room_too_small, options.constraint_room_too_small_pc
+        cours_item,
+        salles_libres,
+        capacite_active,
+        options.constraint_room_too_small_pc,
+        n,
+        pour_examen=repartition_evaluation,
     ):
         return False
 
@@ -202,15 +234,27 @@ def _variables_jumelage(
         depart,
         salles_choisies,
         cours_item,
-        options.constraint_room_too_small,
+        capacite_active,
         options.constraint_room_too_small_pc,
+        n,
+        pour_examen=repartition_evaluation,
     )
     modele.jumelage_vars[(id_cours, id_jour, start_idx, tuple(ens_config))] = (depart, salles_choisies)
     modele.ajouter_depart(id_cours, id_jour, start_idx, depart)
-    modele.penalites.jumelage.append(depart)
-    # Minimiser le surplus de capacité cumulée des salles jumelées
+    if repartition_evaluation:
+        modele.penalites.repartition_evaluation.append(depart)
+    else:
+        modele.penalites.jumelage.append(depart)
+    # Minimiser le surplus de capacité cumulée des salles jumelées ; capacité examen pour une
+    # évaluation. Le manque de capacité examen n'est pas mesuré ici : une évaluation
+    # répartie doit déjà loger tout le monde en condition examen, et une évaluation dont
+    # l'enseignement demande plusieurs salles est un cas rare.
+    capacite_salle = (
+        (lambda s: s.capacite_examen) if cours_item.est_evaluation else (lambda s: s.capacite)
+    )
     modele.penalites.surplus_capacite.append(
-        sum(s.capacite * var_salle for s, var_salle in salles_choisies) - cours_item.effectif * depart
+        sum(capacite_salle(s) * var_salle for s, var_salle in salles_choisies)
+        - cours_item.effectif * depart
     )
     for s, var_salle in salles_choisies:
         if est_un_amphi(s):
@@ -267,10 +311,16 @@ def _variables_une_salle(
         modele.ajouter_depart(id_cours, id_jour, start_idx, var)
 
         # Optimisation de la taille : pénaliser le surplus de places pour loger les petits
-        # groupes dans les plus petites salles adaptées selon le nombre de places
-        surplus = surplus_capacite_salle(cours_item, salle)
+        # groupes dans les plus petites salles adaptées selon le nombre de places. En condition
+        # examen pour une évaluation : capacité examen plutôt que normale, et préférer une
+        # salle dont la capacité examen suffit, sans jamais le refuser.
+        surplus = surplus_capacite_salle(cours_item, salle, pour_examen=cours_item.est_evaluation)
         if surplus > 0:
             modele.penalites.surplus_capacite.append(surplus * var)
+        if cours_item.est_evaluation:
+            manque = manque_capacite_examen(cours_item, salle)
+            if manque > 0:
+                modele.penalites.capacite_examen_insuffisante.append(manque * var)
 
         # Prioriser avant tout les salles non-amphis : pénaliser l'utilisation d'un amphi
         if est_un_amphi(salle):
