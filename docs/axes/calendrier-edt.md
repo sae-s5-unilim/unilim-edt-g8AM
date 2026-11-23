@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-23 (`main` à e4877c4). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à 7fb6638). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -140,8 +140,10 @@
   salle, et déplacer ou modifier l'une agit sur le cours entier.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
-  sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`), chaque cours
-  compté sur son seul public (promotion entière, groupe ou sous-groupe).
+  sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`) : chaque bouton
+  compte les cours que la zone d'attente montre quand on le choisit (une promotion, tous ses cours ;
+  un groupe, les siens et ceux de la promotion ; un sous-groupe, les siens, ceux de son groupe et
+  ceux de la promotion). Un CM compte donc sur tous les boutons de sa promotion.
 - Lisibilité des grilles de l'EDT : texte des cartes à 12 px (11 px en vue compacte ; l'export PDF garde
   ses tailles), en `#0f172a` pour rester lisible sur toutes les couleurs de cours. Une évaluation prend
   `themeColors.course.evaluation` (rose fluo `#ff10f0`, contraste testé dans `css/theme.spec.ts`) à la place de
