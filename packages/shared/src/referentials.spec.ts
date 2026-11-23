@@ -335,6 +335,26 @@ describe('Vérification des conflits de disponibilités', () => {
 
     expect(validateAvailabilitiesList(list)).toBeNull();
   });
+
+  it('autorise un créneau souhaité (PREFERRED) à affiner une plage AVAILABLE sans conflit, mais pas une plage UNAVAILABLE', () => {
+    const withAvailable: AvailabilityConflictCheckItem[] = [
+      { weekday: 'TUESDAY', weekId: null, startTime: '08:00', endTime: '18:00', kind: 'AVAILABLE' },
+      { weekday: 'TUESDAY', weekId: null, startTime: '14:00', endTime: '16:00', kind: 'PREFERRED' },
+    ];
+    expect(validateAvailabilitiesList(withAvailable)).toBeNull();
+
+    const withUnavailable: AvailabilityConflictCheckItem[] = [
+      {
+        weekday: 'TUESDAY',
+        weekId: null,
+        startTime: '13:00',
+        endTime: '15:00',
+        kind: 'UNAVAILABLE',
+      },
+      { weekday: 'TUESDAY', weekId: null, startTime: '14:00', endTime: '16:00', kind: 'PREFERRED' },
+    ];
+    expect(validateAvailabilitiesList(withUnavailable)).not.toBeNull();
+  });
 });
 
 describe('updateYearSchema : pause déjeuner (#232)', () => {

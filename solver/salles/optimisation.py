@@ -25,6 +25,18 @@ CAPACITE_SEUIL_AMPHI = 100
 # plutôt que de consommer un amphi si une salle normale suffisante est disponible.
 POIDS_PREFERENCE_NON_AMPHI = 50
 
+# Une évaluation peut en théorie se tenir dans n'importe quelle salle : rien n'empêche de la
+# placer dans une salle dont la capacité examen ne suffit pas pour l'effectif. On essaie malgré
+# tout de l'éviter : cette pénalité compte par place manquante.
+POIDS_CAPACITE_EXAMEN_INSUFFISANTE = 200
+
+# Quand aucune salle seule ne loge l'évaluation en condition examen, elle peut être répartie sur
+# deux salles dont les capacités examen réunies suffisent. Coût fixe de la répartition, sans la
+# pénalité de jumelage habituelle : le solveur répartit dès qu'il manque 3 places ou plus dans la
+# meilleure salle seule (3 × 200 = 600 > 405, alors que 2 × 200 = 400 < 405).
+POIDS_REPARTITION_EVALUATION = 405
+NB_SALLES_REPARTITION_EVALUATION = 2
+
 
 def est_un_amphi(salle: Salle) -> bool:
     """Détermine si une salle est un amphithéâtre."""
@@ -89,18 +101,29 @@ def salle_autorisee_pour_cours(cours: Cours, salle: Salle) -> bool:
     return True
 
 
-def surplus_capacite_salle(cours: Cours, salle: Salle) -> int:
+def surplus_capacite_salle(cours: Cours, salle: Salle, pour_examen: bool = False) -> int:
     """
-    Mesure l'écart entre la capacité de la salle et l'effectif du cours.
+    Mesure l'écart entre la capacité de la salle et l'effectif du cours : la capacité examen pour
+    une évaluation, la capacité normale sinon.
     Plus le surplus est grand, plus la salle est surdimensionnée pour ce groupe.
     Minimiser ce surplus incite le solveur à choisir la plus petite salle adaptée.
     """
-    return max(0, salle.capacite - cours.effectif)
+    capacite = salle.capacite_examen if pour_examen else salle.capacite
+    return max(0, capacite - cours.effectif)
 
 
-def surplus_capacite_jumelage(cours: Cours, salles: Sequence[Salle]) -> int:
+def manque_capacite_examen(cours: Cours, salle: Salle) -> int:
+    """
+    Places manquantes dans une salle pour accueillir l'effectif du cours en condition examen.
+    Une évaluation peut malgré tout y être placée : minimiser ce manque incite le solveur à
+    préférer une salle à la capacité examen suffisante, sans jamais refuser les autres.
+    """
+    return max(0, cours.effectif - salle.capacite_examen)
+
+
+def surplus_capacite_jumelage(cours: Cours, salles: Sequence[Salle], pour_examen: bool = False) -> int:
     """
     Surplus de capacité cumulée pour un jumelage de salles.
     """
-    capacite_totale = sum(s.capacite for s in salles)
+    capacite_totale = sum((s.capacite_examen if pour_examen else s.capacite) for s in salles)
     return max(0, capacite_totale - cours.effectif)

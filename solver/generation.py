@@ -12,7 +12,7 @@ import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from models.cours import Cours
-from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, PreferenceEnseignant
 from models.salle import Salle
 from orchestration.contraintes import ajouter_contraintes
 from orchestration.grille import (
@@ -57,6 +57,7 @@ def do_generation(
     creneaux_precedents: Optional[CreneauxPrecedents] = None,
     cm_futurs: Optional[Set[int]] = None,
     pause: Tuple[str, str, int] = PAUSE_PAR_DEFAUT,
+    preferences_enseignants: Optional[List[PreferenceEnseignant]] = None,
 ) -> Dict[str, Any]:
     """
     `pause` : pause déjeuner de l'année, du lundi au vendredi (#232) : fenêtre et durée à garder
@@ -66,7 +67,12 @@ def do_generation(
 
     # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
     options = Options.depuis_demande(constraints)
-    indispos = Indisponibilites(indisponibilites_enseignants, indisponibilites_salles, options)
+    indispos = Indisponibilites(
+        indisponibilites_enseignants,
+        indisponibilites_salles,
+        options,
+        preferences_enseignants or (),
+    )
     debut_pause, fin_pause, minutes_pause = pause
     modele = ModeleEdt(cours, indices_pause(debut_pause, fin_pause), duree_en_creneaux(minutes_pause / 60))
 

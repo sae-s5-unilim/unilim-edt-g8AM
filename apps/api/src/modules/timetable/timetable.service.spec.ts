@@ -124,6 +124,8 @@ describe('TimetableService', () => {
     subgroup: { findUnique: ReturnType<typeof vi.fn> };
     teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
     roomAvailability: { findMany: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+    $executeRaw: ReturnType<typeof vi.fn>;
   };
   let service: TimetableService;
 
@@ -161,6 +163,9 @@ describe('TimetableService', () => {
       },
       teacherAvailability: { findMany: vi.fn().mockResolvedValue([]) },
       roomAvailability: { findMany: vi.fn().mockResolvedValue([]) },
+      // La transaction simulée exécute son contenu sur ce même faux client
+      $transaction: vi.fn((run: (tx: unknown) => unknown) => run(prisma)),
+      $executeRaw: vi.fn().mockResolvedValue(0),
     };
     service = new TimetableService(prisma as unknown as PrismaService);
   });

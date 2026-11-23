@@ -245,9 +245,13 @@ const handleDelete = () => {
       @edited="emit('edited')"
     />
     <FormActions>
-      <FormButton type="submit" :form="formId" class="bg-green-500 text-white w-full sm:w-auto"
-        >Sauvegarder</FormButton
+      <FormButton
+        type="submit"
+        :form="formId"
+        class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
       >
+        Sauvegarder
+      </FormButton>
     </FormActions>
     <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />
     <DeleteConfirmationPopup
