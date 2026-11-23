@@ -11,7 +11,13 @@ import {
   availabilityKindSchema,
   availabilityNatureSchema,
   courseTypeSchema,
+  DEFAULT_LUNCH_END_TIME,
+  DEFAULT_LUNCH_MINUTES,
+  DEFAULT_LUNCH_START_TIME,
   idSchema,
+  OPENING_TIME,
+  timeOfDayToMinutes,
+  WEEKDAY_CLOSING_TIME,
   periodicitySchema,
   requiredText,
   roleSchema,
@@ -75,18 +81,67 @@ export interface Year {
   id: number;
   name: string;
   periodicity: Periodicity;
+  /**
+   * Pause déjeuner, du lundi au vendredi (#232) : chaque public et chaque enseignant garde au moins
+   * `lunchMinutes` libres d'affilée entre `lunchStartTime` et `lunchEndTime`.
+   */
+  lunchStartTime: TimeOfDay;
+  lunchEndTime: TimeOfDay;
+  lunchMinutes: number;
   periods: Period[];
 }
 
-export const createYearSchema = z.object({
-  name: requiredText(),
-  periodicity: periodicitySchema,
-  /** Nombre de périodes à créer (par défaut 6 semestres ou 3 trimestres). */
-  periodCount: z.number().int().min(1).max(12).optional(),
-  /** Nombre de semaines à créer, nommées S1, S2… */
-  weekCount: z.number().int().min(0).max(60).default(0),
-});
+export const LUNCH_BREAK_MESSAGE =
+  'La pause déjeuner doit tomber sur l’heure ou la demi-heure, entre 08:00 et 19:30, et sa durée (par 30 min) tenir dans sa fenêtre.';
+
+/** Une pause cohérente : sur la grille de 30 min, dans la journée, durée dans la fenêtre. */
+const lunchBreakIsConsistent = (start: TimeOfDay, end: TimeOfDay, minutes: number): boolean => {
+  const startMinutes = timeOfDayToMinutes(start);
+  const endMinutes = timeOfDayToMinutes(end);
+  return (
+    startMinutes % 30 === 0 &&
+    endMinutes % 30 === 0 &&
+    minutes % 30 === 0 &&
+    startMinutes >= timeOfDayToMinutes(OPENING_TIME) &&
+    endMinutes <= timeOfDayToMinutes(WEEKDAY_CLOSING_TIME) &&
+    minutes > 0 &&
+    minutes <= endMinutes - startMinutes
+  );
+};
+
+export const createYearSchema = z
+  .object({
+    name: requiredText(),
+    periodicity: periodicitySchema,
+    /** Nombre de périodes à créer (par défaut 6 semestres ou 3 trimestres). */
+    periodCount: z.number().int().min(1).max(12).optional(),
+    /** Nombre de semaines à créer, nommées S1, S2… */
+    weekCount: z.number().int().min(0).max(60).default(0),
+    lunchStartTime: timeOfDaySchema.default(DEFAULT_LUNCH_START_TIME),
+    lunchEndTime: timeOfDaySchema.default(DEFAULT_LUNCH_END_TIME),
+    lunchMinutes: z.number().int().default(DEFAULT_LUNCH_MINUTES),
+  })
+  .refine(
+    (value) => lunchBreakIsConsistent(value.lunchStartTime, value.lunchEndTime, value.lunchMinutes),
+    {
+      message: LUNCH_BREAK_MESSAGE,
+      path: ['lunchEndTime'],
+    },
+  );
 export type CreateYear = z.input<typeof createYearSchema>;
+
+/** Modification d'une année : pour l'instant, seule sa pause déjeuner (fenêtre et durée ensemble). */
+export const updateYearSchema = z
+  .object({
+    lunchStartTime: timeOfDaySchema,
+    lunchEndTime: timeOfDaySchema,
+    lunchMinutes: z.number().int(),
+  })
+  .refine(
+    (value) => lunchBreakIsConsistent(value.lunchStartTime, value.lunchEndTime, value.lunchMinutes),
+    { message: LUNCH_BREAK_MESSAGE, path: ['lunchEndTime'] },
+  );
+export type UpdateYear = z.input<typeof updateYearSchema>;
 
 /** Duplication d'une année : seul le nom de la nouvelle année est à fournir. */
 export const cloneYearSchema = z.object({

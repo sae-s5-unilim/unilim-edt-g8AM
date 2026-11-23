@@ -16,7 +16,7 @@ from ortools.sat.python import cp_model
 from models.cours import Cours
 from models.enseignant import Enseignant
 from models.salle import Salle
-from orchestration.grille import CRANEAUX_COUNT
+from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES
 
 # Occupations : (jour, salle), (enseignant, jour) ou (groupe, jour) -> une liste de variables par créneau.
 Occupation = DefaultDict[Tuple[Any, Any], List[List[cp_model.IntVar]]]
@@ -63,6 +63,10 @@ class Penalites:
     jours_presence_enseignant: List[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
     trous_enseignants: List[Any] = field(default_factory=list)
+    # Pause déjeuner impossible à garder, à cause de cours déjà placés (#232)
+    pause_sacrifiee: List[cp_model.IntVar] = field(default_factory=list)
+    # Créneaux de cours dans la fenêtre de pause (#232) : l'entamer reste un dernier recours
+    pause_entamee: List[Any] = field(default_factory=list)
     # Places manquantes en condition examen, pour une évaluation
     capacite_examen_insuffisante: List[Any] = field(default_factory=list)
     # Évaluation répartie sur deux salles faute de capacité examen suffisante
@@ -81,10 +85,18 @@ class CoursFixe:
 
 
 class ModeleEdt:
-    def __init__(self, cours: List[Cours]) -> None:
+    def __init__(
+        self, cours: List[Cours], pause_indices: Set[int] = PAUSE_INDICES, pause_creneaux: int = 2
+    ) -> None:
         # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
         self.model = cp_model.CpModel()
         self.cours = cours
+        # Pause déjeuner de l'année, du lundi au vendredi (#232) : la fenêtre, et le nombre de
+        # créneaux de 30 min à garder libres d'affilée dedans
+        self.pause_indices = pause_indices
+        self.pause_creneaux = pause_creneaux
+        # Pause habituelle (1 h 30 depuis le début de la fenêtre) : l'entamer est un dernier recours
+        self.pause_habituelle = set(sorted(pause_indices)[:3])
         self.publics = publics_des_cours(cours)
 
         # Départ avec une seule salle : (cours, jour, créneau, salle, enseignants_tuple) -> variable
