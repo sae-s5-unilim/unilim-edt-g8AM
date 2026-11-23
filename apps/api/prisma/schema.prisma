@@ -51,10 +51,11 @@ enum CourseType {
   @@map("course_type")
 }
 
-/// Type d'une plage saisie pour une salle ou un enseignant (disponible ou indisponible).
+/// Type d'une plage saisie pour une salle ou un enseignant (disponible, indisponible ou souhaitée).
 enum AvailabilityKind {
   AVAILABLE   @map("available")
   UNAVAILABLE @map("unavailable")
+  PREFERRED   @map("preferred")
 
   @@map("availability_kind")
 }

@@ -324,8 +324,11 @@ const formatTimeRange = (startTime: string, endTime: string): string =>
 const formatWeekLabel = (weekId?: number | null): string =>
   weekId == null ? 'toutes les semaines' : `semaine ${weekId}`;
 
-const formatKindLabel = (kind: AvailabilityKind): string =>
-  kind === 'AVAILABLE' ? 'disponible uniquement' : 'indisponible';
+const formatKindLabel = (kind: AvailabilityKind): string => {
+  if (kind === 'AVAILABLE') return 'disponible uniquement';
+  if (kind === 'PREFERRED') return 'créneau souhaité';
+  return 'indisponible';
+};
 
 /**
  * Détecte si deux plages de disponibilité sont en conflit :
@@ -371,6 +374,14 @@ export function checkAvailabilityConflict(
 
   const kindA: AvailabilityKind = a.kind ?? 'UNAVAILABLE';
   const kindB: AvailabilityKind = b.kind ?? 'UNAVAILABLE';
+  // Un créneau souhaité (PREFERRED) peut affiner une plage disponible uniquement (AVAILABLE) sans conflit.
+  if (
+    (kindA === 'PREFERRED' && kindB === 'AVAILABLE') ||
+    (kindA === 'AVAILABLE' && kindB === 'PREFERRED')
+  ) {
+    return null;
+  }
+
   const dayName = WEEKDAY_NAMES[b.weekday] ?? b.weekday;
   const weekLabel = formatWeekLabel(isRecurrentB ? null : b.weekId);
   const timeLabel = formatTimeRange(b.startTime, b.endTime);

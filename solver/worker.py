@@ -202,6 +202,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
     teacher_unavailabilities = repository.load_teacher_unavailabilities(
         conn, year_id, week_id, exclude_promotion_id=promotion_id, replaced_promotion_ids=replaced_promotions
     )
+    teacher_preferences = repository.load_teacher_preferences(conn, year_id, week_id)
     room_unavailabilities = repository.load_room_unavailabilities(
         conn, year_id, week_id, exclude_promotion_id=promotion_id, replaced_promotion_ids=replaced_promotions
     )
@@ -229,6 +230,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         creneaux_precedents=previous_week_slots,
         cm_futurs=future_cm_teachings,
         jours_feries=week_holidays,
+        preferences_enseignants=teacher_preferences,
     )
     events = result.get("events", [])
     raw_errors = result.get("errors", [])

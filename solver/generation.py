@@ -12,7 +12,7 @@ import datetime
 from typing import Any, Dict, List, Optional, Set
 
 from models.cours import Cours
-from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, PreferenceEnseignant
 from models.salle import Salle
 from orchestration.contraintes import ajouter_contraintes
 from orchestration.grille import CRANEAUX_COUNT, HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, jours, normalize_time
@@ -48,12 +48,18 @@ def do_generation(
     creneaux_precedents: Optional[CreneauxPrecedents] = None,
     cm_futurs: Optional[Set[int]] = None,
     jours_feries: Optional[Set[int]] = None,
+    preferences_enseignants: Optional[List[PreferenceEnseignant]] = None,
 ) -> Dict[str, Any]:
     tic = datetime.datetime.now()
 
     # Les réglages sont locaux à l'appel : deux générations successives ne se transmettent rien.
     options = Options.depuis_demande(constraints, jours_feries=jours_feries)
-    indispos = Indisponibilites(indisponibilites_enseignants, indisponibilites_salles, options)
+    indispos = Indisponibilites(
+        indisponibilites_enseignants,
+        indisponibilites_salles,
+        options,
+        preferences_enseignants or (),
+    )
     modele = ModeleEdt(cours)
 
     creer_variables(modele, salles, indispos, options)

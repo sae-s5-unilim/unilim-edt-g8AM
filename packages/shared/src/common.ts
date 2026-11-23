@@ -59,7 +59,7 @@ export const WEEKDAY_LABELS: Record<Weekday, string> = {
   SATURDAY: 'Samedi',
 };
 
-export const availabilityKindSchema = z.enum(['AVAILABLE', 'UNAVAILABLE']);
+export const availabilityKindSchema = z.enum(['AVAILABLE', 'UNAVAILABLE', 'PREFERRED']);
 export type AvailabilityKind = z.infer<typeof availabilityKindSchema>;
 
 export const availabilityNatureSchema = z.enum(['STRICT', 'FLEXIBLE']);

@@ -62,6 +62,11 @@ const clearRecurringWeeks = () => {
   selectedWeeks.value = [];
 };
 
+const isAllWeeks = (weekIds?: number[]): boolean =>
+  !weekIds ||
+  weekIds.length === 0 ||
+  (props.weeks.length > 0 && weekIds.length >= props.weeks.length);
+
 const hasErrorAvailability = ref(false);
 const errorAvailability = ref('');
 const toMinutes = (time: string) => {
@@ -391,10 +396,14 @@ const submitAvailability = (isRecurring: boolean) => {
       <div>
         <h3 class="text-lg font-semibold">Disponibilités & Indisponibilités</h3>
         <p class="text-xs text-gray-500">
-          Renseignez les plages où l'enseignant est disponible uniquement ou indisponible.
+          Renseignez les plages où l'enseignant est indisponible, disponible uniquement ou celles
+          qu'il préfère.
         </p>
       </div>
-      <FormButton class="bg-blue-500 text-white text-sm px-3 py-1" @click="addAvailability">
+      <FormButton
+        class="bg-blue-500 hover:bg-blue-600 text-white text-sm px-3 py-1 transition-colors"
+        @click="addAvailability"
+      >
         + Ajouter
       </FormButton>
     </div>
@@ -438,6 +447,12 @@ const submitAvailability = (isRecurring: boolean) => {
                 Disponible uniquement
               </span>
               <span
+                v-else-if="availability.kind === 'PREFERRED'"
+                class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-sky-100 text-sky-800"
+              >
+                Créneau souhaité
+              </span>
+              <span
                 v-else
                 class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-rose-100 text-rose-800"
               >
@@ -473,13 +488,13 @@ const submitAvailability = (isRecurring: boolean) => {
               }}
             </td>
             <td v-if="availability.is_recurring" class="border-b border-gray-200 px-3 py-2 text-xs">
+              <span v-if="isAllWeeks(availability.week_ids)" class="text-gray-500"> Toutes </span>
               <span
-                v-if="availability.week_ids && availability.week_ids.length > 0"
+                v-else
                 class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
               >
-                Sem. {{ availability.week_ids.map(getWeekNumber).join(', ') }}
+                Sem. {{ availability.week_ids!.map(getWeekNumber).join(', ') }}
               </span>
-              <span v-else class="text-gray-500"> Toutes </span>
             </td>
             <td v-else class="border-b border-gray-200 px-3 py-2 text-xs">
               Sem. {{ getWeekNumber(availability.week_id) }}
@@ -529,7 +544,7 @@ const submitAvailability = (isRecurring: boolean) => {
     >
       <form
         id="formAvailability"
-        class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg flex flex-col gap-5"
+        class="bg-white rounded-lg shadow-xl p-6 w-full max-w-2xl flex flex-col gap-5"
         @click.stop
         @submit.prevent="
           submitAvailability(
@@ -544,15 +559,16 @@ const submitAvailability = (isRecurring: boolean) => {
             {{ isNewAvailability ? 'Ajouter une plage horaire' : 'Modifier la plage horaire' }}
           </h4>
 
-          <!-- Sélection de la nature de la règle : Indisponible vs Disponible uniquement -->
+          <!-- Sélection de la nature de la règle : Indisponible vs Disponible uniquement vs Créneau souhaité -->
           <div class="flex flex-col gap-1.5">
             <span class="text-sm font-medium text-gray-700">Nature de la règle :</span>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
                 type="button"
                 :class="[
                   'p-3 rounded-lg border text-left transition-all',
-                  localAvailabilities[editingIndex].kind !== 'AVAILABLE'
+                  localAvailabilities[editingIndex].kind !== 'AVAILABLE' &&
+                  localAvailabilities[editingIndex].kind !== 'PREFERRED'
                     ? 'border-rose-400 bg-rose-50 text-rose-900 ring-2 ring-rose-400'
                     : 'border-gray-200 hover:bg-gray-50 text-gray-700',
                 ]"
@@ -582,6 +598,27 @@ const submitAvailability = (isRecurring: boolean) => {
                 </div>
                 <div class="text-xs text-gray-500 mt-1">
                   Ne peut enseigner QUE sur ce créneau (reste du jour indisponible).
+                </div>
+              </button>
+              <button
+                type="button"
+                :class="[
+                  'p-3 rounded-lg border text-left transition-all',
+                  localAvailabilities[editingIndex].kind === 'PREFERRED'
+                    ? 'border-sky-400 bg-sky-50 text-sky-900 ring-2 ring-sky-400'
+                    : 'border-gray-200 hover:bg-gray-50 text-gray-700',
+                ]"
+                @click="
+                  localAvailabilities[editingIndex].kind = 'PREFERRED';
+                  localAvailabilities[editingIndex].nature = 'FLEXIBLE';
+                "
+              >
+                <div class="font-medium text-sm flex items-center gap-1.5">
+                  <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+                  Créneau souhaité
+                </div>
+                <div class="text-xs text-gray-500 mt-1">
+                  Préfère enseigner sur ce créneau (favorisé sans être imposé).
                 </div>
               </button>
             </div>
@@ -624,7 +661,15 @@ const submitAvailability = (isRecurring: boolean) => {
         </div>
 
         <div class="flex flex-col gap-4">
+          <div
+            v-if="localAvailabilities[editingIndex].kind === 'PREFERRED'"
+            class="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs text-sky-900"
+          >
+            Nature : <strong>Souhaitée (flexible)</strong> — la génération favorise ce créneau sans
+            l'imposer.
+          </div>
           <FormField
+            v-else
             id="nature"
             v-model="localAvailabilities[editingIndex].nature"
             name="nature"

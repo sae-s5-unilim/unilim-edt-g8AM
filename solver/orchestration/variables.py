@@ -174,6 +174,13 @@ def _enregistrer_occupation(
         modele.enregistrer_variable_enseignant(e, id_cours, id_jour, var)
     if teacher_codes and indispos.enseignant_evite(teacher_codes, id_jour, start_idx, slot_range.stop):
         modele.penalites.indispo_souhaitee.append(var)
+    nb_pref = (
+        indispos.creneaux_preferes_enseignant(teacher_codes, id_jour, start_idx, slot_range.stop)
+        if teacher_codes
+        else 0
+    )
+    if nb_pref > 0:
+        modele.penalites.creneau_prefere_enseignant.append(nb_pref * var)
     if est_autonomie_de_secours(cours_item, ens_config):
         modele.penalites.autonomie.append(var)
     modele.occuper_groupes(var, id_jour, modele.publics[id_cours], slot_range)

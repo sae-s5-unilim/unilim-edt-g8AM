@@ -175,6 +175,12 @@ cours d'affilée, sans pause, selon le statut (2 pour un chercheur, 3 pour un va
 personnel ou un autre statut). La pause déjeuner et les créneaux libres coupent l'enchaînement. Même
 périmètre que la limite quotidienne : les cours de la promotion générée.
 
+**Créneaux souhaités par les enseignants** (`kind = PREFERRED`, `repository.load_teacher_preferences`,
+`orchestration/indisponibilites.py`) : un enseignant peut déclarer des plages horaires préférées
+sans bloquer ni pénaliser le reste de la journée. Chaque demi-heure placée dans une plage préférée
+reçoit une récompense (`POIDS_CRENEAU_PREFERE = -15`), favorisant ces créneaux sans jamais les
+imposer ni empêcher un placement ailleurs.
+
 Pour **ajouter ou changer une contrainte** : identifiant et libellé dans `packages/shared`, logique
 dans `solver/orchestration/`, lecture des données dans `solver/repository.py` si besoin, un test dans
 `solver/tests/`, puis mettre à jour ce fichier. Le suivi du catalogue (ce qui est fait, manquant,
