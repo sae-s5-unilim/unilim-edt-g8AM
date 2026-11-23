@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
 import Popup from '@/ui/popup/Popup.vue';
+import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
+import { hoursError } from '@/features/calendar/durationError';
 import { useTeacherService } from '@/services/teacherService';
 import { Teaching } from '@/types/models/teachings';
 import { SlotType } from '@/types/models/calendars';
@@ -14,6 +16,7 @@ const showPopup = computed(() => calendarStore.showingAddCalendarPopup);
 const popupData = computed(() => calendarStore.addCalendarPopupData);
 
 const formId = useId();
+const hoursId = useId();
 const emit = defineEmits<{
   (event: 'slot-created'): void;
 }>();
@@ -251,24 +254,11 @@ const closePopup = () => {
 
 const modifyCalendar = async () => {
   if (!popupData.value) return;
-  // Un enseignant choisi dans la liste, sans clic sur « Ajouter », est pris en compte, sauf pour
-  // un cours en autonomie : il n'a pas d'enseignant.
-  if (!autonomous.value) handleAddTeacher();
   teachersError.value = '';
   try {
+    timeError.value = hoursError(slotDuration.value);
+    if (timeError.value) return;
     const parsedDuration = parseFloat(slotDuration.value) * 60;
-
-    if (Number.isNaN(parsedDuration) || parsedDuration <= 0) {
-      console.error('Durée invalide pour le créneau.');
-      timeError.value = 'La durée du cours est invalide.';
-      return;
-    }
-
-    if (parsedDuration % 0.5) {
-      console.error('Durée invalide pour le créneau.');
-      timeError.value = 'La durée du créneau doit être une tranche de 30 minutes (ex: 1.5, 2.0).';
-      return;
-    }
 
     if (!autonomous.value && !selectedTeacherIds.value.length) {
       console.error('Aucun enseignant sélectionné pour le créneau.');
@@ -307,7 +297,7 @@ const modifyCalendar = async () => {
 <template>
   <Popup title="Ajout d'un horaire" :show="showPopup" @close="closePopup">
     <template #content>
-      <form :id="formId" class="space-y-4" @submit.prevent="modifyCalendar">
+      <form :id="formId" class="space-y-4" novalidate @submit.prevent="modifyCalendar">
         <!-- Professeurs -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -317,36 +307,24 @@ const modifyCalendar = async () => {
             >
           </div>
 
-          <div class="flex flex-wrap gap-2">
-            <div
-              v-for="teacher in selectedTeachersDetails"
-              :key="teacher.id"
-              class="flex items-center gap-2 bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full text-sm"
-            >
-              <span>{{ teacher.name }}</span>
-              <button
-                type="button"
-                class="text-emerald-600 hover:text-emerald-800"
-                @click="removeTeacher(teacher.id)"
-              >
-                ✕
-              </button>
-            </div>
-            <span v-if="!selectedTeacherIds.length" class="text-sm text-gray-500">
-              {{
-                autonomous
-                  ? 'Aucun professeur sélectionné (cours en autonomie).'
-                  : 'Aucun professeur sélectionné.'
-              }}
-            </span>
-          </div>
+          <RemovableChips
+            :items="selectedTeachersDetails"
+            :empty-text="
+              autonomous
+                ? 'Aucun professeur sélectionné (cours en autonomie).'
+                : 'Aucun professeur sélectionné.'
+            "
+            @remove="removeTeacher"
+          />
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
+              aria-label="Ajouter un professeur"
               name="teacher_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
               :disabled="teachersLoading || autonomous"
+              @change="handleAddTeacher"
             >
               <option value="" disabled>
                 {{
@@ -354,7 +332,7 @@ const modifyCalendar = async () => {
                     ? 'Cours en autonomie (aucun professeur)'
                     : teachersLoading
                       ? 'Chargement...'
-                      : 'Sélectionner un professeur'
+                      : 'Ajouter un professeur…'
                 }}
               </option>
               <option
@@ -365,14 +343,6 @@ const modifyCalendar = async () => {
                 {{ teacher.name }}
               </option>
             </select>
-            <button
-              type="button"
-              class="px-4 py-2 rounded-md bg-emerald-500 text-white text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="teacherIdToAdd === '' || autonomous"
-              @click="handleAddTeacher"
-            >
-              Ajouter
-            </button>
           </div>
           <p class="text-xs text-gray-500">
             {{
@@ -386,17 +356,24 @@ const modifyCalendar = async () => {
 
         <!-- Heures -->
         <div>
-          <label class="block text-base font-medium text-gray-700 mb-1">Heures</label>
+          <label :for="hoursId" class="block text-base font-medium text-gray-700 mb-1"
+            >Heures</label
+          >
           <input
+            :id="hoursId"
             v-model="slotDuration"
             type="number"
             name="duration"
+            :aria-invalid="timeError ? 'true' : undefined"
+            :aria-describedby="timeError ? `${hoursId}-erreur` : undefined"
             min="0.5"
             step="0.5"
             placeholder="ex : 10.5"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
           />
-          <p v-if="timeError" class="text-xs text-rose-600">{{ timeError }}</p>
+          <p v-if="timeError" :id="`${hoursId}-erreur`" class="text-xs text-rose-600">
+            {{ timeError }}
+          </p>
         </div>
 
         <!-- Checkboxes -->
@@ -453,18 +430,8 @@ const modifyCalendar = async () => {
     </template>
 
     <template #footer>
-      <button
-        type="submit"
-        :form="formId"
-        :disabled="!slotDuration"
-        :class="[
-          'w-full py-3 px-4 rounded-lg transition-colors',
-          slotDuration
-            ? 'bg-emerald-500 text-white hover:bg-emerald-600'
-            : 'bg-gray-300 text-gray-500 cursor-not-allowed',
-        ]"
-      >
-        Valider
+      <button type="submit" :form="formId" :disabled="!slotDuration" class="btn btn-success w-full">
+        Ajouter
       </button>
     </template>
   </Popup>

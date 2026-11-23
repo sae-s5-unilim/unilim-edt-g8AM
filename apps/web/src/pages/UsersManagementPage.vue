@@ -35,10 +35,10 @@
         </button>
       </div>
 
-      <!-- Table des utilisateurs -->
-      <div class="card overflow-x-auto w-full">
+      <!-- Table des utilisateurs : l'en-tête reste visible au défilement, comme sur Service. -->
+      <div class="table-scroll card w-full">
         <table class="min-w-full divide-y divide-slate-200 text-sm" aria-label="Utilisateurs">
-          <thead class="bg-slate-50">
+          <thead class="table-head">
             <tr>
               <th
                 scope="col"

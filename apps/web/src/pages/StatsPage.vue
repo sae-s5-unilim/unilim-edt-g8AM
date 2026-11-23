@@ -361,7 +361,7 @@ async function exportCsv() {
 
 <template>
   <MainLayout>
-    <div class="flex flex-col gap-5 py-6">
+    <div class="flex flex-col gap-5 py-2">
       <p v-if="loadError" class="banner-error" role="alert">{{ loadError }}</p>
       <div class="page-head">
         <h1 class="page-title">Statistiques globales</h1>

@@ -183,11 +183,11 @@ function gaugeClass(teacher: TeacherYearService): string {
 
 <template>
   <MainLayout>
-    <div class="py-6 flex flex-col gap-5">
+    <div class="py-2 flex flex-col gap-5">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+        <h1 class="page-title">
           {{ self ? 'Mon service' : 'Service des enseignants' }}
-        </h2>
+        </h1>
         <div class="flex flex-wrap items-center gap-3">
           <div
             v-if="!self"

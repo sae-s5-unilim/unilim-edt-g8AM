@@ -2332,14 +2332,17 @@ async function followGeneration(
                 @dragend="onStagingDragEnd"
                 @dblclick.stop="!isFrozenReference(event) && openEditPopupForStagedEvent(event)"
               >
-                <!-- Edit Button -->
+                <!-- En bas à droite pour ne pas recouvrir le type du cours, et toujours visible
+                     pour rester accessible au clavier et au toucher (maquette). -->
                 <button
                   v-if="!isFrozenReference(event)"
-                  class="absolute top-2 right-2 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                  type="button"
+                  class="absolute bottom-1.5 right-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
                   title="Modifier le créneau"
+                  aria-label="Modifier le créneau"
                   @click.stop="openEditPopupForStagedEvent(event)"
                 >
-                  <Pencil :size="12" class="text-gray-700" />
+                  <Pencil :size="14" />
                 </button>
                 <div class="flex justify-between items-start mb-2">
                   <span class="font-bold text-slate-800 text-sm">{{
@@ -2367,7 +2370,7 @@ async function followGeneration(
                 >
                   {{ event.unplaced_reason }}
                 </p>
-                <div class="text-xs text-slate-500 flex gap-1 flex-wrap">
+                <div class="text-xs text-slate-500 flex gap-1 flex-wrap pr-8">
                   <span
                     v-for="g in Array.isArray(event.cible) ? event.cible : [event.cible]"
                     :key="g"
