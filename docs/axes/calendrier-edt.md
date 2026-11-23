@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-23. Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à e1da70f). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -97,6 +97,11 @@
   durée normale et le texte de l'heure de fin exacte du tiers temps. **Le calendrier prévisionnel**
   (`checkAvailability`, `calendar.service.ts`) n'est pas concerné : il reste un avertissement, pas un
   refus, comme pour le reste de ses règles.
+- **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
+  un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
+  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en une partie par salle,
+  côte à côte ou l'une sous l'autre (`features/timetable/roomParts.ts`) ; chaque partie porte sa
+  salle, et déplacer ou modifier l'une agit sur le cours entier.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`), chaque cours
