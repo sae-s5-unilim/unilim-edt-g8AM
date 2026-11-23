@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-23 (`main` à e1da70f). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-23 (`main` à e4877c4). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -75,6 +75,19 @@
   donc si l'original n'a pas d'enseignant à lui, la copie reprend ceux de son créneau (et le
   remplaçant) comme enseignants directs.
   Aucun contrôle de placement n'est fait, puisqu'elle n'est pas posée.
+- **Report vers une autre semaine** (`POST /timetable-entries/:id/postpone`, ADMIN, corps `{ weekId }`) :
+  seul un cours **en attente** est reportable. Une copie, en attente aussi (même logique que
+  `duplicate`), est créée dans la semaine cible, de n'importe quelle semaine de l'année sauf celle du
+  cours. L'original reste en place comme **référence** : `postponedToId` pointe vers la copie, et la
+  référence est gelée (`PATCH` et `DELETE` répondent 409) tant que la copie existe. Supprimer la copie
+  remet `postponedToId` à vide (`ON DELETE SET NULL`) et dégèle la référence. Pas de report de report :
+  une copie, ou une référence déjà reportée, est refusée (409). Une copie garde les informations de son
+  original : seuls son placement (jour, heure) et ses salles se modifient ; changer son public, ses
+  enseignants, sa durée ou sa nature (évaluation, autonomie, neutralisé, remplacé) répond 409
+  (renvoyer les valeurs actuelles est accepté). L'écran de modification grise ces champs. Chaque cours renvoie `postponement`
+  (`role` `REFERENCE` ou `COPY`, et l'autre cours : `entryId`, `weekId`, `weekName`). La référence ne
+  compte ni dans `waiting-counts`, ni dans les statistiques et heures dues (seule la copie compte), et
+  le solveur l'ignore (`load_courses`) ; `writer.write_timetable` ne supprime ni la référence ni la copie.
 - **Seule l'indisponibilité d'un enseignant peut être forcée** (règle `forceable` dans
   `findViolations`) : l'API répond 409 « Placement à confirmer », le front affiche
   `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).

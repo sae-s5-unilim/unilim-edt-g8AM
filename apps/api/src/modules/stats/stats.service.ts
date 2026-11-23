@@ -42,6 +42,8 @@ export class StatsService {
 
     const where: Prisma.TimetableEntryWhereInput = {
       week: { yearId },
+      // Une référence reportée ne compte pas : seule sa copie compte
+      postponedToId: null,
       ...(query.weekIds === undefined ? {} : { weekId: { in: query.weekIds } }),
       ...(query.promotionId === undefined ? {} : { promotionId: query.promotionId }),
     };
@@ -117,7 +119,7 @@ export class StatsService {
    */
   async teacherHours(yearId: number, weekIds: number[]): Promise<TeacherHoursRow[]> {
     const entries = await this.prisma.timetableEntry.findMany({
-      where: { weekId: { in: weekIds }, week: { yearId } },
+      where: { weekId: { in: weekIds }, week: { yearId }, postponedToId: null },
       select: {
         durationMinutes: true,
         courseType: true,
@@ -169,7 +171,11 @@ export class StatsService {
     });
 
     const entries = await this.prisma.timetableEntry.findMany({
-      where: { teachers: { some: { teacherId } }, week: { yearId: teacher.yearId } },
+      where: {
+        teachers: { some: { teacherId } },
+        week: { yearId: teacher.yearId },
+        postponedToId: null,
+      },
       select: { courseType: true, durationMinutes: true },
     });
 

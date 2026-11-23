@@ -227,6 +227,7 @@ def load_courses(
          LEFT JOIN groups pg ON pg.id = sg.group_id
          LEFT JOIN timetable_entries te ON te.slot_id = s.id
              WHERE s.week_id = %s
+               AND te.postponed_to_id IS NULL
                AND COALESCE(s.promotion_id, g.promotion_id, pg.promotion_id) = %s
              ORDER BY s.id
             """,
