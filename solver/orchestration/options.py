@@ -83,7 +83,7 @@ class Options:
     pref_teacher_few_days: bool
     pref_cm_daily_limit: bool
     jours_feries: FrozenSet[int] = field(default_factory=frozenset)
-    # Heures de CM par jour au-delà desquelles la répartition est pénalisée (#425), en créneaux de 30 min
+    # Heures de CM par jour au-delà desquelles la répartition est pénalisée, en créneaux de 30 min
     cm_max_creneaux_par_jour: int = int(DEFAULT_CM_MAX_HOURS_PER_DAY * 2)
 
     @classmethod

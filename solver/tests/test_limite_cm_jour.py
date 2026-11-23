@@ -1,4 +1,4 @@
-"""Répartir les CM sur la semaine (#425) : au-delà de la limite d'heures de CM par jour, le solveur
+"""Répartir les CM sur la semaine : au-delà de la limite d'heures de CM par jour, le solveur
 préfère un autre jour, sans jamais renoncer à placer un cours."""
 
 from __future__ import annotations

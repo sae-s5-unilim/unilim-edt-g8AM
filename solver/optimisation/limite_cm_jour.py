@@ -1,5 +1,5 @@
 """
-Journées chargées en cours magistraux (#425) : une journée de CM d'affilée est éprouvante pour les
+Journées chargées en cours magistraux : une journée de CM d'affilée est éprouvante pour les
 étudiants, on préfère répartir les CM sur la semaine.
 
 Préférence flexible : pour chaque jour, les créneaux de CM au-delà de la limite choisie (6 h par

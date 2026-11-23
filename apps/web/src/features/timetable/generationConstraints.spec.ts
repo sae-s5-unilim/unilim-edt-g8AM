@@ -86,7 +86,7 @@ describe('catalogue partagé', () => {
   });
 });
 
-describe('heures de CM par jour (#425)', () => {
+describe('heures de CM par jour', () => {
   it('accepte des heures par tranches de 30 min entre 0,5 et 11,5', () => {
     for (const heures of [0.5, 3, 6, 11.5]) expect(isValidCmMaxHours(heures)).toBe(true);
     for (const heures of [0, 0.25, 12, -1, '6', null, Number.NaN]) {

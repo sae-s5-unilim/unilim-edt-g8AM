@@ -64,7 +64,7 @@ def do_generation(
     """
     `pause` : pause déjeuner de l'année, du lundi au vendredi (#232) : fenêtre et durée à garder
     libre d'affilée, ex. (« 12:00 », « 14:00 », 60).
-    `parametres` : réglages numériques de la demande, ex. {"cmMaxHoursPerDay": 6} (#425).
+    `parametres` : réglages numériques de la demande, ex. {"cmMaxHoursPerDay": 6}.
     """
     tic = datetime.datetime.now()
 
