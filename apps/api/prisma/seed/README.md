@@ -14,7 +14,7 @@ application, reprises dans `data/`.
 
 | Fichier                    | Contenu                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------- |
-| `years.json`               | L'année 2024-2025, ses périodes (semestres) et ses 38 semaines                |
+| `years.json`               | L'année 2024-2025 : rentrée, zone A, vacances, semestres et 38 semaines       |
 | `users.json`               | Comptes : 3 comptes de service et 51 enseignants                              |
 | `teachers.json`            | Enseignants de l'année, par trigramme, avec leur statut                       |
 | `promotions.json`          | Promotions, groupes de TD, groupes de TP et effectifs                         |
@@ -27,6 +27,13 @@ application, reprises dans `data/`.
 | `course-type-styles.json`  | Couleurs et libellés des types de cours                                       |
 | `labels.json`              | Libellés d'interface personnalisables                                         |
 | `referentiel/`             | Entrée de la conversion : ancien référentiel (enseignements, salles, comptes) |
+
+La rentrée (lundi 2 septembre 2024, rentrée des élèves) et les vacances de la zone A viennent du
+calendrier scolaire officiel (data.education.gouv.fr, jeu « fr-en-calendrier-scolaire », année
+2024-2025). L'API donne la fin des vacances comme le jour de la reprise à minuit, heure de Paris :
+`endDate` est donc la veille de la reprise. Les vacances d'été ne sont pas reprises. Les jours
+fériés sont calculés (`getFrenchPublicHolidays`). Les 38 semaines sont datées à partir de la
+rentrée en sautant les semaines de vacances.
 
 Un créneau prévisionnel s'écrit sur une ligne :
 `[semaine, code Apogée, public, type, durée en minutes, [enseignants]]`, par exemple
