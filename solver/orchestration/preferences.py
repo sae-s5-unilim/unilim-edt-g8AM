@@ -21,6 +21,11 @@ from salles.optimisation import (
     POIDS_REPARTITION_EVALUATION,
 )
 from optimisation.equilibre_groupes import ajouter_penalites_equilibre_groupes
+from optimisation.limite_cm_jour import (
+    POIDS_CM_JOUR_EXCEDENT,
+    ajouter_penalites_limite_cm_jour,
+    est_limite_cm_jour_active,
+)
 from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
 from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
 from salles.stabilite_enseignant import (
@@ -143,6 +148,8 @@ def construire_objectif(
         print("- Placer les CM avant les TD et TP d'une même ressource")
     if options.pref_teacher_few_days:
         print("- Regrouper les cours des enseignants sur peu de jours")
+    if est_limite_cm_jour_active(options):
+        print(f"- Répartir les CM sur la semaine (au plus {options.cm_max_creneaux_par_jour / 2:g} h par jour)")
 
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
@@ -151,6 +158,7 @@ def construire_objectif(
     ajouter_penalites_ordre_cm_td_tp(modele, options, cm_futurs)
     ajouter_penalites_jours_presence(modele, options)
     ajouter_penalites_equilibre_groupes(modele)
+    ajouter_penalites_limite_cm_jour(modele, options)
 
     if modele.penalites.indispo_souhaitee:
         print("- Éviter les plages souhaitées (indisponibilités flexibles)")
@@ -182,6 +190,7 @@ def construire_objectif(
         + sum(p.jours_presence_enseignant)
         + sum(p.trous_enseignants)
         + sum(p.equilibre_groupes)
+        + POIDS_CM_JOUR_EXCEDENT * sum(p.cm_exces_jour)
         + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
     )
 
@@ -294,6 +303,15 @@ def calculer_scores_preferences(
             "score": count * POIDS_ORDRE_CM_TD_TP,
             "count": count,
             "unit": "inversion(s) CM / TD-TP",
+        }
+
+    if est_limite_cm_jour_active(options):
+        count = val_sum(p.cm_exces_jour)
+        scores["USE_PREF_CM_DAILY_LIMIT"] = {
+            "name": "Répartir les CM sur la semaine",
+            "score": count * POIDS_CM_JOUR_EXCEDENT,
+            "count": count,
+            "unit": "créneau(x) de CM au-delà de la limite",
         }
 
     if p.amphi:

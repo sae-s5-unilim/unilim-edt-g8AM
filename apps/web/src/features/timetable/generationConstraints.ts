@@ -1,4 +1,8 @@
-import { GENERATION_CONSTRAINTS } from '@unilim-edt/shared';
+import {
+  GENERATION_CONSTRAINTS,
+  generationParametersSchema,
+  type GenerationParameters,
+} from '@unilim-edt/shared';
 
 /**
  * Transforme les préférences cochées dans la fenêtre de génération en demande pour l'API.
@@ -64,4 +68,22 @@ export function withoutIncompatible(ids: Iterable<string>): string[] {
     kept.push(id);
   }
   return kept;
+}
+
+/** La préférence qui demande un nombre d'heures : son champ n'apparaît que pour elle. */
+export const CM_DAILY_LIMIT = 'USE_PREF_CM_DAILY_LIMIT';
+
+/** Heures de CM par jour acceptées : par tranches de 30 min, entre 30 min et 11 h 30. */
+export function isValidCmMaxHours(hours: unknown): hours is number {
+  return generationParametersSchema.shape.cmMaxHoursPerDay.safeParse(hours).success;
+}
+
+/** Réglages numériques envoyés avec la demande : celui des CM n'a de sens que si sa préférence est cochée. */
+export function buildGenerationParameters(
+  selected: Iterable<string>,
+  cmMaxHoursPerDay: number,
+): Partial<GenerationParameters> {
+  return new Set(selected).has(CM_DAILY_LIMIT) && isValidCmMaxHours(cmMaxHoursPerDay)
+    ? { cmMaxHoursPerDay }
+    : {};
 }

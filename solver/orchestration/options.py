@@ -34,7 +34,12 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
     "USE_PREF_EVITER_TROUS_ENSEIGNANT": True,
     "USE_PREF_CM_BEFORE_TD_TP": True,
     "USE_PREF_TEACHER_FEW_DAYS": True,
+    "USE_PREF_CM_DAILY_LIMIT": True,
 }
+
+# Réglages numériques d'une génération (clés de `parameters`, comme dans packages/shared). Une clé
+# absente ou invalide prend sa valeur par défaut.
+DEFAULT_CM_MAX_HOURS_PER_DAY = 6.0
 
 
 def resolve_constraints(constraints: Optional[Dict[str, bool]]) -> Dict[str, bool]:
@@ -76,16 +81,30 @@ class Options:
     pref_eviter_trous_enseignant: bool
     pref_cm_before_td_tp: bool
     pref_teacher_few_days: bool
+    pref_cm_daily_limit: bool
     jours_feries: FrozenSet[int] = field(default_factory=frozenset)
+    # Heures de CM par jour au-delà desquelles la répartition est pénalisée (#425), en créneaux de 30 min
+    cm_max_creneaux_par_jour: int = int(DEFAULT_CM_MAX_HOURS_PER_DAY * 2)
 
     @classmethod
     def depuis_demande(
         cls,
         constraints: Optional[Dict[str, bool]],
         jours_feries: Optional[Set[int] | FrozenSet[int]] = None,
+        parametres: Optional[Dict[str, float]] = None,
     ) -> "Options":
         resolved = resolve_constraints(constraints)
         return cls(
             **{key.removeprefix("USE_").lower(): value for key, value in resolved.items()},
             jours_feries=frozenset(jours_feries) if jours_feries else frozenset(),
+            cm_max_creneaux_par_jour=_creneaux_par_jour(
+                (parametres or {}).get("cmMaxHoursPerDay"), DEFAULT_CM_MAX_HOURS_PER_DAY
+            ),
         )
+
+
+def _creneaux_par_jour(heures: Optional[float], par_defaut: float) -> int:
+    """Heures -> créneaux de 30 min ; une valeur absente, négative ou non numérique revient au défaut."""
+    if isinstance(heures, bool) or not isinstance(heures, (int, float)) or heures <= 0:
+        heures = par_defaut
+    return max(1, round(heures * 2))

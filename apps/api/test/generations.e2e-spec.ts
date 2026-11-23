@@ -138,6 +138,8 @@ describe('Demander une génération', () => {
     expect(generation.promotionId).toBe(promotionId);
     expect(generation.fromScratch).toBe(true);
     expect(generation.constraints.USE_CONSTRAINT_INDISPO_TEACHERS).toBe(true);
+    // Sans réglage numérique, les heures de CM par jour prennent leur valeur par défaut
+    expect(generation.parameters).toEqual({ cmMaxHoursPerDay: 6 });
     // Rien n'est résolu au moment de la réponse.
     expect(generation.startedAt).toBeNull();
     expect(generation.placedCount).toBeNull();
@@ -190,6 +192,27 @@ describe('Demander une génération', () => {
       .send({ weekId, promotionId, fromScratch: false })
       .expect(202);
     expect(bodyOf<Generation>(res).fromScratch).toBe(false);
+  });
+
+  it('enregistre le nombre d’heures de CM par jour choisi, et refuse une valeur invalide', async () => {
+    const res = await request(asAdmin.getHttpServer())
+      .post('/api/generations')
+      .send({ weekId, promotionId, parameters: { cmMaxHoursPerDay: 4.5 } })
+      .expect(202);
+    expect(bodyOf<Generation>(res).parameters).toEqual({ cmMaxHoursPerDay: 4.5 });
+
+    // Relu en base : le worker le lira tel quel
+    const row = await prisma.generation.findUniqueOrThrow({
+      where: { id: bodyOf<Generation>(res).id },
+    });
+    expect(row.parameters).toEqual({ cmMaxHoursPerDay: 4.5 });
+
+    for (const cmMaxHoursPerDay of [0, 0.25, 12, '6']) {
+      await request(asAdmin.getHttpServer())
+        .post('/api/generations')
+        .send({ weekId, promotionId, parameters: { cmMaxHoursPerDay } })
+        .expect(400);
+    }
   });
 
   it('refuse des contraintes inconnues', async () => {

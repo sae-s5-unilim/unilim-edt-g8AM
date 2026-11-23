@@ -93,7 +93,7 @@ def claim_next(conn: psycopg.Connection) -> Optional[Dict[str, Any]]:
                     LIMIT 1
                       FOR UPDATE SKIP LOCKED
              )
-            RETURNING id, week_id, promotion_id, from_scratch, constraints
+            RETURNING id, week_id, promotion_id, from_scratch, constraints, parameters
             """,
             (CLAIM_DELAY_SECONDS,),
         )
@@ -166,6 +166,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
     promotion_id = ticket["promotion_id"]
     from_scratch = ticket["from_scratch"]
     constraints = ticket["constraints"] or {}
+    parameters = ticket["parameters"] or {}
 
     logger.info(
         "Demande %s : semaine %s, promotion %s, %s.",
@@ -227,6 +228,7 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
         teacher_unavailabilities,
         room_unavailabilities,
         constraints=constraints,
+        parametres=parameters,
         creneaux_precedents=previous_week_slots,
         cm_futurs=future_cm_teachings,
         jours_feries=week_holidays,
