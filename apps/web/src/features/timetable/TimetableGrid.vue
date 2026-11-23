@@ -19,6 +19,7 @@ import { buildGridTemplateColumns } from './gridColumns';
 import { roomParts, type RoomPart } from './roomParts';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
+import { themeColors } from '@/css/theme';
 import type { CalendarContent } from '@/types/models/calendars';
 
 const DAYS: string[] = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
@@ -401,7 +402,10 @@ const dayColumns = computed(() => {
 
 /** Colonnes de la grille, toutes les journées à la même largeur (voir `gridColumns.ts`). */
 const gridTemplateColumns = computed(() =>
-  buildGridTemplateColumns(dayColumns.value.map((column) => column.lanes)),
+  buildGridTemplateColumns(
+    dayColumns.value.map((column) => column.lanes),
+    props.compact ?? false,
+  ),
 );
 
 function parseTimeToMinutes(time: string | undefined): number {
@@ -605,7 +609,7 @@ function computeEventStyle(
   }
   let background = typeColors.value[type] ?? '#E5E7EB';
   if (event.is_evaluation) {
-    background = '#FF10F0'; // Fluo Pink for evaluations
+    background = themeColors.course.evaluation;
   }
 
   // La place du cours, puis celle de sa partie quand il occupe plusieurs salles
@@ -862,11 +866,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             <!-- Edit Button -->
             <button
               v-if="isEditMode"
-              class="absolute top-1 right-1 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
+              type="button"
+              class="absolute top-0.5 right-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-white/80 text-slate-700 opacity-0 transition-opacity hover:bg-white group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 [@media(hover:none)]:opacity-100"
+              aria-label="Modifier le créneau"
               title="Modifier le créneau"
               @click.stop="openEditPopup(item.event)"
             >
-              <Pencil :size="12" class="text-gray-700" />
+              <Pencil :size="14" />
             </button>
 
             <!-- Fin de la durée normale : le bloc continue pour le tiers temps -->
@@ -1019,7 +1025,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   justify-content: flex-end;
   padding-right: 0.75rem;
   font-size: 0.8rem;
-  color: #94a3b8;
+  color: #64748b;
   border-bottom: 1px solid rgba(226, 232, 240, 0.7);
 }
 
@@ -1033,7 +1039,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   bottom: -0.75rem;
   right: 0.75rem;
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .timetable-day-column {
@@ -1114,8 +1120,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-event__info {
-  font-size: 0.68rem;
-  color: #64748b;
+  font-size: 0.75rem;
+  color: #0f172a;
   line-height: 1.2;
   word-wrap: break-word;
   overflow-wrap: break-word;
@@ -1124,15 +1130,15 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-event__prof {
-  font-size: 0.7rem;
-  color: #475569;
+  font-size: 0.75rem;
+  color: #0f172a;
   font-weight: 500;
   line-height: 1.1;
 }
 
 .timetable-event__compact {
-  font-size: 0.65rem;
-  color: #64748b;
+  font-size: 0.6875rem;
+  color: #0f172a;
   line-height: 1.2;
   word-wrap: break-word;
   overflow-wrap: break-word;
@@ -1191,7 +1197,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
   .timetable-event__info,
   .timetable-event__prof {
-    font-size: 0.65rem;
+    font-size: 0.6875rem;
   }
 }
 </style>

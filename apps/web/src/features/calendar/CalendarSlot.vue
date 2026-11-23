@@ -57,11 +57,13 @@ const teacherCodeDisplay = computed(() => {
 
     <button
       v-if="!readonly"
-      class="absolute top-1 right-1 p-1 bg-white/50 hover:bg-white/80 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+      type="button"
+      class="absolute top-0.5 right-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-white/80 text-slate-700 opacity-0 transition-opacity hover:bg-white group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 [@media(hover:none)]:opacity-100"
+      aria-label="Modifier le créneau"
       title="Modifier le créneau"
       @click.stop="openEditPopup"
     >
-      <Pencil :size="12" class="text-gray-700" />
+      <Pencil :size="14" />
     </button>
   </div>
 </template>

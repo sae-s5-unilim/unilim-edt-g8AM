@@ -22,8 +22,12 @@ import {
   STATS_BAR_COLOR,
   STATS_EVALUATION_COLOR,
   STATS_PALETTE,
+  courseTypeColor,
+  sortByLabel,
+  sortCourseTypes,
   statsKpis,
 } from '@/features/stats/statsRows';
+import { getSlotTypes } from '@/services/displayService';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
 
@@ -100,10 +104,11 @@ async function loadStats() {
     Object.assign(props, {
       roomsStats: toItems(stats.data.rooms),
       teachersStats: toItems(stats.data.teachers),
-      typeStats: toItems(stats.data.courseTypes),
+      // Ordre fixe : quand le filtre change, les graphiques se redimensionnent sans se réordonner.
+      typeStats: sortCourseTypes(toItems(stats.data.courseTypes)),
       dayStats: toItems(stats.data.weekdays),
-      promotionStats: toItems(stats.data.promotions),
-      evalStats: toItems(stats.data.evaluations),
+      promotionStats: sortByLabel(toItems(stats.data.promotions)),
+      evalStats: sortByLabel(toItems(stats.data.evaluations)),
       weeks: weekList.data.map((week) => ({ id: week.id, week_number: week.number })),
       promotions: promotionList.data,
     });
@@ -115,6 +120,17 @@ async function loadStats() {
   }
 }
 onMounted(loadStats);
+
+// Couleurs des types de cours réglées dans l'application, comme dans l'emploi du temps.
+const courseTypeColors = ref<Record<string, string>>({});
+onMounted(async () => {
+  try {
+    const types = await getSlotTypes();
+    courseTypeColors.value = Object.fromEntries(types.map((type) => [type.acronym, type.color]));
+  } catch {
+    // Sans réponse de l'API, les couleurs du thème servent (voir courseTypeColor).
+  }
+});
 
 async function handleYearChange() {
   if (yearId.value === null) return;
@@ -234,24 +250,7 @@ const horizontalBarOptions = {
   indexAxis: 'y' as const,
 };
 
-const getTypeColor = (label: string) => {
-  switch (label.toUpperCase()) {
-    case 'CM':
-      return '#FFFF0C'; // Jaune
-    case 'TD':
-      return '#FFBBB4'; // Rose (Salmon)
-    case 'TP':
-      return '#86CEFA'; // Bleu
-    case 'SAE':
-      return '#A0FFA0'; // Vert
-    case 'DS':
-      return '#FF0000'; // Rouge
-    default:
-      return '#E5E7EB'; // Gris par défaut
-  }
-};
-
-const kpis = computed(() => statsKpis(props.typeStats, props.evalStats, props.promotionStats));
+const kpis = computed(() => statsKpis(props.typeStats, props.evalStats));
 /** Aucune heure placée pour la sélection : un message plutôt que six graphiques vides. */
 const isEmpty = computed(() => !loading.value && !loadError.value && kpis.value.hours === 0);
 
@@ -262,7 +261,7 @@ const typeData = computed(() => ({
   datasets: [
     {
       data: props.typeStats.map((s) => s.total_hours),
-      backgroundColor: props.typeStats.map((s) => getTypeColor(s.label)),
+      backgroundColor: props.typeStats.map((s) => courseTypeColor(s.label, courseTypeColors.value)),
     },
   ],
 }));
@@ -476,7 +475,7 @@ async function exportCsv() {
       </div>
 
       <template v-else>
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div class="grid grid-cols-2 gap-3">
           <div class="card p-4">
             <p class="text-xs font-semibold text-ink-muted">Heures placées</p>
             <p class="text-2xl font-bold text-ink">
@@ -486,10 +485,6 @@ async function exportCsv() {
           <div class="card p-4">
             <p class="text-xs font-semibold text-ink-muted">Part d’évaluations</p>
             <p class="text-2xl font-bold text-ink">{{ kpis.evaluationShare }}</p>
-          </div>
-          <div class="card p-4">
-            <p class="text-xs font-semibold text-ink-muted">Promotions concernées</p>
-            <p class="text-2xl font-bold text-ink">{{ kpis.promotions }}</p>
           </div>
         </div>
 
