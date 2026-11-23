@@ -123,6 +123,8 @@ describe('TimetableService', () => {
     subgroup: { findUnique: ReturnType<typeof vi.fn> };
     teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
     roomAvailability: { findMany: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+    $executeRaw: ReturnType<typeof vi.fn>;
   };
   let service: TimetableService;
 
@@ -152,6 +154,9 @@ describe('TimetableService', () => {
       },
       teacherAvailability: { findMany: vi.fn().mockResolvedValue([]) },
       roomAvailability: { findMany: vi.fn().mockResolvedValue([]) },
+      // La transaction simulée exécute son contenu sur ce même faux client
+      $transaction: vi.fn((run: (tx: unknown) => unknown) => run(prisma)),
+      $executeRaw: vi.fn().mockResolvedValue(0),
     };
     service = new TimetableService(prisma as unknown as PrismaService);
   });
@@ -302,7 +307,9 @@ describe('TimetableService', () => {
     });
 
     it('ne revérifie pas le placement quand la modification n’y touche pas (#304)', async () => {
-      await service.update(1, { isEvaluation: true });
+      // isEvaluation y touche (étend le créneau occupé jusqu'au tiers temps) ;
+      // isNeutralized, lui, ne change rien au placement.
+      await service.update(1, { isNeutralized: true });
 
       expect(prisma.timetableEntry.findUnique).not.toHaveBeenCalled();
       expect(prisma.timetableEntry.update).toHaveBeenCalled();
@@ -386,6 +393,42 @@ describe('TimetableService', () => {
       await expect(service.update(1, { durationMinutes: 45 })).rejects.toThrow(BadRequestException);
       expect(prisma.timetableEntry.findUnique).not.toHaveBeenCalled();
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update : tiers temps', () => {
+    it('refuse de cocher « Évaluation » si la place manque pour le tiers temps', async () => {
+      // Le cours (10:00-11:00) sans tiers temps ne gêne pas un cours à 11:00. Avec le tiers temps
+      // (1 h -> 1 h 20, réservé jusqu'à 11:30), il le gêne.
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        { ...promotionCourse, id: 5, startTime: time('11:00'), durationMinutes: 60 },
+      ]);
+
+      expect(await rejectionReasons(service.update(1, { isEvaluation: true }))).toEqual([
+        STUDENTS_BUSY,
+      ]);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('accepte de cocher « Évaluation » quand le tiers temps a la place', async () => {
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        { ...promotionCourse, id: 5, startTime: time('11:30'), durationMinutes: 60 },
+      ]);
+
+      await service.update(1, { isEvaluation: true });
+      expect(prisma.timetableEntry.update).toHaveBeenCalled();
+    });
+
+    it('une évaluation déjà posée occupe son créneau jusqu’à la fin du tiers temps, pas seulement sa durée normale', async () => {
+      // Évaluation de 2 h (08:00-10:00) : tiers temps exact 2 h 40, réservé jusqu'à 11:00.
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        { ...promotionCourse, isEvaluation: true, startTime: time('08:00'), durationMinutes: 120 },
+      ]);
+
+      // Pile à la fin de la durée normale (10:00) : refusé, le tiers temps continue jusqu'à 11:00.
+      expect(await rejectionReasons(service.update(1, { startTime: '10:00' }))).toEqual([
+        STUDENTS_BUSY,
+      ]);
     });
   });
 
