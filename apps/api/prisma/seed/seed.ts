@@ -5,7 +5,7 @@
  *
  * Les fichiers de `data/` sont issus d'un prévisionnel au format CSV, converti par
  * `convertir-previsionnel.ts` (voir le README) ; les promotions, les salles et les libellés
- * viennent des seeders de l'ancienne application (legacy/). Chaque élément y est désigné par
+ * viennent des données de l'ancienne application. Chaque élément y est désigné par
  * son nom (salle « R50 », public « BUT1/G1/G1A », enseignant « JL »), jamais par un identifiant.
  */
 import { readFileSync } from 'node:fs';

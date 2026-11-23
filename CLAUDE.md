@@ -5,9 +5,8 @@ département Informatique). Projet de SAE du groupe G8 : le code est relu et not
 changement doit pouvoir être expliqué par la personne qui travaille avec toi.
 
 Stack : **NestJS + Prisma + PostgreSQL** (`apps/api`), **Vue 3** (`apps/web`), types Zod partagés
-(`packages/shared`), **solveur Python OR-Tools** en worker (`solver/`). L'ancienne application
-Laravel est dans `legacy/` : référence fonctionnelle en lecture seule, à supprimer une fois la
-parité atteinte. La branche d'intégration est **`main`**.
+(`packages/shared`), **solveur Python OR-Tools** en worker (`solver/`). Elle remplace l'ancienne
+application Laravel, retirée du dépôt à la version 1.0.0. La branche d'intégration est **`main`**.
 
 ## 1. À lire d'abord (obligatoire)
 
@@ -36,7 +35,7 @@ chercher les mêmes informations aux mêmes endroits :
 - **Opérations destructrices : demander d'abord.** `prisma:reset`, `docker compose down -v`,
   suppression de données ou de branches : elles effacent la base locale ou du travail.
 - **Rester dans le périmètre demandé.** Un défaut rencontré hors sujet se signale (ou fait l'objet
-  d'une issue), il ne se corrige pas au passage. `legacy/` ne se modifie pas.
+  d'une issue), il ne se corrige pas au passage.
 - **Ne pas inventer.** Toute affirmation sur le projet vient du code, de `gh` ou de ces fichiers.
 - **Traces d'assistant dans les commits et les PR** (`Co-Authored-By`, mention « Generated with… ») :
   c'est la personne qui travaille avec toi qui décide. Sans consigne de sa part, n'en ajoute pas.
@@ -82,9 +81,9 @@ Carte des routes de l'API, à tenir à jour : `docs/api.md`.
 
 - `apps/api` : API NestJS. Un module par domaine dans `src/modules/`, client Prisma généré dans
   `src/generated/` (non versionné).
-- `apps/web` : front Vue 3 repris de `legacy/`. Appels à l'API uniquement via `src/services`.
+- `apps/web` : front Vue 3. Appels à l'API uniquement via `src/services`.
 - `packages/shared` : schémas Zod et types partagés entre le front et l'API.
-- `solver/` : worker Python OR-Tools, lit ses tâches en base. `legacy/` : lecture seule.
+- `solver/` : worker Python OR-Tools, lit ses tâches en base.
 
 ## 6. Commandes
 

@@ -8,7 +8,6 @@ import vueParser from 'vue-eslint-parser';
 export default tseslint.config(
   {
     ignores: [
-      'legacy/**',
       '**/dist/**',
       '**/coverage/**',
       'apps/api/src/generated/**',

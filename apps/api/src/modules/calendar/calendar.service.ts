@@ -145,7 +145,6 @@ export class CalendarService {
    * Chaque semaine est rendue sous la forme qu'attend le calendrier : la promotion porte ses
    * CM, ses groupes portent leurs TD, leurs sous-groupes portent leurs TP. Les publics sans
    * créneau apparaissent quand même, pour que toutes les lignes restent affichées.
-   * Référence : legacy CalendarController::getCalendarData.
    */
   async planning(teachingId: number): Promise<TeachingPlanning> {
     const teaching = await this.prisma.teaching.findUniqueOrThrow({
@@ -865,8 +864,6 @@ export class CalendarService {
    *
    * C'est un avertissement, pas un refus : la base accepte volontairement deux cours au même
    * moment, et l'enregistrement reste possible.
-   *
-   * Référence : legacy/app/Http/Controllers/Api/CalendarController.php, checkAvailability.
    */
   async checkAvailability(input: CheckAvailability): Promise<AvailabilityConflicts> {
     const start = fromTimeOfDay(input.startTime);

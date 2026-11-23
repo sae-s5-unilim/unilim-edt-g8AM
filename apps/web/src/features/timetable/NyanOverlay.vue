@@ -1,20 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
-import {
-  IMAGE_LOCALE,
-  construireChats,
-  demarrerMusique,
-  demarrerMusiqueLocale,
-  lireReglage,
-} from './nyan';
+import { construireChats, demarrerMusique, lireReglage } from './nyan';
 
 // Blague, voir nyan.ts : ne fait rien sans VITE_BLAGUE_NYAN=1.
 const props = defineProps<{ actif: boolean }>();
 
 const reglage = lireReglage(import.meta.env);
 const coupe = ref(false);
-// Le fichier local est tenté d'abord ; s'il manque, on retombe sur le chat dessiné.
-const imageLocale = ref(reglage.local);
 let arreterMusique: (() => void) | null = null;
 
 /** Frange rouge et cyan qui tremble sur tout le texte de la page (style global plus bas). */
@@ -41,9 +33,7 @@ watch(
     definirTremblement(actif);
     if (actif) {
       coupe.value = false;
-      arreterMusique = reglage.local
-        ? demarrerMusiqueLocale(reglage.volume)
-        : demarrerMusique(reglage.volume);
+      arreterMusique = demarrerMusique(reglage.volume);
     }
   },
   { immediate: true },
@@ -87,18 +77,10 @@ const BANDES = ['#e5484d', '#f5a524', '#f7d63e', '#46a758', '#3e9bf5', '#8e4ec6'
           transform: `rotate(${chat.angle}deg) scale(${chat.taille}, ${chat.taille * chat.miroir})`,
         }"
       >
-        <div v-if="!imageLocale" class="nyan-sillage">
+        <div class="nyan-sillage">
           <span v-for="couleur in BANDES" :key="couleur" :style="{ backgroundColor: couleur }" />
         </div>
-        <img
-          v-if="imageLocale"
-          class="nyan-chat"
-          :src="IMAGE_LOCALE"
-          width="420"
-          alt=""
-          @error="imageLocale = false"
-        />
-        <svg v-else class="nyan-chat" viewBox="0 0 64 40" width="128" height="80">
+        <svg class="nyan-chat" viewBox="0 0 64 40" width="128" height="80">
           <rect
             x="6"
             y="6"

@@ -1,4 +1,0 @@
-ortools
-requests
-flask
-jsonify

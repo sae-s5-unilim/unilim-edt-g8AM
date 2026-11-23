@@ -138,8 +138,7 @@ export class TeachersController {
 
   /**
    * Service d'un enseignant : ses enseignements et ses heures prévues par type de cours
-   * (écran « Enseignants / Enseignements »). Référence :
-   * legacy/app/Http/Controllers/Api/TeacherTeachingController.php.
+   * (écran « Enseignants / Enseignements »).
    */
   @Get('teachers/:id/service')
   service(@Param('id', IdPipe) id: number): Promise<TeacherService> {

@@ -48,7 +48,7 @@ export class YearsController {
 
   /**
    * Duplique une année (promotions, groupes, enseignements, enseignants, indisponibilités…)
-   * vers une nouvelle année. Référence : legacy/app/Services/YearCloneService.php.
+   * vers une nouvelle année.
    */
   @Post('years/:yearId/clone')
   @Roles('ADMIN')

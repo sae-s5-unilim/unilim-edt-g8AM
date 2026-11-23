@@ -1,25 +1,17 @@
 /**
  * Blague : pendant une génération d'EDT, un chat arc-en-ciel traverse l'écran en musique.
  *
- * Blague TEMPORAIRE, voulue par le responsable du groupe : éteinte par défaut, elle ne s'active
- * que si `VITE_BLAGUE_NYAN=1` est posée au lancement ou à la construction du front. Avec
- * `VITE_BLAGUE_NYAN_LOCAL=1`, elle joue les fichiers `public/blague-locale/nyan.gif` et `nyan.mp3`
- * (protégés par le droit d'auteur, versionnés). À RETIRER avant tout déploiement du pivot et avant
- * le rendu final. Le chat de repli est dessiné dans `NyanOverlay.vue` et l'air de repli est composé
- * ici avec WebAudio.
- * Pour retirer la blague : supprimer ce fichier, `NyanOverlay.vue`, `public/blague-locale/` et
- * leurs deux lignes dans `TimetablePage.vue`.
+ * Éteinte par défaut : elle ne s'active que si `VITE_BLAGUE_NYAN=1` est posée au lancement ou à la
+ * construction du front. Le chat est dessiné dans `NyanOverlay.vue` et l'air est composé ici avec
+ * WebAudio : aucun fichier image ou son n'est embarqué.
+ * Pour retirer la blague : supprimer ce fichier, `NyanOverlay.vue` et leurs deux lignes dans
+ * `TimetablePage.vue`.
  */
-
-export const IMAGE_LOCALE = '/blague-locale/nyan.gif';
-export const MUSIQUE_LOCALE = '/blague-locale/nyan.mp3';
 
 export interface ReglageNyan {
   actif: boolean;
   /** Volume maître de la page, entre 0 et 1 (le volume du système reste celui de l'utilisateur). */
   volume: number;
-  /** Utiliser les fichiers déposés dans `public/blague-locale/` quand ils existent. */
-  local: boolean;
 }
 
 export const VOLUME_PAR_DEFAUT = 0.3;
@@ -27,7 +19,6 @@ export const VOLUME_PAR_DEFAUT = 0.3;
 interface EnvNyan {
   VITE_BLAGUE_NYAN?: string;
   VITE_BLAGUE_NYAN_VOLUME?: string;
-  VITE_BLAGUE_NYAN_LOCAL?: string;
 }
 
 /** Lit le réglage depuis l'environnement Vite ; tout ce qui n'est pas « 1 » laisse la blague éteinte. */
@@ -42,7 +33,6 @@ export function lireReglage(env: EnvNyan): ReglageNyan {
   return {
     actif: env.VITE_BLAGUE_NYAN === '1',
     volume,
-    local: env.VITE_BLAGUE_NYAN_LOCAL === '1',
   };
 }
 
@@ -130,31 +120,6 @@ export function demarrerMusique(volume: number): () => void {
     setTimeout(() => {
       contexte.close().catch(() => {});
     }, 400);
-  };
-}
-
-/**
- * Joue le fichier local en boucle ; s'il est absent ou refusé par le navigateur, joue l'air
- * d'origine à la place. Renvoie la fonction qui arrête ce qui joue.
- */
-export function demarrerMusiqueLocale(volume: number): () => void {
-  const audio = new Audio(MUSIQUE_LOCALE);
-  audio.loop = true;
-  audio.volume = volume;
-  let arreterRepli: (() => void) | null = null;
-  let arrete = false;
-
-  const replier = () => {
-    if (!arrete && !arreterRepli) arreterRepli = demarrerMusique(volume);
-  };
-  audio.addEventListener('error', replier);
-  audio.play().catch(replier);
-
-  return () => {
-    arrete = true;
-    audio.pause();
-    audio.removeAttribute('src');
-    arreterRepli?.();
   };
 }
 
