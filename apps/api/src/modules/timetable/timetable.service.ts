@@ -9,6 +9,8 @@ import {
   PLACEMENT_CONFIRMATION_MESSAGE,
   POSTPONED_COPY_MESSAGE,
   POSTPONED_REFERENCE_MESSAGE,
+  SATURDAY_CLOSING_TIME,
+  timeOfDayToMinutes,
   dureeReservee,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
@@ -123,8 +125,8 @@ const SLOT_MINUTES = 30;
 const OPENING_MINUTES = 8 * 60;
 /** Fermeture du lundi au vendredi (19:30). */
 const WEEKDAY_CLOSING_MINUTES = 19 * 60 + 30;
-/** Fermeture du samedi (12:00). */
-const SATURDAY_CLOSING_MINUTES = 12 * 60;
+/** Fermeture du samedi (13:00), commune avec le front et le solveur (#232). */
+const SATURDAY_CLOSING_MINUTES = timeOfDayToMinutes(SATURDAY_CLOSING_TIME);
 
 type EntryRow = Prisma.TimetableEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>;
 
@@ -668,7 +670,7 @@ export class TimetableService {
       reasons[dayIndex] = dayReasons;
       forceable[dayIndex] = dayForceable;
 
-      // Derniers débuts proposés : 19:00 en semaine, 11:30 le samedi
+      // Derniers débuts proposés : 19:00 en semaine, 12:30 le samedi
       const closingMinutes = closingMinutesOf(weekday);
       for (
         let startMinutes = OPENING_MINUTES;
@@ -878,11 +880,19 @@ export class TimetableService {
           })
         : [];
 
+    // Pause déjeuner de l'année (#232)
+    const year = await this.prisma.year.findUniqueOrThrow({
+      where: { id: target.yearId },
+      select: { lunchStartTime: true, lunchEndTime: true, lunchMinutes: true },
+    });
+
     return {
       audience: target.audience,
       teachers,
       rooms,
       duration: target.duration,
+      lunch: { start: toMinutes(year.lunchStartTime), end: toMinutes(year.lunchEndTime) },
+      lunchMinutes: year.lunchMinutes,
       isEvaluation,
       weekEntries,
       teacherAvailabilities,
@@ -997,6 +1007,10 @@ interface PlacementContext {
   teachers: Array<{ id: number; acronym: string }>;
   rooms: Array<{ id: number; name: string }>;
   duration: number;
+  /** Fenêtre de la pause déjeuner de l'année, en minutes depuis minuit (#232). */
+  lunch: MinuteRange;
+  /** Durée libre d'affilée à garder dans cette fenêtre. */
+  lunchMinutes: number;
   /** Une évaluation occupe le créneau jusqu'à la fin du tiers temps, pas seulement `duration`. */
   isEvaluation: boolean;
   weekEntries: PlacedEntry[];
@@ -1164,19 +1178,22 @@ function findViolations(
   if (target.start < OPENING_MINUTES || target.end > closingMinutesOf(weekday)) {
     refuse(
       isSaturday
-        ? 'Le cours finirait après la fermeture de l’établissement le samedi (12 h).'
-        : 'Le cours finirait après la fermeture de l’établissement (19 h 30).',
+        ? `Le cours finirait après la fermeture de l’établissement le samedi (${SATURDAY_CLOSING_TIME}).`
+        : 'Le cours finirait après la fermeture de l’établissement (19:30).',
     );
   }
 
-  // 2. Pause déjeuner d'au moins 1 h entre 12 h et 14 h (sauf le samedi)
+  // 2. Pause déjeuner de l'année, du lundi au vendredi : les étudiants et chaque enseignant
+  // gardent au moins `lunchMinutes` libres d'affilée dans la fenêtre (#232). Le samedi n'en a pas.
   if (!isSaturday) {
-    if (!checkLunchBreak(studentEntries, target)) {
-      refuse('Les étudiants n’auraient plus une heure de pause déjeuner entre 12 h et 14 h.');
+    const pause = `${formatDuration(context.lunchMinutes)} de pause déjeuner entre ${formatMinutes(context.lunch.start)} et ${formatMinutes(context.lunch.end)}`;
+    if (!keepsLunchBreak([...studentEntries, target], context.lunch, context.lunchMinutes)) {
+      refuse(`Les étudiants n’auraient plus ${pause}.`);
     }
     for (const teacher of context.teachers) {
-      if (!checkLunchBreak(teacherEntries(teacher.id), target)) {
-        refuse(`${teacher.acronym} n’aurait plus une heure de pause déjeuner entre 12 h et 14 h.`);
+      const busy = [...teacherEntries(teacher.id), target];
+      if (!keepsLunchBreak(busy, context.lunch, context.lunchMinutes)) {
+        refuse(`${teacher.acronym} n’aurait plus ${pause}.`);
       }
     }
   }
@@ -1226,60 +1243,36 @@ function findViolations(
   return violations;
 }
 
-function checkLunchBreak(
-  existingEntries: Array<{ start: number; end: number }>,
-  target: { start: number; end: number },
-): boolean {
-  const LUNCH_START = 12 * 60; // 720 (12:00)
-  const LUNCH_MID = 12 * 60 + 30; // 750 (12:30)
-  const LUNCH_END = 14 * 60; // 840 (14:00)
-  const MIN_BREAK = 60; // 60 min
-
-  // Le cours testé lui-même ne peut pas occuper plus de 60 min dans [12:00, 14:00],
-  // sinon il ne reste pas 1h continue possible pour déjeuner.
-  const targetOverlap = Math.max(
-    0,
-    Math.min(LUNCH_END, target.end) - Math.max(LUNCH_START, target.start),
-  );
-  if (targetOverlap > 60) {
-    return false;
-  }
-
-  // Cours existants du matin (commençant avant 12h30)
-  const morningEntries = existingEntries.filter((e) => e.start < LUNCH_MID);
-  const existingMorningEnd =
-    morningEntries.length > 0 ? Math.max(...morningEntries.map((e) => e.end)) : null;
-
-  // Cours existants de l'après-midi (se terminant après 12h30)
-  const afternoonEntries = existingEntries.filter((e) => e.end > LUNCH_MID);
-  const existingAfternoonStart =
-    afternoonEntries.length > 0 ? Math.min(...afternoonEntries.map((e) => e.start)) : null;
-
-  // 1. Si le cours testé est placé le matin (début avant 12h30)
-  if (target.start < LUNCH_MID) {
-    const effectiveMorningEnd =
-      existingMorningEnd !== null ? Math.max(existingMorningEnd, target.end) : target.end;
-    if (existingAfternoonStart !== null) {
-      if (existingAfternoonStart - effectiveMorningEnd < MIN_BREAK) {
-        return false;
-      }
+/**
+ * Vrai si les cours `busy` d'une journée laissent au moins `minutes` libres d'affilée dans la
+ * fenêtre `window` (pause déjeuner, #232).
+ */
+function keepsLunchBreak(busy: MinuteRange[], window: MinuteRange, minutes: number): boolean {
+  const inside = busy
+    .map((range) => ({
+      start: Math.max(range.start, window.start),
+      end: Math.min(range.end, window.end),
+    }))
+    .filter((range) => range.start < range.end)
+    .sort((a, b) => a.start - b.start);
+  let freeFrom = window.start;
+  for (const range of inside) {
+    if (range.start - freeFrom >= minutes) {
+      return true;
     }
+    freeFrom = Math.max(freeFrom, range.end);
   }
+  return window.end - freeFrom >= minutes;
+}
 
-  // 2. Si le cours testé est placé l'après-midi (fin après 12h30)
-  if (target.end > LUNCH_MID) {
-    const effectiveAfternoonStart =
-      existingAfternoonStart !== null
-        ? Math.min(existingAfternoonStart, target.start)
-        : target.start;
-    if (existingMorningEnd !== null) {
-      if (effectiveAfternoonStart - existingMorningEnd < MIN_BREAK) {
-        return false;
-      }
-    }
+/** « 1 h », « 1 h 30 », « 30 min ». */
+function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) {
+    return `${rest} min`;
   }
-
-  return true;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest}`;
 }
 
 /** Fin de journée. Le dimanche, l'établissement « ferme dès l'ouverture » : aucun créneau. */

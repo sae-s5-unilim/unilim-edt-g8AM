@@ -112,12 +112,18 @@ model User {
 // ---------------------------------------------------------------------------
 
 model Year {
-  id          Int         @id @default(autoincrement())
+  id             Int         @id @default(autoincrement())
   /// Ex. « 2025-2026 ».
-  name        String
-  periodicity Periodicity
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
+  name           String
+  periodicity    Periodicity
+  /// Pause déjeuner (#232), du lundi au vendredi : chaque public et chaque enseignant garde au moins
+  /// `lunchMinutes` libres d'affilée entre `lunchStartTime` et `lunchEndTime`, dans l'API comme dans
+  /// le solveur. Le samedi n'en a pas. CHECK en base : début avant fin, durée dans la fenêtre.
+  lunchStartTime DateTime    @default(dbgenerated("'12:00:00'::time")) @map("lunch_start_time") @db.Time(0)
+  lunchEndTime   DateTime    @default(dbgenerated("'14:00:00'::time")) @map("lunch_end_time") @db.Time(0)
+  lunchMinutes   Int         @default(60) @map("lunch_minutes")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
 
   periods            Period[]
   weeks              Week[]

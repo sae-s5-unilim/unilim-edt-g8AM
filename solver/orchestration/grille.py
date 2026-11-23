@@ -24,9 +24,31 @@ HORAIRE_TO_INDEX = {horaire: idx for idx, horaire in enumerate(creneaux)}
 # Ajouter aussi le format HH:MM:SS pour compatibilité avec l'API
 HORAIRE_TO_INDEX.update({f"{horaire}:00": idx for idx, horaire in enumerate(creneaux)})
 
-# Pause déjeuner interdite
-pause_interdite = ["12:00", "12:30", "13:00"]
-PAUSE_INDICES: Set[int] = {HORAIRE_TO_INDEX[p] for p in pause_interdite if p in HORAIRE_TO_INDEX}
+def indices_pause(debut: str, fin: str) -> Set[int]:
+    """Créneaux de 30 min de la fenêtre de pause déjeuner [debut, fin[, ex. 12:00-14:00."""
+    return {idx for idx, horaire in enumerate(creneaux) if debut <= horaire < fin}
+
+
+def garde_une_pause(occupes: Set[int], fenetre: Set[int], nb_creneaux: int) -> bool:
+    """Vrai si `occupes` laisse au moins `nb_creneaux` créneaux libres d'affilée dans `fenetre`."""
+    libres_d_affilee = 0
+    for idx in sorted(fenetre):
+        libres_d_affilee = 0 if idx in occupes else libres_d_affilee + 1
+        if libres_d_affilee >= nb_creneaux:
+            return True
+    return False
+
+
+# Pause déjeuner de l'année (#232), lue en base (`years.lunch_start_time`, `lunch_end_time`,
+# `lunch_minutes`) : du lundi au vendredi, chaque groupe et chaque enseignant garde au moins
+# `lunch_minutes` libres d'affilée dans la fenêtre. Valeur d'une année créée sans la préciser :
+# 1 h entre 12:00 et 14:00. Pas de pause le samedi.
+PAUSE_PAR_DEFAUT = ("12:00", "14:00", 60)
+PAUSE_INDICES: Set[int] = indices_pause(PAUSE_PAR_DEFAUT[0], PAUSE_PAR_DEFAUT[1])
+
+# Le samedi ferme à 13:00, comme dans l'API et le front (`SATURDAY_CLOSING_TIME`, packages/shared) :
+# aucun cours ne finit après ce créneau (borne de fin exclue).
+FIN_SAMEDI = HORAIRE_TO_INDEX["13:00"]
 
 # Plages utilisées par les préférences
 INDICES_DEBUT = {i for i, h in enumerate(creneaux) if h < "10:30"}
