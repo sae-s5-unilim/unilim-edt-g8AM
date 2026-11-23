@@ -118,6 +118,7 @@ const moveToWaitingZone = async (event: EdtEvent) => {
       `/timetable-entries/${event.id}`,
       toPlacementPayload({ dayIndex: null, startTime: null }),
     );
+    hoveredEventInfo.value = null;
     emit('refresh');
   } catch (e) {
     console.error(e);
@@ -773,7 +774,7 @@ function computeEventStyle(
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
   // Une évaluation occupe la grille jusqu'à la fin du tiers temps, pas seulement sa durée
-  // normale (#279) : le repère et le texte à l'intérieur du bloc montrent les deux.
+  // normale : le repère et le texte à l'intérieur du bloc montrent les deux.
   const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
@@ -1003,7 +1004,7 @@ const hasEvents = computed(() => props.events.length > 0);
                 >
                   <Pencil :size="12" class="text-gray-700" />
                 </button>
-                <!-- Fin de la durée normale : le bloc continue pour le tiers temps (#279) -->
+                <!-- Fin de la durée normale : le bloc continue pour le tiers temps -->
                 <div
                   v-if="item.tiersTempsMarkerLeft !== null"
                   class="horizontal-event__tiers-temps-marker"
@@ -1340,7 +1341,7 @@ const hasEvents = computed(() => props.events.length > 0);
   line-height: 1.3;
 }
 
-/* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps (#279). */
+/* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps. */
 .horizontal-event__tiers-temps-marker {
   position: absolute;
   top: 0;

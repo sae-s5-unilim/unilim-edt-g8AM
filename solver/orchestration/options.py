@@ -20,6 +20,8 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
     "USE_CONSTRAINT_ROOM_TOO_SMALL_PC": True,
     "USE_CONSTRAINT_REQUIRED_ROOM": True,
     "USE_CONSTRAINT_TEACHER_HOURS_LIMIT": True,
+    "USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT": True,
+    "USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT": True,
     "USE_PREF_CM_MORNING": False,
     "USE_PREF_17_19H": True,
     "USE_PREF_GROUP_COURSES": False,
@@ -29,6 +31,7 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
     "USE_PREF_GROUP_SAME_ROOM": False,
     "USE_PREF_SAME_AS_PREVIOUS_WEEK": True,
     "USE_PREF_EVITER_TROUS": True,
+    "USE_PREF_EVITER_TROUS_ENSEIGNANT": True,
     "USE_PREF_CM_BEFORE_TD_TP": True,
     "USE_PREF_TEACHER_FEW_DAYS": True,
 }
@@ -59,6 +62,8 @@ class Options:
     constraint_room_too_small_pc: bool
     constraint_required_room: bool
     constraint_teacher_hours_limit: bool
+    constraint_teacher_daily_hours_limit: bool
+    constraint_teacher_consecutive_limit: bool
     pref_cm_morning: bool
     pref_17_19h: bool
     pref_group_courses: bool
@@ -68,6 +73,7 @@ class Options:
     pref_group_same_room: bool
     pref_same_as_previous_week: bool
     pref_eviter_trous: bool
+    pref_eviter_trous_enseignant: bool
     pref_cm_before_td_tp: bool
     pref_teacher_few_days: bool
 

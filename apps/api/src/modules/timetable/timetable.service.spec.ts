@@ -123,6 +123,8 @@ describe('TimetableService', () => {
     subgroup: { findUnique: ReturnType<typeof vi.fn> };
     teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
     roomAvailability: { findMany: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+    $executeRaw: ReturnType<typeof vi.fn>;
   };
   let service: TimetableService;
 
@@ -152,6 +154,9 @@ describe('TimetableService', () => {
       },
       teacherAvailability: { findMany: vi.fn().mockResolvedValue([]) },
       roomAvailability: { findMany: vi.fn().mockResolvedValue([]) },
+      // La transaction simulée exécute son contenu sur ce même faux client
+      $transaction: vi.fn((run: (tx: unknown) => unknown) => run(prisma)),
+      $executeRaw: vi.fn().mockResolvedValue(0),
     };
     service = new TimetableService(prisma as unknown as PrismaService);
   });
@@ -302,7 +307,7 @@ describe('TimetableService', () => {
     });
 
     it('ne revérifie pas le placement quand la modification n’y touche pas (#304)', async () => {
-      // isEvaluation y touche depuis #279 (étend le créneau occupé jusqu'au tiers temps) ;
+      // isEvaluation y touche (étend le créneau occupé jusqu'au tiers temps) ;
       // isNeutralized, lui, ne change rien au placement.
       await service.update(1, { isNeutralized: true });
 
@@ -391,7 +396,7 @@ describe('TimetableService', () => {
     });
   });
 
-  describe('update : tiers temps (#279)', () => {
+  describe('update : tiers temps', () => {
     it('refuse de cocher « Évaluation » si la place manque pour le tiers temps', async () => {
       // Le cours (10:00-11:00) sans tiers temps ne gêne pas un cours à 11:00. Avec le tiers temps
       // (1 h -> 1 h 20, réservé jusqu'à 11:30), il le gêne.

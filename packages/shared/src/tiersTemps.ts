@@ -1,6 +1,6 @@
 /**
  * Durée accordée en tiers temps pour une évaluation : un tiers de temps en plus que la durée
- * normale (demande de Mme Poursat, #279). Rien n'est stocké en base : la durée tiers temps se
+ * normale (demande de Mme Poursat). Rien n'est stocké en base : la durée tiers temps se
  * calcule à chaque fois à partir de `durationMinutes` et `isEvaluation`, elle ne s'enregistre pas.
  */
 

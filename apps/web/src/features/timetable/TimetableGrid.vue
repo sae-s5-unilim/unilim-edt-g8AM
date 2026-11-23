@@ -105,6 +105,7 @@ const moveToWaitingZone = async (event: EdtEvent) => {
       `/timetable-entries/${event.id}`,
       toPlacementPayload({ dayIndex: null, startTime: null }),
     );
+    hoveredEventInfo.value = null;
     emit('refresh');
   } catch (e) {
     console.error(e);
@@ -347,7 +348,7 @@ const dayColumns = computed(() => {
         const isShortEvent = eventData.event.duration <= 60;
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
         const resourceCode = extractResourceCode(teachingTitle);
-        // Une évaluation occupe le créneau jusqu'à la fin du tiers temps (#279) : un repère en
+        // Une évaluation occupe le créneau jusqu'à la fin du tiers temps : un repère en
         // pointillés marque, dans le bloc, la fin de la durée normale (startTime/endTime), et le
         // texte donne l'heure de fin exacte du tiers temps.
         const isEvaluation = Boolean(eventData.event.is_evaluation);
@@ -565,7 +566,7 @@ function computeEventStyle(
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
   // Une évaluation occupe la grille jusqu'à la fin du tiers temps, pas seulement sa durée
-  // normale (#279) : le repère et le texte à l'intérieur du bloc montrent les deux.
+  // normale : le repère et le texte à l'intérieur du bloc montrent les deux.
   const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
@@ -851,7 +852,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
               <Pencil :size="12" class="text-gray-700" />
             </button>
 
-            <!-- Fin de la durée normale : le bloc continue pour le tiers temps (#279) -->
+            <!-- Fin de la durée normale : le bloc continue pour le tiers temps -->
             <div
               v-if="item.tiersTempsMarkerTop !== null"
               class="timetable-event__tiers-temps-marker"
@@ -1131,7 +1132,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   margin-bottom: 2px;
 }
 
-/* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps (#279). */
+/* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps. */
 .timetable-event__tiers-temps-marker {
   position: absolute;
   left: 0;

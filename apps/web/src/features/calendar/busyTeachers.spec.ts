@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { busySelectedIds, busyTeachersMessage, endTimeFor } from './busyTeachers';
+import { busyRoomsMessage, busySelectedIds, busyTeachersMessage, endTimeFor } from './busyTeachers';
 
 describe('busySelectedIds', () => {
   it('garde les enseignants choisis qui sont occupés', () => {
@@ -36,6 +36,28 @@ describe('busyTeachersMessage', () => {
 
   it('contient « enseignant », ce qui efface l’erreur quand on change la sélection', () => {
     expect(busyTeachersMessage(['A'])).toContain('enseignant');
+  });
+});
+
+describe('busyRoomsMessage', () => {
+  it('accorde le message au singulier', () => {
+    expect(busyRoomsMessage(['101'])).toBe(
+      '101 est occupée à ce moment : retirez cette salle ou choisissez-en une autre.',
+    );
+  });
+
+  it('accorde le message au pluriel', () => {
+    expect(busyRoomsMessage(['101', '102'])).toBe(
+      "101, 102 sont occupées à ce moment : retirez ces salles ou choisissez-en d'autres.",
+    );
+  });
+
+  it('reste vide sans salle', () => {
+    expect(busyRoomsMessage([])).toBe('');
+  });
+
+  it('contient « salle », ce qui efface l’erreur quand on change la sélection', () => {
+    expect(busyRoomsMessage(['A'])).toContain('salle');
   });
 });
 
