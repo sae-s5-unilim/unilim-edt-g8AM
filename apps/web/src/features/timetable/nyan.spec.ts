@@ -11,7 +11,7 @@ import {
 
 describe('lireReglage', () => {
   it('reste éteinte sans variable', () => {
-    expect(lireReglage({})).toEqual({ actif: false, volume: VOLUME_PAR_DEFAUT, local: false });
+    expect(lireReglage({})).toEqual({ actif: false, volume: VOLUME_PAR_DEFAUT });
   });
 
   it("ne s'active que pour la valeur « 1 »", () => {
@@ -31,14 +31,6 @@ describe('lireReglage', () => {
   it('retombe sur le volume par défaut si la valeur est absente ou illisible', () => {
     expect(lireReglage({ VITE_BLAGUE_NYAN_VOLUME: '' }).volume).toBe(VOLUME_PAR_DEFAUT);
     expect(lireReglage({ VITE_BLAGUE_NYAN_VOLUME: 'fort' }).volume).toBe(VOLUME_PAR_DEFAUT);
-  });
-});
-
-describe('lireReglage, fichiers locaux', () => {
-  it("n'utilise les fichiers locaux que pour VITE_BLAGUE_NYAN_LOCAL=1", () => {
-    expect(lireReglage({ VITE_BLAGUE_NYAN_LOCAL: '1' }).local).toBe(true);
-    expect(lireReglage({ VITE_BLAGUE_NYAN_LOCAL: 'oui' }).local).toBe(false);
-    expect(lireReglage({}).local).toBe(false);
   });
 });
 
