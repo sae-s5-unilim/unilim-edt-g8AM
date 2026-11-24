@@ -5,8 +5,10 @@ import { teachingListDetail } from './teachingListDetail';
 
 describe('lignes de détail des listes', () => {
   it('enseignant : acronyme et statut', () => {
-    expect(teacherListDetail({ acronym: 'JL', status: 'STAFF' })).toBe('JL · Poste');
-    expect(teacherListDetail({ acronym: 'AB', status: null })).toBe('AB · Statut non défini');
+    expect(
+      teacherListDetail({ acronym: 'JL', category: { id: 1, name: 'Enseignant', dueHours: 396 } }),
+    ).toBe('JL · Enseignant');
+    expect(teacherListDetail({ acronym: 'AB', category: null })).toBe('AB · Catégorie non définie');
   });
 
   it('salle : places, et postes seulement s’il y en a', () => {

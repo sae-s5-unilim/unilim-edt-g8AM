@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -64,6 +64,27 @@ enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui inte
 l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
 détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
 `docs/axes/calendrier-edt.md`.
+
+## Catégories de personnel
+
+`pages/TeacherCategoriesPage.vue`, route `/configurations/categories` (administrateur), onglet des
+Configurations entre « Enseignements » et « Jours fériés et vacances » (`config/navigation.ts`).
+Appels par `services/teacherCategoryService.ts` (`useTeacherCategoryService` : liste, création,
+modification, suppression sur `/teacher-categories`, aussi utilisé par les fenêtres d'enseignant) ;
+la liste n'est jamais gardée en cache (le nombre d'enseignants change ailleurs) et une modification
+vide le cache des enseignants et du service, qui affichent la catégorie. La mise en forme des lignes et
+la conversion du formulaire (heures dues vides → `null`, validation par `teacherCategoryInputSchema`
+du paquet partagé) sont dans `features/teacherCategories/teacherCategoryForm.ts`. Une catégorie
+attribuée ne se supprime pas : le refus de l'API (409) s'affiche dans la fenêtre de confirmation.
+
+Fenêtres d'enseignant (`features/teachers/AddTeacherForm.vue`, `EditTeacherForm.vue`) : champ
+« Catégorie » (`useTeacherCategories`, options de `serviceAdjustments.ts`). La fenêtre de
+modification affiche « Heures dues de l'année » (`ServiceAdjustmentsEditor.vue`) : calcul des heures
+dues avec la catégorie choisie, ajustements (heures en plus ou en moins, commentaire obligatoire),
+suppression avec sa raison, ajustements supprimés repliés à part. Un ajustement s'enregistre tout de
+suite (`services/serviceAdjustmentService.ts`), sans attendre « Sauvegarder ». La page Service filtre
+par catégorie (`categoryFilterOptions`) et le récapitulatif (`TeacherServiceDetail.vue`) montre le
+détail des heures dues et les ajustements de l'année avec leurs commentaires.
 
 ## Thème de la maquette (refonte #401)
 

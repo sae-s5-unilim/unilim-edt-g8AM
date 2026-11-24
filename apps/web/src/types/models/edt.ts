@@ -9,6 +9,8 @@ export type EdtEventType = 'CM' | 'TD' | 'TP' | 'SAE' | (string & {});
 export interface EdtEvent {
   id: number;
   week_id: number;
+  /** Créneau prévisionnel d'origine, vide pour un cours ajouté à la main. */
+  slot_id?: number | null;
   promotion_id: number;
   day_id: number;
   start_time?: string;

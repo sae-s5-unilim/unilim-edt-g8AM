@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import type { YearService } from '@unilim-edt/shared';
+import type { ServiceAdjustment, TeacherCategory, YearService } from '@unilim-edt/shared';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,6 +19,10 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: loadEnv().DATABASE_URL }),
 });
 const tag = unique();
+
+/** Catégories de départ, créées par la migration. */
+const categoryId = async (name: string): Promise<number> =>
+  (await prisma.teacherCategory.findUniqueOrThrow({ where: { name }, select: { id: true } })).id;
 const admin = `svc-admin-${tag}`;
 const viewer = `svc-viewer-${tag}`;
 const prof1 = `svc-prof1-${tag}`;
@@ -99,11 +103,13 @@ beforeAll(async () => {
   teaching2 = year.teachings.find((t) => t.title === 'R1.02 Service')!.id;
 
   teacher1 = (
-    await prisma.teacher.create({ data: { userId: users[prof1]!, yearId, status: 'STAFF' } })
+    await prisma.teacher.create({
+      data: { userId: users[prof1]!, yearId, categoryId: await categoryId('Enseignant') },
+    })
   ).id;
   teacher2 = (
     await prisma.teacher.create({
-      data: { userId: users[prof2]!, yearId, status: 'RESEARCHER' },
+      data: { userId: users[prof2]!, yearId, categoryId: await categoryId('Enseignant-chercheur') },
     })
   ).id;
   await prisma.teacherTeaching.create({
@@ -219,7 +225,7 @@ describe('GET /years/:yearId/service', () => {
     // Premier enseignant : CM 2 h (3 h éq. TD) + TD 1,5 h ; le cours en attente ne compte pas.
     const t1 = byId.get(teacher1)!;
     expect(t1.hours).toMatchObject({ CM: 2, TD: 1.5, TP: 0, total: 3.5, equivalentTd: 4.5 });
-    expect(t1.dueHours).toBe(384);
+    expect(t1.dueHours).toBe(396);
     expect(t1.teachings.map((t) => t.teachingId).sort()).toEqual([teaching1, teaching2].sort());
     expect(t1.teachings.find((t) => t.teachingId === teaching2)?.planned).toEqual([
       { courseType: 'TD', hours: 12 },
@@ -235,7 +241,7 @@ describe('GET /years/:yearId/service', () => {
     // Second enseignant : le CM partagé, et le TP pris dans son créneau prévisionnel.
     const t2 = byId.get(teacher2)!;
     expect(t2.hours).toMatchObject({ CM: 2, TP: 3, total: 5, equivalentTd: 5 });
-    expect(t2.dueHours).toBe(192);
+    expect(t2.dueHours).toBe(184);
     expect(t2.extraHours).toBe(0);
   });
 
@@ -272,5 +278,117 @@ describe('GET /years/:yearId/service', () => {
     expect(body.teachers[0]?.hours.total).toBe(5);
     // Un enseignant d'une autre année n'y a pas droit.
     await request(asProf2.getHttpServer()).get(`/api/years/${otherYearId}/service`).expect(403);
+  });
+});
+
+describe('Ajustements des heures dues', () => {
+  it('ajoute et retire des heures, commentaire obligatoire, et en tient compte dans le service', async () => {
+    const server = asAdmin.getHttpServer();
+    await request(server)
+      .post(`/api/teachers/${teacher2}/service-adjustments`)
+      .send({ hours: -32, comment: '   ' })
+      .expect(400);
+    await request(server)
+      .post(`/api/teachers/${teacher2}/service-adjustments`)
+      .send({ hours: 0.3, comment: 'demi-heure' })
+      .expect(400);
+
+    const decharge = bodyOf<ServiceAdjustment>(
+      await request(server)
+        .post(`/api/teachers/${teacher2}/service-adjustments`)
+        .send({ hours: -32, comment: 'Décharge pour la direction des études' })
+        .expect(201),
+    );
+    expect(decharge).toMatchObject({ teacherId: teacher2, hours: -32, deletedAt: null });
+    expect(decharge.author).not.toBeNull();
+
+    const jury = bodyOf<ServiceAdjustment>(
+      await request(server)
+        .post(`/api/teachers/${teacher2}/service-adjustments`)
+        .send({ hours: 8, comment: 'Jury de soutenances' })
+        .expect(201),
+    );
+
+    // 184 h (Enseignant-chercheur) - 32 + 8.
+    let t2 = (await service()).teachers.find((t) => t.teacherId === teacher2)!;
+    expect(t2.dueHours).toBe(160);
+    expect(t2.adjustments).toHaveLength(2);
+
+    // Une suppression demande sa raison et garde la ligne.
+    await request(server).delete(`/api/service-adjustments/${jury.id}`).send({}).expect(400);
+    const removed = bodyOf<ServiceAdjustment>(
+      await request(server)
+        .delete(`/api/service-adjustments/${jury.id}`)
+        .send({ comment: 'Saisi deux fois' })
+        .expect(200),
+    );
+    expect(removed.deletedAt).not.toBeNull();
+    expect(removed.deletionComment).toBe('Saisi deux fois');
+    await request(server)
+      .delete(`/api/service-adjustments/${jury.id}`)
+      .send({ comment: 'encore' })
+      .expect(409);
+
+    t2 = (await service()).teachers.find((t) => t.teacherId === teacher2)!;
+    expect(t2.dueHours).toBe(152);
+    expect(t2.adjustments).toHaveLength(2);
+  });
+
+  it('réserve la saisie à l’administrateur et la lecture à l’enseignant concerné', async () => {
+    await request(asProf2.getHttpServer())
+      .post(`/api/teachers/${teacher2}/service-adjustments`)
+      .send({ hours: 4, comment: 'moi-même' })
+      .expect(403);
+    await request(asProf2.getHttpServer())
+      .get(`/api/teachers/${teacher2}/service-adjustments`)
+      .expect(200);
+    await request(asProf2.getHttpServer())
+      .get(`/api/teachers/${teacher1}/service-adjustments`)
+      .expect(403);
+  });
+});
+
+describe('Catégories de personnel', () => {
+  it('liste les catégories de départ, refuse un nom en double et une catégorie attribuée', async () => {
+    const server = asAdmin.getHttpServer();
+    const list = bodyOf<TeacherCategory[]>(
+      await request(server).get('/api/teacher-categories').expect(200),
+    );
+    const enseignant = list.find((c) => c.name === 'Enseignant')!;
+    expect(enseignant).toMatchObject({ dueHours: 396, weeklyMaxHours: 35 });
+    expect(list.find((c) => c.name === 'Vacataire')?.dueHours).toBeNull();
+
+    const input = {
+      name: `Contractuel ${tag}`,
+      dueHours: null,
+      weeklyMaxHours: 20,
+      dailyMaxHours: 6,
+      maxConsecutiveCourses: 3,
+      groupDays: false,
+    };
+    const created = bodyOf<TeacherCategory>(
+      await request(server).post('/api/teacher-categories').send(input).expect(201),
+    );
+    expect(created).toMatchObject({ dueHours: null, teacherCount: 0 });
+    await request(server)
+      .post('/api/teacher-categories')
+      .send({ ...input, name: input.name.toUpperCase() })
+      .expect(409);
+    await request(server)
+      .post('/api/teacher-categories')
+      .send({ ...input, name: `Autre ${tag}`, dailyMaxHours: 30 })
+      .expect(400);
+    await request(asViewer.getHttpServer()).post('/api/teacher-categories').send(input).expect(403);
+
+    const renamed = bodyOf<TeacherCategory>(
+      await request(server)
+        .put(`/api/teacher-categories/${created.id}`)
+        .send({ ...input, name: `Contractuel bis ${tag}`, dueHours: 384 })
+        .expect(200),
+    );
+    expect(renamed.dueHours).toBe(384);
+
+    await request(server).delete(`/api/teacher-categories/${enseignant.id}`).expect(409);
+    await request(server).delete(`/api/teacher-categories/${created.id}`).expect(204);
   });
 });

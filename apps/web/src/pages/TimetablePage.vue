@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   type Generation,
   type GenerationParameters,
@@ -14,6 +14,12 @@ import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
+import GenerationReport from '@/features/timetable/GenerationReport.vue';
+import type {
+  GenerationError,
+  GenerationErrorItem,
+  ReportPermissions,
+} from '@/features/timetable/generationReport';
 import {
   getEdtGroups,
   getEdtWeeks,
@@ -316,6 +322,45 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
   });
 };
 
+/** Panneau de génération : ce que l'écran permet de faire d'un cours non placé. */
+const reportPermissions = computed<ReportPermissions>(() => ({
+  canShowWaitingZone: !isReaderOrExtended.value && !isTeacherView.value,
+  canEdit: !isReaderOrExtended.value,
+  canPostpone: !isReaderOrExtended.value && postponeTargets.value.length > 0,
+}));
+
+const stagingList = ref<HTMLElement | null>(null);
+const highlightedStagedId = ref<number | null>(null);
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Ouvre la zone d'attente (mode édition) si besoin, fait défiler jusqu'à la carte du cours et la
+ * met en évidence un court instant.
+ */
+const revealStagedEvent = async (event: EdtEvent): Promise<HTMLElement | null> => {
+  if (!isEditMode.value) isEditMode.value = true;
+  await nextTick();
+  const card =
+    stagingList.value?.querySelector<HTMLElement>(`[data-staged-id="${event.id}"]`) ?? null;
+  if (!card) return null;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+  highlightedStagedId.value = event.id;
+  clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => {
+    highlightedStagedId.value = null;
+  }, 1500);
+  return card;
+};
+
+/** Amène la carte du cours et donne le focus à son sélecteur « Reporter à la semaine… ». */
+const postponeFromReport = async (event: EdtEvent) => {
+  const card = await revealStagedEvent(event);
+  card?.querySelector<HTMLSelectElement>('[data-postpone-select]')?.focus({ preventScroll: true });
+};
+
+onBeforeUnmount(() => clearTimeout(highlightTimer));
+
 const handleEventDrop = async ({ event: sourceEvent, day, time }: EventDropPayload) => {
   if (!isEditMode.value) {
     return;
@@ -359,11 +404,6 @@ interface Week {
   endDate?: string | null;
 }
 
-interface GenerationError {
-  count: number;
-  items: Array<{ slotInfo: string; reason: string }>;
-}
-
 const loading = ref(false);
 const events = ref<EdtEvent[]>([]);
 const yearGroups = ref<EdtYearGroups[]>([]);
@@ -381,7 +421,6 @@ const generating = ref(false);
 const regenerating = ref(false);
 const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
-const generateTooRestrictive = ref(false);
 const showConstraintsModal = ref(false);
 // Contraintes impossibles pour la génération demandée, avec leur raison (case grisée).
 const disabledGenerationConstraints = ref<Record<string, string>>({});
@@ -1539,7 +1578,6 @@ async function performGeneration(
   generateError.value = null;
   generateSuccess.value = null;
   generationSummary.value = null;
-  generateTooRestrictive.value = false;
 
   const weekId = selectedWeekId.value;
   const promotions = promotionsToGenerate(yearGroups.value, promotionIds);
@@ -1631,7 +1669,7 @@ async function performGeneration(
     }
 
     let totalPlaced = 0;
-    const allErrors: Array<{ slotInfo: string; reason: string }> = [];
+    const allErrors: GenerationErrorItem[] = [];
 
     for (const { promo, generation } of results) {
       if (!generation) continue;
@@ -1657,6 +1695,13 @@ async function performGeneration(
         allErrors.push({
           slotInfo: `[${promo.label}] ${err.courseCode ? `${err.courseCode} (${err.group ?? ''})` : `Créneau #${err.slotId ?? '?'}`}`,
           reason: err.reason || err.code,
+          course: {
+            slotId: err.slotId,
+            promoLabel: promo.label,
+            courseCode: err.courseCode,
+            group: err.group,
+            courseType: err.courseType,
+          },
         });
       }
     }
@@ -1664,9 +1709,9 @@ async function performGeneration(
     // Aucun cours placé : on le dit, et l'écran relit ce que la base contient (rien n'est supprimé).
     if (totalPlaced === 0) {
       await showStoredTimetable(weekId);
-      generateTooRestrictive.value = true;
       generateError.value = {
         count: allErrors.length,
+        placed: 0,
         items:
           allErrors.length > 0
             ? allErrors
@@ -1762,6 +1807,7 @@ async function performGeneration(
     if (allErrors.length > 0) {
       generateError.value = {
         count: allErrors.length,
+        placed: totalPlaced,
         items: allErrors,
       };
     }
@@ -1994,90 +2040,17 @@ async function followGeneration(
           {{ exportError }}
         </p>
 
-        <!-- Bloc "conditions trop restrictives" : échec total du solveur -->
-        <div
-          v-if="generateTooRestrictive && generateError"
-          class="border-b border-amber-200 bg-amber-50 px-6 py-5 text-sm"
-        >
-          <div class="flex items-start gap-4">
-            <div class="mt-0.5 flex-shrink-0 text-amber-500">
-              <!-- Warning icon -->
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                class="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path
-                  fill-rule="evenodd"
-                  d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z"
-                  clip-rule="evenodd"
-                />
-              </svg>
-            </div>
-            <div class="flex-1">
-              <p class="font-semibold text-amber-800 text-base mb-1">
-                Impossible de générer l'emploi du temps
-              </p>
-              <p class="text-amber-700 mb-3">
-                Les conditions sélectionnées sont trop restrictives : le solveur n'a trouvé aucune
-                solution valide<template v-if="generateError.count > 0">
-                  pour {{ generateError.count }} cours</template
-                ><template v-else> dans le délai imparti</template>. Veuillez réessayer avec moins
-                de restrictions ou des conditions plus souples.
-              </p>
-              <details
-                v-if="
-                  generateError.count > 0 && generateError.items && generateError.items.length > 0
-                "
-                class="mb-3"
-              >
-                <summary
-                  class="cursor-pointer text-amber-700 font-medium hover:text-amber-900 select-none"
-                >
-                  Afficher les détails ({{ generateError.count }} cours non placé{{
-                    generateError.count > 1 ? 's' : ''
-                  }})
-                </summary>
-                <ul class="mt-2 space-y-1 pl-2 border-l-2 border-amber-300">
-                  <li
-                    v-for="(error, index) in generateError.items"
-                    :key="index"
-                    class="text-amber-800"
-                  >
-                    <span class="font-medium">{{ error.slotInfo }}</span>
-                    <span class="text-amber-600"> — {{ error.reason }}</span>
-                  </li>
-                </ul>
-              </details>
-              <button
-                v-if="!isReaderOrExtended"
-                type="button"
-                class="generate-button"
-                :disabled="generating || regenerating"
-                @click="isRegenerateMode ? regenerateEdt() : generateEdt()"
-              >
-                Réessayer avec moins de restrictions
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bloc erreurs standard (erreurs partielles ou système) -->
-        <div
-          v-else-if="generateError"
-          class="border-b border-rose-100 bg-rose-50 px-6 py-4 text-sm text-rose-700"
-        >
-          <p class="font-semibold mb-3">
-            {{ generateError.count }} erreur{{ generateError.count > 1 ? 's' : '' }}
-          </p>
-          <ul class="space-y-2">
-            <li v-for="(error, index) in generateError.items" :key="index" class="flex gap-2">
-              <span class="font-medium min-w-fit">{{ error.slotInfo }}:</span>
-              <span class="text-rose-600">{{ error.reason }}</span>
-            </li>
-          </ul>
-        </div>
+        <!-- Cours non placés et erreurs de la dernière génération -->
+        <GenerationReport
+          v-if="generateError"
+          :error="generateError"
+          :staged-events="stagedEvents"
+          :permissions="reportPermissions"
+          @close="generateError = null"
+          @edit="openEditPopupForStagedEvent"
+          @show="revealStagedEvent"
+          @postpone="postponeFromReport"
+        />
 
         <!-- Bilan enrichi de la génération (statut CP-SAT, durée, score par préférence) -->
         <div
@@ -2443,6 +2416,7 @@ async function followGeneration(
             </button>
 
             <div
+              ref="stagingList"
               class="flex-1 bg-slate-50 rounded-xl border-2 border-dashed border-slate-200 p-3 min-h-[300px] flex flex-col gap-3 overflow-y-auto"
             >
               <div
@@ -2456,8 +2430,12 @@ async function followGeneration(
                 v-for="(event, idx) in stagedEvents"
                 :key="idx"
                 :draggable="!isFrozenReference(event)"
+                :data-staged-id="event.id"
                 class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 hover:shadow-md transition-shadow group relative"
-                :class="isFrozenReference(event) ? 'opacity-60' : 'cursor-move'"
+                :class="[
+                  isFrozenReference(event) ? 'opacity-60' : 'cursor-move',
+                  highlightedStagedId === event.id && 'ring-2 ring-brand-ink ring-offset-2',
+                ]"
                 @dragstart="!isFrozenReference(event) && onStagingDragStart($event, event)"
                 @dragend="onStagingDragEnd"
                 @dblclick.stop="!isFrozenReference(event) && openEditPopupForStagedEvent(event)"
@@ -2550,6 +2528,7 @@ async function followGeneration(
                 </div>
                 <select
                   v-else-if="!isReaderOrExtended && postponeTargets.length > 0"
+                  data-postpone-select
                   class="mt-2 w-[calc(100%-2.25rem)] text-xs border border-slate-200 rounded px-1.5 py-1 bg-white"
                   aria-label="Reporter ce cours à une autre semaine"
                   @click.stop

@@ -230,6 +230,11 @@ describe('adapters - cours de l’emploi du temps', () => {
     expect(event.unplaced_reason).toBe('Aucune salle assez grande.');
   });
 
+  it('transmet le créneau prévisionnel d’origine, vide pour un cours ajouté à la main', () => {
+    expect(toLegacyEdtEvent(entry).slot_id).toBe(3);
+    expect(toLegacyEdtEvent({ ...entry, slotId: null }).slot_id).toBeNull();
+  });
+
   it('transmet le report d’un cours', () => {
     const postponement = {
       role: 'COPY' as const,

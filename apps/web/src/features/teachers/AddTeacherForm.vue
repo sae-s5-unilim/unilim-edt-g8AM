@@ -5,7 +5,9 @@ import FormButton from '@/ui/FormButton.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import { reactive, ref, computed, watch } from 'vue';
-import { User, TeacherStatus } from '@/types/models/teachers';
+import { User } from '@/types/models/teachers';
+import { categoryOptions } from '@/features/teachers/serviceAdjustments';
+import { useTeacherCategories } from '@/features/teachers/useTeacherCategories';
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
 import { useErrorMessage } from '@/composables/useErrorMessage';
@@ -19,13 +21,14 @@ const props = defineProps<{
 
 const emit = defineEmits(['successfullyAdded', 'edited']);
 
-const teacher = reactive<{ user: User | null; status: TeacherStatus | null }>({
+const teacher = reactive<{ user: User | null; categoryId: number | null }>({
   user: props.users?.[0] ?? null,
-  status: null,
+  categoryId: null,
 });
 
 const selectedUserId = ref<number | null>(props.users?.[0]?.id ?? null);
-const selectedStatus = ref<TeacherStatus | null>(null);
+const selectedCategoryId = ref<number | null>(null);
+const { categories, error: categoriesError } = useTeacherCategories();
 const userError = ref<string | undefined>();
 const { errorMessage, setError, resetError } = useErrorMessage();
 
@@ -33,13 +36,7 @@ const userOptions = computed<SelectOption[]>(
   () => props.users?.map((user) => ({ label: user.username, value: user.id })) || [],
 );
 
-const statusOptions = ref<SelectOption[]>([
-  { label: 'Non défini', value: null },
-  { label: 'Chercheur', value: 'RESEARCHER' },
-  { label: 'Intervenant', value: 'CONTRACTOR' },
-  { label: 'Poste', value: 'STAFF' },
-  { label: 'Autre', value: 'OTHER' },
-]);
+const categorySelectOptions = computed<SelectOption[]>(() => categoryOptions(categories.value));
 
 watch(
   () => props.users,
@@ -75,8 +72,8 @@ watch(selectedUserId, (value) => {
   emit('edited');
 });
 
-watch(selectedStatus, (value) => {
-  teacher.status = value;
+watch(selectedCategoryId, (value) => {
+  teacher.categoryId = value;
   emit('edited');
 });
 
@@ -88,7 +85,7 @@ const handleAdd = () => {
 
   resetError();
   teacherService
-    .addTeacher(props.yearId, { user: teacher.user, status: teacher.status })
+    .addTeacher(props.yearId, { user: teacher.user, categoryId: teacher.categoryId })
     .then((returnedTeacher) => emit('successfullyAdded', returnedTeacher))
     .catch((error) => setError(error));
 };
@@ -105,11 +102,12 @@ const handleAdd = () => {
       :error="userError"
     />
     <FormField
-      v-model="selectedStatus"
-      name="status"
-      label="Statut"
+      v-model="selectedCategoryId"
+      name="category_id"
+      label="Catégorie"
       :type="FormInputType.SELECT"
-      :options="statusOptions"
+      :options="categorySelectOptions"
+      :error="categoriesError ?? undefined"
     />
     <FormActions>
       <FormButton

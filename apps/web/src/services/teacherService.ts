@@ -40,7 +40,10 @@ export const useTeacherService = () => {
   /** Fait enseigner un utilisateur sur une année : `POST /api/years/:yearId/teachers`. */
   const addTeacher = (yearId: number, teacher: TeacherInput): Promise<Teacher> =>
     api
-      .post<ApiTeacher>(`/years/${yearId}/teachers`, { userId: teacher.user?.id })
+      .post<ApiTeacher>(`/years/${yearId}/teachers`, {
+        userId: teacher.user?.id,
+        categoryId: teacher.categoryId ?? null,
+      })
       .then((response) => toLegacyTeacher(response.data))
       .catch(rejectWithMessage);
 
@@ -51,8 +54,8 @@ export const useTeacherService = () => {
    */
   const updateTeacher = async (teacher: TeacherUpdateInput): Promise<Teacher> => {
     try {
-      if (teacher.status !== undefined) {
-        await api.patch(`/teachers/${teacher.id}`, { status: teacher.status });
+      if (teacher.categoryId !== undefined) {
+        await api.patch(`/teachers/${teacher.id}`, { categoryId: teacher.categoryId });
       }
 
       const current = await api.get<Availability[]>(`/teachers/${teacher.id}/availabilities`, {
