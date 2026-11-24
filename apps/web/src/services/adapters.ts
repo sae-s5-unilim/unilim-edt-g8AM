@@ -143,7 +143,7 @@ export const toLegacyTeacher = (t: ApiTeacher): Teacher => ({
   code: t.acronym,
   firstname: t.firstName,
   lastname: t.lastName,
-  status: t.status,
+  category: t.category,
   user: {
     id: t.userId,
     name: `${t.firstName} ${t.lastName}`,
@@ -254,6 +254,7 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
   return {
     id: entry.id,
     week_id: entry.weekId,
+    slot_id: entry.slotId,
     promotion_id: entry.promotionId,
     day_id: weekdayToIndex(entry.weekday),
     start_time: entry.startTime ?? undefined,

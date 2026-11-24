@@ -19,6 +19,7 @@ from typing import List, Tuple
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
+from tests.categories import ENSEIGNANT, VACATAIRE
 from models.groupe import Groupe, TypeGroupe
 from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
@@ -26,8 +27,8 @@ from models.matiere import Matiere
 from models.salle import Salle
 from optimisation.regrouper_jours_enseignant import analyser_jours_presence_enseignants
 
-VACATAIRE = Enseignant(1, "VAC", "Vacataire", "Jean", "CONTRACTOR")
-PERMANENT = Enseignant(2, "PER", "Permanent", "Paul", "STAFF")
+VACATAIRE = Enseignant(1, "VAC", "Vacataire", "Jean", **VACATAIRE)
+PERMANENT = Enseignant(2, "PER", "Permanent", "Paul", **ENSEIGNANT)
 GROUPE_G1 = Groupe(1, "BUT1 G1", 20, type=TypeGroupe.GROUPE)
 SALLE_A = Salle(1, "101", 30, 0, 30)
 
@@ -113,6 +114,6 @@ def test_analyser_jours_presence_enseignants_compte_les_jours() -> None:
 
     messages = analyser_jours_presence_enseignants(events, [c1, c2, c3])
 
-    assert any("Jean Vacataire (vacataire) : 2 jour(s) de présence" in m for m in messages)
+    assert any("Jean Vacataire (vient de l'extérieur) : 2 jour(s) de présence" in m for m in messages)
     assert any("Paul Permanent : 1 jour(s) de présence" in m for m in messages)
     assert messages[-1] == "[Jours enseignants] Bilan : 3 jour(s) de présence pour 2 enseignant(s)."
