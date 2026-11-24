@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Availability, TimetableEntry } from '@unilim-edt/shared';
-import { fromLegacyAvailability, groupAvailabilitiesToLegacy, toLegacyEdtEvent } from './adapters';
+import { SlotType } from '@/types/models/calendars';
+import {
+  fromLegacyAvailability,
+  groupAvailabilitiesToLegacy,
+  toLegacyEdtEvent,
+  toSlotType,
+} from './adapters';
 
 describe('adapters - availabilities', () => {
   it('regroupe les lignes d’une même série récurrente en une seule disponibilité pour l’affichage', () => {
@@ -230,6 +236,11 @@ describe('adapters - cours de l’emploi du temps', () => {
     expect(event.unplaced_reason).toBe('Aucune salle assez grande.');
   });
 
+  it('transmet le créneau prévisionnel d’origine, vide pour un cours ajouté à la main', () => {
+    expect(toLegacyEdtEvent(entry).slot_id).toBe(3);
+    expect(toLegacyEdtEvent({ ...entry, slotId: null }).slot_id).toBeNull();
+  });
+
   it('transmet le report d’un cours', () => {
     const postponement = {
       role: 'COPY' as const,
@@ -241,5 +252,18 @@ describe('adapters - cours de l’emploi du temps', () => {
       durationMinutes: 60,
     };
     expect(toLegacyEdtEvent({ ...entry, postponement }).postponement).toEqual(postponement);
+  });
+});
+
+describe('adapters - type de cours du calendrier', () => {
+  it('garde le type du cours, SAÉ comprise', () => {
+    expect(toSlotType('CM')).toBe(SlotType.CM);
+    expect(toSlotType('TP')).toBe(SlotType.TP);
+    expect(toSlotType('SAE')).toBe(SlotType.SAE);
+  });
+
+  it('prend CM quand le type est absent ou inconnu', () => {
+    expect(toSlotType(undefined)).toBe(SlotType.CM);
+    expect(toSlotType('Autre')).toBe(SlotType.CM);
   });
 });

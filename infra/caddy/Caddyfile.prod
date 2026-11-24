@@ -20,6 +20,12 @@
 	# Caddy tourne sans root : il ne peut pas inscrire sa CA interne dans le magasin de
 	# certificats du conteneur, qui ne servirait d'ailleurs à personne.
 	skip_install_trust
+
+	# Un client qui vise une adresse IP n’envoie pas de SNI : ce champ ne peut contenir qu’un
+	# nom de domaine. Sans lui, Caddy cherche le site d’après l’adresse locale de la connexion,
+	# qui derrière Docker est celle du conteneur et ne correspond à rien. La poignée de main
+	# échoue alors avec « tlsv1 alert internal error ». Cette ligne dit quel site servir à défaut.
+	default_sni {$PUBLIC_HOST}
 }
 
 https://{$PUBLIC_HOST} {

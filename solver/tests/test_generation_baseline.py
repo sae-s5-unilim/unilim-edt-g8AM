@@ -13,6 +13,7 @@ from typing import Any, Dict, List
 from generation import do_generation, jours
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
+from tests.categories import ENSEIGNANT_CHERCHEUR
 from models.groupe import Groupe, TypeGroupe
 from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
@@ -101,7 +102,7 @@ def test_un_cours_deja_place_est_rendu_tel_quel_et_bloque_son_enseignant() -> No
 
 def test_la_limite_hebdomadaire_laisse_de_cote_seulement_les_cours_en_trop() -> None:
     # 8 cours de 2 h pour un enseignant-chercheur limité à 15 h : 7 tiennent, 1 est refusé (#220).
-    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", status="RESEARCHER")
+    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", **ENSEIGNANT_CHERCHEUR)
     liste = [cours(i, duree=2.0, enseignant=chercheur) for i in range(1, 9)]
 
     resultat = generer(liste)
@@ -111,7 +112,7 @@ def test_la_limite_hebdomadaire_laisse_de_cote_seulement_les_cours_en_trop() -> 
 
 
 def test_sans_limite_hebdomadaire_tous_les_cours_sont_places() -> None:
-    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", status="RESEARCHER")
+    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", **ENSEIGNANT_CHERCHEUR)
     liste = [cours(i, duree=2.0, enseignant=chercheur) for i in range(1, 9)]
 
     resultat = generer(liste, USE_CONSTRAINT_TEACHER_HOURS_LIMIT=False)
