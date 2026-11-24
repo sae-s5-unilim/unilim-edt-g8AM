@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-23 (`main` à 7fb6638). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -96,7 +96,9 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - Lot 2 (#404), Affectations : compteur de résultats, « Réessayer » en cas d'erreur, pastilles
   `.badge-course-*`, bascules PC et autonomie avec `aria-pressed` (elles enregistrent tout de suite).
 - Lot 2 (#404), Utilisateurs : recherche, filtre de rôle et « Sans mot de passe (n) »
-  (`features/users/userFilters.ts`, affichage seulement) ; pastille « Mot de passe à définir » ;
+  (`features/users/userFilters.ts`, affichage seulement) ; tri par clic sur l'en-tête (nom
+  d'utilisateur, acronyme, nom, e-mail ; `sortUsers` dans `userFilters.ts`, `SortableHeader.vue`,
+  `aria-sort`, affichage seulement) ; pastille « Mot de passe à définir » ;
   actions en icônes pastel avec un nom accessible (cadenas pour le mot de passe).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.

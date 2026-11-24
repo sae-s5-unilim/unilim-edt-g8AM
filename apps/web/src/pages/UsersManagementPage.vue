@@ -41,28 +41,17 @@
           <thead class="table-head">
             <tr>
               <th
+                v-for="column in sortableColumns"
+                :key="column.key"
                 scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
+                :aria-sort="ariaSort(column.key)"
+                class="px-4 py-3 text-left"
               >
-                Nom d'utilisateur
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Acronyme
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Nom
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Email
+                <SortableHeader
+                  :label="column.label"
+                  :direction="sortKey === column.key ? sortDirection : null"
+                  @click="toggleSort(column.key)"
+                />
               </th>
               <th
                 scope="col"
@@ -313,7 +302,8 @@ import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
 import Icon from '@/ui/Icon.vue';
 import { themeColors } from '@/css/theme';
-import { filterUsers } from '@/features/users/userFilters';
+import SortableHeader from '@/features/users/SortableHeader.vue';
+import { filterUsers, sortUsers } from '@/features/users/userFilters';
 import { ROLE_LABELS } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
@@ -348,13 +338,38 @@ const users = ref([]);
 const query = ref('');
 const roleFilter = ref('');
 const onlyWithoutPassword = ref(false);
-const visibleUsers = computed(() =>
-  filterUsers(users.value, {
+
+// Tri par colonne (affichage seulement) : aucun tri au départ, l'ordre de l'API est conservé.
+const sortableColumns = [
+  { key: 'username', label: "Nom d'utilisateur" },
+  { key: 'acronym', label: 'Acronyme' },
+  { key: 'name', label: 'Nom' },
+  { key: 'email', label: 'Email' },
+];
+const sortKey = ref(null);
+const sortDirection = ref('asc');
+// Autre colonne : tri croissant ; même colonne : on inverse le sens.
+const toggleSort = (key) => {
+  if (sortKey.value === key) {
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortKey.value = key;
+    sortDirection.value = 'asc';
+  }
+};
+const ariaSort = (key) => {
+  if (sortKey.value !== key) return 'none';
+  return sortDirection.value === 'asc' ? 'ascending' : 'descending';
+};
+
+const visibleUsers = computed(() => {
+  const filtered = filterUsers(users.value, {
     query: query.value,
     role: roleFilter.value,
     withoutPassword: onlyWithoutPassword.value,
-  }),
-);
+  });
+  return sortKey.value ? sortUsers(filtered, sortKey.value, sortDirection.value) : filtered;
+});
 const withoutPasswordCount = computed(() => users.value.filter((u) => !u.has_password).length);
 const inputClass =
   'rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500';

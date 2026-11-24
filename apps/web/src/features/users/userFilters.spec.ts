@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterUsers, type UserRow } from './userFilters';
+import { filterUsers, sortUsers, type UserRow } from './userFilters';
 
 const user = (over: Partial<UserRow>): UserRow => ({
   username: 'jlenoir',
@@ -52,5 +52,66 @@ describe('filterUsers', () => {
     expect(filterUsers(users, { ...none, withoutPassword: true }).map((u) => u.username)).toEqual([
       'nouveau',
     ]);
+  });
+});
+
+describe('sortUsers', () => {
+  const people = [
+    user({
+      username: 'bob',
+      acronym: 'BO',
+      firstname: 'eric',
+      lastname: 'Martin',
+      email: 'c@x.fr',
+    }),
+    user({
+      username: 'Alice',
+      acronym: 'ZZ',
+      firstname: 'Élodie',
+      lastname: 'Martin',
+      email: 'a@x.fr',
+    }),
+    user({ username: 'carl', acronym: 'AA', firstname: 'Carl', lastname: 'Zola', email: 'b@x.fr' }),
+  ];
+
+  it('trie par nom d’utilisateur, casse ignorée, dans les deux sens', () => {
+    expect(sortUsers(people, 'username', 'asc').map((u) => u.username)).toEqual([
+      'Alice',
+      'bob',
+      'carl',
+    ]);
+    expect(sortUsers(people, 'username', 'desc').map((u) => u.username)).toEqual([
+      'carl',
+      'bob',
+      'Alice',
+    ]);
+  });
+
+  it('trie par acronyme et par e-mail', () => {
+    expect(sortUsers(people, 'acronym', 'asc').map((u) => u.acronym)).toEqual(['AA', 'BO', 'ZZ']);
+    expect(sortUsers(people, 'email', 'desc').map((u) => u.email)).toEqual([
+      'c@x.fr',
+      'b@x.fr',
+      'a@x.fr',
+    ]);
+  });
+
+  it('trie par nom puis départage par le prénom, accents et casse ignorés', () => {
+    expect(sortUsers(people, 'name', 'asc').map((u) => u.firstname)).toEqual([
+      'Élodie',
+      'eric',
+      'Carl',
+    ]);
+    expect(sortUsers(people, 'name', 'desc').map((u) => u.firstname)).toEqual([
+      'Carl',
+      'eric',
+      'Élodie',
+    ]);
+  });
+
+  it('ne modifie pas le tableau d’entrée', () => {
+    const before = people.map((u) => u.username);
+    sortUsers(people, 'username', 'asc');
+    expect(people.map((u) => u.username)).toEqual(before);
   });
 });
