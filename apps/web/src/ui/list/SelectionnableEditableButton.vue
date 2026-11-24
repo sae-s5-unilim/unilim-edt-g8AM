@@ -28,18 +28,6 @@ const handleSelect = () => {
 const handleDelete = () => {
   emit('delete', props.item.id);
 };
-
-const handleDrag = (event: DragEvent) => {
-  if (event.dataTransfer) {
-    // Format attendu par CalendarCell
-    const teacherData = {
-      id: props.item.id,
-      name: props.item.name,
-    };
-    event.dataTransfer.setData('teacher', JSON.stringify(teacherData));
-    event.dataTransfer.effectAllowed = 'move';
-  }
-};
 </script>
 
 <template>
@@ -50,7 +38,6 @@ const handleDrag = (event: DragEvent) => {
       :detail="item.detail"
       :selected
       @click="handleSelect"
-      @dragstart="handleDrag"
     />
     <IconButton
       v-if="hasListener('delete')"

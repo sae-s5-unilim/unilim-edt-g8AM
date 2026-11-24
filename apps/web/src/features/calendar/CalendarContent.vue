@@ -10,6 +10,7 @@ defineProps<{
   biggestCM: number;
   biggestTD: number;
   biggestTP: number;
+  readonly?: boolean;
 }>();
 
 const headerRef = ref<HTMLElement | null>(null);
@@ -56,6 +57,7 @@ onMounted(() => {
             :biggest-t-d="biggestTD"
             :biggest-t-p="biggestTP"
             :week-data="week"
+            :readonly="readonly"
           />
         </div>
       </div>
