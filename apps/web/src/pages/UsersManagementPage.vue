@@ -169,8 +169,11 @@
       >
         <form class="space-y-4" @submit.prevent="handleSubmit">
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Nom d'utilisateur</label>
+            <label for="user-username" class="block text-[13px] font-semibold text-ink"
+              >Nom d'utilisateur</label
+            >
             <input
+              id="user-username"
               v-model="form.username"
               type="text"
               required
@@ -179,10 +182,11 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink"
+            <label for="user-acronym" class="block text-[13px] font-semibold text-ink"
               >Acronyme (2 à 3 caractères)</label
             >
             <input
+              id="user-acronym"
               v-model="form.acronym"
               type="text"
               required
@@ -193,8 +197,11 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Prénom</label>
+            <label for="user-firstname" class="block text-[13px] font-semibold text-ink"
+              >Prénom</label
+            >
             <input
+              id="user-firstname"
               v-model="form.firstname"
               type="text"
               required
@@ -203,8 +210,9 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Nom</label>
+            <label for="user-lastname" class="block text-[13px] font-semibold text-ink">Nom</label>
             <input
+              id="user-lastname"
               v-model="form.lastname"
               type="text"
               required
@@ -213,8 +221,9 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Email</label>
+            <label for="user-email" class="block text-[13px] font-semibold text-ink">Email</label>
             <input
+              id="user-email"
               v-model="form.email"
               type="email"
               required
@@ -223,8 +232,9 @@
           </div>
 
           <div v-if="!form.is_admin">
-            <label class="block text-[13px] font-semibold text-ink">Rôle</label>
+            <label for="user-role" class="block text-[13px] font-semibold text-ink">Rôle</label>
             <select
+              id="user-role"
               v-model="form.role_id"
               required
               class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"

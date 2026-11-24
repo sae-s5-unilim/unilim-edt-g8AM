@@ -291,7 +291,9 @@ const modifyCalendar = async () => {
         <!-- Professeurs -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700">Professeurs</label>
+            <label :for="`${formId}-teacher`" class="block text-sm font-medium text-gray-700"
+              >Professeurs</label
+            >
             <span class="text-xs text-gray-500"
               >{{ selectedTeacherIds.length }} sélectionné(s)</span
             >
@@ -308,6 +310,7 @@ const modifyCalendar = async () => {
           />
 
           <TeacherSearchSelect
+            :input-id="`${formId}-teacher`"
             :options="teacherOptions"
             :excluded-ids="selectedTeacherIds"
             :recent-ids="calendarStore.recentTeacherIds"

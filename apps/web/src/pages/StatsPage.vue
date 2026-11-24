@@ -384,15 +384,19 @@ async function exportCsv() {
               </option>
             </select>
           </div>
-          <div class="flex items-center gap-2 relative">
-            <label class="text-sm font-medium text-gray-700 whitespace-nowrap">Semaines :</label>
+          <div class="flex items-center gap-2 relative" @keydown.esc="showWeekDropdown = false">
+            <span id="stats-weeks-label" class="text-sm font-medium text-gray-700 whitespace-nowrap"
+              >Semaines :</span
+            >
             <div class="relative">
               <button
                 type="button"
+                aria-labelledby="stats-weeks-label stats-weeks-value"
+                :aria-expanded="showWeekDropdown"
                 class="block w-full md:w-56 rounded-ctl border-slate-300 border focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm bg-white px-3 py-2 text-left flex items-center justify-between"
                 @click="showWeekDropdown = !showWeekDropdown"
               >
-                <span class="truncate">{{ selectedWeeksLabel }}</span>
+                <span id="stats-weeks-value" class="truncate">{{ selectedWeeksLabel }}</span>
                 <svg
                   class="w-4 h-4 ml-2 flex-shrink-0"
                   fill="none"
@@ -543,7 +547,9 @@ async function exportCsv() {
         <!-- Sélection des années -->
         <div>
           <div class="flex items-center justify-between mb-2">
-            <label class="text-sm font-semibold text-gray-700">Années à exporter :</label>
+            <span id="stats-export-years" class="text-sm font-semibold text-gray-700"
+              >Années à exporter :</span
+            >
             <div v-if="years.length > 1" class="flex items-center gap-1.5 text-xs text-indigo-600">
               <button
                 type="button"
@@ -571,6 +577,8 @@ async function exportCsv() {
           </div>
           <div
             v-else
+            role="group"
+            aria-labelledby="stats-export-years"
             class="border border-gray-200 rounded-lg p-2 max-h-48 overflow-y-auto space-y-1 divide-y divide-gray-100"
           >
             <label
@@ -609,10 +617,14 @@ async function exportCsv() {
           "
           class="bg-gray-50 border border-gray-200 rounded-lg p-3"
         >
-          <label class="block text-xs font-semibold text-gray-700 mb-2"
-            >Semaines à exporter :</label
+          <span id="stats-export-weeks" class="block text-xs font-semibold text-gray-700 mb-2"
+            >Semaines à exporter :</span
           >
-          <div class="space-y-1.5 text-xs text-gray-700">
+          <div
+            role="radiogroup"
+            aria-labelledby="stats-export-weeks"
+            class="space-y-1.5 text-xs text-gray-700"
+          >
             <label class="flex items-center gap-2 cursor-pointer">
               <input
                 v-model="exportWeeksScope"
