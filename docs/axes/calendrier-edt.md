@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-23 (`main` à 7fb6638). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -179,6 +179,18 @@
   `gridColumns.ts`). Dans la vue horizontale, la hauteur d'un jour grandit avec le nombre de
   lignes de groupes (`dayRowHeight` : 20 px par ligne en compact, 24 px sinon). Sans choix, l'EDT
   s'ouvre sur la première promotion entière.
+
+- **Prévu / EDT** (comparaison d'une semaine) : bouton de l'en-tête de l'EDT et panneau à droite de
+  la grille, pour l'administrateur et le responsable (pas le lecteur, pas la vue enseignant). Il
+  compare les créneaux de la semaine (`GET /weeks/:weekId/slots`) et les cours de la promotion du
+  public affiché (`GET /timetable-entries?weekId=&promotionId=`), reliés par `slotId`, sans route
+  dédiée ; calcul dans `features/timetable/weekComparison.ts` (fonction pure, testée). Une case
+  (ressource × public) compte les heures placées sur les heures prévues. Manque : créneau sans
+  cours, ou cours en attente. Reporté (référence) : compte comme fait. Modifié : durée, public,
+  enseignants (ceux du créneau et son remplaçant) ou nature différents. En plus : cours sans
+  créneau (ajout à la main, copie, copie reçue d'un report). Un créneau neutralisé et son cours ne
+  comptent pas. **Un écart est un avertissement, jamais un blocage** : rien n'empêche d'enregistrer
+  ni de générer. Recalculé à chaque rechargement des cours de la semaine.
 
 ## Pièges connus
 
