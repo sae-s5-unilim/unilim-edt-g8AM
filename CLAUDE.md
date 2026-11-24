@@ -91,7 +91,7 @@ Carte des routes de l'API, à tenir à jour : `docs/api.md`.
   `pnpm --filter @unilim-edt/api prisma:generate` après un changement de schéma
 - `pnpm db:up` : PostgreSQL en local (Docker) · `pnpm dev` : API, front et solveur
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format`
-- `pnpm typecheck:web` : types du front, qui a encore des erreurs héritées connues
+- `pnpm typecheck:web` : types du front seuls (`vue-tsc`, aussi lancé par `pnpm typecheck`)
 
 Avant de proposer un changement comme terminé : `pnpm format:check && pnpm lint && pnpm typecheck
 && pnpm test` doivent passer. Pour du front, **lancer l'application et regarder le comportement** ;

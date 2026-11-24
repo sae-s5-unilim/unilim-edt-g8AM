@@ -2,6 +2,7 @@ export enum SlotType {
   CM = 'CM',
   TD = 'TD',
   TP = 'TP',
+  SAE = 'SAE',
 }
 
 export interface CalendarTeacher {

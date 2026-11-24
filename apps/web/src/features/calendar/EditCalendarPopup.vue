@@ -788,17 +788,14 @@ const slotTypeLabel = computed(() => {
           </div>
 
           <RemovableChips
+            v-if="!isAutonomous"
             :items="selectedTeachersDetails"
-            :empty-text="
-              isAutonomous
-                ? 'Aucun professeur sélectionné (cours en autonomie).'
-                : 'Aucun professeur sélectionné.'
-            "
+            :empty-text="'Aucun professeur sélectionné.'"
             :disabled="isPostponedCopy"
             @remove="removeTeacher"
           />
 
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div v-if="!isAutonomous" class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               :id="`${formId}-teacher`"
               v-model.number="teacherIdToAdd"
@@ -809,13 +806,7 @@ const slotTypeLabel = computed(() => {
               @change="handleAddTeacher"
             >
               <option value="" disabled>
-                {{
-                  isAutonomous
-                    ? 'Cours en autonomie (aucun professeur)'
-                    : teachersLoading
-                      ? 'Chargement...'
-                      : 'Ajouter un professeur…'
-                }}
+                {{ teachersLoading ? 'Chargement...' : 'Ajouter un professeur…' }}
               </option>
               <optgroup label="Disponibles">
                 <option
@@ -967,18 +958,14 @@ const slotTypeLabel = computed(() => {
             v-model="isAutonomous"
             type="checkbox"
             name="is_autonomous"
-            :disabled="isEvaluation || isPostponedCopy"
+            :disabled="isPostponedCopy"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <label
             for="isAutonomous"
-            :class="[
-              'text-sm font-medium select-none',
-              isEvaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
-            ]"
+            class="text-sm font-medium select-none text-gray-700 cursor-pointer"
+            >Autoriser un cours en autonomie</label
           >
-            Autoriser un cours en autonomie
-          </label>
         </div>
 
         <div v-if="canLock" class="flex flex-col gap-1">

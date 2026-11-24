@@ -9,7 +9,7 @@ import {
   type WaitingCounts,
 } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
-import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
+import { toLegacyEdtEvent, toPlacementPayload, toSlotType } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
@@ -42,7 +42,13 @@ import {
   type ComparisonPromotion,
   type WeekComparison,
 } from '@/features/timetable/weekComparison';
-import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
+import type {
+  EdtEvent,
+  EdtGroupItem,
+  EdtYearGroups,
+  EventDropPayload,
+  GroupRow,
+} from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
 import {
   displaySizes,
@@ -124,13 +130,6 @@ const transformEdtEvent = (event: EdtEvent): EdtEvent => {
   };
 };
 
-type EventDropPayload = {
-  event: EdtEvent;
-  day: string;
-  time: string;
-  applyToAllGroups?: boolean;
-};
-
 const isEditMode = ref(false);
 const stagedEvents = ref<EdtEvent[]>([]);
 // Pastilles du sélecteur : cours en attente de la semaine, par public.
@@ -198,10 +197,9 @@ const persistEventPlacement = async (payload: {
     await placementConfirmation.saveWithConfirmation((force) =>
       api.patch(`/timetable-entries/${payload.eventId}`, force ? { ...body, force } : body),
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error('Erreur lors de la mise à jour du créneau:', error);
-    const apiMessage = error?.response?.data?.message ?? error?.response?.data?.error;
-    placementError.value = apiMessage ?? 'Impossible de mettre à jour ce créneau pour le moment.';
+    placementError.value = errorMessage(error);
     throw error;
   }
 };
@@ -281,7 +279,7 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
   const content = {
     id: event.id,
     hours: Number(event.duration) / 60,
-    type: event.type as any,
+    type: toSlotType(event.type),
     isNeutralized: Boolean(event.is_neutralized),
     isEvaluation: Boolean(event.is_evaluation),
     isAutonomous: Boolean(event.is_autonomous),
@@ -306,7 +304,7 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
       id: 0,
       contents: [],
       promotionId: event.promotion_id,
-      type: event.type as any,
+      type: toSlotType(event.type),
     },
     weekData: {
       id: event.week_id,
@@ -1089,13 +1087,13 @@ async function exportPdf() {
           legend.style.borderBottom = 'none';
           legend.style.paddingLeft = '0';
 
-          const hiddenSm = legend.querySelectorAll('.hidden.sm\\:inline');
-          hiddenSm.forEach((el: any) => {
+          const hiddenSm = legend.querySelectorAll<HTMLElement>('.hidden.sm\\:inline');
+          hiddenSm.forEach((el) => {
             el.classList.remove('hidden');
             el.style.display = 'inline';
           });
-          const smHidden = legend.querySelectorAll('.sm\\:hidden');
-          smHidden.forEach((el: any) => {
+          const smHidden = legend.querySelectorAll<HTMLElement>('.sm\\:hidden');
+          smHidden.forEach((el) => {
             el.style.display = 'none';
           });
         }
@@ -1130,16 +1128,16 @@ async function exportPdf() {
 
             injectLegend(clonedDoc, clonedElement);
 
-            const lanes = clonedElement.querySelectorAll('.horizontal-row__lanes');
-            lanes.forEach((lane: any) => {
+            const lanes = clonedElement.querySelectorAll<HTMLElement>('.horizontal-row__lanes');
+            lanes.forEach((lane) => {
               lane.style.backgroundImage =
                 'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)';
               // L'export se fait toujours en vue normale (la vue compacte est désactivée pendant l'export)
               lane.style.backgroundSize = `${displaySizes(false).slotWidth}px 100%`;
             });
 
-            const events = clonedElement.querySelectorAll('.horizontal-event');
-            events.forEach((event: any) => {
+            const events = clonedElement.querySelectorAll<HTMLElement>('.horizontal-event');
+            events.forEach((event) => {
               event.style.overflow = 'visible';
               event.style.whiteSpace = 'normal';
               event.style.wordWrap = 'break-word';
@@ -1171,8 +1169,8 @@ async function exportPdf() {
 
             injectLegend(clonedDoc, clonedElement);
 
-            const events = clonedElement.querySelectorAll('.timetable-event');
-            events.forEach((event: any) => {
+            const events = clonedElement.querySelectorAll<HTMLElement>('.timetable-event');
+            events.forEach((event) => {
               const originalHeight = event.style.height;
               event.style.overflow = 'visible';
               event.style.minHeight = originalHeight;
@@ -1180,10 +1178,10 @@ async function exportPdf() {
               event.style.maxHeight = 'none';
             });
 
-            const textElements = clonedElement.querySelectorAll(
+            const textElements = clonedElement.querySelectorAll<HTMLElement>(
               '.timetable-event__title, .timetable-event__info, .timetable-event__compact, .timetable-event__prof',
             );
-            textElements.forEach((el: any) => {
+            textElements.forEach((el) => {
               el.style.overflow = 'visible';
               el.style.maxHeight = 'none';
               el.style.whiteSpace = 'normal';
@@ -1299,15 +1297,6 @@ function extractParentGroup(subgroup: string) {
   return subgroup.replace(/[A-Za-z]$/, '');
 }
 
-interface GroupRow {
-  id: string;
-  name: string;
-  type: 'promotion' | 'group' | 'subgroup';
-  promotionId?: number;
-  groupId?: number;
-  subgroupId?: number;
-}
-
 const PROMO_ROW_ORDER: Record<string, string[]> = {
   A1: ['G1', 'G1A', 'G1B', 'G2', 'G2A', 'G2B', 'G3', 'G3A', 'G3B'],
   A2: ['G4', 'G4A', 'G4B', 'G5', 'G5A', 'G5B'],
@@ -1340,7 +1329,7 @@ const groupRows = computed<GroupRow[]>(() => {
   const orderedNames = PROMO_ROW_ORDER[promoLabel] ?? [];
   const addedKeys = new Set<string>();
 
-  const pushRow = (item: any) => {
+  const pushRow = (item: EdtGroupItem | undefined) => {
     if (!item) {
       return;
     }
@@ -1804,7 +1793,7 @@ async function followGeneration(
         ) {
           item.status = 'DONE';
         } else {
-          item.status = (data.status as any) || 'RUNNING';
+          item.status = data.status || 'RUNNING';
         }
       }
     }
@@ -2436,7 +2425,13 @@ async function followGeneration(
             <button
               type="button"
               class="regenerate-button"
-              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="
+                generating ||
+                regenerating ||
+                !selectedSchoolYearId ||
+                !selectedWeekId ||
+                stagedEvents.length === 0
+              "
               @click="regenerateEdt"
             >
               <span>Placer les cours en attente/absents</span>
