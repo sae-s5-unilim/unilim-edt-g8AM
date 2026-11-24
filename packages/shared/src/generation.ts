@@ -156,8 +156,9 @@ export const GENERATION_CONSTRAINTS: readonly GenerationConstraint[] = [
   },
   {
     id: 'USE_PREF_COURSES_MORNING',
-    name: 'Tous les cours le matin',
-    description: "Préfère placer l'ensemble des cours le matin.",
+    name: 'Privilégier le placement le matin',
+    description:
+      "Préfère placer les cours le matin, sans empêcher un placement l'après-midi quand il le faut.",
     enabled: false,
     preference: true,
   },

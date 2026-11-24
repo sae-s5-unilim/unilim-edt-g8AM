@@ -6,12 +6,16 @@ import CalendarTopBar from '@/features/calendar/CalendarTopBar.vue';
 import AddCalendarPopup from '@/features/calendar/AddCalendarPopup.vue';
 import EditCalendarPopup from '@/features/calendar/EditCalendarPopup.vue';
 import CalendarCell from '@/features/calendar/CalendarCell.vue';
-import { computed, onMounted, ref } from 'vue';
+import CalendarContextMenu from '@/features/calendar/CalendarContextMenu.vue';
+import UndoToast from '@/features/calendar/UndoToast.vue';
+import { computed, onMounted, provide, ref } from 'vue';
 import { Calendar, CalendarGroup, SlotType } from '@/types/models/calendars';
-import { api } from '@/api/client';
+import { api, errorMessage } from '@/api/client';
 import RightSidebarHeader from '@/features/calendar/RightSidebarHeader.vue';
 import { Teaching } from '@/types/models/teachings';
 import { useCalendarStore } from '@/stores/calendar';
+import { calendarActionsKey, type CalendarActions } from '@/features/calendar/calendarActions';
+import { copySlotPayload } from '@/features/calendar/slotPayload';
 
 const props = withDefaults(defineProps<{ readonly?: boolean }>(), {
   readonly: false,
@@ -207,6 +211,53 @@ const handleSlotCreated = async () => {
     await loadCalendar(teaching.value);
   }
 };
+
+// Message bref après une action sur le calendrier, avec « Annuler » quand elle peut se défaire.
+const toast = ref<{ id: number; message: string; undo?: () => Promise<void> } | null>(null);
+let toastCount = 0;
+const showToast = (message: string, undo?: () => Promise<void>) => {
+  toast.value = { id: ++toastCount, message, undo };
+};
+const runToastUndo = async () => {
+  const undo = toast.value?.undo;
+  toast.value = null;
+  if (undo) await undo();
+};
+
+const slotAdded = async () => {
+  await handleSlotCreated();
+  showToast('Créneau ajouté.');
+};
+
+// Copie d'un créneau dans une autre case : même enseignement, mêmes heures et enseignants.
+const copySlot: CalendarActions['copySlot'] = async (content, target) => {
+  if (!teaching.value) return;
+  const current = teaching.value;
+  try {
+    const { data } = await api.post<{ id: number }>(
+      '/slots',
+      copySlotPayload(content, {
+        type: target.type,
+        groupData: target.groupData,
+        weekId: target.weekData.id,
+        teachingId: current.id,
+      }),
+    );
+    await loadCalendar(current);
+    showToast('Cours copié.', async () => {
+      try {
+        await api.delete(`/slots/${data.id}`);
+        await loadCalendar(current);
+      } catch (error) {
+        showToast(`La copie n'a pas pu être annulée : ${errorMessage(error)}`);
+      }
+    });
+  } catch (error) {
+    showToast(`La copie a échoué : ${errorMessage(error)}`);
+  }
+};
+
+provide(calendarActionsKey, { copySlot });
 </script>
 
 <template>
@@ -217,11 +268,20 @@ const handleSlotCreated = async () => {
       v-bind="calendarStore.addCalendarPopupData"
       :teaching="teaching"
       @close="calendarStore.hideAddCalendarPopup"
-      @slot-created="handleSlotCreated"
+      @slot-created="slotAdded"
     />
     <EditCalendarPopup
       v-if="!props.readonly && calendarStore.showingEditCalendarPopup"
       @slot-updated="handleSlotCreated"
+    />
+    <CalendarContextMenu v-if="!props.readonly" />
+    <UndoToast
+      v-if="toast"
+      :key="toast.id"
+      :message="toast.message"
+      :action-label="toast.undo ? 'Annuler' : undefined"
+      @action="runToastUndo"
+      @dismiss="toast = null"
     />
     <!-- Top Bar -->
     <CalendarTopBar class="mb-4 ml-12" @teaching-selected="handleTeachingSelected" />
@@ -241,6 +301,7 @@ const handleSlotCreated = async () => {
           :biggest-c-m="biggestCM"
           :biggest-t-d="biggestTD"
           :biggest-t-p="biggestTP"
+          :readonly="props.readonly"
           class="absolute left-12 right-36"
         >
           <template v-for="week in weeksData" :key="week.id">

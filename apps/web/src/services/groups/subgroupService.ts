@@ -8,13 +8,17 @@ import type { Subgroup } from '@/types/models/groups';
 import { toLegacySubgroup } from '@/services/groups/legacy';
 
 type SubgroupPayload = {
-  name: string;
-  students_count: number;
+  name?: string;
+  students_count?: number;
+  archived?: boolean;
 };
 
 const toApi = (payload: SubgroupPayload) => ({
-  name: payload.name,
-  studentsCount: Number(payload.students_count),
+  ...(payload.name !== undefined ? { name: payload.name } : {}),
+  ...(payload.students_count !== undefined
+    ? { studentsCount: Number(payload.students_count) }
+    : {}),
+  ...(payload.archived !== undefined ? { archived: payload.archived } : {}),
 });
 
 export const useSubgroupService = () => {
@@ -24,8 +28,12 @@ export const useSubgroupService = () => {
     promotionId?: number,
     yearId: number = 1,
     forceRefresh = false,
+    includeArchived = false,
   ): Promise<Subgroup[]> => {
-    const config = { cache: forceRefresh ? false : undefined };
+    const config = {
+      cache: forceRefresh ? false : undefined,
+      params: includeArchived ? { includeArchived: 'true' } : undefined,
+    };
     if (groupId !== undefined) {
       return api
         .get<ApiGroup>(`/groups/${groupId}`, config)

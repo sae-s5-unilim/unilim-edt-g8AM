@@ -272,15 +272,6 @@ const getFallbackTeacherName = (id: number) => {
     return slotTeacher.code;
   }
 
-  try {
-    const stored = JSON.parse(localStorage.getItem('lastTeacherDrag') || '{}');
-    if (stored?.id === id) {
-      return stored.name ?? stored.code ?? `Prof ${id}`;
-    }
-  } catch (error) {
-    console.warn('Impossible de lire lastTeacherDrag depuis le localStorage:', error);
-  }
-
   return `Prof ${id}`;
 };
 

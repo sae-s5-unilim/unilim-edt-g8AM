@@ -11,11 +11,13 @@ export const toLegacySubgroup = (s: ApiSubgroup): Subgroup => ({
   id: s.id,
   name: s.name,
   students_count: s.studentsCount,
+  archived: s.archived,
 });
 
 export const toLegacyGroup = (g: ApiGroup): Group => ({
   id: g.id,
   name: g.name,
+  archived: g.archived,
   subgroups: g.subgroups.map(toLegacySubgroup),
 });
 

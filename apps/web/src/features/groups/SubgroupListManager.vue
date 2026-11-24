@@ -20,7 +20,8 @@ const props = defineProps<{
 const emit = defineEmits(['select', 'successfullyAdded', 'successfullyEdited']);
 
 const subgroupService = useSubgroupService();
-const subgroups = ref<Item[] | undefined>();
+const subgroups = ref<Subgroup[] | undefined>();
+const showArchived = ref(false);
 
 const subgroupToEditId = ref<number | undefined>();
 
@@ -45,23 +46,24 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
 
 const fetchSubgroups = (forceRefresh = false) => {
   subgroupService
-    .getSubgroups(props.groupId, props.promotionId, props.yearId ?? 1, forceRefresh)
+    .getSubgroups(props.groupId, props.promotionId, props.yearId ?? 1, forceRefresh, true)
     .then((returnedSubgroups: Subgroup[]) => {
-      const mapped = returnedSubgroups.map((subgroup) => ({
-        ...subgroup,
-        name: subgroup.name,
-      }));
-      if (subgroups.value && forceRefresh) {
-        for (const current of subgroups.value) {
-          if (!mapped.some((s) => s.id === current.id)) {
-            mapped.push(current);
-          }
-        }
-      }
-      subgroups.value = mapped;
+      subgroups.value = returnedSubgroups;
     })
     .catch(showErrorPopup);
 };
+
+const archivedCount = computed(() => (subgroups.value ?? []).filter((s) => s.archived).length);
+
+const visibleSubgroupItems = computed<Item[] | undefined>(() => {
+  if (!subgroups.value) return undefined;
+  return subgroups.value
+    .filter((s) => showArchived.value || !s.archived)
+    .map((s) => ({
+      ...s,
+      detail: s.archived ? 'Archivé' : undefined,
+    }));
+});
 
 watch(
   () => [props.groupId, props.promotionId, props.yearId],
@@ -100,12 +102,20 @@ const handleSuccessfullyEdited = (subgroup: Subgroup) => {
 </script>
 
 <template>
-  <div class="subgroup-list-manager h-full w-full">
+  <div class="subgroup-list-manager h-full w-full flex flex-col gap-1.5">
+    <label
+      v-if="archivedCount > 0"
+      class="inline-flex items-center gap-1.5 self-end text-xs text-slate-600 cursor-pointer select-none"
+    >
+      <input v-model="showArchived" type="checkbox" class="rounded border-slate-300" />
+      <span>Afficher les archivés ({{ archivedCount }})</span>
+    </label>
     <ListManager
+      class="flex-1 min-h-0"
       :title="title"
       has-add
       :can-add="!!groupId"
-      :items="subgroups"
+      :items="visibleSubgroupItems"
       @select="handleSelect"
       @edit="showEditSubgroupPopup"
       @add="handleAdd"
