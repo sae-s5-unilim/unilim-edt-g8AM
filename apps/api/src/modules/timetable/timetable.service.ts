@@ -411,7 +411,9 @@ export class TimetableService {
         where: { id },
         include: {
           teachers: { select: { teacherId: true } },
-          slot: { select: { teachers: { select: { teacherId: true } }, substituteTeacherId: true } },
+          slot: {
+            select: { teachers: { select: { teacherId: true } }, substituteTeacherId: true },
+          },
           postponedFrom: { select: { id: true } },
           postponedTo: { select: { id: true } },
         },

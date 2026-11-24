@@ -854,7 +854,10 @@ describe('TimetableService', () => {
     });
 
     describe('splitToTp', () => {
-      const makeSplitTx = (overrides: Record<string, unknown> = {}, subgroups = [{ id: 21 }, { id: 22 }]) => {
+      const makeSplitTx = (
+        overrides: Record<string, unknown> = {},
+        subgroups = [{ id: 21 }, { id: 22 }],
+      ) => {
         const tx = {
           timetableEntry: {
             findUnique: vi.fn().mockResolvedValue({
@@ -890,9 +893,9 @@ describe('TimetableService', () => {
             findMany: vi.fn().mockResolvedValue(subgroups),
           },
         };
-        prisma.$transaction = vi.fn().mockImplementation(async (fn: (client: typeof tx) => unknown) =>
-          fn(tx),
-        );
+        prisma.$transaction = vi
+          .fn()
+          .mockImplementation(async (fn: (client: typeof tx) => unknown) => fn(tx));
         return tx;
       };
 
