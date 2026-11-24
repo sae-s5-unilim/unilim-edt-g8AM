@@ -7,6 +7,8 @@ class Enseignant:
     nom: str
     prenom: str
     status: str = "OTHER"
+    # Souhaite rester dans la même salle entre deux cours (préférence « Même salle pour un enseignant »)
+    veut_meme_salle: bool = False
 
     def nom_complet(self) -> str:
         """Retourne le nom complet de l'enseignant : Prénom Nom"""

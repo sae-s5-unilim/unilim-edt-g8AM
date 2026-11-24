@@ -243,7 +243,7 @@ def load_courses(
         if slot_ids:
             cur.execute(
                 """
-                SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name, te.status
+                SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name, te.status, u.wants_same_room
                   FROM slot_teachers st
                   JOIN teachers te ON te.id = st.teacher_id
                   JOIN users u ON u.id = te.user_id
@@ -253,7 +253,14 @@ def load_courses(
             )
             for row in cur.fetchall():
                 teachers_by_slot.setdefault(row["slot_id"], []).append(
-                    Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                    Enseignant(
+                        row["id"],
+                        row["acronym"],
+                        row["first_name"],
+                        row["last_name"],
+                        row["status"] or "OTHER",
+                        row["wants_same_room"],
+                    )
                 )
 
         # Enseignants autorisés par enseignement et par type de cours (table teacher_teachings)
@@ -263,7 +270,7 @@ def load_courses(
             cur.execute(
                 """
                 SELECT tt.teaching_id, tt.course_type, tt.hours,
-                       te.id, u.acronym, u.first_name, u.last_name, te.status
+                       te.id, u.acronym, u.first_name, u.last_name, te.status, u.wants_same_room
                   FROM teacher_teachings tt
                   JOIN teachers te ON te.id = tt.teacher_id
                   JOIN users u ON u.id = te.user_id
@@ -274,7 +281,14 @@ def load_courses(
             )
             for row in cur.fetchall():
                 key = (row["teaching_id"], row["course_type"])
-                ens = Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                ens = Enseignant(
+                        row["id"],
+                        row["acronym"],
+                        row["first_name"],
+                        row["last_name"],
+                        row["status"] or "OTHER",
+                        row["wants_same_room"],
+                    )
                 teachers_by_teaching_and_type.setdefault(key, []).append(ens)
                 if row["hours"] is not None:
                     hours_by_teacher_teaching_type[(row["id"], row["teaching_id"], row["course_type"])] = float(row["hours"])
@@ -414,7 +428,7 @@ def _placement_reel(
 
         cur.execute(
             """
-            SELECT tet.timetable_entry_id, te.id, u.acronym, u.first_name, u.last_name, te.status
+            SELECT tet.timetable_entry_id, te.id, u.acronym, u.first_name, u.last_name, te.status, u.wants_same_room
               FROM timetable_entry_teachers tet
               JOIN teachers te ON te.id = tet.teacher_id
               JOIN users u ON u.id = te.user_id
@@ -424,7 +438,14 @@ def _placement_reel(
         )
         for row in cur.fetchall():
             teachers.setdefault(row["timetable_entry_id"], []).append(
-                Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                Enseignant(
+                        row["id"],
+                        row["acronym"],
+                        row["first_name"],
+                        row["last_name"],
+                        row["status"] or "OTHER",
+                        row["wants_same_room"],
+                    )
             )
 
     return rooms, teachers
