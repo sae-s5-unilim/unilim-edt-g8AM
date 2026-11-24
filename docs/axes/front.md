@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-23 (`main` à 7fb6638). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -32,6 +32,18 @@ deuxième domaine s'en sert.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
+
+## Prévu / EDT (page EDT)
+
+`features/timetable/ComparisonPanel.vue` (panneau à droite de la grille : damier, légende, détail de
+la case choisie) et `ComparisonMatrix.vue` (le damier : ressources en lignes, publics en colonnes
+sous les bandes CM / TD / TP aux couleurs du prévisionnel, totaux « placé/prévu » en heures). Le
+calcul est dans `weekComparison.ts`, les appels dans `getWeekComparisonSources`
+(`services/timetableService.ts`, jamais en cache). Le bouton « Prévu / EDT » porte le nombre de cases
+en écart (vert à 0). Ouvert ou fermé est gardé dans le navigateur (`localStorage`, clé
+`edt_timetable_comparison`, lecture protégée). « Plein écran » fait couvrir la page au panneau
+(cases plus grandes, intitulés complets) ; « Réduire » ou Échap (`useDialogEscape`) le remet à côté
+de la grille. Règles de comparaison : `docs/axes/calendrier-edt.md`.
 
 ## Page Service
 

@@ -21,6 +21,7 @@ import {
   getWaitingCounts,
   hasPlacedCourses,
   postponeEntry,
+  getWeekComparisonSources,
 } from '@/services/timetableService';
 import { previousWeek } from '@/features/timetable/previousWeek';
 import { postponedPlacementLabel } from '@/features/timetable/postponement';
@@ -33,6 +34,14 @@ import { buildConstraintMap } from '@/features/timetable/generationConstraints';
 import { promotionsToGenerate } from '@/features/timetable/generationPromotions';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
+import ComparisonPanel from '@/features/timetable/ComparisonPanel.vue';
+import {
+  compareWeek,
+  readComparisonPanelPreference,
+  saveComparisonPanelPreference,
+  type ComparisonPromotion,
+  type WeekComparison,
+} from '@/features/timetable/weekComparison';
 import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
 import {
@@ -776,7 +785,7 @@ async function loadEventsForSelection(force = false, targetWeekId?: number) {
     loading.value = false;
   }
   // Rechargées avec les cours : génération, déplacement et remise en attente passent tous ici.
-  await loadWaitingCounts();
+  await Promise.all([loadWaitingCounts(), loadComparison()]);
 }
 
 async function loadWaitingCounts() {
@@ -957,6 +966,66 @@ function toggleCompact() {
     typeof window === 'undefined' ? undefined : window.localStorage,
     isCompact.value,
   );
+}
+
+// Prévu / EDT : le prévisionnel de la semaine comparé aux cours de la promotion affichée. Réservé à
+// ceux qui préparent l'EDT (administrateur, responsable) ; un écart n'est qu'un avertissement.
+const canCompare = computed(
+  () => (auth.isAdmin || auth.user?.role === 'SUPERVISOR') && !isTeacherView.value,
+);
+const showComparison = ref(
+  readComparisonPanelPreference(typeof window === 'undefined' ? undefined : window.localStorage),
+);
+const comparison = ref<WeekComparison | null>(null);
+const comparisonLoading = ref(false);
+const comparisonError = ref<string | null>(null);
+let comparisonRequest = 0;
+
+/** Promotion du public affiché : un groupe ou un sous-groupe montre le damier de sa promotion. */
+const comparisonPromotion = computed<ComparisonPromotion | null>(() => {
+  const entity = findSelectedEntity(selectedGroup.value);
+  if (!entity) return null;
+  const year = yearGroups.value.find((y) =>
+    entity.type === 'promotion'
+      ? y.id === entity.id
+      : y.groups.some((g) => g.id === entity.id && g.type === entity.type),
+  );
+  if (!year) return null;
+  const pick = (type: 'group' | 'subgroup') =>
+    year.groups.filter((g) => g.type === type).map(({ id, name }) => ({ id, name }));
+  return { id: year.id, name: year.label, groups: pick('group'), subgroups: pick('subgroup') };
+});
+
+function toggleComparison() {
+  showComparison.value = !showComparison.value;
+  saveComparisonPanelPreference(
+    typeof window === 'undefined' ? undefined : window.localStorage,
+    showComparison.value,
+  );
+}
+
+async function loadComparison() {
+  const request = ++comparisonRequest;
+  const weekId = selectedWeekId.value;
+  const promotion = comparisonPromotion.value;
+  if (!canCompare.value || !weekId || !promotion) {
+    comparison.value = null;
+    comparisonError.value = null;
+    return;
+  }
+  comparisonLoading.value = true;
+  try {
+    const { slots, entries } = await getWeekComparisonSources(weekId, promotion.id);
+    if (request !== comparisonRequest) return;
+    comparison.value = compareWeek(slots, entries, promotion);
+    comparisonError.value = null;
+  } catch (error) {
+    if (request !== comparisonRequest) return;
+    comparison.value = null;
+    comparisonError.value = `Comparaison impossible : ${errorMessage(error)}`;
+  } finally {
+    if (request === comparisonRequest) comparisonLoading.value = false;
+  }
 }
 
 const availableOrientations = computed(() => {
@@ -1866,6 +1935,29 @@ async function followGeneration(
               <span class="hidden text-xs opacity-70 md:block">Tout voir d'un coup d'œil</span>
             </button>
             <button
+              v-if="canCompare"
+              type="button"
+              class="export-button comparison-button text-xs sm:text-sm px-3 py-2"
+              :class="{ 'comparison-button--open': showComparison }"
+              :aria-expanded="showComparison"
+              aria-controls="week-comparison-panel"
+              :title="
+                comparison
+                  ? `${comparison.gapCount} case(s) du prévisionnel en écart avec l'EDT`
+                  : undefined
+              "
+              @click="toggleComparison"
+            >
+              Prévu / EDT
+              <span
+                v-if="comparison"
+                class="comparison-count"
+                :class="{ 'comparison-count--none': comparison.gapCount === 0 }"
+              >
+                {{ comparison.gapCount }}
+              </span>
+            </button>
+            <button
               type="button"
               class="export-button text-xs sm:text-sm px-3 py-2"
               :disabled="exporting"
@@ -2318,6 +2410,15 @@ async function followGeneration(
             />
           </div>
 
+          <ComparisonPanel
+            v-if="canCompare && showComparison && !isExportingPdf"
+            :comparison="comparison"
+            :subtitle="`${comparisonPromotion?.name ?? ''} · ${selectedWeekName}`"
+            :loading="comparisonLoading"
+            :error="comparisonError"
+            @close="toggleComparison"
+          />
+
           <div
             v-if="isEditMode && !isTeacherView"
             class="w-full xl:w-72 xl:border-l border-t xl:border-t-0 border-slate-200 pt-4 xl:pt-0 xl:pl-6 flex flex-col gap-4 transition-all duration-300 flex-shrink-0"
@@ -2639,6 +2740,29 @@ async function followGeneration(
 .export-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.comparison-button--open {
+  border-color: #d97706;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.comparison-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 9999px;
+  background: #d97706;
+  color: white;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.comparison-count--none {
+  background: #166534;
 }
 
 .generate-button {
