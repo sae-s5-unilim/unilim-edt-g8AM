@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 6629244). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -17,6 +17,13 @@
 
 Un composant appelé par une seule page reste dans son domaine ; il ne monte dans `ui/` que lorsqu'un
 deuxième domaine s'en sert.
+
+Disponibilités des salles et des enseignants : un seul éditeur,
+`features/availabilities/AvailabilityEditor.vue` (tableau, fenêtre d'ajout et de modification,
+contrôles), avec le type commun `AvailabilityRuleInput` (`types/models/availabilities.ts`).
+`RoomAvailabilities.vue` et `TeacherAvailabilities.vue` ne font que lui passer leurs libellés ;
+l'enseignant ajoute `with-kinds` (règles « Disponible uniquement » et « Créneau souhaité », blocage
+des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, dans l'éditeur.
 
 ## Règles
 
