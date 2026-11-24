@@ -68,6 +68,13 @@ export class TimetableController {
     return this.timetable.duplicate(id);
   }
 
+  /** Casse un TD en autonomie sans enseignant en TP (un par sous-groupe actif). */
+  @Post('/timetable-entries/:id/split')
+  @Roles('ADMIN')
+  splitToTp(@Param('id', IdPipe) id: number): Promise<TimetableEntry[]> {
+    return this.timetable.splitToTp(id);
+  }
+
   /** Reporte un cours en attente à une autre semaine : copie en attente, original gelé. */
   @Post('/timetable-entries/:id/postpone')
   @Roles('ADMIN')

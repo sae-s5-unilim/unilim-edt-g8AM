@@ -401,6 +401,106 @@ export class TimetableService {
   }
 
   /**
+   * Casse un TD en autonomie sans enseignant en autant de TP que le groupe compte de
+   * sous-groupes actifs : le premier sous-groupe reprend le créneau d'origine en TP, les suivants
+   * sont ajoutés dans la zone d'attente.
+   */
+  async splitToTp(id: number): Promise<TimetableEntry[]> {
+    return this.prisma.$transaction(async (tx) => {
+      const source = await tx.timetableEntry.findUnique({
+        where: { id },
+        include: {
+          teachers: { select: { teacherId: true } },
+          slot: { select: { teachers: { select: { teacherId: true } }, substituteTeacherId: true } },
+          postponedFrom: { select: { id: true } },
+          postponedTo: { select: { id: true } },
+        },
+      });
+      if (!source) {
+        throw new NotFoundException(`Cours ${id} introuvable.`);
+      }
+      if (source.postponedFrom) {
+        throw new BadRequestException('Un cours reporté ne peut pas être cassé en TP.');
+      }
+      if (source.postponedTo) {
+        throw new BadRequestException(
+          'Un cours ayant un report en cours ne peut pas être cassé en TP.',
+        );
+      }
+      if (source.courseType !== 'TD') {
+        throw new BadRequestException('Seul un cours de TD peut être cassé en TP.');
+      }
+      if (source.isEvaluation) {
+        throw new BadRequestException('Une évaluation ne peut pas être cassée en TP.');
+      }
+      if (source.groupId === null || source.subgroupId !== null) {
+        throw new BadRequestException(
+          'Ce TD doit être rattaché à un groupe pour être cassé en TP.',
+        );
+      }
+      const hasTeachers =
+        source.teachers.length > 0 ||
+        (source.slot?.teachers.length ?? 0) > 0 ||
+        Boolean(source.slot?.substituteTeacherId);
+      if (hasTeachers) {
+        throw new BadRequestException('Un TD avec enseignant ne peut pas être cassé en TP.');
+      }
+      if (!source.isAutonomous) {
+        throw new BadRequestException('Seul un TD en autonomie peut être cassé en TP.');
+      }
+
+      const subgroups = await tx.subgroup.findMany({
+        where: { groupId: source.groupId },
+        orderBy: { name: 'asc' },
+        select: { id: true },
+      });
+      const [firstSubgroup, ...otherSubgroups] = subgroups;
+      if (!firstSubgroup || otherSubgroups.length === 0) {
+        throw new BadRequestException(
+          'Ce groupe doit contenir au moins deux sous-groupes actifs pour être cassé en TP.',
+        );
+      }
+
+      const updatedFirst = await tx.timetableEntry.update({
+        where: { id },
+        data: {
+          courseType: 'TP',
+          groupId: null,
+          subgroupId: firstSubgroup.id,
+          isAutonomous: true,
+        },
+        include: ENTRY_INCLUDE,
+      });
+
+      const createdOthers = await Promise.all(
+        otherSubgroups.map((subgroup) =>
+          tx.timetableEntry.create({
+            data: {
+              weekId: source.weekId,
+              promotionId: source.promotionId,
+              groupId: null,
+              subgroupId: subgroup.id,
+              teachingId: source.teachingId,
+              courseType: 'TP',
+              durationMinutes: source.durationMinutes,
+              weekday: null,
+              startTime: null,
+              isNeutralized: source.isNeutralized,
+              isEvaluation: false,
+              isAutonomous: true,
+              isLocked: false,
+              isReplaced: source.isReplaced,
+            },
+            include: ENTRY_INCLUDE,
+          }),
+        ),
+      );
+
+      return [updatedFirst, ...createdOthers].map(toEntry);
+    });
+  }
+
+  /**
    * Reporte un cours en attente à une autre semaine : une copie, en attente aussi, est créée dans
    * la semaine cible et le cours d'origine reste en place comme référence, gelée tant que la copie
    * existe. Seul un cours en attente est reportable, une copie ne l'est pas (pas de report de

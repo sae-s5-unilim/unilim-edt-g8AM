@@ -852,5 +852,100 @@ describe('TimetableService', () => {
         );
       });
     });
+
+    describe('splitToTp', () => {
+      const makeSplitTx = (overrides: Record<string, unknown> = {}, subgroups = [{ id: 21 }, { id: 22 }]) => {
+        const tx = {
+          timetableEntry: {
+            findUnique: vi.fn().mockResolvedValue({
+              ...target,
+              isAutonomous: true,
+              teachers: [],
+              slot: null,
+              postponedFrom: null,
+              postponedTo: null,
+              ...overrides,
+            }),
+            update: vi.fn().mockImplementation(async ({ data }) => ({
+              ...target,
+              ...data,
+              subgroup: { id: data.subgroupId, name: 'A1' },
+              group: null,
+              postponedFrom: null,
+              postponedTo: null,
+            })),
+            create: vi.fn().mockImplementation(async ({ data }) => ({
+              ...target,
+              id: 101,
+              ...data,
+              subgroup: { id: data.subgroupId, name: 'A2' },
+              group: null,
+              rooms: [],
+              teachers: [],
+              postponedFrom: null,
+              postponedTo: null,
+            })),
+          },
+          subgroup: {
+            findMany: vi.fn().mockResolvedValue(subgroups),
+          },
+        };
+        prisma.$transaction = vi.fn().mockImplementation(async (fn: (client: typeof tx) => unknown) =>
+          fn(tx),
+        );
+        return tx;
+      };
+
+      it('casse un TD en autonomie sans enseignant en TP pour chaque sous-groupe actif', async () => {
+        const tx = makeSplitTx();
+
+        const result = await service.splitToTp(1);
+
+        expect(result).toHaveLength(2);
+        expect(tx.timetableEntry.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 1 },
+            data: {
+              courseType: 'TP',
+              groupId: null,
+              subgroupId: 21,
+              isAutonomous: true,
+            },
+          }),
+        );
+        expect(tx.timetableEntry.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              weekId: 10,
+              courseType: 'TP',
+              groupId: null,
+              subgroupId: 22,
+              weekday: null,
+              startTime: null,
+              isAutonomous: true,
+              isLocked: false,
+            }),
+          }),
+        );
+      });
+
+      it('refuse de casser un TD non autonome', async () => {
+        makeSplitTx({ isAutonomous: false });
+
+        await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+      });
+
+      it('refuse de casser un TD avec un enseignant', async () => {
+        makeSplitTx({ teachers: [{ teacherId: 7 }] });
+
+        await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+      });
+
+      it('refuse de casser un TD si le groupe a moins de deux sous-groupes actifs', async () => {
+        makeSplitTx({}, [{ id: 21 }]);
+
+        await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+      });
+    });
   });
 });
