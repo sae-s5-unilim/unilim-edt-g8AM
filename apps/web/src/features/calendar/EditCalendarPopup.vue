@@ -812,11 +812,7 @@ const slotTypeLabel = computed(() => {
               @change="handleAddTeacher"
             >
               <option value="" disabled>
-                {{
-                  teachersLoading
-                    ? 'Chargement...'
-                    : 'Ajouter un professeur…'
-                }}
+                {{ teachersLoading ? 'Chargement...' : 'Ajouter un professeur…' }}
               </option>
               <optgroup label="Disponibles">
                 <option
@@ -968,7 +964,9 @@ const slotTypeLabel = computed(() => {
             :disabled="isPostponedCopy"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50 disabled:opacity-50 disabled:cursor-not-allowed"
           />
-          <label for="isAutonomous" class="text-sm font-medium select-none text-gray-700 cursor-pointer"
+          <label
+            for="isAutonomous"
+            class="text-sm font-medium select-none text-gray-700 cursor-pointer"
             >Autoriser un cours en autonomie</label
           >
         </div>

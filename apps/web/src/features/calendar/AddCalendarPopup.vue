@@ -324,11 +324,7 @@ const modifyCalendar = async () => {
               @change="handleAddTeacher"
             >
               <option value="" disabled>
-                {{
-                  teachersLoading
-                    ? 'Chargement...'
-                    : 'Ajouter un professeur…'
-                }}
+                {{ teachersLoading ? 'Chargement...' : 'Ajouter un professeur…' }}
               </option>
               <option
                 v-for="teacher in availableTeacherOptions"
@@ -390,9 +386,7 @@ const modifyCalendar = async () => {
               name="is_autonomous"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
             />
-            <span
-              class="text-base text-gray-700 cursor-pointer"
-            >
+            <span class="text-base text-gray-700 cursor-pointer">
               Autoriser un cours en autonomie
             </span>
           </label>

@@ -594,11 +594,7 @@ const createSlot = async () => {
               @change="handleAddTeacher"
             >
               <option value="" disabled>
-                {{
-                  teachersLoading
-                    ? 'Chargement...'
-                    : 'Ajouter un professeur…'
-                }}
+                {{ teachersLoading ? 'Chargement...' : 'Ajouter un professeur…' }}
               </option>
               <option
                 v-for="teacher in availableTeacherOptions"
