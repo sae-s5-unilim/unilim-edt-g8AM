@@ -346,6 +346,10 @@ interface UserView extends UserRow {
   role_id: Role;
   is_admin: boolean;
   role: { name: string };
+  /** Souhaite rester dans la même salle entre deux cours. */
+  wants_same_room: boolean;
+  /** A une fiche enseignant : la case « même salle » ne s'affiche que pour lui. */
+  is_teacher: boolean;
 }
 
 /** Saisie du formulaire d'ajout ou de modification. */
@@ -357,6 +361,7 @@ interface UserForm {
   email: string;
   role_id: Role | '';
   is_admin: boolean;
+  wants_same_room: boolean;
 }
 
 /** Rôle proposé dans la liste, tel que le renvoie `GET /roles`. */
