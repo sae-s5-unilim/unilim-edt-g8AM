@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
+import type { TeachingPlanning } from '@unilim-edt/shared';
 import Popup from '@/ui/popup/Popup.vue';
 import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
@@ -94,8 +95,8 @@ const resolveTeachingYearId = async (): Promise<number | null> => {
 
   try {
     // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (501 pour l'instant).
-    const { data } = await api.get(`/teachings/${props.teaching.id}/planning`);
-    const resolvedYearId = data?.year?.id ?? data?.year_id ?? null;
+    const { data } = await api.get<TeachingPlanning>(`/teachings/${props.teaching.id}/planning`);
+    const resolvedYearId = data.year?.id ?? null;
     if (resolvedYearId) {
       teachingYearId.value = resolvedYearId;
       return resolvedYearId;
@@ -299,16 +300,14 @@ const modifyCalendar = async () => {
           </div>
 
           <RemovableChips
+            v-if="!autonomous"
             :items="selectedTeachersDetails"
-            :empty-text="
-              autonomous
-                ? 'Aucun professeur sélectionné (cours en autonomie).'
-                : 'Aucun professeur sélectionné.'
-            "
+            empty-text="Aucun professeur sélectionné."
             @remove="removeTeacher"
           />
 
           <TeacherSearchSelect
+            v-if="!autonomous"
             :input-id="`${formId}-teacher`"
             :options="teacherOptions"
             :excluded-ids="selectedTeacherIds"
@@ -366,15 +365,9 @@ const modifyCalendar = async () => {
               v-model="autonomous"
               type="checkbox"
               name="is_autonomous"
-              :disabled="evaluation"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
             />
-            <span
-              :class="[
-                'text-base',
-                evaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
-              ]"
-            >
+            <span class="text-base text-gray-700 cursor-pointer">
               Autoriser un cours en autonomie
             </span>
           </label>

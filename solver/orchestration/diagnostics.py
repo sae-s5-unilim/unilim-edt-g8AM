@@ -7,7 +7,6 @@ from typing import Dict, List, Optional, Set, Tuple
 from models.cours import Cours
 from models.jours import Jour
 from models.salle import Salle
-from orchestration.contraintes import LIMITE_PAR_DEFAUT, STATUS_LIMITS
 from orchestration.grille import (
     MOTIF_DUREE_INVALIDE,
     PAUSE_INDICES,
@@ -21,15 +20,6 @@ from orchestration.indisponibilites import Indisponibilites, plage_touche
 from orchestration.options import Options
 from salles.jumelage import est_jumele
 from salles.optimisation import est_promotion_complete, est_un_amphi
-
-
-# Statut de l'enseignant tel qu'on l'écrit dans un motif
-LIBELLES_STATUT: Dict[str, str] = {
-    "RESEARCHER": "chercheur",
-    "CONTRACTOR": "vacataire",
-    "STAFF": "personnel",
-    "OTHER": "autre statut",
-}
 
 
 def charges_enseignants(cours: List[Cours]) -> Dict[int, float]:
@@ -52,14 +42,13 @@ def _plafond_depasse(c: Cours, charges: Optional[Dict[int, float]], options: Opt
     if not charges or not options.constraint_teacher_hours_limit:
         return None
     for e in c.enseignants:
-        plafond = STATUS_LIMITS.get(e.status, LIMITE_PAR_DEFAUT) / 60
+        plafond = e.plafond_semaine / 60
         demandees = charges.get(e.id, 0.0)
         if demandees > plafond:
-            statut = LIBELLES_STATUT.get(e.status, "autre statut")
             return (
                 f"{c.id} ({c.nom_groupe}) : Bloqué par le PLAFOND HORAIRE de {e.code} "
                 f"({demandees:g} h de cours demandées cette semaine pour un plafond de {plafond:g} h, "
-                f"{statut}) : tous ses cours ne peuvent pas être placés."
+                f"{e.libelle_categorie}) : tous ses cours ne peuvent pas être placés."
             )
     return None
 

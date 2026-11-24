@@ -226,14 +226,17 @@ describe('convert', () => {
     const { users, teachers } = convert(base(rows));
     expect(users.filter((u) => u.acronym === 'NM')).toHaveLength(1);
     expect(users.find((u) => u.acronym === 'NM')?.lastName).toBe('Mérillou');
-    expect(teachers['2024-2025-S']).toContainEqual({ acronym: 'NM', status: 'RESEARCHER' });
+    expect(teachers['2024-2025-S']).toContainEqual({
+      acronym: 'NM',
+      category: 'Enseignant-chercheur',
+    });
   });
 
-  it('crée les autres comptes et traduit la catégorie en statut', () => {
+  it('crée les autres comptes et garde la catégorie de personnel', () => {
     const { users, teachers } = convert(base(rows));
     const abed = users.find((u) => u.lastName === 'Abed');
     expect(abed).toMatchObject({ username: 'wa', email: 'wa@example.com', role: 'VIEWER' });
-    expect(teachers['2024-2025-S']).toContainEqual({ acronym: 'WA', status: 'CONTRACTOR' });
+    expect(teachers['2024-2025-S']).toContainEqual({ acronym: 'WA', category: 'Vacataire' });
     expect(users[0]?.username).toBe('admin');
   });
 
@@ -290,7 +293,7 @@ describe('convert', () => {
 });
 
 describe('diagnose', () => {
-  const statuses = new Map([['WA', 'CONTRACTOR' as const]]);
+  const categories = new Map([['WA', 'Vacataire' as const]]);
 
   it("signale les semaines qu'aucun emploi du temps ne peut satisfaire", () => {
     const slots: Parameters<typeof diagnose>[0] = Array.from({ length: 26 }, () => [
@@ -302,7 +305,7 @@ describe('diagnose', () => {
       [],
     ]);
     // 52 h pour un seul sous-groupe : au-dessus des 50 h d'une semaine sans samedi.
-    expect(diagnose(slots, promotions, statuses)[0]).toMatch(/: 1 /);
+    expect(diagnose(slots, promotions, categories)[0]).toMatch(/: 1 /);
   });
 
   it('compte la charge d’un groupe pour chacun de ses sous-groupes', () => {
@@ -314,7 +317,7 @@ describe('diagnose', () => {
       120,
       [],
     ]);
-    expect(diagnose(slots, promotions, statuses)[0]).toMatch(/: 2 /);
+    expect(diagnose(slots, promotions, categories)[0]).toMatch(/: 2 /);
   });
 
   it('signale un enseignant au-dessus du plafond de son statut', () => {
@@ -327,6 +330,6 @@ describe('diagnose', () => {
       ['WA'],
     ]);
     // 22 h pour un vacataire, plafonné à 20 h.
-    expect(diagnose(slots, promotions, statuses)[1]).toMatch(/: 1 /);
+    expect(diagnose(slots, promotions, categories)[1]).toMatch(/: 1 /);
   });
 });

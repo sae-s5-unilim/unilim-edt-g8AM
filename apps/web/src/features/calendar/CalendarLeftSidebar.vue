@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { Calendar } from '@/types/models/calendars';
 import { weekRowHeight } from '@/features/calendar/weekRowHeight';
 
 defineProps<{
-  weeksData: any;
+  weeksData: Calendar | null;
 }>();
 </script>
 

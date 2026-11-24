@@ -26,6 +26,11 @@ const configurationsMenuItems: MenuItem[] = [
     route: 'enseignements',
   },
   {
+    iconClass: 'Users',
+    label: 'Catégories de personnel',
+    route: 'categories',
+  },
+  {
     iconClass: 'Calendar',
     label: 'Jours fériés et vacances',
     route: 'jours-feries',

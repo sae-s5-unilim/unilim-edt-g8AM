@@ -4,8 +4,9 @@ Regrouper les cours d'un enseignant sur le moins de jours possible.
 Cette règle est une préférence flexible :
 - Pour chaque enseignant et chaque jour, une variable « présent » vaut 1 s'il a au moins un cours
   ce jour-là ; chaque jour de présence est pénalisé.
-- Un intervenant extérieur (statut CONTRACTOR, vacataire) vient spécialement pour ses cours : ses
-  jours de présence coûtent plus cher que ceux d'un enseignant permanent.
+- Une personne venue de l'extérieur (sa catégorie demande de regrouper ses cours, un vacataire par
+  exemple) vient spécialement pour ses cours : ses jours de présence coûtent plus cher que ceux d'un
+  enseignant permanent.
 - Les cours déjà placés comptent : un jour où l'enseignant vient déjà ne coûte rien de plus, le
   solveur a donc intérêt à y mettre ses autres cours.
 """
@@ -24,13 +25,13 @@ from orchestration.options import Options
 # Pénalité par jour de présence d'un enseignant permanent : un jour évité vaut un peu plus que six
 # demi-heures de trou pour un groupe (6 × 8).
 POIDS_JOUR_PRESENCE = 50
-# Pénalité par jour de présence, selon le statut, quand elle diffère de POIDS_JOUR_PRESENCE. Pour un
-# vacataire, un jour évité vaut plus qu'une demi-heure après 17h30 (100).
-POIDS_JOUR_PRESENCE_PAR_STATUT: Dict[str, int] = {"CONTRACTOR": 120}
+# Pénalité par jour de présence d'une personne venue de l'extérieur : un jour évité vaut plus qu'une
+# demi-heure après 17h30 (100).
+POIDS_JOUR_PRESENCE_EXTERIEUR = 120
 
 
 def poids_jour_presence(enseignant: Enseignant) -> int:
-    return POIDS_JOUR_PRESENCE_PAR_STATUT.get(enseignant.status, POIDS_JOUR_PRESENCE)
+    return POIDS_JOUR_PRESENCE_EXTERIEUR if enseignant.vient_de_l_exterieur else POIDS_JOUR_PRESENCE
 
 
 def est_regroupement_actif(options: Options) -> bool:
@@ -88,7 +89,7 @@ def analyser_jours_presence_enseignants(events: List[Dict[str, Any]], cours: Lis
     for teacher_id, jours_presents in sorted(jours_par_enseignant.items()):
         total_jours += len(jours_presents)
         ens = enseignants[teacher_id]
-        vacataire = " (vacataire)" if ens.status == "CONTRACTOR" else ""
+        vacataire = " (vient de l'extérieur)" if ens.vient_de_l_exterieur else ""
         noms_jours = ", ".join(jours[d].value for d in sorted(jours_presents) if d < len(jours))
         msg = (
             f"[Jours enseignants] {ens.nom_complet()}{vacataire} : "

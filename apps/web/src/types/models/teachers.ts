@@ -1,4 +1,4 @@
-import type { AvailabilityKind, AvailabilityNature } from '@unilim-edt/shared';
+import type { AvailabilityKind, AvailabilityNature, TeacherCategoryRef } from '@unilim-edt/shared';
 import { Item } from '@/types/models/utils';
 import type { AvailabilityRuleInput } from '@/types/models/availabilities';
 import { Teaching } from '@/types/models/teachings';
@@ -22,8 +22,6 @@ export type TeacherAvailability = Item & {
 
 export type TeacherAvailabilityInput = AvailabilityRuleInput;
 
-export type TeacherStatus = 'RESEARCHER' | 'CONTRACTOR' | 'STAFF' | 'OTHER';
-
 /**
  * @interface Teacher
  */
@@ -34,7 +32,8 @@ export type Teacher = Item & {
   code?: string;
   firstname: string;
   lastname: string;
-  status?: TeacherStatus | null;
+  /** Catégorie de personnel (heures dues, plafonds du solveur). */
+  category?: TeacherCategoryRef | null;
 
   user: User;
   teachings?: Teaching[];
@@ -43,7 +42,7 @@ export type Teacher = Item & {
 
 export type TeacherInput = {
   user: User;
-  status?: TeacherStatus | null;
+  categoryId?: number | null;
   availabilities?: TeacherAvailabilityInput[];
 };
 
