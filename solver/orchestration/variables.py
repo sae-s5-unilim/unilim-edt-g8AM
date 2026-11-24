@@ -6,6 +6,7 @@ salle). Un départ que les contraintes strictes interdisent n'a pas de variable 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 from models.cours import Cours
@@ -84,6 +85,11 @@ def configurations_enseignants(cours_item: Cours) -> list[list[Enseignant]]:
     return []
 
 
+def _jour_exclu(id_jour: int, jour: Jour, options: Options) -> bool:
+    """Samedi interdit par la demande, ou jour férié."""
+    return (jour == Jour.SAMEDI and options.constraint_saturday) or id_jour in options.jours_feries
+
+
 def _departs_possibles(
     ens_config: list[Enseignant],
     duree_creneaux: int,
@@ -96,28 +102,74 @@ def _departs_possibles(
     (jour, créneau de début, créneau de fin exclu) compatibles avec le samedi, la pause et les
     enseignants. Du lundi au vendredi, un départ qui ne laisserait à lui seul aucune pause dans la
     fenêtre de l'année est écarté ; la pause avec les autres cours de la journée est une contrainte
-    (`contraintes.pause_dejeuner`). Le samedi n'a pas de pause mais ferme à 13:00 (#232).
+    (`contraintes.pause_dejeuner`). Le samedi n'a pas de pause mais ferme à 13:00.
     """
     teacher_codes = [e.code for e in ens_config]
-    for id_jour, jour in enumerate(jours):
-        samedi = jour == Jour.SAMEDI
-        if samedi and options.constraint_saturday:
-            continue
-        if id_jour in options.jours_feries:
-            continue
 
+    def depart_valide(id_jour: int, samedi: bool, start_idx: int, end_idx: int) -> bool:
+        if not samedi and not garde_une_pause(
+            set(range(start_idx, end_idx)), pause_indices, pause_creneaux
+        ):
+            return False
+        return not (
+            teacher_codes and indispos.enseignant_bloque(teacher_codes, id_jour, start_idx, end_idx)
+        )
+
+    for id_jour, jour in enumerate(jours):
+        if _jour_exclu(id_jour, jour, options):
+            continue
+        samedi = jour == Jour.SAMEDI
         fin_journee = FIN_SAMEDI if samedi else CRANEAUX_COUNT
         for start_idx in range(fin_journee - duree_creneaux + 1):
             end_idx = start_idx + duree_creneaux
-            if not samedi and not garde_une_pause(
-                set(range(start_idx, end_idx)), pause_indices, pause_creneaux
-            ):
-                continue
-            if teacher_codes and indispos.enseignant_bloque(
-                teacher_codes, id_jour, start_idx, end_idx
-            ):
-                continue
-            yield id_jour, jour, start_idx, end_idx
+            if depart_valide(id_jour, samedi, start_idx, end_idx):
+                yield id_jour, jour, start_idx, end_idx
+
+
+@dataclass(frozen=True)
+class _PlacementCours:
+    """Un cours à placer et les salles entre lesquelles le solveur peut choisir à chaque départ."""
+
+    modele: ModeleEdt
+    id_cours: int
+    cours: Cours
+    salles: list[Salle]
+    indispos: Indisponibilites
+    options: Options
+    nb_salles: int
+    salles_jumelables: list[Salle]
+    # Évaluation qui peut être répartie sur deux salles, et les salles de cette répartition
+    repartir: bool
+    salles_repartition: list[Salle]
+
+    def proposer(
+        self, ens_config: list[Enseignant], id_jour: int, jour: Jour, start_idx: int, end_idx: int
+    ) -> None:
+        """Crée les variables d'un départ possible, pour cette équipe d'enseignants."""
+        slot_range = range(start_idx, end_idx)
+        depart = (id_jour, jour, start_idx, slot_range, self.indispos, self.options)
+        if self.nb_salles > 1 and not _variables_jumelage(
+            self.modele, self.id_cours, self.cours, ens_config, self.salles_jumelables, *depart
+        ):
+            # Pas assez de salles libres ensemble : ce départ n'est pas proposé, même en une salle.
+            return
+        # Option mono-salle (1 seule salle) :
+        # Toujours proposée si une salle seule disponible suffit à elle-même pour accueillir
+        # l'effectif. Elle n'a aucune pénalité de jumelage, donc CP-SAT la choisira en priorité
+        # absolue face au jumelage si elle est libre.
+        _variables_une_salle(
+            self.modele, self.id_cours, self.cours, ens_config, self.salles, *depart
+        )
+        if self.repartir:
+            _variables_jumelage(
+                self.modele,
+                self.id_cours,
+                self.cours,
+                ens_config,
+                self.salles_repartition,
+                *depart,
+                repartition_evaluation=True,
+            )
 
 
 def _creer_variables_du_cours(
@@ -138,9 +190,6 @@ def _creer_variables_du_cours(
 
     nb_salles = nb_salles_demandees(cours_item)
     salles_jumelables: list[Salle] = []
-    # Au moins un créneau compatible avec l'enseignant et la pause : sert à distinguer un échec
-    # dû au jumelage d'un échec dû à autre chose (laissé aux diagnostics habituels).
-    creneau_ouvert = False
     if nb_salles > 1:
         salles_jumelables = salles_eligibles(cours_item, salles, options.constraint_required_room)
         motif = motif_jumelage_impossible(
@@ -157,12 +206,24 @@ def _creer_variables_du_cours(
     # loge seule en condition examen : option proposée à côté de la salle seule, et choisie
     # par le solveur seulement si elle coûte moins que les places manquantes.
     repartir = cours_item.est_evaluation and nb_salles == 1
-    salles_repartition = (
-        salles_eligibles(cours_item, salles, options.constraint_required_room) if repartir else []
+    placement = _PlacementCours(
+        modele,
+        id_cours,
+        cours_item,
+        salles,
+        indispos,
+        options,
+        nb_salles,
+        salles_jumelables,
+        repartir,
+        salles_eligibles(cours_item, salles, options.constraint_required_room) if repartir else [],
     )
 
+    # Au moins un créneau compatible avec l'enseignant et la pause : sert à distinguer un échec
+    # dû au jumelage d'un échec dû à autre chose (laissé aux diagnostics habituels).
+    creneau_ouvert = False
     for ens_config in configs:
-        for id_jour, jour, start_idx, end_idx in _departs_possibles(
+        for depart in _departs_possibles(
             ens_config,
             duree_creneaux,
             indispos,
@@ -170,56 +231,8 @@ def _creer_variables_du_cours(
             modele.pause_indices,
             modele.pause_creneaux,
         ):
-            slot_range = range(start_idx, end_idx)
-            if nb_salles > 1:
-                creneau_ouvert = True
-                if not _variables_jumelage(
-                    modele,
-                    id_cours,
-                    cours_item,
-                    ens_config,
-                    salles_jumelables,
-                    id_jour,
-                    jour,
-                    start_idx,
-                    slot_range,
-                    indispos,
-                    options,
-                ):
-                    # Pas assez de salles libres ensemble : ce départ n'est pas proposé, même en une salle.
-                    continue
-            # Option mono-salle (1 seule salle) :
-            # Toujours proposée si une salle seule disponible suffit à elle-même pour accueillir
-            # l'effectif. Elle n'a aucune pénalité de jumelage, donc CP-SAT la choisira en priorité
-            # absolue face au jumelage si elle est libre.
-            _variables_une_salle(
-                modele,
-                id_cours,
-                cours_item,
-                ens_config,
-                salles,
-                id_jour,
-                jour,
-                start_idx,
-                slot_range,
-                indispos,
-                options,
-            )
-            if repartir:
-                _variables_jumelage(
-                    modele,
-                    id_cours,
-                    cours_item,
-                    ens_config,
-                    salles_repartition,
-                    id_jour,
-                    jour,
-                    start_idx,
-                    slot_range,
-                    indispos,
-                    options,
-                    repartition_evaluation=True,
-                )
+            creneau_ouvert = True
+            placement.proposer(ens_config, *depart)
 
     if nb_salles > 1 and creneau_ouvert and not modele.course_assignments[id_cours]:
         # Des créneaux convenaient à l'enseignant, mais jamais avec N salles libres ensemble.
@@ -393,6 +406,25 @@ def _salle_convient(cours_item: Cours, salle: Salle, options: Options) -> bool:
     )
 
 
+def _penaliser_salle(modele: ModeleEdt, cours_item: Cours, salle: Salle, var: Any) -> None:
+    """Pénalités propres au choix de la salle : places en trop ou manquantes, amphi."""
+    # Optimisation de la taille : pénaliser le surplus de places pour loger les petits
+    # groupes dans les plus petites salles adaptées selon le nombre de places. En condition
+    # examen pour une évaluation : capacité examen plutôt que normale, et préférer une
+    # salle dont la capacité examen suffit, sans jamais le refuser.
+    surplus = surplus_capacite_salle(cours_item, salle, pour_examen=cours_item.est_evaluation)
+    if surplus > 0:
+        modele.penalites.surplus_capacite.append(surplus * var)
+    if cours_item.est_evaluation:
+        manque = manque_capacite_examen(cours_item, salle)
+        if manque > 0:
+            modele.penalites.capacite_examen_insuffisante.append(manque * var)
+
+    # Prioriser avant tout les salles non-amphis : pénaliser l'utilisation d'un amphi
+    if est_un_amphi(salle):
+        modele.penalites.amphi.append(var)
+
+
 def _variables_une_salle(
     modele: ModeleEdt,
     id_cours: int,
@@ -419,22 +451,7 @@ def _variables_une_salle(
         )
         modele.start_vars[(id_cours, id_jour, start_idx, salle.numero, tuple(ens_config))] = var
         modele.ajouter_depart(id_cours, id_jour, start_idx, var)
-
-        # Optimisation de la taille : pénaliser le surplus de places pour loger les petits
-        # groupes dans les plus petites salles adaptées selon le nombre de places. En condition
-        # examen pour une évaluation : capacité examen plutôt que normale, et préférer une
-        # salle dont la capacité examen suffit, sans jamais le refuser.
-        surplus = surplus_capacite_salle(cours_item, salle, pour_examen=cours_item.est_evaluation)
-        if surplus > 0:
-            modele.penalites.surplus_capacite.append(surplus * var)
-        if cours_item.est_evaluation:
-            manque = manque_capacite_examen(cours_item, salle)
-            if manque > 0:
-                modele.penalites.capacite_examen_insuffisante.append(manque * var)
-
-        # Prioriser avant tout les salles non-amphis : pénaliser l'utilisation d'un amphi
-        if est_un_amphi(salle):
-            modele.penalites.amphi.append(var)
+        _penaliser_salle(modele, cours_item, salle, var)
 
         modele.occuper_salle(var, id_jour, salle.numero, slot_range)
         if indispos.salle_evitee(salle.numero, id_jour, start_idx, slot_range.stop):
@@ -453,6 +470,46 @@ def _variables_une_salle(
         )
 
 
+class _Bloqueur:
+    """
+    Bloque les places prises par les cours déjà placés, chacune une seule fois : bloquée deux fois,
+    « au plus un cours par créneau » deviendrait impossible à respecter.
+    """
+
+    def __init__(self, modele: ModeleEdt) -> None:
+        self.modele = modele
+        self.deja_bloques: set[tuple[str, Any, int]] = set()
+
+    def bloquer(self, nom: str, occupation: Occupation, cle: Any, slot_range: range) -> None:
+        for slot in slot_range:
+            if (nom, cle, slot) in self.deja_bloques:
+                continue
+            self.deja_bloques.add((nom, cle, slot))
+            # Une constante à 1 : la place est prise, aucun autre cours ne peut la réclamer.
+            occupation[cle][slot].append(self.modele.model.NewConstant(1))
+
+    def bloquer_cours(self, fixed: CoursFixe) -> None:
+        modele = self.modele
+        c = fixed.cours
+        for e in c.enseignants:
+            modele.all_teachers[e.id] = e
+        start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
+        if start_idx is None:
+            print(f"Erreur: Créneau {fixed.heure_debut} non trouvé pour cours fixé {c.code}")
+            return
+
+        end_idx = start_idx + duree_en_creneaux(c.duree)
+        slot_range = range(start_idx, min(end_idx, CRANEAUX_COUNT))
+        for teacher_code in c.code_enseignants or []:
+            self.bloquer(
+                "enseignant", modele.teacher_time_usage, (teacher_code, fixed.id_jour), slot_range
+            )
+        for groupe in modele.publics[fixed.id_cours]:
+            self.bloquer("groupe", modele.group_time_usage, (groupe, fixed.id_jour), slot_range)
+        for salle in c.salles_requises or []:
+            self.bloquer("salle", modele.room_time_usage, (fixed.id_jour, salle.numero), slot_range)
+
+
 def bloquer_cours_fixes(modele: ModeleEdt) -> None:
     """
     Les cours déjà placés occupent leurs enseignants, leur public et leurs salles.
@@ -461,34 +518,6 @@ def bloquer_cours_fixes(modele: ModeleEdt) -> None:
     ne remet pas en cause. Chaque créneau pris n'est donc bloqué qu'une fois ; bloqué deux fois, il
     rendrait « au plus un cours par créneau » impossible à respecter et aucune solution n'existerait.
     """
-    deja_bloques: set[tuple[str, Any, int]] = set()
-
-    def bloquer(nom: str, occupation: Occupation, cle: Any, slot: int) -> None:
-        if (nom, cle, slot) in deja_bloques:
-            return
-        deja_bloques.add((nom, cle, slot))
-        # Une constante à 1 : la place est prise, aucun autre cours ne peut la réclamer.
-        occupation[cle][slot].append(modele.model.NewConstant(1))
-
+    bloqueur = _Bloqueur(modele)
     for fixed in modele.fixed_courses:
-        c = fixed.cours
-        for e in c.enseignants:
-            modele.all_teachers[e.id] = e
-        start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
-        if start_idx is None:
-            print(f"Erreur: Créneau {fixed.heure_debut} non trouvé pour cours fixé {c.code}")
-            continue
-
-        end_idx = start_idx + duree_en_creneaux(c.duree)
-        slot_range = range(start_idx, min(end_idx, CRANEAUX_COUNT))
-        for teacher_code in c.code_enseignants or []:
-            for slot in slot_range:
-                bloquer(
-                    "enseignant", modele.teacher_time_usage, (teacher_code, fixed.id_jour), slot
-                )
-        for groupe in modele.publics[fixed.id_cours]:
-            for slot in slot_range:
-                bloquer("groupe", modele.group_time_usage, (groupe, fixed.id_jour), slot)
-        for salle in c.salles_requises or []:
-            for slot in slot_range:
-                bloquer("salle", modele.room_time_usage, (fixed.id_jour, salle.numero), slot)
+        bloqueur.bloquer_cours(fixed)

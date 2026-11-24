@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from ortools.sat.python import cp_model
@@ -127,40 +129,41 @@ def cours_non_places(modele: ModeleEdt) -> list[Any]:
     ]
 
 
+def _annoncer_preferences(options: Options) -> None:
+    """Journal du worker : les préférences actives de la demande."""
+    annonces = (
+        (options.pref_courses_morning, "Privilégier le placement le matin"),
+        (options.pref_17_19h, "Éviter les cours tardifs (17h30-19h30)"),
+        (options.pref_group_courses, "Grouper les cours d'une même journée"),
+        (options.pref_thursday_afternoon, "Pas de cours le jeudi après-midi"),
+        (options.pref_cm_morning, "Favoriser les CM le matin"),
+        (options.pref_teacher_same_room, "Même salle pour un enseignant (cours consécutifs)"),
+        (options.pref_group_same_room, "Même salle pour un groupe (cours consécutifs)"),
+        (options.pref_same_as_previous_week, "Mêmes créneaux que la semaine précédente"),
+        (options.pref_eviter_trous, "Éviter les trous dans la journée pour les groupes"),
+        (
+            options.pref_eviter_trous_enseignant,
+            "Éviter les trous dans la journée pour les enseignants",
+        ),
+        (options.pref_cm_before_td_tp, "Placer les CM avant les TD et TP d'une même ressource"),
+        (options.pref_teacher_few_days, "Regrouper les cours des enseignants sur peu de jours"),
+        (
+            est_limite_cm_jour_active(options),
+            f"Répartir les CM sur la semaine (au plus {options.cm_max_creneaux_par_jour / 2:g} h par jour)",
+        ),
+    )
+    for active, libelle in annonces:
+        if active:
+            print(f"- {libelle}")
+
+
 def construire_objectif(
     modele: ModeleEdt,
     options: Options,
     cm_futurs: set[int] | None = None,
 ) -> None:
     print("Ajout des préférences...")
-    if options.pref_courses_morning:
-        print("- Privilégier le placement le matin")
-    if options.pref_17_19h:
-        print("- Éviter les cours tardifs (17h30-19h30)")
-    if options.pref_group_courses:
-        print("- Grouper les cours d'une même journée")
-    if options.pref_thursday_afternoon:
-        print("- Pas de cours le jeudi après-midi")
-    if options.pref_cm_morning:
-        print("- Favoriser les CM le matin")
-    if options.pref_teacher_same_room:
-        print("- Même salle pour un enseignant (cours consécutifs)")
-    if options.pref_group_same_room:
-        print("- Même salle pour un groupe (cours consécutifs)")
-    if options.pref_same_as_previous_week:
-        print("- Mêmes créneaux que la semaine précédente")
-    if options.pref_eviter_trous:
-        print("- Éviter les trous dans la journée pour les groupes")
-    if options.pref_eviter_trous_enseignant:
-        print("- Éviter les trous dans la journée pour les enseignants")
-    if options.pref_cm_before_td_tp:
-        print("- Placer les CM avant les TD et TP d'une même ressource")
-    if options.pref_teacher_few_days:
-        print("- Regrouper les cours des enseignants sur peu de jours")
-    if est_limite_cm_jour_active(options):
-        print(
-            f"- Répartir les CM sur la semaine (au plus {options.cm_max_creneaux_par_jour / 2:g} h par jour)"
-        )
+    _annoncer_preferences(options)
 
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
@@ -206,6 +209,153 @@ def construire_objectif(
     )
 
 
+@dataclass(frozen=True)
+class _Score:
+    """Comment une préférence apparaît dans le bilan : nom, unité, poids et variables comptées."""
+
+    cle: str
+    nom: str
+    unite: str
+    poids: int
+    variables: Callable[[Penalites], list[Any]]
+    # Préférence active ; certaines n'apparaissent que si elles ont des variables
+    active: Callable[[Options, Penalites], bool]
+
+
+_SCORES: tuple[_Score, ...] = (
+    _Score(
+        "USE_PREF_17_19H",
+        "Éviter les cours tardifs (17h30-19h30)",
+        "créneau(x) tardif(s)",
+        POIDS_TARDIFS,
+        lambda p: p.tardifs,
+        lambda o, _: o.pref_17_19h,
+    ),
+    _Score(
+        "USE_PREF_EVITER_TROUS",
+        "Éviter les trous pour les groupes",
+        "créneau(x) de trou",
+        POIDS_TROUS_GROUPE,
+        lambda p: p.trous_groupes,
+        lambda o, _: est_eviter_trous_active(o),
+    ),
+    _Score(
+        "USE_PREF_TEACHER_SAME_ROOM",
+        "Même salle pour un enseignant",
+        "changement(s) de salle",
+        POIDS_CHANGEMENT_SALLE_ENSEIGNANT,
+        lambda p: p.changement_salle_enseignant,
+        lambda o, _: est_stabilite_active(o),
+    ),
+    _Score(
+        "USE_PREF_GROUP_SAME_ROOM",
+        "Même salle pour un groupe",
+        "changement(s) de salle",
+        POIDS_CHANGEMENT_SALLE_GROUPE,
+        lambda p: p.changement_salle_groupe,
+        lambda o, _: est_stabilite_groupe_active(o),
+    ),
+    _Score(
+        "USE_PREF_THURSDAY_AFTERNOON",
+        "Pas de cours le jeudi après-midi",
+        "cours le jeudi après-midi",
+        POIDS_JEUDI_APREM,
+        lambda p: p.jeudi_aprem,
+        lambda o, _: o.pref_thursday_afternoon,
+    ),
+    _Score(
+        "USE_PREF_CM_MORNING",
+        "Favoriser les CM le matin",
+        "CM l'après-midi",
+        POIDS_CM_MATIN,
+        lambda p: p.cm_matin,
+        lambda o, _: o.pref_cm_morning,
+    ),
+    _Score(
+        "USE_PREF_COURSES_MORNING",
+        "Privilégier le placement le matin",
+        "créneau(x) après-midi",
+        POIDS_DEBUT,
+        lambda p: p.debut,
+        lambda o, _: o.pref_courses_morning,
+    ),
+    _Score(
+        "USE_PREF_GROUP_COURSES",
+        "Grouper les cours d'une même journée",
+        "rupture(s) de cours",
+        POIDS_TROUS,
+        lambda p: p.trous,
+        lambda o, p: o.pref_group_courses and bool(p.trous),
+    ),
+    _Score(
+        "USE_PREF_SAME_AS_PREVIOUS_WEEK",
+        "Mêmes créneaux que semaine précédente",
+        "différence(s)",
+        POIDS_SEMAINE_PRECEDENTE,
+        lambda p: p.regularite,
+        lambda o, p: o.pref_same_as_previous_week and bool(p.regularite),
+    ),
+    _Score(
+        "USE_PREF_CM_BEFORE_TD_TP",
+        "CM avant TD et TP",
+        "inversion(s) CM / TD-TP",
+        POIDS_ORDRE_CM_TD_TP,
+        lambda p: p.cm_avant_td_tp,
+        lambda o, _: o.pref_cm_before_td_tp,
+    ),
+    _Score(
+        "USE_PREF_CM_DAILY_LIMIT",
+        "Répartir les CM sur la semaine",
+        "créneau(x) de CM au-delà de la limite",
+        POIDS_CM_JOUR_EXCEDENT,
+        lambda p: p.cm_exces_jour,
+        lambda o, _: est_limite_cm_jour_active(o),
+    ),
+    _Score(
+        "PREF_NON_AMPHI",
+        "Éviter l'amphithéâtre quand possible",
+        "cours en amphi",
+        POIDS_PREFERENCE_NON_AMPHI,
+        lambda p: p.amphi,
+        lambda _, p: bool(p.amphi),
+    ),
+    # Les termes portent déjà le nombre de places en trop : le score est ce nombre
+    _Score(
+        "PREF_SURPLUS_SALLES",
+        "Optimisation des salles (places excédentaires)",
+        "sièges inutilisés",
+        1,
+        lambda p: p.surplus_capacite,
+        lambda _, p: bool(p.surplus_capacite),
+    ),
+    _Score(
+        "PREF_CAPACITE_EXAMEN",
+        "Capacité examen des salles d'évaluation",
+        "place(s) manquante(s) en condition examen",
+        POIDS_CAPACITE_EXAMEN_INSUFFISANTE,
+        lambda p: p.capacite_examen_insuffisante,
+        lambda _, p: bool(p.capacite_examen_insuffisante),
+    ),
+    _Score(
+        "PREF_REPARTITION_EVALUATION",
+        "Évaluations réparties sur deux salles",
+        "évaluation(s) répartie(s)",
+        POIDS_REPARTITION_EVALUATION,
+        lambda p: p.repartition_evaluation,
+        lambda _, p: bool(p.repartition_evaluation),
+    ),
+)
+
+
+def _valeur_totale(solver: cp_model.CpSolver, var_list: list[Any]) -> int:
+    """Somme des valeurs dans la solution ; un terme illisible compte pour 0."""
+    total = 0
+    for v in var_list:
+        with contextlib.suppress(Exception):
+            total += int(solver.Value(v))
+    return total
+
+
 def calculer_scores_preferences(
     modele: ModeleEdt,
     solver: cp_model.CpSolver,
@@ -214,149 +364,14 @@ def calculer_scores_preferences(
     """Calcule pour chaque préférence active le score de pénalité et le nombre d'occurrences."""
     p = modele.penalites
     scores: dict[str, dict[str, Any]] = {}
-
-    def val_sum(var_list: list[Any]) -> int:
-        if not var_list:
-            return 0
-        total = 0
-        for v in var_list:
-            with contextlib.suppress(Exception):
-                total += int(solver.Value(v))
-        return total
-
-    if options.pref_17_19h:
-        count = val_sum(p.tardifs)
-        scores["USE_PREF_17_19H"] = {
-            "name": "Éviter les cours tardifs (17h30-19h30)",
-            "score": count * POIDS_TARDIFS,
+    for score in _SCORES:
+        if not score.active(options, p):
+            continue
+        count = _valeur_totale(solver, score.variables(p))
+        scores[score.cle] = {
+            "name": score.nom,
+            "score": count * score.poids,
             "count": count,
-            "unit": "créneau(x) tardif(s)",
+            "unit": score.unite,
         }
-
-    if est_eviter_trous_active(options):
-        count = val_sum(p.trous_groupes)
-        scores["USE_PREF_EVITER_TROUS"] = {
-            "name": "Éviter les trous pour les groupes",
-            "score": count * POIDS_TROUS_GROUPE,
-            "count": count,
-            "unit": "créneau(x) de trou",
-        }
-
-    if est_stabilite_active(options):
-        count = val_sum(p.changement_salle_enseignant)
-        scores["USE_PREF_TEACHER_SAME_ROOM"] = {
-            "name": "Même salle pour un enseignant",
-            "score": count * POIDS_CHANGEMENT_SALLE_ENSEIGNANT,
-            "count": count,
-            "unit": "changement(s) de salle",
-        }
-
-    if est_stabilite_groupe_active(options):
-        count = val_sum(p.changement_salle_groupe)
-        scores["USE_PREF_GROUP_SAME_ROOM"] = {
-            "name": "Même salle pour un groupe",
-            "score": count * POIDS_CHANGEMENT_SALLE_GROUPE,
-            "count": count,
-            "unit": "changement(s) de salle",
-        }
-
-    if options.pref_thursday_afternoon:
-        count = val_sum(p.jeudi_aprem)
-        scores["USE_PREF_THURSDAY_AFTERNOON"] = {
-            "name": "Pas de cours le jeudi après-midi",
-            "score": count * POIDS_JEUDI_APREM,
-            "count": count,
-            "unit": "cours le jeudi après-midi",
-        }
-
-    if options.pref_cm_morning:
-        count = val_sum(p.cm_matin)
-        scores["USE_PREF_CM_MORNING"] = {
-            "name": "Favoriser les CM le matin",
-            "score": count * POIDS_CM_MATIN,
-            "count": count,
-            "unit": "CM l'après-midi",
-        }
-
-    if options.pref_courses_morning:
-        count = val_sum(p.debut)
-        scores["USE_PREF_COURSES_MORNING"] = {
-            "name": "Privilégier le placement le matin",
-            "score": count * POIDS_DEBUT,
-            "count": count,
-            "unit": "créneau(x) après-midi",
-        }
-
-    if options.pref_group_courses and p.trous:
-        count = val_sum(p.trous)
-        scores["USE_PREF_GROUP_COURSES"] = {
-            "name": "Grouper les cours d'une même journée",
-            "score": count * POIDS_TROUS,
-            "count": count,
-            "unit": "rupture(s) de cours",
-        }
-
-    if options.pref_same_as_previous_week and p.regularite:
-        count = val_sum(p.regularite)
-        scores["USE_PREF_SAME_AS_PREVIOUS_WEEK"] = {
-            "name": "Mêmes créneaux que semaine précédente",
-            "score": count * POIDS_SEMAINE_PRECEDENTE,
-            "count": count,
-            "unit": "différence(s)",
-        }
-
-    if options.pref_cm_before_td_tp:
-        count = val_sum(p.cm_avant_td_tp)
-        scores["USE_PREF_CM_BEFORE_TD_TP"] = {
-            "name": "CM avant TD et TP",
-            "score": count * POIDS_ORDRE_CM_TD_TP,
-            "count": count,
-            "unit": "inversion(s) CM / TD-TP",
-        }
-
-    if est_limite_cm_jour_active(options):
-        count = val_sum(p.cm_exces_jour)
-        scores["USE_PREF_CM_DAILY_LIMIT"] = {
-            "name": "Répartir les CM sur la semaine",
-            "score": count * POIDS_CM_JOUR_EXCEDENT,
-            "count": count,
-            "unit": "créneau(x) de CM au-delà de la limite",
-        }
-
-    if p.amphi:
-        count = val_sum(p.amphi)
-        scores["PREF_NON_AMPHI"] = {
-            "name": "Éviter l'amphithéâtre quand possible",
-            "score": count * POIDS_PREFERENCE_NON_AMPHI,
-            "count": count,
-            "unit": "cours en amphi",
-        }
-
-    if p.surplus_capacite:
-        score = val_sum(p.surplus_capacite)
-        scores["PREF_SURPLUS_SALLES"] = {
-            "name": "Optimisation des salles (places excédentaires)",
-            "score": score,
-            "count": score,
-            "unit": "sièges inutilisés",
-        }
-
-    if p.capacite_examen_insuffisante:
-        count = val_sum(p.capacite_examen_insuffisante)
-        scores["PREF_CAPACITE_EXAMEN"] = {
-            "name": "Capacité examen des salles d'évaluation",
-            "score": count * POIDS_CAPACITE_EXAMEN_INSUFFISANTE,
-            "count": count,
-            "unit": "place(s) manquante(s) en condition examen",
-        }
-
-    if p.repartition_evaluation:
-        count = val_sum(p.repartition_evaluation)
-        scores["PREF_REPARTITION_EVALUATION"] = {
-            "name": "Évaluations réparties sur deux salles",
-            "score": count * POIDS_REPARTITION_EVALUATION,
-            "count": count,
-            "unit": "évaluation(s) répartie(s)",
-        }
-
     return scores

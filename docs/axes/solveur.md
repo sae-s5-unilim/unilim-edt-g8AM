@@ -96,6 +96,9 @@ préférences « Même salle pour un enseignant » et « Même salle pour un gro
 cocher l'une grise l'autre avec la raison (la génération avec les deux prend un temps démesuré, souvent
 sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`). Seule la fenêtre
 l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
+Côté solveur, les deux reposent sur le même calcul (`salles/stabilite.py`, poids **20** par changement
+de salle entre deux créneaux contigus) : `stabilite_enseignant.py` et `stabilite_groupe.py` ne disent
+que qui est suivi (identifiant d'enseignant ou nom de groupe) et comment le nommer dans les messages.
 
 **Éviter les trous** (`USE_PREF_EVITER_TROUS` pour les groupes, `USE_PREF_EVITER_TROUS_ENSEIGNANT`
 pour les enseignants, `optimisation/eviter_trous.py`) : pour chaque groupe ou enseignant et chaque
@@ -212,7 +215,8 @@ les exécute dans un job séparé.
 Lint et mise en forme, dans `solver/` (`ruff`, installé par `requirements-dev.txt`, configuré dans
 `solver/ruff.toml`) : `ruff check .` et `ruff format --check .`, vérifiés par la CI avant les tests ;
 `ruff check --fix .` et `ruff format .` corrigent. `pnpm format` et `pnpm lint` ne touchent pas au
-Python.
+Python. La règle `C901` refuse une fonction de complexité McCabe supérieure à 10 ; SonarQube mesure
+en plus la complexité cognitive, que le groupe garde sous 15 : une fonction qui grossit se découpe.
 
 ## Vérification avant une génération
 

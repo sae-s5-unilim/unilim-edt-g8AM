@@ -19,6 +19,7 @@ select = [
     "RET", # retours de fonction
     "PT",  # style pytest
     "RUF", # règles propres à ruff
+    "C90", # complexité des fonctions (McCabe)
 ]
 # Le formateur fixe la longueur des lignes de code ; les commentaires et chaînes longs restent
 # à la main de l'auteur.
@@ -26,3 +27,8 @@ ignore = ["E501"]
 
 # « × » est le signe de multiplication des commentaires sur les poids, pas un « x » déguisé.
 allowed-confusables = ["×"]
+
+[lint.mccabe]
+# Au-delà, découper la fonction. Ruff ne mesure pas la complexité cognitive de SonarQube (à garder
+# sous 15) : celle-ci en est le garde-fou le plus proche.
+max-complexity = 10

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from psycopg import Connection
@@ -178,6 +179,223 @@ def load_promotion_tree(conn: Connection, promotion_id: int) -> dict[tuple[str, 
     return index
 
 
+def _enseignant(row: dict[str, Any]) -> Enseignant:
+    """Un enseignant lu avec `te.id, u.acronym, u.first_name, u.last_name, te.status`."""
+    return Enseignant(
+        row["id"],
+        row["acronym"],
+        row["first_name"],
+        row["last_name"],
+        row["status"] or "OTHER",
+    )
+
+
+def _salle(row: dict[str, Any], id_colonne: str) -> Salle:
+    return Salle(
+        row[id_colonne],
+        row["name"],
+        row["seat_capacity"],
+        row["computer_capacity"],
+        row["exam_capacity"],
+    )
+
+
+def _load_slot_rows(cur: Any, week_id: int, promotion_id: int) -> list[dict[str, Any]]:
+    """Créneaux de la semaine qui concernent la promotion, avec leur enseignement et leur placement."""
+    cur.execute(
+        """
+        SELECT s.id,
+               s.course_type,
+               s.duration_minutes,
+               s.promotion_id,
+               s.group_id,
+               s.subgroup_id,
+               s.is_autonomous,
+               s.is_evaluation,
+               t.id   AS teaching_id,
+               t.allows_autonomy,
+               t.apogee_code,
+               t.title,
+               t.cm_rooms_count,
+               t.td_rooms_count,
+               t.tp_rooms_count,
+               t.sae_rooms_count,
+               t.cm_requires_computers,
+               t.td_requires_computers,
+               t.tp_requires_computers,
+               te.weekday,
+               te.start_time,
+               te.id               AS entry_id,
+               te.is_locked,
+               te.duration_minutes AS entry_duration_minutes
+          FROM slots s
+          JOIN teachings t ON t.id = s.teaching_id
+     LEFT JOIN groups g ON g.id = s.group_id
+     LEFT JOIN subgroups sg ON sg.id = s.subgroup_id
+     LEFT JOIN groups pg ON pg.id = sg.group_id
+     LEFT JOIN timetable_entries te ON te.slot_id = s.id
+         WHERE s.week_id = %s
+           AND te.postponed_to_id IS NULL
+           AND COALESCE(s.promotion_id, g.promotion_id, pg.promotion_id) = %s
+         ORDER BY s.id
+        """,
+        (week_id, promotion_id),
+    )
+    return cur.fetchall()
+
+
+def _load_slot_teachers(cur: Any, slot_ids: list[int]) -> dict[int, list[Enseignant]]:
+    """Enseignants indiqués sur chaque créneau prévisionnel."""
+    teachers_by_slot: dict[int, list[Enseignant]] = {}
+    if not slot_ids:
+        return teachers_by_slot
+    cur.execute(
+        """
+        SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name, te.status
+          FROM slot_teachers st
+          JOIN teachers te ON te.id = st.teacher_id
+          JOIN users u ON u.id = te.user_id
+         WHERE st.slot_id = ANY(%s)
+        """,
+        (slot_ids,),
+    )
+    for row in cur.fetchall():
+        teachers_by_slot.setdefault(row["slot_id"], []).append(_enseignant(row))
+    return teachers_by_slot
+
+
+@dataclass
+class _EnseignantsAutorises:
+    """Enseignants autorisés par (enseignement, type de cours), et leurs heures prévues."""
+
+    par_enseignement: dict[tuple[int, str], list[Enseignant]] = field(default_factory=dict)
+    heures: dict[tuple[int, int, str], float] = field(default_factory=dict)
+
+    def heures_max(self, enseignants: list[Enseignant], row: dict[str, Any]) -> dict[int, float]:
+        """Heures prévues sur la ressource du créneau, pour ceux de ces enseignants qui en ont."""
+        heures_max: dict[int, float] = {}
+        for ens in enseignants:
+            h_limit = self.heures.get((ens.id, row["teaching_id"], row["course_type"]))
+            if h_limit is not None:
+                heures_max[ens.id] = h_limit
+        return heures_max
+
+
+def _load_teaching_teachers(cur: Any, teaching_ids: list[int]) -> _EnseignantsAutorises:
+    """Enseignants autorisés par enseignement et par type de cours (table teacher_teachings)."""
+    autorises = _EnseignantsAutorises()
+    if not teaching_ids:
+        return autorises
+    cur.execute(
+        """
+        SELECT tt.teaching_id, tt.course_type, tt.hours,
+               te.id, u.acronym, u.first_name, u.last_name, te.status
+          FROM teacher_teachings tt
+          JOIN teachers te ON te.id = tt.teacher_id
+          JOIN users u ON u.id = te.user_id
+         WHERE tt.teaching_id = ANY(%s)
+         ORDER BY u.last_name, u.first_name
+        """,
+        (teaching_ids,),
+    )
+    for row in cur.fetchall():
+        key = (row["teaching_id"], row["course_type"])
+        autorises.par_enseignement.setdefault(key, []).append(_enseignant(row))
+        if row["hours"] is not None:
+            autorises.heures[(row["id"], row["teaching_id"], row["course_type"])] = float(
+                row["hours"]
+            )
+    return autorises
+
+
+def _load_teaching_rooms(cur: Any) -> dict[tuple[int, str], list[Salle]]:
+    """Salles possibles par enseignement et par type de cours."""
+    cur.execute(
+        """
+        SELECT tr.teaching_id, tr.course_type, tr.room_id,
+               r.name, r.seat_capacity, r.computer_capacity, r.exam_capacity
+          FROM teaching_rooms tr
+          JOIN rooms r ON r.id = tr.room_id
+        """
+    )
+    rooms_by_teaching: dict[tuple[int, str], list[Salle]] = {}
+    for row in cur.fetchall():
+        rooms_by_teaching.setdefault((row["teaching_id"], row["course_type"]), []).append(
+            _salle(row, "room_id")
+        )
+    return rooms_by_teaching
+
+
+def _public(
+    row: dict[str, Any], groups: dict[tuple[str, int], Groupe], promotion_id: int
+) -> Groupe | None:
+    if row["subgroup_id"] is not None:
+        return groups.get((TypeGroupe.SOUS_GROUPE, row["subgroup_id"]))
+    if row["group_id"] is not None:
+        return groups.get((TypeGroupe.GROUPE, row["group_id"]))
+    return groups.get((TypeGroupe.PROMOTION, promotion_id))
+
+
+@dataclass
+class _DonneesCreneaux:
+    """Ce que `load_courses` lit en base autour des créneaux, pour construire chaque cours."""
+
+    keep_placed: bool
+    teachers_by_slot: dict[int, list[Enseignant]]
+    autorises: _EnseignantsAutorises
+    rooms_by_teaching: dict[tuple[int, str], list[Salle]]
+    rooms_by_entry: dict[int, list[Salle]]
+    teachers_by_entry: dict[int, list[Enseignant]]
+
+    def cours(self, row: dict[str, Any], audience: Groupe) -> Cours:
+        required_rooms = self.rooms_by_teaching.get((row["teaching_id"], row["course_type"]))
+        teachers = self.teachers_by_slot.get(row["id"], [])
+        duration_minutes = row["duration_minutes"]
+        day_index: int | None = None
+        start_time: str | None = None
+        if _reste_en_place(row, self.keep_placed):
+            day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
+            start_time = _hhmm(row["start_time"])
+            # Un cours qui reste en place garde ce qui a été choisi après son placement (à la main
+            # ou par une génération précédente), et non ce que prévoit le créneau prévisionnel.
+            required_rooms = self.rooms_by_entry.get(row["entry_id"], [])
+            teachers = self.teachers_by_entry.get(row["entry_id"], [])
+            duration_minutes = row["entry_duration_minutes"]
+
+        is_autonomous = bool(row.get("is_autonomous", False))
+        allows_autonomy = bool(row.get("allows_autonomy", False))
+
+        possible_teachers: list[Enseignant] | None = None
+        heures_max: dict[int, float] = {}
+        if not teachers and not is_autonomous and not allows_autonomy:
+            key = (row["teaching_id"], row["course_type"])
+            possible_teachers = list(self.autorises.par_enseignement.get(key, []))
+            heures_max = self.autorises.heures_max(possible_teachers, row)
+        elif teachers and allows_autonomy:
+            # Un cours qui peut passer en autonomie le fait quand son enseignant a atteint les heures
+            # prévues pour lui sur cette ressource : ces heures doivent donc être connues du solveur.
+            heures_max = self.autorises.heures_max(teachers, row)
+
+        return Cours(
+            row["id"],
+            Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
+            [audience],
+            TypeCours[row["course_type"]],
+            teachers,
+            duration_minutes / 60,
+            required_rooms,
+            _requires_computers(row),
+            _rooms_count(row),
+            day_index,
+            start_time,
+            is_autonomous=is_autonomous,
+            enseignants_possibles=possible_teachers,
+            heures_max_par_enseignant=heures_max if heures_max else None,
+            autonomie_possible=allows_autonomy,
+            est_evaluation=bool(row.get("is_evaluation", False)),
+        )
+
+
 def load_courses(
     conn: Connection,
     week_id: int,
@@ -196,199 +414,31 @@ def load_courses(
     groups = load_promotion_tree(conn, promotion_id)
 
     with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT s.id,
-                   s.course_type,
-                   s.duration_minutes,
-                   s.promotion_id,
-                   s.group_id,
-                   s.subgroup_id,
-                   s.is_autonomous,
-                   s.is_evaluation,
-                   t.id   AS teaching_id,
-                   t.allows_autonomy,
-                   t.apogee_code,
-                   t.title,
-                   t.cm_rooms_count,
-                   t.td_rooms_count,
-                   t.tp_rooms_count,
-                   t.sae_rooms_count,
-                   t.cm_requires_computers,
-                   t.td_requires_computers,
-                   t.tp_requires_computers,
-                   te.weekday,
-                   te.start_time,
-                   te.id               AS entry_id,
-                   te.is_locked,
-                   te.duration_minutes AS entry_duration_minutes
-              FROM slots s
-              JOIN teachings t ON t.id = s.teaching_id
-         LEFT JOIN groups g ON g.id = s.group_id
-         LEFT JOIN subgroups sg ON sg.id = s.subgroup_id
-         LEFT JOIN groups pg ON pg.id = sg.group_id
-         LEFT JOIN timetable_entries te ON te.slot_id = s.id
-             WHERE s.week_id = %s
-               AND te.postponed_to_id IS NULL
-               AND COALESCE(s.promotion_id, g.promotion_id, pg.promotion_id) = %s
-             ORDER BY s.id
-            """,
-            (week_id, promotion_id),
-        )
-        slot_rows = cur.fetchall()
-
+        slot_rows = _load_slot_rows(cur, week_id, promotion_id)
         slot_ids = [row["id"] for row in slot_rows]
         teaching_ids = list({row["teaching_id"] for row in slot_rows})
-
-        teachers_by_slot: dict[int, list[Enseignant]] = {}
-        if slot_ids:
-            cur.execute(
-                """
-                SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name, te.status
-                  FROM slot_teachers st
-                  JOIN teachers te ON te.id = st.teacher_id
-                  JOIN users u ON u.id = te.user_id
-                 WHERE st.slot_id = ANY(%s)
-                """,
-                (slot_ids,),
-            )
-            for row in cur.fetchall():
-                teachers_by_slot.setdefault(row["slot_id"], []).append(
-                    Enseignant(
-                        row["id"],
-                        row["acronym"],
-                        row["first_name"],
-                        row["last_name"],
-                        row["status"] or "OTHER",
-                    )
-                )
-
-        # Enseignants autorisés par enseignement et par type de cours (table teacher_teachings)
-        teachers_by_teaching_and_type: dict[tuple[int, str], list[Enseignant]] = {}
-        hours_by_teacher_teaching_type: dict[tuple[int, int, str], float] = {}
-        if teaching_ids:
-            cur.execute(
-                """
-                SELECT tt.teaching_id, tt.course_type, tt.hours,
-                       te.id, u.acronym, u.first_name, u.last_name, te.status
-                  FROM teacher_teachings tt
-                  JOIN teachers te ON te.id = tt.teacher_id
-                  JOIN users u ON u.id = te.user_id
-                 WHERE tt.teaching_id = ANY(%s)
-                 ORDER BY u.last_name, u.first_name
-                """,
-                (teaching_ids,),
-            )
-            for row in cur.fetchall():
-                key = (row["teaching_id"], row["course_type"])
-                ens = Enseignant(
-                    row["id"],
-                    row["acronym"],
-                    row["first_name"],
-                    row["last_name"],
-                    row["status"] or "OTHER",
-                )
-                teachers_by_teaching_and_type.setdefault(key, []).append(ens)
-                if row["hours"] is not None:
-                    hours_by_teacher_teaching_type[
-                        (row["id"], row["teaching_id"], row["course_type"])
-                    ] = float(row["hours"])
-
-        # Salles possibles par enseignement et par type de cours.
-        cur.execute(
-            """
-            SELECT tr.teaching_id, tr.course_type, tr.room_id,
-                   r.name, r.seat_capacity, r.computer_capacity, r.exam_capacity
-              FROM teaching_rooms tr
-              JOIN rooms r ON r.id = tr.room_id
-            """
-        )
-        rooms_by_teaching: dict[tuple[int, str], list[Salle]] = {}
-        for row in cur.fetchall():
-            rooms_by_teaching.setdefault((row["teaching_id"], row["course_type"]), []).append(
-                Salle(
-                    row["room_id"],
-                    row["name"],
-                    row["seat_capacity"],
-                    row["computer_capacity"],
-                    row["exam_capacity"],
-                )
-            )
+        teachers_by_slot = _load_slot_teachers(cur, slot_ids)
+        autorises = _load_teaching_teachers(cur, teaching_ids)
+        rooms_by_teaching = _load_teaching_rooms(cur)
 
     fixed_entry_ids = [row["entry_id"] for row in slot_rows if _reste_en_place(row, keep_placed)]
     rooms_by_entry, teachers_by_entry = _placement_reel(conn, fixed_entry_ids)
+    donnees = _DonneesCreneaux(
+        keep_placed,
+        teachers_by_slot,
+        autorises,
+        rooms_by_teaching,
+        rooms_by_entry,
+        teachers_by_entry,
+    )
 
     courses: list[Cours] = []
     for row in slot_rows:
-        if row["subgroup_id"] is not None:
-            audience = groups.get((TypeGroupe.SOUS_GROUPE, row["subgroup_id"]))
-        elif row["group_id"] is not None:
-            audience = groups.get((TypeGroupe.GROUPE, row["group_id"]))
-        else:
-            audience = groups.get((TypeGroupe.PROMOTION, promotion_id))
+        audience = _public(row, groups, promotion_id)
         if audience is None:
             # Le créneau vise un public qui n'est plus rattaché à la promotion.
             continue
-
-        required_rooms = rooms_by_teaching.get((row["teaching_id"], row["course_type"]))
-        teachers = teachers_by_slot.get(row["id"], [])
-        duration_minutes = row["duration_minutes"]
-        day_index: int | None = None
-        start_time: str | None = None
-        if _reste_en_place(row, keep_placed):
-            day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
-            start_time = _hhmm(row["start_time"])
-            # Un cours qui reste en place garde ce qui a été choisi après son placement (à la main
-            # ou par une génération précédente), et non ce que prévoit le créneau prévisionnel.
-            required_rooms = rooms_by_entry.get(row["entry_id"], [])
-            teachers = teachers_by_entry.get(row["entry_id"], [])
-            duration_minutes = row["entry_duration_minutes"]
-
-        is_autonomous = bool(row.get("is_autonomous", False))
-
-        allows_autonomy = bool(row.get("allows_autonomy", False))
-
-        possible_teachers: list[Enseignant] | None = None
-        heures_max: dict[int, float] = {}
-        if not teachers and not is_autonomous and not allows_autonomy:
-            key = (row["teaching_id"], row["course_type"])
-            possible_teachers = list(teachers_by_teaching_and_type.get(key, []))
-            for ens in possible_teachers:
-                h_limit = hours_by_teacher_teaching_type.get(
-                    (ens.id, row["teaching_id"], row["course_type"])
-                )
-                if h_limit is not None:
-                    heures_max[ens.id] = h_limit
-        elif teachers and allows_autonomy:
-            # Un cours qui peut passer en autonomie le fait quand son enseignant a atteint les heures
-            # prévues pour lui sur cette ressource : ces heures doivent donc être connues du solveur.
-            for ens in teachers:
-                h_limit = hours_by_teacher_teaching_type.get(
-                    (ens.id, row["teaching_id"], row["course_type"])
-                )
-                if h_limit is not None:
-                    heures_max[ens.id] = h_limit
-
-        courses.append(
-            Cours(
-                row["id"],
-                Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
-                [audience],
-                TypeCours[row["course_type"]],
-                teachers,
-                duration_minutes / 60,
-                required_rooms,
-                _requires_computers(row),
-                _rooms_count(row),
-                day_index,
-                start_time,
-                is_autonomous=is_autonomous,
-                enseignants_possibles=possible_teachers,
-                heures_max_par_enseignant=heures_max if heures_max else None,
-                autonomie_possible=allows_autonomy,
-                est_evaluation=bool(row.get("is_evaluation", False)),
-            )
-        )
+        courses.append(donnees.cours(row, audience))
     return courses
 
 
@@ -427,15 +477,7 @@ def _placement_reel(
             (entry_ids,),
         )
         for row in cur.fetchall():
-            rooms.setdefault(row["timetable_entry_id"], []).append(
-                Salle(
-                    row["id"],
-                    row["name"],
-                    row["seat_capacity"],
-                    row["computer_capacity"],
-                    row["exam_capacity"],
-                )
-            )
+            rooms.setdefault(row["timetable_entry_id"], []).append(_salle(row, "id"))
 
         cur.execute(
             """
@@ -448,15 +490,7 @@ def _placement_reel(
             (entry_ids,),
         )
         for row in cur.fetchall():
-            teachers.setdefault(row["timetable_entry_id"], []).append(
-                Enseignant(
-                    row["id"],
-                    row["acronym"],
-                    row["first_name"],
-                    row["last_name"],
-                    row["status"] or "OTHER",
-                )
-            )
+            teachers.setdefault(row["timetable_entry_id"], []).append(_enseignant(row))
 
     return rooms, teachers
 
@@ -475,22 +509,27 @@ def _gaps_from_available(spans: list[tuple[str, str, str]]) -> list[tuple[str, s
     return gaps
 
 
-def _subtract_spans(
-    sources: list[tuple[str, str, str]],
-    cuts: list[tuple[str, str, str]],
-) -> list[tuple[str, str, str]]:
+Plage = tuple[str, str, str]
+"""(début, fin, nature) d'une plage horaire, heures au format HH:MM."""
+
+
+def _retirer(plage: Plage, cut_start: str, cut_end: str) -> list[Plage]:
+    """Ce qui reste de la plage hors de [cut_start, cut_end)."""
+    s_start, s_end, s_nature = plage
+    if cut_end <= s_start or cut_start >= s_end:
+        return [plage]
+    restes: list[Plage] = []
+    if s_start < cut_start:
+        restes.append((s_start, cut_start, s_nature))
+    if cut_end < s_end:
+        restes.append((cut_end, s_end, s_nature))
+    return restes
+
+
+def _subtract_spans(sources: list[Plage], cuts: list[Plage]) -> list[Plage]:
     current = list(sources)
     for cut_start, cut_end, _ in cuts:
-        next_spans: list[tuple[str, str, str]] = []
-        for s_start, s_end, s_nature in current:
-            if cut_end <= s_start or cut_start >= s_end:
-                next_spans.append((s_start, s_end, s_nature))
-            else:
-                if s_start < cut_start:
-                    next_spans.append((s_start, cut_start, s_nature))
-                if cut_end < s_end:
-                    next_spans.append((cut_end, s_end, s_nature))
-        current = next_spans
+        current = [reste for plage in current for reste in _retirer(plage, cut_start, cut_end)]
     return current
 
 
@@ -498,9 +537,57 @@ def _is_exceptional_row(row: dict[str, Any]) -> bool:
     return row.get("recurrent") is False and row.get("week_id", 1) is not None
 
 
+@dataclass
+class _PlagesSaisies:
+    """Les plages d'une clé et d'un jour, rangées selon qu'elles sont récurrentes ou exceptionnelles."""
+
+    rec_avail: list[Plage] = field(default_factory=list)
+    rec_unavail: list[Plage] = field(default_factory=list)
+    exc_avail: list[Plage] = field(default_factory=list)
+    exc_unavail: list[Plage] = field(default_factory=list)
+
+    @classmethod
+    def depuis(cls, key_rows: list[dict[str, Any]]) -> _PlagesSaisies:
+        plages = cls()
+        for row in key_rows:
+            kind_lower = str(row["kind"]).lower()
+            if kind_lower == "preferred":
+                continue
+            nature = (row.get("nature") or "STRICT").upper()
+            span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
+            is_avail = kind_lower == "available"
+            if _is_exceptional_row(row):
+                (plages.exc_avail if is_avail else plages.exc_unavail).append(span)
+            else:
+                (plages.rec_avail if is_avail else plages.rec_unavail).append(span)
+        return plages
+
+    def indisponibles(self) -> list[Plage]:
+        """Les plages d'indisponibilité qui en résultent, exceptions comprises."""
+        rec_unavailable = list(self.rec_unavail)
+        if self.rec_avail:
+            rec_unavailable.extend(_gaps_from_available(self.rec_avail))
+
+        if not self.exc_avail and not self.exc_unavail:
+            return rec_unavailable
+
+        effective_unavailable = rec_unavailable
+        if self.exc_avail:
+            overlaps_rec_unavail = any(
+                ea_start < ru_end and ru_start < ea_end
+                for ea_start, ea_end, _ in self.exc_avail
+                for ru_start, ru_end, _ in rec_unavailable
+            )
+            if self.rec_avail or overlaps_rec_unavail:
+                effective_unavailable = _subtract_spans(rec_unavailable, self.exc_avail)
+            else:
+                effective_unavailable = list(rec_unavailable) + _gaps_from_available(self.exc_avail)
+        return effective_unavailable + self.exc_unavail
+
+
 def _to_unavailable_ranges(
     rows: list[dict[str, Any]],
-) -> dict[tuple[str, str], list[tuple[str, str, str]]]:
+) -> dict[tuple[str, str], list[Plage]]:
     """
     Plages saisies -> plages d'indisponibilité, par (clé, jour).
 
@@ -516,51 +603,11 @@ def _to_unavailable_ranges(
         key = (row["key"], row["weekday"])
         by_key.setdefault(key, []).append(row)
 
-    result: dict[tuple[str, str], list[tuple[str, str, str]]] = {}
-
+    result: dict[tuple[str, str], list[Plage]] = {}
     for key, key_rows in by_key.items():
-        rec_avail: list[tuple[str, str, str]] = []
-        rec_unavail: list[tuple[str, str, str]] = []
-        exc_avail: list[tuple[str, str, str]] = []
-        exc_unavail: list[tuple[str, str, str]] = []
-
-        for row in key_rows:
-            kind_lower = str(row["kind"]).lower()
-            if kind_lower == "preferred":
-                continue
-            nature = (row.get("nature") or "STRICT").upper()
-            span = (_hhmm(row["start_time"]), _hhmm(row["end_time"]), nature)
-            is_avail = kind_lower == "available"
-            if _is_exceptional_row(row):
-                (exc_avail if is_avail else exc_unavail).append(span)
-            else:
-                (rec_avail if is_avail else rec_unavail).append(span)
-
-        rec_unavailable = list(rec_unavail)
-        if rec_avail:
-            rec_unavailable.extend(_gaps_from_available(rec_avail))
-
-        if not exc_avail and not exc_unavail:
-            if rec_unavailable:
-                result[key] = rec_unavailable
-            continue
-
-        effective_unavailable = rec_unavailable
-        if exc_avail:
-            overlaps_rec_unavail = any(
-                ea_start < ru_end and ru_start < ea_end
-                for ea_start, ea_end, _ in exc_avail
-                for ru_start, ru_end, _ in rec_unavailable
-            )
-            if rec_avail or overlaps_rec_unavail:
-                effective_unavailable = _subtract_spans(rec_unavailable, exc_avail)
-            else:
-                effective_unavailable = list(rec_unavailable) + _gaps_from_available(exc_avail)
-
-        final_spans = effective_unavailable + exc_unavail
-        if final_spans:
-            result[key] = final_spans
-
+        indisponibles = _PlagesSaisies.depuis(key_rows).indisponibles()
+        if indisponibles:
+            result[key] = indisponibles
     return result
 
 

@@ -56,6 +56,91 @@ def _slots_by_id(conn: Connection, slot_ids: list[int]) -> dict[int, dict[str, A
         return {row["id"]: row for row in cur.fetchall()}
 
 
+def _vider_promotion(cur: Any, week_id: int, promotion_id: int) -> None:
+    """Retire les cours de la promotion pour la semaine, sauf les cours verrouillés."""
+    cur.execute(
+        # Un cours reporté (la référence) et sa copie ne sont pas à régénérer : on les garde
+        "DELETE FROM timetable_entries"
+        " WHERE week_id = %s AND promotion_id = %s AND NOT is_locked"
+        " AND postponed_to_id IS NULL"
+        " AND id NOT IN (SELECT postponed_to_id FROM timetable_entries"
+        " WHERE postponed_to_id IS NOT NULL)",
+        (week_id, promotion_id),
+    )
+
+
+def _remplacer_salles(cur: Any, entry_id: int, room_ids: list[int]) -> None:
+    cur.execute("DELETE FROM timetable_entry_rooms WHERE timetable_entry_id = %s", (entry_id,))
+    for room_id in room_ids:
+        cur.execute(
+            "INSERT INTO timetable_entry_rooms (timetable_entry_id, room_id)"
+            " VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (entry_id, room_id),
+        )
+
+
+def _remplacer_enseignants(cur: Any, entry_id: int, teacher_ids: list[int]) -> None:
+    cur.execute("DELETE FROM timetable_entry_teachers WHERE timetable_entry_id = %s", (entry_id,))
+    for teacher_id in teacher_ids:
+        cur.execute(
+            "INSERT INTO timetable_entry_teachers (timetable_entry_id, teacher_id)"
+            " VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (entry_id, teacher_id),
+        )
+
+
+def _ecrire_cours(
+    cur: Any, week_id: int, promotion_id: int, slot: dict[str, Any], event: dict[str, Any]
+) -> bool:
+    """Écrit un cours placé, avec ses salles et ses enseignants ; False s'il n'a ni jour ni heure."""
+    weekday = INDEX_TO_WEEKDAY.get(event.get("dayIndex"))
+    start_time = event.get("startTime")
+    if weekday is None or not start_time:
+        return False
+
+    cur.execute(
+        """
+        INSERT INTO timetable_entries (
+            week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
+            subgroup_id, weekday, start_time, duration_minutes,
+            is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
+        ) VALUES (
+            %s, %s, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
+            now(), now()
+        )
+        ON CONFLICT (slot_id) DO UPDATE SET
+            weekday = EXCLUDED.weekday,
+            start_time = EXCLUDED.start_time,
+            duration_minutes = EXCLUDED.duration_minutes,
+            is_autonomous = EXCLUDED.is_autonomous,
+            unplaced_reason = NULL,
+            updated_at = now()
+        RETURNING id
+        """,
+        (
+            week_id,
+            slot["id"],
+            slot["teaching_id"],
+            slot["course_type"],
+            promotion_id,
+            slot["group_id"],
+            slot["subgroup_id"],
+            weekday,
+            start_time,
+            slot["duration_minutes"],
+            slot["is_neutralized"],
+            slot["is_evaluation"],
+            # Coché sur le créneau, ou décidé par la génération (cours sans enseignant)
+            slot["is_autonomous"] or bool(event.get("isAutonomous")),
+            slot["is_replaced"],
+        ),
+    )
+    entry_id = cur.fetchone()["id"]
+    _remplacer_salles(cur, entry_id, event.get("roomIds") or [])
+    _remplacer_enseignants(cur, entry_id, event.get("teacherIds") or [])
+    return True
+
+
 def write_timetable(
     conn: Connection,
     week_id: int,
@@ -86,94 +171,22 @@ def write_timetable(
 
     with conn.cursor() as cur:
         if replace:
-            cur.execute(
-                # Un cours reporté (la référence) et sa copie ne sont pas à régénérer : on les garde
-                "DELETE FROM timetable_entries"
-                " WHERE week_id = %s AND promotion_id = %s AND NOT is_locked"
-                " AND postponed_to_id IS NULL"
-                " AND id NOT IN (SELECT postponed_to_id FROM timetable_entries"
-                " WHERE postponed_to_id IS NOT NULL)",
-                (week_id, promotion_id),
-            )
+            _vider_promotion(cur, week_id, promotion_id)
 
         written = 0
         for event in events:
             slot = slots.get(event.get("slotId"))
-            if slot is None:
-                # Le solveur a renvoyé un cours qui n'existe plus : rien à écrire.
+            # Cours qui n'existe plus, ou hors de la promotion demandée (filet de sécurité : ne
+            # jamais écrire en dehors) : rien à écrire.
+            if slot is None or slot["promotion_id"] != promotion_id:
                 continue
-            if slot["promotion_id"] != promotion_id:
-                # Filet de sécurité : ne jamais écrire en dehors de la promotion demandée.
-                continue
-            if event.get("isFixed") or slot["is_locked"]:
+            # Un cours fixé ou verrouillé compte parmi les placés, sans être réécrit
+            if (
+                event.get("isFixed")
+                or slot["is_locked"]
+                or _ecrire_cours(cur, week_id, promotion_id, slot, event)
+            ):
                 written += 1
-                continue
-
-            weekday = INDEX_TO_WEEKDAY.get(event.get("dayIndex"))
-            start_time = event.get("startTime")
-            if weekday is None or not start_time:
-                continue
-
-            cur.execute(
-                """
-                INSERT INTO timetable_entries (
-                    week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
-                    subgroup_id, weekday, start_time, duration_minutes,
-                    is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
-                ) VALUES (
-                    %s, %s, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
-                    now(), now()
-                )
-                ON CONFLICT (slot_id) DO UPDATE SET
-                    weekday = EXCLUDED.weekday,
-                    start_time = EXCLUDED.start_time,
-                    duration_minutes = EXCLUDED.duration_minutes,
-                    is_autonomous = EXCLUDED.is_autonomous,
-                    unplaced_reason = NULL,
-                    updated_at = now()
-                RETURNING id
-                """,
-                (
-                    week_id,
-                    slot["id"],
-                    slot["teaching_id"],
-                    slot["course_type"],
-                    promotion_id,
-                    slot["group_id"],
-                    slot["subgroup_id"],
-                    weekday,
-                    start_time,
-                    slot["duration_minutes"],
-                    slot["is_neutralized"],
-                    slot["is_evaluation"],
-                    # Coché sur le créneau, ou décidé par la génération (cours sans enseignant)
-                    slot["is_autonomous"] or bool(event.get("isAutonomous")),
-                    slot["is_replaced"],
-                ),
-            )
-            entry_id = cur.fetchone()["id"]
-
-            cur.execute(
-                "DELETE FROM timetable_entry_rooms WHERE timetable_entry_id = %s", (entry_id,)
-            )
-            for room_id in event.get("roomIds") or []:
-                cur.execute(
-                    "INSERT INTO timetable_entry_rooms (timetable_entry_id, room_id)"
-                    " VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                    (entry_id, room_id),
-                )
-
-            cur.execute(
-                "DELETE FROM timetable_entry_teachers WHERE timetable_entry_id = %s", (entry_id,)
-            )
-            for teacher_id in event.get("teacherIds") or []:
-                cur.execute(
-                    "INSERT INTO timetable_entry_teachers (timetable_entry_id, teacher_id)"
-                    " VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                    (entry_id, teacher_id),
-                )
-
-            written += 1
 
         for item in unplaced:
             slot = slots.get(item.get("slotId"))

@@ -134,19 +134,20 @@ class ModeleEdt:
         )
         self.all_teachers: dict[int, Enseignant] = {}
         self.teacher_teaching_limits: dict[tuple[int, int, str], int] = {}
-
         for c in cours:
-            for e in c.enseignants:
-                self.all_teachers[e.id] = e
-            if getattr(c, "enseignants_possibles", None):
-                for e in c.enseignants_possibles:
-                    self.all_teachers[e.id] = e
-            if getattr(c, "heures_max_par_enseignant", None):
-                for teacher_id, max_hours in c.heures_max_par_enseignant.items():
-                    if max_hours is not None:
-                        self.teacher_teaching_limits[(teacher_id, c.matiere.id, c.type)] = int(
-                            max_hours * 60
-                        )
+            self._recenser_enseignants(c)
+
+    def _recenser_enseignants(self, c: Cours) -> None:
+        """Les enseignants du cours (choisis ou possibles) et leurs plafonds d'heures sur la ressource."""
+        for e in c.enseignants:
+            self.all_teachers[e.id] = e
+        for e in getattr(c, "enseignants_possibles", None) or []:
+            self.all_teachers[e.id] = e
+        for teacher_id, max_hours in (getattr(c, "heures_max_par_enseignant", None) or {}).items():
+            if max_hours is not None:
+                self.teacher_teaching_limits[(teacher_id, c.matiere.id, c.type)] = int(
+                    max_hours * 60
+                )
 
     @property
     def fixed_course_ids(self) -> set[int]:
