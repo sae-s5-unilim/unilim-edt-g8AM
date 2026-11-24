@@ -6,7 +6,6 @@ import CalendarTopBar from '@/features/calendar/CalendarTopBar.vue';
 import AddCalendarPopup from '@/features/calendar/AddCalendarPopup.vue';
 import EditCalendarPopup from '@/features/calendar/EditCalendarPopup.vue';
 import CalendarCell from '@/features/calendar/CalendarCell.vue';
-import QuickAddPopover from '@/features/calendar/QuickAddPopover.vue';
 import CalendarContextMenu from '@/features/calendar/CalendarContextMenu.vue';
 import UndoToast from '@/features/calendar/UndoToast.vue';
 import { computed, onMounted, provide, ref } from 'vue';
@@ -269,16 +268,11 @@ provide(calendarActionsKey, { copySlot });
       v-bind="calendarStore.addCalendarPopupData"
       :teaching="teaching"
       @close="calendarStore.hideAddCalendarPopup"
-      @slot-created="handleSlotCreated"
+      @slot-created="slotAdded"
     />
     <EditCalendarPopup
       v-if="!props.readonly && calendarStore.showingEditCalendarPopup"
       @slot-updated="handleSlotCreated"
-    />
-    <QuickAddPopover
-      v-if="!props.readonly && teaching"
-      :teaching="teaching"
-      @slot-created="slotAdded"
     />
     <CalendarContextMenu v-if="!props.readonly" />
     <UndoToast

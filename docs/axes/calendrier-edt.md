@@ -30,11 +30,9 @@
   plusieurs mots (`filterTeachings`), utilisable au clavier (Échap ferme et rend le focus).
 - Gestes du calendrier prévisionnel (administrateur seulement, rien pour les lecteurs) :
   - **Ajouter** : un clic dans la zone vide d'une case, la touche Entrée sur la case ou le clic droit
-    (« Ajouter un créneau ici ») ouvre `QuickAddPopover.vue`, une bulle à l'endroit du clic avec
-    l'enseignant et les heures ; le type de cours, le groupe et la semaine viennent de la case.
-    « Plus d'options… » ouvre `AddCalendarPopup.vue` avec l'enseignant et les heures déjà saisis.
-    Le corps de `POST /slots` est construit par `slotPayload.ts` (`buildSlotPayload`), partagé par les
-    deux formulaires et par la copie.
+    (« Ajouter un créneau ici ») ouvre la fenêtre d'ajout (`AddCalendarPopup.vue`) sur cette case :
+    le type de cours, le groupe et la semaine en viennent. Le corps de `POST /slots` est construit par
+    `slotPayload.ts` (`buildSlotPayload`), partagé avec la copie.
   - **Dupliquer** : glisser un créneau sur une case du même type (la sienne comprise), ou clic droit
     sur le créneau puis « Dupliquer dans cette case ». C'est un `POST /slots` avec les mêmes heures,
     enseignants et indicateurs (`copySlotPayload`), pas la route `/timetable-entries/:id/duplicate`,
@@ -42,11 +40,12 @@
 /slots/:id`) pendant 6 secondes. Le créneau glissé est gardé dans `stores/calendar.ts`
     (`draggedSlot`), pas dans `dataTransfer` : c'est ce qui permet aux autres cases de savoir si elles
     peuvent le recevoir pendant le glisser.
-  - **Enseignant à placer** : `ActiveTeacherSelect.vue`, au-dessus du tableau, garde l'enseignant
-    choisi (`activeTeacherId` du store) et le propose d'office dans la bulle. Le volet d'enseignants et
-    le glisser d'un enseignant sur une case n'existent plus. La liste suit l'année choisie en haut de
-    la page (`useYearTeachers.ts`).
-  - Le menu du clic droit (`CalendarContextMenu.vue`), la bulle et le message sont ouverts par des
+  - **Choisir les enseignants** : dans la fenêtre d'ajout seulement, plus rien au-dessus du tableau
+    (le volet d'enseignants et le glisser d'un enseignant sur une case n'existent plus).
+    `TeacherSearchSelect.vue` cherche par nom ou initiales, sans accents (`teacherPicker.ts`), et
+    propose en pastilles les trois derniers enseignants choisis (`recentTeacherIds` du store, gardés
+    le temps de la session de navigation, pas en base).
+  - Le menu du clic droit (`CalendarContextMenu.vue`), la fenêtre d'ajout et le message sont ouverts par des
     cases et des créneaux éloignés d'eux : leur état passe par `stores/calendar.ts` et la copie par
     `calendarActions.ts` (fournie par `CalendarTable.vue`, qui connaît l'enseignement affiché).
 

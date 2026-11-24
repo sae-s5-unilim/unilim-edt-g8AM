@@ -123,23 +123,28 @@ const showGhost = computed(
 const isInsideSlot = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest('.calendar-slot') !== null;
 
-const openQuickAdd = (x: number, y: number) => {
+// La fenêtre d'ajout s'ouvre sur la case : type de cours, groupe et semaine sont déjà choisis.
+const openAddWindow = () => {
   const type = getGroupType();
   if (!type) return;
-  calendarStore.showQuickAdd({ x, y, type, groupData: props.groupData, weekData: props.weekData });
+  calendarStore.showAddCalendarPopup({
+    type,
+    groupData: props.groupData,
+    weekData: props.weekData,
+    teacherIds: [],
+  });
 };
 
 const handleClick = (event: MouseEvent) => {
   if (!canAdd.value || isInsideSlot(event.target)) return;
-  openQuickAdd(event.clientX + 6, event.clientY + 6);
+  openAddWindow();
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
   if (!canAdd.value || event.target !== event.currentTarget) return;
   if (event.key !== 'Enter' && event.key !== ' ') return;
   event.preventDefault();
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  openQuickAdd(rect.left + 16, rect.bottom);
+  openAddWindow();
 };
 
 const handleContextMenu = (event: MouseEvent) => {

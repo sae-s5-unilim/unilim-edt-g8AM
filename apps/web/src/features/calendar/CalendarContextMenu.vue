@@ -34,7 +34,7 @@ const heading = computed(() => {
 const items = computed<MenuItem[]>(() => {
   const current = data.value;
   if (!current) return [];
-  const { x, y, type, groupData, weekData, slot } = current;
+  const { type, groupData, weekData, slot } = current;
   if (slot) {
     return [
       {
@@ -48,7 +48,7 @@ const items = computed<MenuItem[]>(() => {
     {
       label: 'Ajouter un créneau ici',
       hint: 'clic',
-      run: () => store.showQuickAdd({ x, y, type, groupData, weekData }),
+      run: () => store.showAddCalendarPopup({ type, groupData, weekData, teacherIds: [] }),
     },
   ];
 });
