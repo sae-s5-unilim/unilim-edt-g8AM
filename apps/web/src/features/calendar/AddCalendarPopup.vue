@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
+import type { TeachingPlanning } from '@unilim-edt/shared';
 import Popup from '@/ui/popup/Popup.vue';
 import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
@@ -94,8 +95,8 @@ const resolveTeachingYearId = async (): Promise<number | null> => {
 
   try {
     // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (501 pour l'instant).
-    const { data } = await api.get(`/teachings/${props.teaching.id}/planning`);
-    const resolvedYearId = data?.year?.id ?? data?.year_id ?? null;
+    const { data } = await api.get<TeachingPlanning>(`/teachings/${props.teaching.id}/planning`);
+    const resolvedYearId = data.year?.id ?? null;
     if (resolvedYearId) {
       teachingYearId.value = resolvedYearId;
       return resolvedYearId;
@@ -290,7 +291,9 @@ const modifyCalendar = async () => {
         <!-- Professeurs -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700">Professeurs</label>
+            <label :for="`${formId}-teacher`" class="block text-sm font-medium text-gray-700"
+              >Professeurs</label
+            >
             <span class="text-xs text-gray-500"
               >{{ selectedTeacherIds.length }} sélectionné(s)</span
             >
@@ -305,6 +308,7 @@ const modifyCalendar = async () => {
 
           <TeacherSearchSelect
             v-if="!autonomous"
+            :input-id="`${formId}-teacher`"
             :options="teacherOptions"
             :excluded-ids="selectedTeacherIds"
             :recent-ids="calendarStore.recentTeacherIds"

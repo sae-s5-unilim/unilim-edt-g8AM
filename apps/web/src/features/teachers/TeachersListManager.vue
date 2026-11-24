@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText } from '@/composables/useErrorMessage';
 import ListManager from '@/ui/list/ListManager.vue';
 import { Teacher } from '@/types/models/teachers';
 import { computed, onMounted } from 'vue';
@@ -46,7 +47,7 @@ const fetchTeachers = () => {
   teacherService
     .getTeachers(props.yearId)
     .then((response) => (teachers.value = response))
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 };
 
 onMounted(() => {
@@ -73,7 +74,7 @@ const handleDeleteTeacher = (teacherId: number) => {
       emit('successfullyDeleted', teacherId);
       fetchTeachers();
     })
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 };
 
 const handleSuccessfullyEdited = (teacher: Teacher) => {

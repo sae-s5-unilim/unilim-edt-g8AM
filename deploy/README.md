@@ -76,6 +76,21 @@ docker compose -f docker-compose.prod.yml up -d --build
 Les migrations s'appliquent toutes seules : le service `migrate` s'exécute avant l'API, et l'API
 ne démarre que s'il a réussi.
 
+**Une seule fois, à la première mise à jour qui fait tourner Caddy sans root.** Les volumes de
+Caddy (certificat interne, configuration) ont été écrits par root : Caddy ne peut plus les lire et
+le service `web` s'arrête aussitôt. Les rendre à l'utilisateur `caddy`, puis relancer :
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm --no-deps --user root web chown -R caddy:caddy /data /config
+```
+
+```bash
+docker compose -f docker-compose.prod.yml up -d web
+```
+
+Le certificat interne est conservé : pas de nouvel avertissement dans les navigateurs qui l'ont
+déjà accepté.
+
 ## Sauvegarder et restaurer
 
 ```bash
@@ -122,6 +137,17 @@ appartiennent à root. Se les réapproprier avec un conteneur, puis supprimer :
 ```bash
 docker run --rm -v ~/unilim-edt:/cible alpine chown -R $(id -u):$(id -g) /cible
 ```
+
+**`web` s'arrête avec `open /data/caddy/pki/authorities/local/root.crt: permission denied`.**
+Les volumes de Caddy appartiennent encore à root : voir « Mettre à jour ».
+
+**La connexion HTTPS par l'adresse IP échoue avec `tlsv1 alert internal error`.** Un client qui
+vise une IP n'envoie pas de SNI : `default_sni {$PUBLIC_HOST}` dans `infra/caddy/Caddyfile.prod`
+dit à Caddy quel site servir. Vérifier que la ligne est présente et que `PUBLIC_HOST` est défini.
+
+**Ne pas modifier les fichiers du dépôt directement sur le serveur.** Une modification locale
+bloque le `git pull` suivant (« Vos modifications locales … seraient écrasées »). Elle passe par
+une PR, comme le reste.
 
 **Le navigateur affiche `ERR_CONNECTION_REFUSED` sur le nom de domaine.** C'est le HSTS décrit
 plus haut. Utiliser l'adresse IP.

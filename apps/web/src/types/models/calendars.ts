@@ -94,6 +94,10 @@ export interface CalendarContent {
    * l'enregistrement.
    */
   timetableId?: number;
+  /** Cours de l'emploi du temps : heure de début (« HH:MM » ou « HH:MM:SS »), absente en attente. */
+  start?: string | null;
+  /** Cours de l'emploi du temps : jour, de 0 (lundi) à 5 (samedi). */
+  day?: number | null;
 }
 
 /**
