@@ -49,7 +49,8 @@ export interface UserRef {
   role: string;
 }
 
-export type TeacherStatus = 'RESEARCHER' | 'CONTRACTOR' | 'STAFF';
+/** Catégories de personnel créées par la migration, telles que le seed les attribue. */
+export type TeacherCategoryName = 'Enseignant' | 'Enseignant-chercheur' | 'Vacataire';
 export type TeachingRoomsRef = Record<string, Partial<Record<CourseType, string[]>>>;
 
 export type Slot = [number, string, string, CourseType, number, string[]];
@@ -287,10 +288,10 @@ const periodOf = (code: string): number | null => {
 // Conversion
 // ---------------------------------------------------------------------------
 
-const STATUS_OF_CATEGORY: Record<string, TeacherStatus> = {
-  Vacataire: 'CONTRACTOR',
-  Superieur: 'RESEARCHER',
-  Secondaire: 'STAFF',
+const CATEGORY_OF_SOURCE: Record<string, TeacherCategoryName> = {
+  Vacataire: 'Vacataire',
+  Superieur: 'Enseignant-chercheur',
+  Secondaire: 'Enseignant',
 };
 
 export interface Input {
@@ -308,7 +309,7 @@ export interface Input {
 export interface Output {
   years: unknown[];
   users: UserRef[];
-  teachers: Record<string, { acronym: string; status: TeacherStatus }[]>;
+  teachers: Record<string, { acronym: string; category: TeacherCategoryName }[]>;
   teachings: TeachingRef[];
   teachingRooms: TeachingRoomsRef;
   slots: { year: string; slots: Slot[] };
@@ -365,11 +366,11 @@ export function convert(input: Input): Output {
     );
   }
 
-  const statusOf = new Map<string, TeacherStatus>();
+  const categoryOf = new Map<string, TeacherCategoryName>();
   for (const [key, { row }] of people) {
-    const status = STATUS_OF_CATEGORY[row.categorie];
-    if (!status) throw new Error(`Catégorie inconnue « ${row.categorie} » (${row.nom}).`);
-    statusOf.set(key, status);
+    const category = CATEGORY_OF_SOURCE[row.categorie];
+    if (!category) throw new Error(`Catégorie inconnue « ${row.categorie} » (${row.nom}).`);
+    categoryOf.set(key, category);
   }
 
   // --- Enseignements ---------------------------------------------------------------------
@@ -456,10 +457,10 @@ export function convert(input: Input): Output {
   );
 
   // --- Compte rendu ----------------------------------------------------------------------
-  const statusByAcronym = new Map(
-    [...people.keys()].map((key) => [acronymOf.get(key)!, statusOf.get(key)!]),
+  const categoryByAcronym = new Map(
+    [...people.keys()].map((key) => [acronymOf.get(key)!, categoryOf.get(key)!]),
   );
-  report.push(...diagnose(slots, promotions, statusByAcronym));
+  report.push(...diagnose(slots, promotions, categoryByAcronym));
   report.push(
     `Enseignants : ${teacherUsers.length} comptes (${teacherUsers.filter((u) => knownByName.has(personKey(u.lastName, u.firstName))).length} déjà connus, trigrammes conservés).`,
     `Cours sans enseignant : ${[...placeholders].sort().join(', ')} (${rows.filter(isPlaceholderTeacher).length} lignes).`,
@@ -483,7 +484,7 @@ export function convert(input: Input): Output {
     teachers: {
       [year]: ordered.map(([key]) => ({
         acronym: acronymOf.get(key)!,
-        status: statusOf.get(key)!,
+        category: categoryOf.get(key)!,
       })),
     },
     teachings,
@@ -495,11 +496,14 @@ export function convert(input: Input): Output {
 
 /** Amplitude utilisable par semaine pour un public : 5 jours, 8 h-12 h puis 13 h 30-19 h 30. */
 export const WEEKLY_CAPACITY_HOURS = 50;
-/** Plafond hebdomadaire d'un enseignant selon son statut, tel qu'appliqué par le solveur. */
-export const WEEKLY_LIMIT_HOURS: Record<TeacherStatus, number> = {
-  RESEARCHER: 15,
-  CONTRACTOR: 20,
-  STAFF: 35,
+/**
+ * Plafond hebdomadaire d'un enseignant selon sa catégorie : celui que la migration donne aux
+ * catégories de départ (réglable ensuite dans les Configurations).
+ */
+export const WEEKLY_LIMIT_HOURS: Record<TeacherCategoryName, number> = {
+  'Enseignant-chercheur': 15,
+  Vacataire: 20,
+  Enseignant: 35,
 };
 
 /**
@@ -509,7 +513,7 @@ export const WEEKLY_LIMIT_HOURS: Record<TeacherStatus, number> = {
 export function diagnose(
   slots: Slot[],
   promotions: PromotionRef[],
-  statuses: Map<string, TeacherStatus>,
+  categories: Map<string, TeacherCategoryName>,
 ): string[] {
   const leaves = (audience: string): string[] => {
     const [promotion, group, subgroup] = audience.split('/');
@@ -536,14 +540,14 @@ export function diagnose(
 
   const overCapacity = [...byLeaf.entries()].filter(([, hours]) => hours > WEEKLY_CAPACITY_HOURS);
   const overLimit = [...byTeacher.entries()].filter(
-    ([key, hours]) => hours > WEEKLY_LIMIT_HOURS[statuses.get(key.split('|')[1]!)!],
+    ([key, hours]) => hours > WEEKLY_LIMIT_HOURS[categories.get(key.split('|')[1]!)!],
   );
   return [
     `Semaines impossibles à placer : ${overCapacity.length} (sous-groupe, semaine) dépassent ` +
       `${WEEKLY_CAPACITY_HOURS} h, le maximum qui tient dans une semaine sans samedi.`,
     `Plafonds d'heures dépassés : ${overLimit.length} (enseignant, semaine) au-dessus du plafond ` +
-      `de leur statut (${Object.entries(WEEKLY_LIMIT_HOURS)
-        .map(([status, hours]) => `${status} ${hours} h`)
+      `de leur catégorie (${Object.entries(WEEKLY_LIMIT_HOURS)
+        .map(([category, hours]) => `${category} ${hours} h`)
         .join(', ')}).`,
   ];
 }

@@ -1,12 +1,13 @@
 import {
-  SERVICE_DUE_BY_STATUS,
   SERVICE_EQUIVALENCE,
+  dueHoursOf,
   type CourseType,
+  type ServiceAdjustment,
   type ServiceHours,
   type ServiceTeacherName,
   type ServiceTeaching,
   type ServiceWeek,
-  type TeacherStatus,
+  type TeacherCategoryRef,
   type TeacherYearService,
   type YearService,
 } from '@unilim-edt/shared';
@@ -28,7 +29,9 @@ export interface ServiceTeacher {
   acronym: string;
   firstName: string;
   lastName: string;
-  status: TeacherStatus | null;
+  category: TeacherCategoryRef | null;
+  /** Ajustements de ses heures dues pour l'année, supprimés compris. */
+  adjustments: ServiceAdjustment[];
   /** Rattachements `TeacherTeaching` : heures prévues par ressource et par type. */
   planned: {
     teachingId: number;
@@ -145,14 +148,15 @@ export function buildYearService(input: YearServiceInput): YearService {
       .sort((a, b) => a.weekNumber - b.weekNumber);
 
     const serviceEquivalentTd = hoursOf(all).equivalentTd;
-    const dueHours = teacher.status === null ? null : SERVICE_DUE_BY_STATUS[teacher.status];
+    const dueHours = dueHoursOf(teacher.category?.dueHours ?? null, teacher.adjustments);
     teachers.push({
       teacherId: teacher.id,
       acronym: teacher.acronym,
       firstName: teacher.firstName,
       lastName: teacher.lastName,
-      status: teacher.status,
+      category: teacher.category,
       dueHours,
+      adjustments: teacher.adjustments,
       hours: hoursOf(mine),
       serviceEquivalentTd,
       extraHours: dueHours === null ? null : round(Math.max(0, serviceEquivalentTd - dueHours)),

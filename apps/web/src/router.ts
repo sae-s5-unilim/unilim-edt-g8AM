@@ -145,6 +145,16 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/configurations/categories',
+    component: () => import('@/pages/TeacherCategoriesPage.vue'),
+    meta: {
+      title: 'Catégories de personnel',
+      description:
+        'Heures dues et limites de chaque catégorie de personnel, utilisées par la page Service et le solveur.',
+      roles: ADMIN,
+    },
+  },
+  {
     path: '/configurations/jours-feries',
     component: () => import('@/pages/HolidaysManagementPage.vue'),
     meta: {
