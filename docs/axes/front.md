@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 262be6b). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -164,6 +164,11 @@ Pour tout retirer : supprimer ces fichiers et ces deux lignes.
 - Juste après un changement de semaine ou de groupe, l'écran peut un instant afficher « Aucun
   créneau disponible » avant d'avoir chargé ; attendre la fin du chargement avant de conclure à un bug.
 - La page d'emploi du temps ne fonctionne qu'avec l'API et la base démarrées (`pnpm dev`).
+- Deux caches se superposent. Le cache mémoire du front (`api/cache.ts`) est vidé par les écritures
+  du front. Sous lui, le navigateur garde les réponses `GET` de l'API, mais l'API lui impose de les
+  revalider à chaque lecture (`private, no-cache`, avec ETag : 304 si rien n'a changé), dans
+  `apps/api/src/common/http/cache-control.interceptor.ts`. Y remettre un `max-age` ferait réafficher
+  une liste périmée après une modification, même en rechargeant la page.
 
 ## Suivi
 
