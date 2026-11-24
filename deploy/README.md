@@ -141,6 +141,14 @@ docker run --rm -v ~/unilim-edt:/cible alpine chown -R $(id -u):$(id -g) /cible
 **`web` s'arrête avec `open /data/caddy/pki/authorities/local/root.crt: permission denied`.**
 Les volumes de Caddy appartiennent encore à root : voir « Mettre à jour ».
 
+**La connexion HTTPS par l'adresse IP échoue avec `tlsv1 alert internal error`.** Un client qui
+vise une IP n'envoie pas de SNI : `default_sni {$PUBLIC_HOST}` dans `infra/caddy/Caddyfile.prod`
+dit à Caddy quel site servir. Vérifier que la ligne est présente et que `PUBLIC_HOST` est défini.
+
+**Ne pas modifier les fichiers du dépôt directement sur le serveur.** Une modification locale
+bloque le `git pull` suivant (« Vos modifications locales … seraient écrasées »). Elle passe par
+une PR, comme le reste.
+
 **Le navigateur affiche `ERR_CONNECTION_REFUSED` sur le nom de domaine.** C'est le HSTS décrit
 plus haut. Utiliser l'adresse IP.
 
