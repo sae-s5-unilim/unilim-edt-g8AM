@@ -5,6 +5,9 @@ import FormButton from '@/ui/FormButton.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import TeacherAvailabilities from '@/features/teachers/TeacherAvailabilities.vue';
+import ServiceAdjustmentsEditor from '@/features/teachers/ServiceAdjustmentsEditor.vue';
+import { categoryOptions } from '@/features/teachers/serviceAdjustments';
+import { useTeacherCategories } from '@/features/teachers/useTeacherCategories';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import { reactive, ref, computed, watch, onMounted, useId } from 'vue';
 import {
@@ -16,7 +19,7 @@ import {
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
 import { useErrorMessage } from '@/composables/useErrorMessage';
-import { teacherStatusSchema, validateAvailabilitiesList, type Week } from '@unilim-edt/shared';
+import { validateAvailabilitiesList, type Week } from '@unilim-edt/shared';
 import { fromLegacyAvailability } from '@/services/adapters';
 import { api } from '@/api/client';
 
@@ -35,11 +38,17 @@ const formId = useId();
 const editedTeacher = reactive<TeacherUpdateInput>({
   id: props.teacher.id,
   user: props.teacher.user,
-  status: props.teacher.status ?? null,
+  categoryId: props.teacher.category?.id ?? null,
 });
 
 const selectedUserId = ref<number | null>(props.teacher.user?.id ?? null);
-const selectedStatus = ref<string | null>(props.teacher.status ?? null);
+const selectedCategoryId = ref<number | null>(props.teacher.category?.id ?? null);
+const { categories, error: categoriesError } = useTeacherCategories();
+const categorySelectOptions = computed<SelectOption[]>(() => categoryOptions(categories.value));
+/** Catégorie choisie, pour le calcul des heures dues avant même de sauvegarder. */
+const selectedCategory = computed(
+  () => categories.value.find((c) => c.id === selectedCategoryId.value) ?? null,
+);
 const userError = ref<string | undefined>();
 const { errorMessage, setError, resetError } = useErrorMessage();
 const isSyncingFromProps = ref(false);
@@ -84,23 +93,15 @@ const userOptions = computed<SelectOption[]>(() =>
   props.users.map((user) => ({ label: user.username, value: user.id })),
 );
 
-const statusOptions = ref<SelectOption[]>([
-  { label: 'Non défini', value: null },
-  { label: 'Chercheur', value: 'RESEARCHER' },
-  { label: 'Intervenant', value: 'CONTRACTOR' },
-  { label: 'Poste', value: 'STAFF' },
-  { label: 'Autre', value: 'OTHER' },
-]);
-
 watch(
   () => props.teacher,
   (teacher) => {
     isSyncingFromProps.value = true;
     editedTeacher.id = teacher.id;
     editedTeacher.user = teacher.user;
-    editedTeacher.status = teacher.status;
+    editedTeacher.categoryId = teacher.category?.id ?? null;
     selectedUserId.value = teacher.user?.id ?? null;
-    selectedStatus.value = teacher.status ?? null;
+    selectedCategoryId.value = teacher.category?.id ?? null;
     userError.value = undefined;
     availabilities.value =
       teacher.availabilities?.map((a) => ({
@@ -155,9 +156,8 @@ watch(selectedUserId, (value) => {
   }
 });
 
-watch(selectedStatus, (value) => {
-  const parsed = teacherStatusSchema.safeParse(value);
-  editedTeacher.status = parsed.success ? parsed.data : null;
+watch(selectedCategoryId, (value) => {
+  editedTeacher.categoryId = value;
   if (!isSyncingFromProps.value) {
     emit('edited');
   }
@@ -243,13 +243,16 @@ const handleDelete = async () => {
         :error="userError"
       />
       <FormField
-        v-model="selectedStatus"
-        name="status"
-        label="Statut"
+        v-model="selectedCategoryId"
+        name="category_id"
+        label="Catégorie"
         :type="FormInputType.SELECT"
-        :options="statusOptions"
+        :options="categorySelectOptions"
+        :error="categoriesError ?? undefined"
       />
     </form>
+
+    <ServiceAdjustmentsEditor :teacher-id="props.teacher.id" :category="selectedCategory" />
 
     <TeacherAvailabilities
       :availabilities="availabilities"

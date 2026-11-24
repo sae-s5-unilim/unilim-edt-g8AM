@@ -10,7 +10,7 @@ import {
   type Availability,
   type CreateTeacher,
   type Teacher,
-  type TeacherStatus,
+  type TeacherCategoryRef,
   type UpdateTeacher,
   type TeacherTeachingAssignment,
   type TeacherTeachingItem,
@@ -23,15 +23,26 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 const WITH_USER = {
   user: { select: { acronym: true, firstName: true, lastName: true } },
+  category: { select: { id: true, name: true, dueHours: true } },
 } as const;
 
 type TeacherRow = {
   id: number;
   yearId: number;
   userId: number;
-  status: TeacherStatus | null;
   user: { acronym: string; firstName: string; lastName: string };
+  category: { id: number; name: string; dueHours: { toString(): string } | null } | null;
 };
+
+/** La catégorie d'un enseignant telle que l'API la renvoie, heures dues en nombre. */
+export const toCategoryRef = (category: TeacherRow['category']): TeacherCategoryRef | null =>
+  category === null
+    ? null
+    : {
+        id: category.id,
+        name: category.name,
+        dueHours: category.dueHours === null ? null : Number(category.dueHours),
+      };
 
 const toTeacher = (t: TeacherRow): Teacher => ({
   id: t.id,
@@ -40,7 +51,7 @@ const toTeacher = (t: TeacherRow): Teacher => ({
   acronym: t.user.acronym,
   firstName: t.user.firstName,
   lastName: t.user.lastName,
-  status: t.status,
+  category: toCategoryRef(t.category),
 });
 
 /** Enseignants d'une année. Leur nom et leur trigramme viennent de leur compte utilisateur. */
@@ -130,6 +141,7 @@ export class TeachersService {
       where: { id: input.userId },
       select: { id: true },
     });
+    await this.assertCategoryExists(input.categoryId);
 
     return toTeacher(
       await this.prisma.teacher.upsert({
@@ -142,10 +154,10 @@ export class TeachersService {
         create: {
           yearId,
           userId: input.userId,
-          status: input.status,
+          categoryId: input.categoryId,
         },
         update: {
-          status: input.status,
+          categoryId: input.categoryId,
         },
         include: WITH_USER,
       }),
@@ -153,15 +165,26 @@ export class TeachersService {
   }
 
   async update(id: number, input: UpdateTeacher): Promise<Teacher> {
+    await this.assertCategoryExists(input.categoryId);
     return toTeacher(
       await this.prisma.teacher.update({
         where: { id },
         data: {
-          status: input.status,
+          categoryId: input.categoryId,
         },
         include: WITH_USER,
       }),
     );
+  }
+
+  /** Une catégorie demandée doit exister : sinon 404 plutôt qu'une erreur de base. */
+  private async assertCategoryExists(categoryId: number | null | undefined): Promise<void> {
+    if (categoryId === null || categoryId === undefined) return;
+    const category = await this.prisma.teacherCategory.findUnique({
+      where: { id: categoryId },
+      select: { id: true },
+    });
+    if (!category) throw new NotFoundException('Catégorie de personnel introuvable.');
   }
 
   async remove(id: number): Promise<void> {
