@@ -35,41 +35,41 @@ faux tant que le compte n'a que son mot de passe provisoire.
 
 ## Axe « Référentiels »
 
-| Méthode            | Adresse                                           | État | Remarque                                                      |
-| ------------------ | ------------------------------------------------- | ---- | ------------------------------------------------------------- |
-| GET, POST          | `/years`                                          | fait | Création : périodes et semaines comprises                     |
-| GET                | `/years/:yearId`                                  | fait | Avec ses périodes                                             |
-| POST               | `/years/:yearId/clone`                            | fait | Copie tout sauf les cours placés                              |
-| PATCH              | `/years/:yearId`                                  | fait | Nom, date de rentrée, zone scolaire, pause déjeuner (`ADMIN`) |
-| GET, POST          | `/years/:yearId/holidays`                         | fait | Jours fériés et vacances (création : `ADMIN`)                 |
-| PATCH, DELETE      | `/holidays/:id`                                   | fait | `ADMIN` ; une vacance modifiée recalcule les semaines         |
-| POST               | `/years/:yearId/holidays/sync`                    | fait | `{ zone? }` (Zone A, B, C, Corse) ; remplace les vacances     |
-| POST               | `/years/:yearId/recalculate-weeks`                | fait | Dates des semaines, en sautant les vacances (`ADMIN`)         |
-| GET                | `/years/:yearId/weeks`, `/weeks/:weekId`          | fait |                                                               |
-| GET                | `/years/:yearId/alerts`                           | fait |                                                               |
-| GET, POST          | `/years/:yearId/promotions`                       | fait | Arbre promotions → groupes → sous-groupes                     |
-| GET, PATCH, DELETE | `/promotions/:id`                                 | fait | Suppression refusée si utilisée (409)                         |
-| POST               | `/promotions/:id/groups`                          | fait |                                                               |
-| GET, PATCH, DELETE | `/groups/:id`                                     | fait |                                                               |
-| POST               | `/groups/:id/subgroups`                           | fait |                                                               |
-| GET, PATCH, DELETE | `/subgroups/:id`                                  | fait |                                                               |
-| GET, POST          | `/rooms`                                          | fait |                                                               |
-| GET, PATCH, DELETE | `/rooms/:id`                                      | fait |                                                               |
-| GET, POST          | `/rooms/:id/availabilities` (`?yearId=`)          | fait | Plages disponibles / indisponibles                            |
-| DELETE             | `/room-availabilities/:id`                        | fait |                                                               |
-| GET, POST          | `/years/:yearId/teachers`                         | fait | Un enseignant = un compte + une année                         |
-| GET                | `/years/:yearId/teachers/user/:userId`            | fait | Enseignant lié à un compte sur une année                      |
-| GET                | `/years/:yearId/teachers/:teacherId/active-weeks` | fait | Identifiants des semaines où l'enseignant a des cours posés   |
-| GET, PATCH, DELETE | `/teachers/:id`                                   | fait |                                                               |
-| GET, PUT           | `/teachers/:id/teachings`                         | fait | Enseignements rattachés par type et heures                    |
-| GET, POST          | `/teachers/:id/availabilities`                    | fait |                                                               |
-| DELETE             | `/teacher-availabilities/:id`                     | fait |                                                               |
-| GET, POST          | `/years/:yearId/teachings`                        | fait | Volumes horaires `{ initial, continued }`                     |
-| GET, PATCH, DELETE | `/teachings/:id`                                  | fait |                                                               |
-| GET, PUT           | `/teachings/:id/rooms`                            | fait | Salles possibles par type de cours                            |
-| GET, PUT           | `/teachings/:id/teachers`                         | fait | Enseignants rattachés par type et heures                      |
-| GET, PATCH         | `/labels`, `/labels/:id`                          | fait | Libellés personnalisables                                     |
-| GET                | `/course-type-styles`                             | fait | Couleurs des types de cours                                   |
+| Méthode            | Adresse                                           | État | Remarque                                                                                              |
+| ------------------ | ------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
+| GET, POST          | `/years`                                          | fait | Création : périodes et semaines comprises                                                             |
+| GET                | `/years/:yearId`                                  | fait | Avec ses périodes                                                                                     |
+| POST               | `/years/:yearId/clone`                            | fait | Copie tout sauf les cours placés                                                                      |
+| PATCH              | `/years/:yearId`                                  | fait | Nom, date de rentrée, zone scolaire, pause déjeuner (`ADMIN`)                                         |
+| GET, POST          | `/years/:yearId/holidays`                         | fait | Jours fériés et vacances (création : `ADMIN`)                                                         |
+| PATCH, DELETE      | `/holidays/:id`                                   | fait | `ADMIN` ; une vacance modifiée recalcule les semaines                                                 |
+| POST               | `/years/:yearId/holidays/sync`                    | fait | `{ zone? }` (Zone A, B, C, Corse) ; remplace les vacances                                             |
+| POST               | `/years/:yearId/recalculate-weeks`                | fait | Dates des semaines, en sautant les vacances (`ADMIN`)                                                 |
+| GET                | `/years/:yearId/weeks`, `/weeks/:weekId`          | fait |                                                                                                       |
+| GET                | `/years/:yearId/alerts`                           | fait |                                                                                                       |
+| GET, POST          | `/years/:yearId/promotions`                       | fait | Arbre promotions → groupes → sous-groupes, sans les archivés (`?includeArchived=true` pour les avoir) |
+| GET, PATCH, DELETE | `/promotions/:id`                                 | fait | Suppression refusée si utilisée (409)                                                                 |
+| POST               | `/promotions/:id/groups`                          | fait |                                                                                                       |
+| GET, PATCH, DELETE | `/groups/:id`                                     | fait | `PATCH { archived }` : archivage refusé (409) si le groupe ou un de ses sous-groupes est utilisé      |
+| POST               | `/groups/:id/subgroups`                           | fait |                                                                                                       |
+| GET, PATCH, DELETE | `/subgroups/:id`                                  | fait | `PATCH { archived }` : archivage refusé (409) si le sous-groupe est utilisé                           |
+| GET, POST          | `/rooms`                                          | fait |                                                                                                       |
+| GET, PATCH, DELETE | `/rooms/:id`                                      | fait |                                                                                                       |
+| GET, POST          | `/rooms/:id/availabilities` (`?yearId=`)          | fait | Plages disponibles / indisponibles                                                                    |
+| DELETE             | `/room-availabilities/:id`                        | fait |                                                                                                       |
+| GET, POST          | `/years/:yearId/teachers`                         | fait | Un enseignant = un compte + une année                                                                 |
+| GET                | `/years/:yearId/teachers/user/:userId`            | fait | Enseignant lié à un compte sur une année                                                              |
+| GET                | `/years/:yearId/teachers/:teacherId/active-weeks` | fait | Identifiants des semaines où l'enseignant a des cours posés                                           |
+| GET, PATCH, DELETE | `/teachers/:id`                                   | fait |                                                                                                       |
+| GET, PUT           | `/teachers/:id/teachings`                         | fait | Enseignements rattachés par type et heures                                                            |
+| GET, POST          | `/teachers/:id/availabilities`                    | fait |                                                                                                       |
+| DELETE             | `/teacher-availabilities/:id`                     | fait |                                                                                                       |
+| GET, POST          | `/years/:yearId/teachings`                        | fait | Volumes horaires `{ initial, continued }`                                                             |
+| GET, PATCH, DELETE | `/teachings/:id`                                  | fait |                                                                                                       |
+| GET, PUT           | `/teachings/:id/rooms`                            | fait | Salles possibles par type de cours                                                                    |
+| GET, PUT           | `/teachings/:id/teachers`                         | fait | Enseignants rattachés par type et heures                                                              |
+| GET, PATCH         | `/labels`, `/labels/:id`                          | fait | Libellés personnalisables                                                                             |
+| GET                | `/course-type-styles`                             | fait | Couleurs des types de cours                                                                           |
 
 ## Axe « Calendrier et EDT »
 

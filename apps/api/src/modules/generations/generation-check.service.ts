@@ -47,7 +47,14 @@ export class GenerationCheckService {
         yearId: week.yearId,
         ...(promotionIds === undefined ? {} : { id: { in: promotionIds } }),
       },
-      include: { groups: { include: { subgroups: true }, orderBy: { name: 'asc' } } },
+      // Un groupe archivé n'a plus de cours : il fausserait la comparaison des volumes
+      include: {
+        groups: {
+          where: { archived: false },
+          include: { subgroups: { where: { archived: false } } },
+          orderBy: { name: 'asc' },
+        },
+      },
       orderBy: { name: 'asc' },
     });
 

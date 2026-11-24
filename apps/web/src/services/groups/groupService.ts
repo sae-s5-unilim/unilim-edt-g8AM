@@ -9,8 +9,12 @@ export const useGroupService = () => {
     promotionId?: number,
     yearId: number = 1,
     forceRefresh = false,
+    includeArchived = false,
   ): Promise<Group[]> => {
-    const config = { cache: forceRefresh ? false : undefined };
+    const config = {
+      cache: forceRefresh ? false : undefined,
+      params: includeArchived ? { includeArchived: 'true' } : undefined,
+    };
     return promotionId !== undefined
       ? api
           .get<ApiPromotion>(`/promotions/${promotionId}`, config)
@@ -24,7 +28,7 @@ export const useGroupService = () => {
 
   const getGroup = (groupId: number): Promise<Group> =>
     api
-      .get<ApiGroup>(`/groups/${groupId}`)
+      .get<ApiGroup>(`/groups/${groupId}`, { params: { includeArchived: 'true' } })
       .then((response) => toLegacyGroup(response.data))
       .catch(rejectWithMessage);
 
@@ -34,9 +38,12 @@ export const useGroupService = () => {
       .then((response) => toLegacyGroup(response.data))
       .catch(rejectWithMessage);
 
-  const updateGroup = (group: Group): Promise<Group> =>
+  const updateGroup = (group: { id: number; name?: string; archived?: boolean }): Promise<Group> =>
     api
-      .patch<ApiGroup>(`/groups/${group.id}`, { name: group.name })
+      .patch<ApiGroup>(`/groups/${group.id}`, {
+        ...(group.name !== undefined ? { name: group.name } : {}),
+        ...(group.archived !== undefined ? { archived: group.archived } : {}),
+      })
       .then((response) => toLegacyGroup(response.data))
       .catch(rejectWithMessage);
 
