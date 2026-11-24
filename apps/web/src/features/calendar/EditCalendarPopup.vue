@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AvailabilityConflicts } from '@unilim-edt/shared';
+import type { AvailabilityConflicts, TeachingPlanning } from '@unilim-edt/shared';
 import { computed, ref, watch, useId } from 'vue';
 import { api, errorMessage, errorDetails } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
@@ -213,8 +213,8 @@ const resolveTeachingYearId = async (): Promise<number | null> => {
 
   try {
     // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (501 pour l'instant).
-    const { data } = await api.get(`/teachings/${teachingId}/planning`);
-    const resolvedYearId = data?.year?.id ?? data?.year_id ?? null;
+    const { data } = await api.get<TeachingPlanning>(`/teachings/${teachingId}/planning`);
+    const resolvedYearId = data.year?.id ?? null;
     if (resolvedYearId) {
       teachingYearId.value = resolvedYearId;
       return resolvedYearId;
@@ -245,16 +245,14 @@ const fetchTeacherOptions = async () => {
     teachersLoading.value = true;
     teachersError.value = null;
     const data = await useTeacherService().getTeachers(yearId);
-    teacherOptions.value = Array.isArray(data)
-      ? data.map((teacher: any) => ({
-          id: teacher.id,
-          name:
-            `${teacher.firstname ?? teacher.first_name ?? ''} ${teacher.lastname ?? teacher.last_name ?? ''}`.trim() ||
-            teacher.name ||
-            teacher.code ||
-            `Prof ${teacher.id}`,
-        }))
-      : [];
+    teacherOptions.value = data.map((teacher) => ({
+      id: teacher.id,
+      name:
+        `${teacher.firstname ?? ''} ${teacher.lastname ?? ''}`.trim() ||
+        teacher.name ||
+        teacher.code ||
+        `Prof ${teacher.id}`,
+    }));
     teachersLoaded.value = true;
     loadedYearId.value = yearId;
   } catch (error) {
@@ -267,7 +265,7 @@ const fetchTeacherOptions = async () => {
 
 const getFallbackTeacherName = (id: number) => {
   const slotTeachers = popupData.value?.slot?.teachers ?? [];
-  const slotTeacher = slotTeachers.find((teacher: any) => teacher.id === id);
+  const slotTeacher = slotTeachers.find((teacher) => teacher.id === id);
   if (slotTeacher?.code) {
     return slotTeacher.code;
   }
@@ -336,7 +334,7 @@ const selectedRoomsDetails = computed(() => {
       return option;
     }
     // Fallback if room not in options yet (though we load all rooms)
-    const assigned = popupData.value?.slot?.assigned_rooms?.find((r: any) => r.id === id);
+    const assigned = popupData.value?.slot?.assigned_rooms?.find((r) => r.id === id);
     return assigned ? { id, name: assigned.name } : { id, name: `Salle ${id}` };
   });
 });
@@ -416,11 +414,7 @@ watch(
   (data) => {
     if (data?.slot) {
       isEvaluation.value = !!(data.slot.isEvaluation ?? false);
-      initialIsAutonomous.value = !!(
-        data.slot.isAutonomous ??
-        (data.slot as any).is_autonomous ??
-        false
-      );
+      initialIsAutonomous.value = Boolean(data.slot.isAutonomous);
       isAutonomous.value = initialIsAutonomous.value;
       previousTeacherIdsBeforeAutonomous.value = [];
       initialIsLocked.value = !!(data.slot.isLocked ?? false);
@@ -435,10 +429,10 @@ watch(
       const slotTeacherIds =
         Array.isArray(data.slot.teacherIds) && data.slot.teacherIds.length
           ? data.slot.teacherIds
-          : (data.slot.teachers ?? []).map((teacher: any) => teacher.id);
+          : (data.slot.teachers ?? []).map((teacher) => teacher.id);
       syncTeacherSelection(slotTeacherIds);
 
-      const slotRoomIds = (data.slot.assigned_rooms ?? []).map((room: any) => room.id);
+      const slotRoomIds = (data.slot.assigned_rooms ?? []).map((room) => room.id);
       syncRoomSelection(slotRoomIds);
 
       resetTeacherOptionState();
@@ -493,11 +487,11 @@ const checkConflicts = async () => {
   conflictWarnings.value = [];
   if (!popupData.value?.slot) return;
 
-  const slotAny = popupData.value.slot as any;
-  const start = slotAny.start;
-  const day = slotAny.day; // 0-5 mapping to day_id
+  const slot = popupData.value.slot;
+  const start = slot.start;
+  const day = slot.day;
 
-  if (!start || day === undefined) return;
+  if (!start || day === undefined || day === null) return;
 
   const duration = parseFloat(slotDuration.value);
   if (isNaN(duration) || duration <= 0) return;
@@ -510,16 +504,16 @@ const checkConflicts = async () => {
 
   try {
     const { data } = await api.post<AvailabilityConflicts>('/slots/check-availability', {
-      weekId: slotAny.weekId,
+      weekId: slot.weekId,
       weekday,
       startTime: start.substring(0, 5),
       endTime,
       teacherIds: selectedTeacherIds.value,
       roomIds: selectedRoomIds.value,
-      excludeTimetableEntryId: slotAny.timetableId ?? null,
+      excludeTimetableEntryId: slot.timetableId ?? null,
     });
 
-    const warns = [];
+    const warns: string[] = [];
     if (data.busyTeachers.length) {
       warns.push(`Enseignants occupés : ${data.busyTeachers.join(', ')}`);
     }

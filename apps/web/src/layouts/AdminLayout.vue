@@ -7,7 +7,7 @@ import MainLayout from '@/layouts/MainLayout.vue';
 import AddYearPopup from '@/features/years/AddYearPopup.vue';
 import Icon from '@/ui/Icon.vue';
 import { isAxiosError } from 'axios';
-import { api } from '@/api/client';
+import { api, errorMessage } from '@/api/client';
 import Filter from '@/ui/Filter.vue';
 import { useYearsStore } from '@/stores/yearsStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -17,6 +17,12 @@ interface CreatedTeaching {
   id: number;
   title: string;
   apogeeCode: string;
+}
+
+/** Réponse de `POST /years/:yearId/slots/csv`. */
+interface CsvImportResult {
+  importedCount: number;
+  createdTeachings?: CreatedTeaching[];
 }
 
 const totalFileLines = ref(0);
@@ -117,12 +123,12 @@ async function handleFileUpload(event: Event) {
     const formData = new FormData();
     formData.append('file', file);
 
-    const response = await api.post(`/years/${currentYearId}/slots/csv`, formData);
+    const response = await api.post<CsvImportResult>(`/years/${currentYearId}/slots/csv`, formData);
 
     const result = response.data;
 
     // 3. Gestion du résultat et ouverture de la modale si nécessaire
-    if (result.createdTeachings && result.createdTeachings.length > 0) {
+    if (result.createdTeachings?.length) {
       createdTeachings.value = result.createdTeachings;
 
       alert(
@@ -138,11 +144,9 @@ async function handleFileUpload(event: Event) {
     }
 
     // await loadTimetable();
-  } catch (error: any) {
+  } catch (error) {
     console.error("Erreur lors de l'import CSV :", error);
-    const message =
-      error.response?.data?.message || "Une erreur est survenue lors de l'importation.";
-    alert(Array.isArray(message) ? message.join('\n') : message);
+    alert(errorMessage(error));
   } finally {
     importing.value = false;
     target.value = '';
