@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { columnWidth } from '@/features/calendar/columnWidth';
 
 const props = defineProps<{
   biggestCM: number;
   biggestTD: number;
   biggestTP: number;
+  /** Calendrier modifiable : les cases ont une bande d'ajout, l'en-tête s'élargit d'autant. */
+  editable?: boolean;
 }>();
 
-const cmWidth = computed(() => `${props.biggestCM * 96}px`);
-const tdWidth = computed(() => `${props.biggestTD * 96}px`);
-const tpWidth = computed(() => `${props.biggestTP * 96}px`);
+const cmWidth = computed(() => `${columnWidth(props.biggestCM, props.editable ?? false)}px`);
+const tdWidth = computed(() => `${columnWidth(props.biggestTD, props.editable ?? false)}px`);
+const tpWidth = computed(() => `${columnWidth(props.biggestTP, props.editable ?? false)}px`);
 </script>
 
 <template>

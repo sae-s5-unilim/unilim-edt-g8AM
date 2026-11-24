@@ -5,7 +5,8 @@ import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { api } from '@/api/client';
-import { addPendingId } from '@/features/calendar/pendingSelection';
+import TeacherSearchSelect from '@/features/calendar/TeacherSearchSelect.vue';
+import type { TeacherOption } from '@/features/calendar/teacherPicker';
 import { hoursError } from '@/features/calendar/durationError';
 import { useTeacherService } from '@/services/teacherService';
 import { Teaching } from '@/types/models/teachings';
@@ -36,7 +37,6 @@ const initialState = {
 
 const replacementProfessor = ref(initialState.replacementProfessor);
 const slotDuration = ref(initialState.hours);
-const initialHours = ref(initialState.hours);
 const evaluation = ref(initialState.evaluation);
 const autonomous = ref(initialState.autonomous);
 const replaced = ref(initialState.replaced);
@@ -70,7 +70,7 @@ watch(autonomous, (newVal) => {
   }
 });
 const showConfirmation = ref(false);
-const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
+const teacherOptions = ref<TeacherOption[]>([]);
 const teachersLoading = ref(false);
 const teachersError = ref<string | null>(null);
 const teachersLoaded = ref(false);
@@ -80,7 +80,6 @@ const teachingYearId = ref<number | null>(
 );
 const selectedTeacherIds = ref<number[]>([]);
 const initialTeacherIds = ref<number[]>([]);
-const teacherIdToAdd = ref<number | ''>('');
 
 const timeError = ref<string | null>(null);
 
@@ -129,12 +128,13 @@ const fetchTeacherOptions = async () => {
     teachersError.value = null;
     const data = await useTeacherService().getTeachers(yearId);
     teacherOptions.value = Array.isArray(data)
-      ? data.map((teacher: any) => ({
+      ? data.map((teacher) => ({
           id: teacher.id,
           name:
             `${teacher.firstname ?? ''} ${teacher.lastname ?? ''}`.trim() ||
             teacher.name ||
             `Prof ${teacher.id}`,
+          code: teacher.code ?? teacher.acronym ?? null,
         }))
       : [];
     teachersLoaded.value = true;
@@ -165,14 +165,12 @@ const syncTeacherSelection = (ids: number[]) => {
   initialTeacherIds.value = [...ids];
 };
 
-// Reprend l'enseignant et les heures déjà choisis avant l'ouverture de la fenêtre.
+// Reprend les enseignants déjà choisis à l'ouverture de la fenêtre.
 watch(
   popupData,
   (newData) => {
     const ids = newData?.teacherIds ?? [];
     syncTeacherSelection(ids);
-    slotDuration.value = newData?.hours ?? initialState.hours;
-    initialHours.value = slotDuration.value;
   },
   { immediate: true },
 );
@@ -192,8 +190,6 @@ watch(
   (visible) => {
     if (visible) {
       void fetchTeacherOptions();
-    } else {
-      teacherIdToAdd.value = '';
     }
   },
   { immediate: true },
@@ -209,13 +205,10 @@ const selectedTeachersDetails = computed(() => {
   });
 });
 
-const availableTeacherOptions = computed(() => {
-  return teacherOptions.value.filter((teacher) => !selectedTeacherIds.value.includes(teacher.id));
-});
-
-const handleAddTeacher = () => {
-  selectedTeacherIds.value = addPendingId(selectedTeacherIds.value, teacherIdToAdd.value);
-  teacherIdToAdd.value = '';
+const addTeacher = (teacherId: number) => {
+  if (!selectedTeacherIds.value.includes(teacherId)) {
+    selectedTeacherIds.value = [...selectedTeacherIds.value, teacherId];
+  }
 };
 
 const removeTeacher = (teacherId: number) => {
@@ -225,7 +218,7 @@ const removeTeacher = (teacherId: number) => {
 const hasChanges = computed(() => {
   return (
     replacementProfessor.value !== initialState.replacementProfessor ||
-    slotDuration.value !== initialHours.value ||
+    slotDuration.value !== initialState.hours ||
     evaluation.value !== initialState.evaluation ||
     replaced.value !== initialState.replaced ||
     neutralized.value !== initialState.neutralized ||
@@ -280,6 +273,7 @@ const modifyCalendar = async () => {
 
     await api.post(`/slots`, content);
 
+    calendarStore.rememberTeachers(selectedTeacherIds.value);
     calendarStore.hideAddCalendarPopup();
     emit('slot-created');
   } catch (error) {
@@ -312,38 +306,19 @@ const modifyCalendar = async () => {
             @remove="removeTeacher"
           />
 
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <select
-              v-model="teacherIdToAdd"
-              aria-label="Ajouter un professeur"
-              name="teacher_to_add"
-              class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
-              :disabled="teachersLoading || autonomous"
-              @change="handleAddTeacher"
-            >
-              <option value="" disabled>
-                {{
-                  autonomous
-                    ? 'Cours en autonomie (aucun professeur)'
-                    : teachersLoading
-                      ? 'Chargement...'
-                      : 'Ajouter un professeur…'
-                }}
-              </option>
-              <option
-                v-for="teacher in availableTeacherOptions"
-                :key="teacher.id"
-                :value="teacher.id"
-              >
-                {{ teacher.name }}
-              </option>
-            </select>
-          </div>
+          <TeacherSearchSelect
+            :options="teacherOptions"
+            :excluded-ids="selectedTeacherIds"
+            :recent-ids="calendarStore.recentTeacherIds"
+            :disabled="autonomous"
+            :loading="teachersLoading"
+            @pick="addTeacher"
+          />
           <p class="text-xs text-gray-500">
             {{
               autonomous
                 ? "Ce cours est en autonomie : aucun enseignant n'est assigné."
-                : 'Utilisez la liste ci-dessus pour ajouter un second enseignant.'
+                : 'Cherchez un professeur par son nom ou ses initiales ; on peut en ajouter plusieurs.'
             }}
           </p>
           <p v-if="teachersError" class="text-xs text-rose-600">{{ teachersError }}</p>

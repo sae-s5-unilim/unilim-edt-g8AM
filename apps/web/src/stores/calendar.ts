@@ -1,5 +1,6 @@
 import { CalendarGroup, CalendarWeek, SlotType, CalendarContent } from '@/types/models/calendars';
 import { defineStore } from 'pinia';
+import { pushRecentTeachers } from '@/features/calendar/teacherPicker';
 
 import { ref } from 'vue';
 
@@ -8,20 +9,15 @@ interface AddCalendarPopupData {
   type: SlotType;
   groupData: CalendarGroup;
   weekData: CalendarWeek;
-  /** Heures déjà saisies dans la bulle d'ajout rapide, reprises par la fenêtre complète. */
-  hours?: string;
 }
 
-/** Case visée par un clic ou un clic droit, avec le point où ouvrir la bulle ou le menu. */
-interface CellPointData {
+/** Case visée par un clic droit, avec le point où ouvrir le menu. */
+interface ContextMenuData {
   x: number;
   y: number;
   type: SlotType;
   groupData: CalendarGroup;
   weekData: CalendarWeek;
-}
-
-interface ContextMenuData extends CellPointData {
   /** Absent : menu d'une case vide ; présent : menu de ce créneau. */
   slot?: CalendarContent;
 }
@@ -57,28 +53,13 @@ export const useCalendarStore = defineStore('calendar', () => {
   const showingAddSlotPopup = ref(false);
   const addSlotPopupData = ref<AddSlotPopupData | null>(null);
 
-  /** Enseignant choisi dans la barre : proposé d'office à chaque ajout de créneau. */
-  const activeTeacherId = ref<number | null>(null);
-  const quickAddData = ref<CellPointData | null>(null);
   const contextMenuData = ref<ContextMenuData | null>(null);
   const draggedSlot = ref<DraggedSlot | null>(null);
+  /** Derniers enseignants choisis à l'ajout d'un créneau, proposés en pastilles. */
+  const recentTeacherIds = ref<number[]>([]);
 
   // Actions
-  const setActiveTeacher = (teacherId: number | null) => {
-    activeTeacherId.value = teacherId;
-  };
-
-  const showQuickAdd = (data: CellPointData) => {
-    contextMenuData.value = null;
-    quickAddData.value = data;
-  };
-
-  const hideQuickAdd = () => {
-    quickAddData.value = null;
-  };
-
   const showContextMenu = (data: ContextMenuData) => {
-    quickAddData.value = null;
     contextMenuData.value = data;
   };
 
@@ -87,7 +68,6 @@ export const useCalendarStore = defineStore('calendar', () => {
   };
 
   const startSlotDrag = (data: DraggedSlot) => {
-    quickAddData.value = null;
     contextMenuData.value = null;
     draggedSlot.value = data;
   };
@@ -96,7 +76,12 @@ export const useCalendarStore = defineStore('calendar', () => {
     draggedSlot.value = null;
   };
 
+  const rememberTeachers = (teacherIds: number[]) => {
+    recentTeacherIds.value = pushRecentTeachers(recentTeacherIds.value, teacherIds);
+  };
+
   const showAddCalendarPopup = (data: AddCalendarPopupData) => {
+    contextMenuData.value = null;
     addCalendarPopupData.value = data;
     showingAddCalendarPopup.value = true;
   };
@@ -127,17 +112,14 @@ export const useCalendarStore = defineStore('calendar', () => {
   };
 
   return {
-    activeTeacherId,
-    setActiveTeacher,
-    quickAddData,
     contextMenuData,
     draggedSlot,
-    showQuickAdd,
-    hideQuickAdd,
+    recentTeacherIds,
     showContextMenu,
     hideContextMenu,
     startSlotDrag,
     endSlotDrag,
+    rememberTeachers,
     showingAddCalendarPopup,
     addCalendarPopupData,
     showingEditCalendarPopup,
