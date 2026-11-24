@@ -242,6 +242,11 @@ export class ApiCacheManager {
       this.invalidate(/years.*teachers/);
       this.invalidate(/teachings.*teachers/);
       this.invalidate(/service/);
+    } else if (/^\/(teacher-categories|service-adjustments)/.test(cleanUrl)) {
+      // Une catégorie ou un ajustement change les heures dues affichées partout.
+      this.invalidate(/teacher-categories/);
+      this.invalidate(/teachers/);
+      this.invalidate(/service/);
     } else if (/^\/teachings/.test(cleanUrl)) {
       this.invalidate(/teachings/);
       this.invalidate(/years.*teachings/);

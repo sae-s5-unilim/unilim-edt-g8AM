@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -138,10 +138,12 @@
   dans `common/http/cache-control.interceptor.ts`), puisqu'elle dépend de la personne connectée. Calcul
   dans `stats/year-service.ts` (fonction pure, testée). Seuls les cours **placés** comptent (un cours
   en attente n'a pas de jour) ; un cours sans enseignant à lui prend ceux de son créneau et le
-  remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD et service
-  dû par statut : constantes `SERVICE_EQUIVALENCE` et `SERVICE_DUE_BY_STATUS` de
-  `packages/shared/src/service.ts`, règle validée par l'équipe (#383) : CM × 1,5, TD × 1, TP et
-  SAÉ × 2/3 ; dû **par statut** (poste 384 h, chercheur 192 h, intervenant et autre : aucun).
+  remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD :
+  constante `SERVICE_EQUIVALENCE` de `packages/shared/src/service.ts`, règle validée par l'équipe
+  (#383) : CM × 1,5, TD × 1, TP et SAÉ × 2/3. Service dû : celui de la **catégorie de personnel**
+  (table réglable, voir `docs/axes/referentiels.md`) plus les **ajustements** non supprimés de la
+  personne (`dueHoursOf`) ; `null` sans catégorie à heures dues ni ajustement. La réponse porte la
+  catégorie et les ajustements (supprimés compris), affichés dans le récapitulatif.
   L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
@@ -169,6 +171,17 @@
   compte les cours que la zone d'attente montre quand on le choisit (une promotion, tous ses cours ;
   un groupe, les siens et ceux de la promotion ; un sous-groupe, les siens, ceux de son groupe et
   ceux de la promotion). Un CM compte donc sur tous les boutons de sa promotion.
+- **Panneau après une génération** (`features/timetable/GenerationReport.vue`, lignes calculées par
+  `generationReport.ts`, fonction pure testée) : un seul panneau ambre, même quand aucun cours n'est
+  placé (plus de bouton « Réessayer » : on relance par « Générer l'EDT » ou « Placer les cours en
+  attente/absents »). Les erreurs qui ne visent pas un cours (promotion en échec, solveur absent,
+  délai dépassé, sélection) sont en tête ; puis une ligne par cours non placé, reliée à sa carte de la
+  zone d'attente par `slotId` (repris par `toLegacyEdtEvent` en `slot_id`) et nommée comme elle
+  (intitulé, type, public, trigrammes). Le menu « Agir » ne propose que ce qui marche pour cette carte :
+  modifier (pas une référence gelée), la montrer (ouvre le mode édition si besoin, fait défiler et la
+  met en évidence 1,5 s), la reporter (focus sur son sélecteur « Reporter à la semaine… »). Sans carte
+  (autre public affiché, cours déjà placé), le bouton est inactif et une infobulle dit pourquoi. Le
+  bilan du solveur (statut, durée, score par préférence) reste un bloc à part.
 - Lisibilité des grilles de l'EDT : texte des cartes à 12 px (11 px en vue compacte ; l'export PDF garde
   ses tailles), en `#0f172a` pour rester lisible sur toutes les couleurs de cours. Une évaluation prend
   `themeColors.course.evaluation` (rose fluo `#ff10f0`, contraste testé dans `css/theme.spec.ts`) à la place de

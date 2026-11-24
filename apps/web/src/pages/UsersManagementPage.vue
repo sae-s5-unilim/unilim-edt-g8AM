@@ -294,7 +294,7 @@
 
       <!-- Modal de confirmation de suppression -->
       <Popup
-        v-if="isResetPwdModalOpen"
+        v-if="isResetPwdModalOpen && userToResetPwd"
         :show="true"
         title="Confirmer la réinitialisation"
         @close="closeResetPwdModal"
@@ -316,7 +316,7 @@
   </AdminLayout>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, ref, onMounted } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
@@ -324,12 +324,38 @@ import IconButton from '@/ui/IconButton.vue';
 import Icon from '@/ui/Icon.vue';
 import { themeColors } from '@/css/theme';
 import { filterUsers } from '@/features/users/userFilters';
-import { ROLE_LABELS } from '@unilim-edt/shared';
+import { ROLE_LABELS, type Role, type User } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
+import type { UserRow } from '@/features/users/userFilters';
+
+/** Ligne affichée par cette page. */
+interface UserView extends UserRow {
+  id: number;
+  role_id: Role;
+  is_admin: boolean;
+  role: { name: string };
+}
+
+/** Saisie du formulaire d'ajout ou de modification. */
+interface UserForm {
+  username: string;
+  acronym: string;
+  firstname: string;
+  lastname: string;
+  email: string;
+  role_id: Role | '';
+  is_admin: boolean;
+}
+
+/** Rôle proposé dans la liste, tel que le renvoie `GET /roles`. */
+interface RoleOption {
+  id: Role;
+  name: string;
+}
 
 // Utilisateur de l'API -> format affiché par cette page.
-const toRow = (u) => ({
+const toRow = (u: User): UserView => ({
   id: u.id,
   username: u.username,
   acronym: u.acronym,
@@ -337,13 +363,13 @@ const toRow = (u) => ({
   lastname: u.lastName,
   email: u.email,
   role_id: u.role,
-  is_admin: u.role == 'ADMIN',
+  is_admin: u.role === 'ADMIN',
   role: { name: ROLE_LABELS[u.role] },
   has_password: u.hasPassword,
 });
 
 // Formulaire de cette page -> corps attendu par l'API.
-const toBody = (f) => ({
+const toBody = (f: UserForm) => ({
   username: f.username,
   acronym: f.acronym,
   firstName: f.firstname,
@@ -352,7 +378,7 @@ const toBody = (f) => ({
   role: f.role_id,
 });
 
-const users = ref([]);
+const users = ref<UserView[]>([]);
 
 // Filtres de l'écran (maquette).
 const query = ref('');
@@ -368,16 +394,16 @@ const visibleUsers = computed(() =>
 const withoutPasswordCount = computed(() => users.value.filter((u) => !u.has_password).length);
 const inputClass =
   'rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500';
-const roles = ref([]);
+const roles = ref<RoleOption[]>([]);
 const isModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
 const isResetPwdModalOpen = ref(false);
 const isAdminConfirmOpen = ref(false);
-const editingUser = ref(null);
-const userToDelete = ref(null);
-const userToResetPwd = ref(null);
+const editingUser = ref<UserView | null>(null);
+const userToDelete = ref<UserView | null>(null);
+const userToResetPwd = ref<UserView | null>(null);
 
-const form = ref({
+const form = ref<UserForm>({
   username: '',
   acronym: '',
   firstname: '',
@@ -390,7 +416,7 @@ const form = ref({
 // Charger les utilisateurs
 const loadUsers = async () => {
   try {
-    const response = await api.get('/users');
+    const response = await api.get<User[]>('/users');
     users.value = response.data.map(toRow);
   } catch (error) {
     alert(
@@ -402,7 +428,7 @@ const loadUsers = async () => {
 // Charger les rôles
 const loadRoles = async () => {
   try {
-    const response = await api.get('/roles');
+    const response = await api.get<{ value: Role; label: string }[]>('/roles');
     roles.value = response.data.map((r) => ({ id: r.value, name: r.label }));
   } catch (error) {
     alert(
@@ -412,9 +438,9 @@ const loadRoles = async () => {
 };
 
 // Donne les roles pour le select (si c'est en mode modification, pas de role ADMIN)
-const getRolesWithUser = (isEditing) => {
+const getRolesWithUser = (isEditing: UserView | null): RoleOption[] => {
   if (isEditing) {
-    return roles.value.filter((r) => r.id != 'ADMIN');
+    return roles.value.filter((r) => r.id !== 'ADMIN');
   }
   return roles.value;
 };
@@ -435,7 +461,7 @@ const openCreateModal = () => {
 };
 
 // Ouvrir le modal de modification
-const openEditModal = (user) => {
+const openEditModal = (user: UserView) => {
   editingUser.value = user;
   form.value = {
     username: user.username,
@@ -464,7 +490,7 @@ const closeModal = () => {
   };
 };
 
-const formatSubmitError = (error) => errorMessage(error);
+const formatSubmitError = (error: unknown) => errorMessage(error);
 
 // Valider le formulaire : créer un administrateur demande d'abord une confirmation
 const handleSubmit = async () => {
@@ -502,7 +528,7 @@ const saveUser = async () => {
 };
 
 // Confirmer la suppression
-const confirmDelete = (user) => {
+const confirmDelete = (user: UserView) => {
   userToDelete.value = user;
   isDeleteModalOpen.value = true;
 };
@@ -515,6 +541,7 @@ const closeDeleteModal = () => {
 
 // Supprimer un utilisateur
 const deleteUser = async () => {
+  if (!userToDelete.value) return;
   try {
     await api.delete(`/users/${userToDelete.value.id}`);
     await loadUsers();
@@ -525,7 +552,7 @@ const deleteUser = async () => {
 };
 
 // Confirmer la suppression
-const confirmResetPwd = (user) => {
+const confirmResetPwd = (user: UserView) => {
   userToResetPwd.value = user;
   isResetPwdModalOpen.value = true;
 };
@@ -537,7 +564,7 @@ const closeResetPwdModal = () => {
 };
 
 // Réinitialiser le mot de passe
-const resetPassword = async (userId) => {
+const resetPassword = async (userId: number) => {
   try {
     await api.post(`/users/${userId}/reset-password`);
     closeResetPwdModal();
@@ -548,13 +575,13 @@ const resetPassword = async (userId) => {
 };
 
 // Classes pour les badges de rôle
-const getRoleClass = (roleName) => {
-  const classes = {
+const getRoleClass = (roleName: string): string => {
+  const classes: Record<string, string> = {
     Administrateur: 'bg-red-100 text-red-800',
     Responsable: 'bg-blue-100 text-blue-800',
     default: 'bg-gray-100 text-gray-800',
   };
-  return classes[roleName] || classes.default;
+  return classes[roleName] ?? classes.default;
 };
 
 onMounted(async () => {

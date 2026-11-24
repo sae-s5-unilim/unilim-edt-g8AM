@@ -51,6 +51,23 @@ DAY_START = "08:00"
 DAY_END = "19:30"
 
 
+def _enseignant(row: dict[str, Any]) -> Enseignant:
+    """Un enseignant lu en base, avec les limites de sa catégorie de personnel s'il en a une."""
+    if row["category_name"] is None:
+        return Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"])
+    return Enseignant(
+        row["id"],
+        row["acronym"],
+        row["first_name"],
+        row["last_name"],
+        categorie=row["category_name"],
+        plafond_semaine=row["weekly_max_hours"] * 60,
+        plafond_jour=row["daily_max_hours"] * 60,
+        max_consecutifs=row["max_consecutive_courses"],
+        regrouper_jours=row["group_days"],
+    )
+
+
 def _hhmm(value: Any) -> str:
     """Colonne `time` -> « HH:MM »."""
     return str(value)[:5]
@@ -179,17 +196,6 @@ def load_promotion_tree(conn: Connection, promotion_id: int) -> dict[tuple[str, 
     return index
 
 
-def _enseignant(row: dict[str, Any]) -> Enseignant:
-    """Un enseignant lu avec `te.id, u.acronym, u.first_name, u.last_name, te.status`."""
-    return Enseignant(
-        row["id"],
-        row["acronym"],
-        row["first_name"],
-        row["last_name"],
-        row["status"] or "OTHER",
-    )
-
-
 def _salle(row: dict[str, Any], id_colonne: str) -> Salle:
     return Salle(
         row[id_colonne],
@@ -251,10 +257,13 @@ def _load_slot_teachers(cur: Any, slot_ids: list[int]) -> dict[int, list[Enseign
         return teachers_by_slot
     cur.execute(
         """
-        SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name, te.status
+        SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name,
+               tc.name AS category_name, tc.weekly_max_hours, tc.daily_max_hours,
+               tc.max_consecutive_courses, tc.group_days
           FROM slot_teachers st
           JOIN teachers te ON te.id = st.teacher_id
           JOIN users u ON u.id = te.user_id
+          LEFT JOIN teacher_categories tc ON tc.id = te.category_id
          WHERE st.slot_id = ANY(%s)
         """,
         (slot_ids,),
@@ -289,10 +298,13 @@ def _load_teaching_teachers(cur: Any, teaching_ids: list[int]) -> _EnseignantsAu
     cur.execute(
         """
         SELECT tt.teaching_id, tt.course_type, tt.hours,
-               te.id, u.acronym, u.first_name, u.last_name, te.status
+               te.id, u.acronym, u.first_name, u.last_name,
+               tc.name AS category_name, tc.weekly_max_hours, tc.daily_max_hours,
+               tc.max_consecutive_courses, tc.group_days
           FROM teacher_teachings tt
           JOIN teachers te ON te.id = tt.teacher_id
           JOIN users u ON u.id = te.user_id
+          LEFT JOIN teacher_categories tc ON tc.id = te.category_id
          WHERE tt.teaching_id = ANY(%s)
          ORDER BY u.last_name, u.first_name
         """,
@@ -481,10 +493,13 @@ def _placement_reel(
 
         cur.execute(
             """
-            SELECT tet.timetable_entry_id, te.id, u.acronym, u.first_name, u.last_name, te.status
+            SELECT tet.timetable_entry_id, te.id, u.acronym, u.first_name, u.last_name,
+                       tc.name AS category_name, tc.weekly_max_hours, tc.daily_max_hours,
+                       tc.max_consecutive_courses, tc.group_days
               FROM timetable_entry_teachers tet
               JOIN teachers te ON te.id = tet.teacher_id
               JOIN users u ON u.id = te.user_id
+                  LEFT JOIN teacher_categories tc ON tc.id = te.category_id
              WHERE tet.timetable_entry_id = ANY(%s)
             """,
             (entry_ids,),
@@ -658,6 +673,7 @@ def load_teacher_unavailabilities(
               FROM teacher_availabilities ta
               JOIN teachers te ON te.id = ta.teacher_id
               JOIN users u ON u.id = te.user_id
+                  LEFT JOIN teacher_categories tc ON tc.id = te.category_id
              WHERE te.year_id = %s
                AND (ta.week_id IS NULL OR ta.week_id = %s)
                AND ta.kind != 'preferred'
@@ -717,6 +733,7 @@ def load_teacher_preferences(
               FROM teacher_availabilities ta
               JOIN teachers te ON te.id = ta.teacher_id
               JOIN users u ON u.id = te.user_id
+                  LEFT JOIN teacher_categories tc ON tc.id = te.category_id
              WHERE te.year_id = %s
                AND (ta.week_id IS NULL OR ta.week_id = %s)
                AND ta.kind = 'preferred'

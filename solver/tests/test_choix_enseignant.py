@@ -22,14 +22,15 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from tests.categories import ENSEIGNANT, ENSEIGNANT_CHERCHEUR
 
 SALLE_1 = Salle(1, "B101", 30, 0, 30)
 SALLE_2 = Salle(2, "B102", 30, 0, 30)
 MATIERE = Matiere(10, "R101", "Développement")
 
-ENS_ALICE = Enseignant(1, "ALC", "Alice", "Dupont", status="STAFF")
-ENS_BOB = Enseignant(2, "BOB", "Bob", "Martin", status="STAFF")
-ENS_CHERCHEUR = Enseignant(3, "RCH", "Chercheur", "Curie", status="RESEARCHER")
+ENS_ALICE = Enseignant(1, "ALC", "Alice", "Dupont", **ENSEIGNANT)
+ENS_BOB = Enseignant(2, "BOB", "Bob", "Martin", **ENSEIGNANT)
+ENS_CHERCHEUR = Enseignant(3, "RCH", "Chercheur", "Curie", **ENSEIGNANT_CHERCHEUR)
 
 
 def cours_sans_prof(
