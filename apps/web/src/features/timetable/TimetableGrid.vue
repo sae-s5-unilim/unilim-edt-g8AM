@@ -1,46 +1,28 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue';
-import {
-  SATURDAY_CLOSING_TIME,
-  dureeReservee,
-  dureeTiersTemps,
-  timeOfDayToMinutes,
-  type PlacementOptionsResponse,
-} from '@unilim-edt/shared';
-import { isAxiosError } from 'axios';
-import { api } from '@/api/client';
-import { toPlacementPayload, toSlotType } from '@/services/adapters';
-import { getSlotTypes } from '@/services/displayService';
-import type { EdtEvent, EventDropPayload, EventHoverSource, GroupRow } from '@/types/models/edt';
-import { refusalMessage } from './placementRefusal';
-import { matchingRanges } from './slotZones';
+import { computed } from 'vue';
+import { dureeReservee, dureeTiersTemps } from '@unilim-edt/shared';
+import type { EdtEvent, EventDropPayload, GroupRow } from '@/types/models/edt';
 import { teacherFullNames } from './teacherNames';
 import { displaySizes } from './displaySizes';
 import { buildGridTemplateColumns } from './gridColumns';
 import { roomParts, type RoomPart } from './roomParts';
-import { useCalendarStore } from '@/stores/calendar';
+import {
+  DAYS,
+  END_MINUTES,
+  SATURDAY_CLOSING_MINUTES,
+  SLOT_MINUTES,
+  START_MINUTES,
+  TOTAL_SLOTS,
+  eventsOverlap,
+  extractResourceCode,
+  formatTime,
+  parseTimeToMinutes,
+  shadeColor,
+  slotTimeAt,
+} from './gridTime';
+import { useTimetableGrid } from './useTimetableGrid';
 import { Pencil } from 'lucide-vue-next';
 import { themeColors } from '@/css/theme';
-import type { CalendarContent } from '@/types/models/calendars';
-
-const DAYS: string[] = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-
-const START_HOUR = 8;
-const END_HOUR = 20;
-const SLOT_MINUTES = 30;
-/** Fermeture du samedi (13:00), commune avec l'API et le solveur. */
-const SATURDAY_CLOSING_MINUTES = timeOfDayToMinutes(SATURDAY_CLOSING_TIME);
-
-interface SlotType {
-  id: number;
-  name: string;
-  acronym: string;
-  color: string;
-  order: number;
-}
-
-const typeColors = ref<Record<string, string>>({});
-const slotTypes = ref<SlotType[]>([]);
 
 const props = defineProps<{
   events: EdtEvent[];
@@ -62,155 +44,25 @@ const emit = defineEmits<{
   (e: 'placement-refused', message: string): void;
 }>();
 
-const calendarStore = useCalendarStore();
-
-const openEditPopup = (event: EdtEvent) => {
-  if (!props.isEditMode) return;
-
-  // Mapping logic
-  const content: CalendarContent & { start?: string; day?: number } = {
-    id: event.id,
-    hours: Number(event.duration) / 60,
-    type: toSlotType(event.type),
-    isNeutralized: Boolean(event.is_neutralized),
-    isEvaluation: Boolean(event.is_evaluation),
-    isAutonomous: Boolean(event.is_autonomous),
-    isLocked: Boolean(event.is_locked),
-    isPostponedCopy: event.postponement?.role === 'COPY',
-    teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
-    teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
-    assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
-    teacherIds: event.teachers.map((t) => t.id),
-    weekId: event.week_id,
-    teachingId: event.teaching_id,
-    start: event.start_time,
-    day: event.day_id,
-    timetableId: event.id,
-    groupId: event.group_id,
-    subgroupId: event.subgroup_id,
-  };
-
-  calendarStore.showEditCalendarPopup({
-    slot: content,
-    groupData: {
-      id: 0,
-      contents: [],
-      promotionId: event.promotion_id,
-      type: toSlotType(event.type),
-    },
-    weekData: {
-      id: event.week_id,
-      week: 0,
-      groups: [],
-    },
-  });
-};
-
-const moveToWaitingZone = async (event: EdtEvent) => {
-  if (!props.isEditMode) return;
-
-  try {
-    // Un cours est soit posé (jour et heure), soit en attente : les deux champs partent ensemble.
-    // Passer par l'adaptateur, sinon le jour est envoyé sous un nom que l'API ignore et la base
-    // refuse un cours avec un jour mais sans heure (#191).
-    await api.patch(
-      `/timetable-entries/${event.id}`,
-      toPlacementPayload({ dayIndex: null, startTime: null }),
-    );
-    hoveredEventInfo.value = null;
-    emit('refresh');
-  } catch (e) {
-    console.error(e);
-  }
-};
-
-onMounted(async () => {
-  try {
-    const response = { data: await getSlotTypes() };
-    slotTypes.value = response.data;
-
-    slotTypes.value.forEach((type: SlotType) => {
-      typeColors.value[type.acronym] = type.color;
-    });
-    // Forcer la couleur SAE même si elle n'est pas en BDD
-    typeColors.value['SAE'] = '#A0FFA0';
-  } catch (error) {
-    console.error('Erreur lors du chargement des types de slots:', error);
-    typeColors.value = {
-      CM: '#FFFF0C',
-      TD: '#FFBBB4',
-      TP: '#B4FFFF',
-      SAE: '#A0FFA0',
-    };
-  }
-});
-
-const draggedEvent = ref<EdtEvent | null>(null);
-const hoveredSlot = ref<{ day: string; time: string } | null>(null);
-const hoveredEventInfo = ref<{
-  event: EdtEvent;
-  style: Record<string, string>;
-  startTime: string;
-  endTime: string;
-  professorNames: string;
-} | null>(null);
-
-const activeDraggedEvent = computed(() => draggedEvent.value || props.externalDraggedEvent || null);
-
-const onEventMouseEnter = (e: MouseEvent, item: EventHoverSource) => {
-  const target = e.currentTarget as HTMLElement;
-  const rect = target.getBoundingClientRect();
-
-  let top = rect.top - 8;
-  let left = rect.left + rect.width / 2;
-
-  if (top < 100) {
-    top = rect.bottom + 8;
-  }
-
-  hoveredEventInfo.value = {
-    event: item.event,
-    style: {
-      top: `${top}px`,
-      left: `${left}px`,
-      transform: top < 100 ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
-    },
-    startTime: item.startTime,
-    endTime: item.endTime,
-    professorNames: item.professorNames,
-  };
-};
-
-const onEventMouseLeave = () => {
-  hoveredEventInfo.value = null;
-};
-
-const onDragStart = (e: DragEvent, event: EdtEvent) => {
-  hoveredEventInfo.value = null;
-  if (!props.isEditMode) {
-    e.preventDefault();
-    return;
-  }
-  draggedEvent.value = event;
-  if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('application/json', JSON.stringify(event));
-  }
-};
-
-const onDragEnd = () => {
-  draggedEvent.value = null;
-  hoveredSlot.value = null;
-};
-
-const onDragLeaveColumn = (e: DragEvent) => {
-  const relatedTarget = e.relatedTarget as HTMLElement;
-  const currentTarget = e.currentTarget as HTMLElement;
-
-  if (currentTarget.contains(relatedTarget)) return;
-
-  hoveredSlot.value = null;
-};
+const {
+  typeColors,
+  hasEvents,
+  hoveredEventInfo,
+  onEventMouseEnter,
+  onEventMouseLeave,
+  hoveredSlot,
+  activeDraggedEvent,
+  onDragStart,
+  onDragEnd,
+  onDragLeave,
+  isSlotAvailable,
+  canDropOnSlot,
+  isSlotForceable,
+  zonesOf,
+  dropAt,
+  openEditPopup,
+  moveToWaitingZone,
+} = useTimetableGrid<{ day: string; time: string }>(props, emit);
 
 const onDropColumn = (e: DragEvent, day: string) => {
   if (!props.isEditMode) return;
@@ -225,53 +77,18 @@ const onDropColumn = (e: DragEvent, day: string) => {
   let time = hoveredSlot.value?.day === day ? hoveredSlot.value.time : null;
 
   if (!time) {
-    const target = e.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    const relativeY = e.clientY - rect.top;
-    const slotIndex = Math.floor(relativeY / slotHeight.value);
-    const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
-    const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    time = slotTimeAt(e.clientY - rect.top, slotHeight.value);
   }
 
-  const closed = isBlockedSlot(day, time);
-  if (closed || !canDropOnSlot(day, time)) {
-    hoveredSlot.value = null;
-    draggedEvent.value = null;
-    emit(
-      'placement-refused',
-      refusalMessage({
-        day,
-        time,
-        closed,
-        reason: reasonsMap.value[DAYS.indexOf(day)]?.[time],
-        unknown: isLoadingAvailability.value || Object.keys(availabilityMap.value).length === 0,
-      }),
-    );
-    return;
-  }
-
-  hoveredSlot.value = null;
-  draggedEvent.value = null;
-  emit('event-drop', { event, day, time });
+  dropAt(event, day, time);
 };
 
-const startMinutes = START_HOUR * 60;
-const endMinutes = END_HOUR * 60;
-const totalSlots = Math.ceil((endMinutes - startMinutes) / SLOT_MINUTES);
-const gridHeight = computed(() => totalSlots * slotHeight.value);
-
-const formatTime = (minutes: number): string => {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-};
+const gridHeight = computed(() => TOTAL_SLOTS * slotHeight.value);
 
 const timeSlots = computed(() =>
-  Array.from({ length: totalSlots }, (_, index) => {
-    const minutes = startMinutes + index * SLOT_MINUTES;
+  Array.from({ length: TOTAL_SLOTS }, (_, index) => {
+    const minutes = START_MINUTES + index * SLOT_MINUTES;
     const hour = Math.floor(minutes / 60);
     const minute = minutes % 60;
     const timeStr = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
@@ -282,37 +99,6 @@ const timeSlots = computed(() =>
     };
   }),
 );
-
-const isBlockedSlot = (day: string, time: string): boolean => {
-  const [hours, minutes] = time.split(':').map(Number);
-  const timeInMinutes = hours * 60 + minutes;
-
-  if (day === 'Samedi') {
-    return timeInMinutes >= SATURDAY_CLOSING_MINUTES;
-  } else {
-    return timeInMinutes >= 19 * 60 + 30;
-  }
-};
-
-const extractResourceCode = (teachingTitle: string): string => {
-  if (!teachingTitle) return 'N/A';
-
-  if (teachingTitle.includes('|')) {
-    return teachingTitle.split('|')[0].trim();
-  }
-
-  const match = teachingTitle.match(/^(SAÉ?\s*\d+\.\d+[A-Z]?|[RS]\d+\.\d+[A-Z]?)/i);
-  if (match) {
-    return match[1].trim();
-  }
-
-  return (
-    teachingTitle
-      .substring(0, 10)
-      .replace(/[\s|\-:]+$/, '')
-      .trim() || 'N/A'
-  );
-};
 
 const dayColumns = computed(() => {
   const jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
@@ -408,21 +194,6 @@ const gridTemplateColumns = computed(() =>
     props.compact ?? false,
   ),
 );
-
-function parseTimeToMinutes(time: string | undefined): number {
-  if (!time) return 0;
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
-}
-
-function eventsOverlap(event1: EdtEvent, event2: EdtEvent): boolean {
-  const start1 = parseTimeToMinutes(event1.debut);
-  const end1 = parseTimeToMinutes(event1.fin);
-  const start2 = parseTimeToMinutes(event2.debut);
-  const end2 = parseTimeToMinutes(event2.fin);
-
-  return start1 < end2 && start2 < end1;
-}
 
 function calculateEventColumns(
   events: EdtEvent[],
@@ -591,11 +362,11 @@ function computeEventStyle(
   const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
-  const boundedStart = Math.max(eventStart, startMinutes);
-  const boundedEnd = Math.min(eventEnd, endMinutes);
+  const boundedStart = Math.max(eventStart, START_MINUTES);
+  const boundedEnd = Math.min(eventEnd, END_MINUTES);
 
-  const startOffset = Math.max(boundedStart - startMinutes, 0);
-  const endOffset = Math.max(boundedEnd - startMinutes, SLOT_MINUTES);
+  const startOffset = Math.max(boundedStart - START_MINUTES, 0);
+  const endOffset = Math.max(boundedEnd - START_MINUTES, SLOT_MINUTES);
 
   const top =
     (startOffset / SLOT_MINUTES) * slotHeight.value + (startOffset % SLOT_MINUTES === 0 ? 1 : 0);
@@ -635,11 +406,11 @@ const ghostStyle = computed(() => {
   const duration = activeDraggedEvent.value.duration;
   const end = start + duration;
 
-  const boundedStart = Math.max(start, startMinutes);
-  const boundedEnd = Math.min(end, endMinutes);
+  const boundedStart = Math.max(start, START_MINUTES);
+  const boundedEnd = Math.min(end, END_MINUTES);
 
-  const startOffset = Math.max(boundedStart - startMinutes, 0);
-  const endOffset = Math.max(boundedEnd - startMinutes, SLOT_MINUTES);
+  const startOffset = Math.max(boundedStart - START_MINUTES, 0);
+  const endOffset = Math.max(boundedEnd - START_MINUTES, SLOT_MINUTES);
 
   const top = (startOffset / SLOT_MINUTES) * slotHeight.value;
   const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * slotHeight.value - 4;
@@ -653,96 +424,13 @@ const ghostStyle = computed(() => {
   };
 });
 
-function shadeColor(color: string, percent: number) {
-  const num = parseInt(color.replace('#', ''), 16);
-  const amt = Math.round(2.55 * percent);
-  const r = (num >> 16) + amt;
-  const g = ((num >> 8) & 0x00ff) + amt;
-  const b = (num & 0x0000ff) + amt;
-
-  return `#${(
-    0x1000000 +
-    (r < 255 ? (r < 0 ? 0 : r) : 255) * 0x10000 +
-    (g < 255 ? (g < 0 ? 0 : g) : 255) * 0x100 +
-    (b < 255 ? (b < 0 ? 0 : b) : 255)
-  )
-    .toString(16)
-    .slice(1)}`;
-}
-
-const hasEvents = computed(() => props.events.length > 0);
-
-const availabilityMap = ref<Record<number, Record<string, boolean>>>({});
-// Pourquoi un créneau est refusé, avec le même index que `availabilityMap`.
-const reasonsMap = ref<Record<number, Record<string, string>>>({});
-// Créneaux refusés seulement pour un enseignant indisponible : on peut y déposer le cours, la page
-// demande alors confirmation avant de le placer.
-const forceableMap = ref<Record<number, Record<string, true>>>({});
-const isLoadingAvailability = ref(false);
-
-watch(
-  () => activeDraggedEvent.value,
-  async (newEvent) => {
-    if (newEvent && props.isEditMode) {
-      isLoadingAvailability.value = true;
-      try {
-        const response = await api.get<PlacementOptionsResponse>(
-          `/weeks/${newEvent.week_id}/placement-options`,
-          {
-            params: {
-              timetableId: newEvent.id,
-            },
-          },
-        );
-        availabilityMap.value = response.data.availability;
-        reasonsMap.value = response.data.reasons ?? {};
-        forceableMap.value = response.data.forceable ?? {};
-      } catch (error) {
-        if (!isAxiosError(error) || error.response?.status !== 501) {
-          console.error('Erreur lors du chargement des disponibilités:', error);
-        }
-        availabilityMap.value = {};
-        reasonsMap.value = {};
-        forceableMap.value = {};
-      } finally {
-        isLoadingAvailability.value = false;
-      }
-    } else {
-      availabilityMap.value = {};
-      reasonsMap.value = {};
-      forceableMap.value = {};
-    }
-  },
-);
-
-const isSlotAvailable = (day: string, time: string): boolean => {
-  if (!activeDraggedEvent.value) return false;
-  const dayIndex = DAYS.indexOf(day);
-  return availabilityMap.value[dayIndex]?.[time] ?? false;
-};
-
-/** Le cours peut être déposé ici : créneau libre, ou à confirmer (enseignant indisponible). */
-const canDropOnSlot = (day: string, time: string): boolean => {
-  if (!activeDraggedEvent.value) return false;
-  return isSlotAvailable(day, time) || forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
-};
-
 const onDragOverColumn = (e: DragEvent, day: string) => {
   if (!props.isEditMode) return;
 
   e.preventDefault();
 
-  const target = e.currentTarget as HTMLElement;
-  const rect = target.getBoundingClientRect();
-  const relativeY = e.clientY - rect.top;
-
-  const slotIndex = Math.floor(relativeY / slotHeight.value);
-  const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
-
-  const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  const time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const time = slotTimeAt(e.clientY - rect.top, slotHeight.value);
 
   if (!canDropOnSlot(day, time)) {
     hoveredSlot.value = null;
@@ -752,18 +440,9 @@ const onDragOverColumn = (e: DragEvent, day: string) => {
   hoveredSlot.value = { day, time };
 };
 
-/** Créneau possible seulement en passant outre une règle, après confirmation. */
-const isSlotForceable = (day: string, time: string): boolean =>
-  !isSlotAvailable(day, time) && forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
-
 /** Zones du jour où chaque créneau vérifie `matches`, en position dans la colonne. */
-const getZones = (day: string, matches: (day: string, time: string) => boolean) => {
-  if (!activeDraggedEvent.value) return [];
-  return matchingRanges(DAYS.indexOf(day), (time) => matches(day, time)).map((range) => ({
-    top: ((range.start - startMinutes) / SLOT_MINUTES) * slotHeight.value,
-    height: ((range.end - range.start) / SLOT_MINUTES) * slotHeight.value,
-  }));
-};
+const getZones = (day: string, matches: (day: string, time: string) => boolean) =>
+  zonesOf(day, matches, slotHeight.value).map((zone) => ({ top: zone.offset, height: zone.size }));
 </script>
 
 <template>
@@ -795,23 +474,23 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             backgroundSize: `100% ${slotHeight}px`,
           }"
           @dragover="onDragOverColumn($event, column.day)"
-          @dragleave="onDragLeaveColumn"
+          @dragleave="onDragLeave"
           @drop="onDropColumn($event, column.day)"
         >
           <div
             v-if="column.day === 'Samedi'"
             class="timetable-blocked-zone"
             :style="{
-              top: `${((SATURDAY_CLOSING_MINUTES - startMinutes) / SLOT_MINUTES) * slotHeight}px`,
-              height: `${((endMinutes - SATURDAY_CLOSING_MINUTES) / SLOT_MINUTES) * slotHeight}px`,
+              top: `${((SATURDAY_CLOSING_MINUTES - START_MINUTES) / SLOT_MINUTES) * slotHeight}px`,
+              height: `${((END_MINUTES - SATURDAY_CLOSING_MINUTES) / SLOT_MINUTES) * slotHeight}px`,
             }"
           />
           <div
             v-else
             class="timetable-blocked-zone"
             :style="{
-              top: `${((19 * 60 + 30 - startMinutes) / SLOT_MINUTES) * slotHeight}px`,
-              height: `${((endMinutes - (19 * 60 + 30)) / SLOT_MINUTES) * slotHeight}px`,
+              top: `${((19 * 60 + 30 - START_MINUTES) / SLOT_MINUTES) * slotHeight}px`,
+              height: `${((END_MINUTES - (19 * 60 + 30)) / SLOT_MINUTES) * slotHeight}px`,
             }"
           />
 

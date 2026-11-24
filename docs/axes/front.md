@@ -30,6 +30,13 @@ deuxième domaine s'en sert.
   `SlotType` par `toSlotType` (`services/adapters.ts`). Les types partagés des grilles d'EDT
   (`GroupRow`, `EventDropPayload`, `EventHoverSource`) sont dans `types/models/edt.ts`, et le texte
   d'une erreur pour l'écran vient de `errorText` (`composables/useErrorMessage.ts`).
+- **Grilles de l'EDT** : `TimetableGrid.vue` (jours en colonnes) et `HorizontalTimetableGrid.vue`
+  (jours en lignes) ne gardent que leur géométrie. Le reste est commun : `useTimetableGrid.ts`
+  (couleurs des types, infobulle, glisser-déposer avec les cases possibles demandées à l'API, refus
+  ou dépôt, fenêtre de modification, mise en attente par clic droit), `gridTime.ts` (heures de
+  8 h à 20 h par demi-heure, fermeture du samedi, code court d'une ressource, couleurs) et
+  `editPopupData.ts` (le cours pour la fenêtre de modification, aussi pour la zone d'attente de
+  `TimetablePage`). Une correction de comportement se fait là, pas dans une grille.
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
   prévisionnel (clic, clic droit, glisser) sont décrits dans `docs/axes/calendrier-edt.md`.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
