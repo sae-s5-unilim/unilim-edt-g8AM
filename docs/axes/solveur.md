@@ -168,7 +168,12 @@ autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de 
 prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est alors une configuration
 d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
 pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
-est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
+est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement). De plus, un
+**TD en autonomie sans enseignant attribué** (`peut_etre_coupe_en_tp` dans `planning/autonomie.py`)
+peut être scindé en un **TP par sous-groupe** en une seule génération (`POIDS_SPLIT_AUTONOMIE = 60`) :
+le solveur ne le scinde que si cela permet de placer un cours bloqué (salle trop petite, créneaux
+des sous-groupes décalés) ou d'éviter de fortes pénalités horaires, tout en gardant le TD entier
+(1 seule salle) dès que possible. Un TD avec enseignant n'est jamais scindé.
 
 **Équilibre horaire entre groupes** (`optimisation/equilibre_groupes.py`) : toujours actif dans l'objectif. Lorsque des conflits de ressources ou d'indisponibilités empêchent de placer tous les cours d'une semaine, le solveur minimise l'écart de volume horaire entre les sous-groupes d'une même promotion (`POIDS_EQUILIBRE_ECART_MAX = 4` par minute d'écart max-min et `1` par minute d'écart au maximum), tout en restant inférieur à `POIDS_COURS_NON_PLACE` (10 000) pour ne jamais sacrifier un cours plaçable.
 

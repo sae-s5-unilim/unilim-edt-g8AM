@@ -77,6 +77,9 @@ POIDS_SEMAINE_PRECEDENTE = 1
 # repli ne sert que s'il ne peut pas faire le cours. Plus lourd que toutes les préférences d'un
 # cours (sinon l'autonomie servirait à éviter un jeudi après-midi), bien moins qu'un cours non placé.
 POIDS_AUTONOMIE_DE_SECOURS = 500
+# Découper un TD en autonomie en deux TP consomme plus de salles : on ne le fait que si cela
+# permet de placer un cours bloqué ou d'éviter des pénalités importantes (tardif, trous...).
+POIDS_SPLIT_AUTONOMIE = 60
 
 
 def collecter_penalites(
@@ -112,11 +115,22 @@ def ajouter_penalites_trous(modele: ModeleEdt, options: Options) -> None:
 def cours_non_places(modele: ModeleEdt) -> List[Any]:
     """Pour chaque cours à placer : 1 - (somme de ses départs), qui vaut 1 s'il n'est pas placé."""
     fixed_course_ids = modele.fixed_course_ids
-    return [
-        1 - sum(vars_list)
-        for id_cours, vars_list in enumerate(modele.course_assignments)
-        if id_cours not in fixed_course_ids and vars_list
-    ]
+    termes: List[Any] = []
+    for id_cours, vars_list in enumerate(modele.course_assignments):
+        if id_cours in fixed_course_ids or id_cours in modele.virtual_split_ids:
+            continue
+        if id_cours in modele.split_groups:
+            split_var = modele.split_vars[id_cours]
+            non_place_td = (1 - split_var) - (sum(vars_list) if vars_list else 0)
+            non_place_subs = [
+                split_var - (sum(modele.course_assignments[sid]) if modele.course_assignments[sid] else 0)
+                for sid in modele.split_groups[id_cours]
+            ]
+            termes.append(non_place_td + sum(non_place_subs))
+            continue
+        if vars_list:
+            termes.append(1 - sum(vars_list))
+    return termes
 
 def construire_objectif(
     modele: ModeleEdt,
@@ -192,6 +206,7 @@ def construire_objectif(
         + sum(p.equilibre_groupes)
         + POIDS_CM_JOUR_EXCEDENT * sum(p.cm_exces_jour)
         + POIDS_AUTONOMIE_DE_SECOURS * sum(p.autonomie)
+        + POIDS_SPLIT_AUTONOMIE * sum(p.split_autonomie)
     )
 
 

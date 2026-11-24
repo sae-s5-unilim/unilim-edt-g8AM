@@ -166,6 +166,7 @@ def lire_resultat(
         # Aucune solution : chaque cours à placer reçoit son diagnostic
         fixed_course_ids = modele.fixed_course_ids
         cours_places.update(fixed_course_ids)
+        cours_places.update(modele.virtual_split_ids)
 
         for id_cours, c in enumerate(cours):
             # Ignorer les cours déjà placés (fixés)
@@ -186,6 +187,15 @@ def lire_resultat(
 
             errors.append(erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None))
             cours_places.add(id_cours)
+
+    # Cours splittés : marquer le parent/les enfants comme traités pour ne pas émettre d'erreurs redondantes
+    for id_cours_td, sub_ids in modele.split_groups.items():
+        if id_cours_td in cours_places:
+            cours_places.update(sub_ids)
+        elif any(sid in cours_places for sid in sub_ids):
+            cours_places.add(id_cours_td)
+        else:
+            cours_places.update(sub_ids)
 
     # Cours jumelés impossibles à placer : motif connu avant même la résolution
     for id_cours, motif in modele.jumelage_motifs.items():

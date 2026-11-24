@@ -99,6 +99,7 @@ def write_timetable(
             )
 
         written = 0
+        seen_slot_ids: set[int] = set()
         for event in events:
             slot = slots.get(event.get("slotId"))
             if slot is None:
@@ -108,6 +109,7 @@ def write_timetable(
                 # Filet de sécurité : ne jamais écrire en dehors de la promotion demandée.
                 continue
             if event.get("isFixed") or slot["is_locked"]:
+                seen_slot_ids.add(slot["id"])
                 written += 1
                 continue
 
@@ -116,43 +118,90 @@ def write_timetable(
             if weekday is None or not start_time:
                 continue
 
-            cur.execute(
-                """
-                INSERT INTO timetable_entries (
-                    week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
-                    subgroup_id, weekday, start_time, duration_minutes,
-                    is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
-                ) VALUES (
-                    %s, %s, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
-                    now(), now()
+            course_type = event.get("type") or slot["course_type"]
+            if event.get("subgroupId") is not None:
+                group_id = None
+                subgroup_id = event["subgroupId"]
+            elif event.get("groupId") is not None:
+                group_id = event["groupId"]
+                subgroup_id = None
+            else:
+                group_id = slot["group_id"]
+                subgroup_id = slot["subgroup_id"]
+
+            is_autonomous = slot["is_autonomous"] or bool(event.get("isAutonomous"))
+
+            if slot["id"] not in seen_slot_ids:
+                seen_slot_ids.add(slot["id"])
+                cur.execute(
+                    """
+                    INSERT INTO timetable_entries (
+                        week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
+                        subgroup_id, weekday, start_time, duration_minutes,
+                        is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
+                    ) VALUES (
+                        %s, %s, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
+                        now(), now()
+                    )
+                    ON CONFLICT (slot_id) DO UPDATE SET
+                        course_type = EXCLUDED.course_type,
+                        group_id = EXCLUDED.group_id,
+                        subgroup_id = EXCLUDED.subgroup_id,
+                        weekday = EXCLUDED.weekday,
+                        start_time = EXCLUDED.start_time,
+                        duration_minutes = EXCLUDED.duration_minutes,
+                        is_autonomous = EXCLUDED.is_autonomous,
+                        unplaced_reason = NULL,
+                        updated_at = now()
+                    RETURNING id
+                    """,
+                    (
+                        week_id,
+                        slot["id"],
+                        slot["teaching_id"],
+                        course_type,
+                        promotion_id,
+                        group_id,
+                        subgroup_id,
+                        weekday,
+                        start_time,
+                        slot["duration_minutes"],
+                        slot["is_neutralized"],
+                        slot["is_evaluation"],
+                        is_autonomous,
+                        slot["is_replaced"],
+                    ),
                 )
-                ON CONFLICT (slot_id) DO UPDATE SET
-                    weekday = EXCLUDED.weekday,
-                    start_time = EXCLUDED.start_time,
-                    duration_minutes = EXCLUDED.duration_minutes,
-                    is_autonomous = EXCLUDED.is_autonomous,
-                    unplaced_reason = NULL,
-                    updated_at = now()
-                RETURNING id
-                """,
-                (
-                    week_id,
-                    slot["id"],
-                    slot["teaching_id"],
-                    slot["course_type"],
-                    promotion_id,
-                    slot["group_id"],
-                    slot["subgroup_id"],
-                    weekday,
-                    start_time,
-                    slot["duration_minutes"],
-                    slot["is_neutralized"],
-                    slot["is_evaluation"],
-                    # Coché sur le créneau, ou décidé par la génération (cours sans enseignant)
-                    slot["is_autonomous"] or bool(event.get("isAutonomous")),
-                    slot["is_replaced"],
-                ),
-            )
+            else:
+                # Partie supplémentaire d'un TD en autonomie scindé en plusieurs TP
+                cur.execute(
+                    """
+                    INSERT INTO timetable_entries (
+                        week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
+                        subgroup_id, weekday, start_time, duration_minutes,
+                        is_neutralized, is_evaluation, is_autonomous, is_replaced, created_at, updated_at
+                    ) VALUES (
+                        %s, NULL, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s, %s, %s,
+                        now(), now()
+                    )
+                    RETURNING id
+                    """,
+                    (
+                        week_id,
+                        slot["teaching_id"],
+                        course_type,
+                        promotion_id,
+                        group_id,
+                        subgroup_id,
+                        weekday,
+                        start_time,
+                        slot["duration_minutes"],
+                        slot["is_neutralized"],
+                        slot["is_evaluation"],
+                        is_autonomous,
+                        slot["is_replaced"],
+                    ),
+                )
             entry_id = cur.fetchone()["id"]
 
             cur.execute("DELETE FROM timetable_entry_rooms WHERE timetable_entry_id = %s", (entry_id,))
