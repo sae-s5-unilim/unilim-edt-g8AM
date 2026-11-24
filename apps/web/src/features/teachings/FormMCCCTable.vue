@@ -1,113 +1,77 @@
 <script setup lang="ts">
 import { MCCCFormInput } from '@/types/models/teachings';
 
-defineProps<{ mcccFormInput: MCCCFormInput }>();
+const props = defineProps<{ mcccFormInput: MCCCFormInput }>();
 
 const emit = defineEmits(['updateMCCCFormInput']);
 
-const updateMCCCFormInput = (newMCCCFormInput: MCCCFormInput) => {
-  emit('updateMCCCFormInput', newMCCCFormInput);
+type MCCCField = keyof MCCCFormInput;
+
+// Une ligne par type de cours : la case « Initial » puis la case « Continue ».
+const rows: { type: string; headerClass: string; initial: MCCCField; continuing: MCCCField }[] = [
+  {
+    type: 'CM',
+    headerClass: 'bg-yellow-200 rounded-tl-lg',
+    initial: 'initial_cm',
+    continuing: 'continuing_cm',
+  },
+  { type: 'TD', headerClass: 'bg-red-400', initial: 'initial_td', continuing: 'continuing_td' },
+  {
+    type: 'TP',
+    headerClass: 'bg-blue-400 rounded-bl-lg',
+    initial: 'initial_tp',
+    continuing: 'continuing_tp',
+  },
+];
+
+const updateField = (field: MCCCField, event: Event) => {
+  emit('updateMCCCFormInput', {
+    ...props.mcccFormInput,
+    [field]: Number((event.target as HTMLInputElement).value),
+  });
 };
 </script>
 
 <template>
   <table class="border-separate border-spacing-0 text-center w-full">
-    <tbody>
+    <thead>
       <tr>
         <td />
-        <td class="border-y border-l border-gray-300 rounded-tl-lg">Initial</td>
-        <td class="border border-gray-300 rounded-tr-lg">Continue</td>
+        <th scope="col" class="font-normal border-y border-l border-gray-300 rounded-tl-lg">
+          Initial
+        </th>
+        <th scope="col" class="font-normal border border-gray-300 rounded-tr-lg">Continue</th>
       </tr>
-      <tr>
-        <td class="bg-yellow-200 rounded-tl-lg w-1/3">CM</td>
+    </thead>
+    <tbody>
+      <tr v-for="(row, index) in rows" :key="row.type">
+        <th scope="row" :class="['font-normal w-1/3', row.headerClass]">{{ row.type }}</th>
         <td class="p-0 border-b border-l border-gray-300 w-1/3">
           <input
-            :value="mcccFormInput.initial_cm"
-            name="initial_cm"
+            :value="mcccFormInput[row.initial]"
+            :name="row.initial"
+            :aria-label="`${row.type}, formation initiale`"
             type="number"
             class="p-2 bg-gray-200 text-center border-none w-full"
-            @input="
-              updateMCCCFormInput({
-                ...mcccFormInput,
-                initial_cm: Number(($event.target as HTMLInputElement).value),
-              })
-            "
+            @input="updateField(row.initial, $event)"
           />
         </td>
-        <td class="p-0 border-b border-x border-gray-300 w-1/3">
+        <td
+          :class="[
+            'p-0 border-b border-x border-gray-300 w-1/3',
+            { 'rounded-br-lg': index === rows.length - 1 },
+          ]"
+        >
           <input
-            :value="mcccFormInput.continuing_cm"
-            name="continuing_cm"
+            :value="mcccFormInput[row.continuing]"
+            :name="row.continuing"
+            :aria-label="`${row.type}, formation continue`"
             type="number"
-            class="p-2 bg-gray-200 text-center border-none w-full"
-            @input="
-              updateMCCCFormInput({
-                ...mcccFormInput,
-                continuing_cm: Number(($event.target as HTMLInputElement).value),
-              })
-            "
-          />
-        </td>
-      </tr>
-      <tr class="w-1/3">
-        <td class="bg-red-400 w-1/3">TD</td>
-        <td class="p-0 border-b border-l border-gray-300 w-1/3">
-          <input
-            :value="mcccFormInput.initial_td"
-            name="initial_td"
-            type="number"
-            class="p-2 bg-gray-200 text-center border-none w-full"
-            @input="
-              updateMCCCFormInput({
-                ...mcccFormInput,
-                initial_td: Number(($event.target as HTMLInputElement).value),
-              })
-            "
-          />
-        </td>
-        <td class="p-0 border-b border-x border-gray-300 w-1/3">
-          <input
-            :value="mcccFormInput.continuing_td"
-            name="continuing_td"
-            type="number"
-            class="p-2 bg-gray-200 text-center border-none w-full"
-            @input="
-              updateMCCCFormInput({
-                ...mcccFormInput,
-                continuing_td: Number(($event.target as HTMLInputElement).value),
-              })
-            "
-          />
-        </td>
-      </tr>
-      <tr class="w-1/3">
-        <td class="bg-blue-400 rounded-bl-lg w-1/3">TP</td>
-        <td class="p-0 border-b border-l border-gray-300 w-1/3">
-          <input
-            :value="mcccFormInput.initial_tp"
-            name="initial_tp"
-            type="number"
-            class="p-2 bg-gray-200 text-center border-none w-full"
-            @input="
-              updateMCCCFormInput({
-                ...mcccFormInput,
-                initial_tp: Number(($event.target as HTMLInputElement).value),
-              })
-            "
-          />
-        </td>
-        <td class="p-0 border-b border-x border-gray-300 rounded-br-lg w-1/3">
-          <input
-            :value="mcccFormInput.continuing_tp"
-            name="continuing_tp"
-            type="number"
-            class="p-2 bg-gray-200 text-center border-none rounded-br-lg w-full"
-            @input="
-              updateMCCCFormInput({
-                ...mcccFormInput,
-                continuing_tp: Number(($event.target as HTMLInputElement).value),
-              })
-            "
+            :class="[
+              'p-2 bg-gray-200 text-center border-none w-full',
+              { 'rounded-br-lg': index === rows.length - 1 },
+            ]"
+            @input="updateField(row.continuing, $event)"
           />
         </td>
       </tr>

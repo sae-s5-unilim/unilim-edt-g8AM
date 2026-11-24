@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-23 (`main` à 7fb6638). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -32,6 +32,14 @@ deuxième domaine s'en sert.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
+- **Accessibilité des formulaires** (règles SonarQube `Web:InputWithoutLabelCheck`, `Web:S6853`,
+  `Web:S5256`) : chaque champ a un `<label for>` relié à son `id`, ou un `aria-label` quand il n'y a
+  pas de libellé visible ; dans un composant qui peut s'afficher deux fois, l'`id` vient de `useId()`.
+  Un `<label>` ne sert qu'à nommer un champ : le titre d'un groupe de cases devient un `<span>` relié
+  par `aria-labelledby` (`role="group"` ou `role="radiogroup"`). Un tableau a des `<th scope>`. Un
+  élément cliquable est un `<button>` ou un `<label>` ; un fond de fenêtre qui ferme au clic ferme
+  aussi par Échap. Les sélecteurs de recherche (`TeachingSearchSelect`, `TeacherSearchSelect`)
+  prennent `input-id` pour qu'un libellé les désigne.
 
 ## Page Service
 
@@ -113,7 +121,8 @@ Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant
 
 - **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 96 px à gauche (88 px dans la maquette : « Configurations » n'y tenait pas) (liens clavier, `aria-current` sur
   la section ouverte, « Déconnexion » en bas). `MainLayout` lui passe la même liste filtrée par rôle qu'avant.
-- **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`.
+- **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`, dont chaque entrée
+  (`MenuItem.vue`) est un bouton qui émet `select`.
 - **En-tête des sections** (`AdminLayout`) : titre de la section (`h1.page-title`, libellé du menu), sélecteur
   d'année et actions (« + », import CSV) à droite, puis les sous-pages en onglets soulignés
   (`ui/navigation/SectionTabs.vue`, liens avec `aria-current`, défilement horizontal sur petit écran). Les pages

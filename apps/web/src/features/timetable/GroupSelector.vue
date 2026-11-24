@@ -191,6 +191,7 @@ function handleSelectGroup(group: string) {
         <input
           v-model="search"
           type="text"
+          aria-label="Rechercher un groupe"
           placeholder="Rechercher un groupe..."
           class="w-full rounded-lg border border-gray-300 bg-white pl-9 pr-8 py-2 text-xs sm:text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
         />

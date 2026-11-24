@@ -127,8 +127,10 @@ const handleSubmit = async () => {
         </button>
       </div>
 
-      <div class="flex items-center gap-4">
-        <label class="text-base font-medium">Dupliquer une année précédente</label>
+      <div role="radiogroup" aria-labelledby="year-duplicate" class="flex items-center gap-4">
+        <span id="year-duplicate" class="text-base font-medium"
+          >Dupliquer une année précédente</span
+        >
         <label class="flex items-center gap-1.5 cursor-pointer">
           <input
             v-model="duplicateFromPrevious"
@@ -153,8 +155,9 @@ const handleSubmit = async () => {
 
       <!-- Duplication : choix de l'année source -->
       <div v-if="duplicateFromPrevious" class="flex flex-col gap-1.5">
-        <label class="font-medium text-slate-800">Année à dupliquer</label>
+        <label for="year-previous" class="font-medium text-slate-800">Année à dupliquer</label>
         <select
+          id="year-previous"
           v-model="previousYear"
           name="previous_year_id"
           class="border border-slate-300 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -170,8 +173,9 @@ const handleSubmit = async () => {
 
       <!-- Nouvelle année : périodicité -->
       <div v-if="!duplicateFromPrevious" class="flex flex-col gap-1.5">
-        <label class="font-medium text-slate-800">Périodicité</label>
+        <label for="year-periodicity" class="font-medium text-slate-800">Périodicité</label>
         <select
+          id="year-periodicity"
           v-model="periodicity"
           name="periodicity"
           class="border border-slate-300 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -184,8 +188,9 @@ const handleSubmit = async () => {
 
       <!-- Nom de l'année -->
       <div class="flex flex-col gap-1.5">
-        <label class="font-medium text-slate-800">Nom de la nouvelle année</label>
+        <label for="year-name" class="font-medium text-slate-800">Nom de la nouvelle année</label>
         <input
+          id="year-name"
           v-model="yearName"
           type="text"
           name="name"
@@ -198,8 +203,11 @@ const handleSubmit = async () => {
 
       <!-- Zone scolaire -->
       <div class="flex flex-col gap-1.5">
-        <label class="font-medium text-slate-800">Zone scolaire (calendrier des vacances)</label>
+        <label for="year-zone" class="font-medium text-slate-800"
+          >Zone scolaire (calendrier des vacances)</label
+        >
         <select
+          id="year-zone"
           v-model="schoolZone"
           name="schoolZone"
           class="border border-slate-300 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
@@ -213,8 +221,9 @@ const handleSubmit = async () => {
 
       <!-- Date de rentrée -->
       <div class="flex flex-col gap-1.5">
-        <label class="font-medium text-slate-800">Date de rentrée</label>
+        <label for="year-start-date" class="font-medium text-slate-800">Date de rentrée</label>
         <input
+          id="year-start-date"
           v-model="startDate"
           type="date"
           name="startDate"

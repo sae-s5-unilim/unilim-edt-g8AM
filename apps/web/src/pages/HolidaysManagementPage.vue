@@ -911,8 +911,11 @@ onMounted(() => {
 
           <div class="grid grid-cols-2 gap-3">
             <div class="flex flex-col gap-1.5">
-              <label class="text-xs font-medium text-slate-700">Type d'élément</label>
+              <label for="holiday-kind" class="text-xs font-medium text-slate-700"
+                >Type d'élément</label
+              >
               <select
+                id="holiday-kind"
                 v-model="holidayForm.isVacation"
                 class="rounded-ctl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               >
@@ -922,8 +925,9 @@ onMounted(() => {
             </div>
 
             <div class="flex flex-col gap-1.5">
-              <label class="text-xs font-medium text-slate-700">Statut</label>
+              <label for="holiday-status" class="text-xs font-medium text-slate-700">Statut</label>
               <select
+                id="holiday-status"
                 v-model="holidayForm.isActive"
                 class="rounded-ctl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               >
@@ -935,8 +939,11 @@ onMounted(() => {
 
           <div class="grid grid-cols-2 gap-3">
             <div class="flex flex-col gap-1.5">
-              <label class="text-xs font-medium text-slate-700">Date de début</label>
+              <label for="holiday-start" class="text-xs font-medium text-slate-700"
+                >Date de début</label
+              >
               <input
+                id="holiday-start"
                 v-model="holidayForm.startDate"
                 type="date"
                 required
@@ -945,8 +952,11 @@ onMounted(() => {
             </div>
 
             <div class="flex flex-col gap-1.5">
-              <label class="text-xs font-medium text-slate-700">Date de fin</label>
+              <label for="holiday-end" class="text-xs font-medium text-slate-700"
+                >Date de fin</label
+              >
               <input
+                id="holiday-end"
                 v-model="holidayForm.endDate"
                 type="date"
                 required
