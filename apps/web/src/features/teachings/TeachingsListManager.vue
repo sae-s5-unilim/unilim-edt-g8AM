@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText } from '@/composables/useErrorMessage';
 import ListManager from '@/ui/list/ListManager.vue';
 import { Teaching } from '@/types/models/teachings';
 import { computed, onMounted } from 'vue';
@@ -55,7 +56,7 @@ const fetchTeachings = () => {
   teachingService
     .getTeachings(props.yearId, periods.value)
     .then((response) => (teachings.value = sortTeachings(response)))
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 };
 
 const fetchPeriodsAndTeachings = () => {
@@ -63,7 +64,7 @@ const fetchPeriodsAndTeachings = () => {
     .getPeriods(props.yearId)
     .then((response) => (periods.value = response))
     .then(fetchTeachings)
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 };
 
 onMounted(() => {

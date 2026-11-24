@@ -80,6 +80,12 @@ const handleSubgroupChanged = () => {
 const handleGroupAdded = () => {
   subgroupEditedTrigger.value += 1;
 };
+
+const handleGroupEdited = (group?: { id: number; archived?: boolean }) => {
+  if (group?.archived && selectedGroupId.value === group.id) {
+    selectedGroupId.value = undefined;
+  }
+};
 </script>
 
 <template>
@@ -188,6 +194,7 @@ const handleGroupAdded = () => {
           :subgroup-edited-trigger="subgroupEditedTrigger"
           @select="handleGroupSelect"
           @successfully-added="handleGroupAdded"
+          @successfully-edited="handleGroupEdited"
         />
         <SubgroupListManager
           :year-id="yearId"

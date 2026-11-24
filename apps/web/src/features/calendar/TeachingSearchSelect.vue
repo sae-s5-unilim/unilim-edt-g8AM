@@ -13,6 +13,8 @@ const props = defineProps<{
   /** Identifiant de la ressource choisie, « '' » tant qu'aucune ne l'est. */
   modelValue: number | '';
   loading?: boolean;
+  /** Identifiant du champ de recherche, pour qu'un libellé `for` le désigne. */
+  inputId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -99,6 +101,7 @@ watch(
 <template>
   <div>
     <input
+      :id="inputId"
       type="text"
       role="combobox"
       autocomplete="off"

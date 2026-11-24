@@ -1,6 +1,6 @@
 # Axe Qualité, CI et déploiement
 
-> Dernière vérification : 2026-10-19 (`main` à 07a74d9). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
 
 ## Avant de dire « terminé »
 
@@ -58,6 +58,30 @@ se fait dans une PR dédiée. `pnpm audit` est dans la CI : une vulnérabilité 
 - L'état réel des serveurs (ce qui est déployé, où, quelle branche) **n'est pas décrit ici** : le
   demander à la personne responsable du déploiement. Ne jamais déployer, ni réinitialiser un mot de
   passe ou des données sur un serveur sans accord explicite.
+
+### Images Docker : ni secret ni root
+
+- **Un `.dockerignore` par contexte de build.** Celui de la racine ne vaut que pour les images
+  construites depuis la racine (API, front). Le solveur se construit depuis `./solver` : son
+  `solver/.dockerignore` exclut à lui seul `.env*`, les environnements virtuels (`.venv/`), les
+  tests et les rapports de couverture, puisque son Dockerfile copie tout le dossier.
+- **Les services durables ne tournent pas en root.** Les images finales de l'API, du solveur et du
+  front ont chacune une instruction `USER`. Exception : `migrate` part de l'étape `build` de l'API
+  et s'exécute en root, le temps d'appliquer les migrations.
+- **Front (`apps/web/Dockerfile`) : Caddy tourne sous `caddy`** (uid et gid 1000). Le binaire de
+  l'image officielle porte la capacité `cap_net_bind_service` : Caddy ouvre 80 et 443 (TCP, et UDP
+  pour HTTP/3) sans autre privilège, les ports de compose et des Caddyfile ne changent pas.
+  `skip_install_trust` (Caddyfile et Caddyfile.prod) évite l'erreur d'installation de la CA interne
+  dans le magasin système, impossible sans root. Vérifier : `docker compose exec web id`.
+- **Volumes `caddy-data` et `caddy-config`** (certificat interne, configuration enregistrée) : ils
+  doivent appartenir à `caddy`. Un volume neuf hérite des droits de l'image, rien à faire. Un
+  volume créé avant le passage sans root appartient à root, et `web` s'arrête sur
+  `permission denied`. Le réapproprier une fois, ce qui garde le certificat interne :
+  `docker compose run --rm --no-deps --user root web chown -R caddy:caddy /data /config` (en
+  production, ajouter `-f docker-compose.prod.yml`, voir `deploy/README.md`).
+- `gateway-dev` (passerelle de `pnpm dev:h3`) reste l'image Caddy officielle, en root : elle a ses
+  propres volumes (`caddy-dev-data`, `caddy-dev-config`) pour ne pas écrire dans ceux de `web` des
+  fichiers que celui-ci ne pourrait plus lire.
 
 ## Suivi
 

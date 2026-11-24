@@ -1,14 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   createGroupSchema,
   createPromotionSchema,
   createSubgroupSchema,
+  includeArchivedQuerySchema,
   updateGroupSchema,
   updatePromotionSchema,
   updateSubgroupSchema,
   type CreateGroup,
   type CreatePromotion,
   type Group,
+  type IncludeArchivedQuery,
   type Promotion,
   type Subgroup,
   type UpdateGroup,
@@ -27,8 +29,11 @@ export class GroupsController {
 
   /** Promotions d'une année, avec leurs groupes et sous-groupes. */
   @Get('years/:yearId/promotions')
-  listPromotions(@Param('yearId', IdPipe) yearId: number): Promise<Promotion[]> {
-    return this.groups.listPromotions(yearId);
+  listPromotions(
+    @Param('yearId', IdPipe) yearId: number,
+    @Query(new ZodValidationPipe(includeArchivedQuerySchema)) query: IncludeArchivedQuery,
+  ): Promise<Promotion[]> {
+    return this.groups.listPromotions(yearId, query.includeArchived);
   }
 
   @Post('years/:yearId/promotions')
@@ -41,8 +46,11 @@ export class GroupsController {
   }
 
   @Get('promotions/:id')
-  getPromotion(@Param('id', IdPipe) id: number): Promise<Promotion> {
-    return this.groups.getPromotion(id);
+  getPromotion(
+    @Param('id', IdPipe) id: number,
+    @Query(new ZodValidationPipe(includeArchivedQuerySchema)) query: IncludeArchivedQuery,
+  ): Promise<Promotion> {
+    return this.groups.getPromotion(id, query.includeArchived);
   }
 
   @Patch('promotions/:id')
@@ -71,8 +79,11 @@ export class GroupsController {
   }
 
   @Get('groups/:id')
-  getGroup(@Param('id', IdPipe) id: number): Promise<Group> {
-    return this.groups.getGroup(id);
+  getGroup(
+    @Param('id', IdPipe) id: number,
+    @Query(new ZodValidationPipe(includeArchivedQuerySchema)) query: IncludeArchivedQuery,
+  ): Promise<Group> {
+    return this.groups.getGroup(id, query.includeArchived);
   }
 
   @Get('subgroups/:id')

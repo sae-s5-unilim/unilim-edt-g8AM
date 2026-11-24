@@ -7,9 +7,11 @@ export type SemesterSummary = {
 
 export type Subgroup = Item & {
   students_count?: number;
+  archived?: boolean;
 };
 
 export type Group = Item & {
+  archived?: boolean;
   subgroups?: Subgroup[];
   semesters?: SemesterSummary[];
 };

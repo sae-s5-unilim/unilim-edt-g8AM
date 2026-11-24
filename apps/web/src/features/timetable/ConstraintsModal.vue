@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, useId, watch } from 'vue';
 import { api } from '@/api/client';
 import { DEFAULT_CM_MAX_HOURS_PER_DAY, type GenerationParameters } from '@unilim-edt/shared';
 import {
@@ -43,6 +43,7 @@ const emit = defineEmits<{
   ];
 }>();
 
+const listId = useId();
 const constraints = ref<Constraint[]>([]);
 // Heures de CM maximum par jour : n'est demandé que si « Répartir les CM » est cochée
 const cmMaxHours = ref<number>(DEFAULT_CM_MAX_HOURS_PER_DAY);
@@ -232,32 +233,33 @@ const deselectAll = () => {
             :key="constraint.id"
             class="constraint-item"
             :class="{ 'constraint-item--disabled': disabledReason(constraint.id) }"
-            @click="toggleConstraint(constraint.id)"
           >
             <input
+              :id="`${listId}-${constraint.id}`"
               type="checkbox"
               name="constraints"
               :value="constraint.id"
               :checked="selectedConstraints.has(constraint.id)"
               :disabled="Boolean(disabledReason(constraint.id))"
               class="constraint-checkbox"
-              @click.stop="toggleConstraint(constraint.id)"
+              @change="toggleConstraint(constraint.id)"
             />
             <div class="constraint-content">
-              <div class="constraint-name">
-                {{ constraint.name }}
-              </div>
-              <div class="constraint-description">
-                {{ constraint.description }}
-              </div>
-              <div v-if="disabledReason(constraint.id)" class="constraint-disabled-reason">
-                {{ disabledReason(constraint.id) }}
-              </div>
+              <label :for="`${listId}-${constraint.id}`" class="block cursor-[inherit]">
+                <span class="constraint-name block">
+                  {{ constraint.name }}
+                </span>
+                <span class="constraint-description block">
+                  {{ constraint.description }}
+                </span>
+                <span v-if="disabledReason(constraint.id)" class="constraint-disabled-reason block">
+                  {{ disabledReason(constraint.id) }}
+                </span>
+              </label>
               <!-- Heures de CM maximum par jour, réglées à chaque génération -->
               <label
                 v-if="constraint.id === CM_DAILY_LIMIT"
                 class="constraint-description flex items-center gap-2"
-                @click.stop
               >
                 <span>Heures de CM maximum par jour</span>
                 <input

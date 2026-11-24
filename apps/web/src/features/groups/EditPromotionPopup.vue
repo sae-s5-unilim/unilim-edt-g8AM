@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText } from '@/composables/useErrorMessage';
 /**
  * Script setup for the add promotion popup.
  *
@@ -38,7 +39,7 @@ const fetchPromotion = () =>
   promotionService
     .getPromotion(props.promotionId)
     .then((returnedPromotion) => (promotion.value = returnedPromotion))
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 
 onMounted(fetchPromotion);
 

@@ -1,4 +1,24 @@
+# Contexte de build du solveur : ./solver. Le .dockerignore de la racine ne s'applique pas ici,
+# d'où ces exclusions, puisque le Dockerfile copie tout le dossier (COPY . .).
+
+# Fichiers d'environnement : jamais dans l'image, la configuration passe par compose.
+.env
+.env.*
+!.env.example
+
+# Environnements virtuels : l'image installe ses propres dépendances.
+.venv/
+venv/
+
+# Tests et rapports de couverture.
 tests/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+coverage.json
+htmlcov/
+
+# Caches Python.
 __pycache__/
 *.pyc
-.pytest_cache/
