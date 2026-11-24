@@ -44,6 +44,16 @@ export interface User {
   lastName: string;
   acronym: string;
   role: Role;
+  /**
+   * Souhaite rester dans la même salle entre deux cours : la préférence « Même salle pour un
+   * enseignant » de la génération ne vise que les utilisateurs qui l'ont cochée.
+   */
+  wantsSameRoom: boolean;
+  /**
+   * Vrai s'il a une fiche enseignant (au moins une année). Il n'y a pas de rôle « enseignant » :
+   * un administrateur qui enseigne est à la fois `ADMIN` et enseignant.
+   */
+  isTeacher: boolean;
   /** Vrai si le mot de passe définitif est posé ; faux tant qu'il ne reste que le provisoire. */
   hasPassword: boolean;
 }
@@ -55,6 +65,11 @@ export const createUserSchema = z.object({
   lastName: requiredText(),
   acronym: z.string().trim().min(1).max(3).toUpperCase(),
   role: roleSchema,
+  /**
+   * Absent : la base garde sa valeur (décoché à la création). Pas de `.default()` ici : le schéma
+   * de modification en est dérivé, et un défaut remettrait la case à zéro à chaque modification.
+   */
+  wantsSameRoom: z.boolean().optional(),
 });
 export type CreateUser = z.infer<typeof createUserSchema>;
 export const updateUserSchema = createUserSchema.partial();

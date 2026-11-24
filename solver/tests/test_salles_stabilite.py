@@ -10,6 +10,8 @@ Tests de la stabilité et continuité des salles pour un enseignant (salles/stab
 
 from __future__ import annotations
 
+import contextlib
+import io
 from typing import Any, Dict, List
 
 from generation import do_generation
@@ -20,10 +22,19 @@ from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
-from salles.stabilite_enseignant import analyser_changements_salles_enseignants
+from orchestration.indisponibilites import Indisponibilites
+from orchestration.modele import ModeleEdt
+from orchestration.options import Options
+from orchestration.variables import creer_variables
+from salles.stabilite_enseignant import (
+    ajouter_penalites_stabilite_enseignant,
+    analyser_changements_salles_enseignants,
+)
 
-ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean")
-ENS_MARTIN = Enseignant(2, "MAR", "Martin", "Claire")
+# Les deux enseignants souhaitent rester dans la même salle : seuls ceux-là sont concernés
+ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean", veut_meme_salle=True)
+ENS_MARTIN = Enseignant(2, "MAR", "Martin", "Claire", veut_meme_salle=True)
+ENS_INDIFFERENT = Enseignant(3, "IND", "Indifférent", "Paul")
 
 SALLE_TD_A = Salle(1, "101", 30, 0, 30)
 SALLE_TD_B = Salle(2, "102", 30, 0, 30)
@@ -273,3 +284,41 @@ def test_best_effort_multiples_enseignants_partiellement_satisfait() -> None:
     # Martin commence en SALLE_TD_B puis change vers SALLE_INFO pour le besoin machine
     assert evts[3]["roomIds"] == [SALLE_TD_B.id]
     assert evts[4]["roomIds"] == [SALLE_INFO.id]
+
+
+def _penalites_de_stabilite(enseignant: Enseignant) -> int:
+    """Nombre de pénalités de changement de salle créées pour un cours de 2 h de cet enseignant."""
+    options = Options.depuis_demande(None)
+    modele = ModeleEdt([cours_td(1, effectif=20, enseignant=enseignant, duree=2.0, nom_groupe="G1")])
+    with contextlib.redirect_stdout(io.StringIO()):
+        creer_variables(modele, [SALLE_TD_A, SALLE_TD_B], Indisponibilites([], [], options), options)
+        ajouter_penalites_stabilite_enseignant(modele, options)
+    return len(modele.penalites.changement_salle_enseignant)
+
+
+def test_un_enseignant_qui_ne_le_souhaite_pas_n_est_pas_concerne() -> None:
+    assert _penalites_de_stabilite(ENS_DUPOND) > 0
+    assert _penalites_de_stabilite(ENS_INDIFFERENT) == 0
+
+
+def test_le_rapport_ne_parle_que_des_enseignants_concernes() -> None:
+    def evenement(slot_id: int, debut: str, fin: str, salle_id: int, teacher_id: int) -> Dict[str, Any]:
+        return {
+            "slotId": slot_id,
+            "dayIndex": 0,
+            "startTime": debut,
+            "endTime": fin,
+            "roomIds": [salle_id],
+            "teacherIds": [teacher_id],
+        }
+
+    cours_a = cours_td(1, effectif=20, enseignant=ENS_INDIFFERENT, duree=1.0, nom_groupe="G1")
+    cours_b = cours_td(2, effectif=20, enseignant=ENS_INDIFFERENT, duree=1.0, nom_groupe="G2")
+    evenements = [
+        evenement(1, "08:00", "09:00", SALLE_TD_A.id, ENS_INDIFFERENT.id),
+        evenement(2, "09:00", "10:00", SALLE_TD_B.id, ENS_INDIFFERENT.id),
+    ]
+
+    messages = analyser_changements_salles_enseignants(evenements, [cours_a, cours_b], [SALLE_TD_A, SALLE_TD_B])
+
+    assert not any("Indifférent" in message for message in messages)

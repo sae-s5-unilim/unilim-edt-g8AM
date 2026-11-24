@@ -2,6 +2,9 @@
 Stabilité et continuité des salles pour un enseignant :
 Favorise le maintien d'un enseignant dans la même salle pour ses cours consécutifs (cours d'affilée).
 
+Seuls les enseignants qui ont coché « Souhaite rester dans la même salle entre deux cours »
+(`Enseignant.veut_meme_salle`) sont concernés : la préférence ne vise personne d'autre.
+
 Règles métier :
 1. Préférence flexible : si le solveur ne peut pas maintenir l'enseignant dans la même salle
    (conflit de salle, effectif nécessitant une autre capacité, ordinateurs requis, ou amphi
@@ -18,11 +21,12 @@ Règles métier :
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, DefaultDict, Dict, List, Optional, Set, Tuple
+from typing import Any, DefaultDict, Dict, Iterable, List, Optional, Set, Tuple
 
 from ortools.sat.python import cp_model
 
 from models.cours import Cours
+from models.enseignant import Enseignant
 from models.salle import Salle
 from orchestration.grille import CRANEAUX_COUNT, HORAIRE_TO_INDEX, duree_en_creneaux, jours
 from orchestration.modele import ModeleEdt
@@ -39,12 +43,22 @@ def est_stabilite_active(options: Options) -> bool:
     return bool(getattr(options, "pref_teacher_same_room", False))
 
 
+def enseignants_concernes(enseignants: Iterable[Enseignant]) -> Set[int]:
+    """Identifiants des enseignants qui souhaitent rester dans la même salle entre deux cours."""
+    return {e.id for e in enseignants if e.veut_meme_salle}
+
+
 def ajouter_penalites_stabilite_enseignant(modele: ModeleEdt, options: Options) -> None:
     """
     Construit les variables de pénalité de changement de salle pour chaque enseignant
     sur des créneaux contigus d'une même journée.
     """
     if not est_stabilite_active(options):
+        return
+
+    # Seuls les enseignants qui souhaitent rester dans la même salle sont concernés
+    concernes = enseignants_concernes(modele.all_teachers.values())
+    if not concernes:
         return
 
     # Indexation de la présence : (ens_id, id_jour, slot, salle_numero) -> liste des variables de départ associées
@@ -86,7 +100,7 @@ def ajouter_penalites_stabilite_enseignant(modele: ModeleEdt, options: Options) 
 
     # Création des pénalités de changement de salle entre slot s et slot s + 1
     for (ens_id, id_jour, s), rooms_s in ens_day_slots.items():
-        if s + 1 >= CRANEAUX_COUNT:
+        if ens_id not in concernes or s + 1 >= CRANEAUX_COUNT:
             continue
         rooms_s1 = ens_day_slots.get((ens_id, id_jour, s + 1))
         if not rooms_s1:
@@ -154,9 +168,10 @@ def analyser_changements_salles_enseignants(
 
     nb_conserves = 0
     nb_changes = 0
+    concernes = enseignants_concernes(e for c in cours for e in c.enseignants)
 
     for (teacher_id, day_idx), evts in events_by_teacher_day.items():
-        if len(evts) < 2:
+        if teacher_id not in concernes or len(evts) < 2:
             continue
         # Trier par heure de début
         evts_tries = sorted(evts, key=lambda e: HORAIRE_TO_INDEX.get(e.get("startTime", ""), 0))
