@@ -400,14 +400,67 @@ describe('Année, promotions, groupes, enseignements', () => {
       .post(`/api/promotions/${promotion.id}/groups`)
       .send({ name: 'G1' })
       .expect(201);
-    await request(server)
+    const subgroupRes = await request(server)
       .post(`/api/groups/${bodyOf<Group>(group).id}/subgroups`)
       .send({ name: 'G1A', studentsCount: 14 })
       .expect(201);
+    const subgroup = bodyOf<{ id: number }>(subgroupRes);
     await request(server)
       .post(`/api/promotions/${promotion.id}/groups`)
       .send({ name: 'G1' })
       .expect(409);
+
+    // Archivage d'un sous-groupe inutilisé puis désarchivage
+    await request(server).patch(`/api/subgroups/${subgroup.id}`).send({ archived: true }).expect(200);
+    const treeWithoutArchived = await request(server)
+      .get(`/api/years/${year.id}/promotions`)
+      .expect(200);
+    expect(bodyOf<Promotion[]>(treeWithoutArchived)[0]!.groups[0]!.subgroups).toEqual([]);
+    const treeWithArchived = await request(server)
+      .get(`/api/years/${year.id}/promotions?includeArchived=true`)
+      .expect(200);
+    expect(bodyOf<Promotion[]>(treeWithArchived)[0]!.groups[0]!.subgroups).toHaveLength(1);
+    await request(server)
+      .patch(`/api/subgroups/${subgroup.id}`)
+      .send({ archived: false })
+      .expect(200);
+
+    // Archivage d'un groupe inutilisé puis désarchivage
+    const groupId = bodyOf<Group>(group).id;
+    await request(server).patch(`/api/groups/${groupId}`).send({ archived: true }).expect(200);
+    const afterGroupArchived = await request(server)
+      .get(`/api/years/${year.id}/promotions`)
+      .expect(200);
+    expect(bodyOf<Promotion[]>(afterGroupArchived)[0]!.groups).toEqual([]);
+    await request(server).patch(`/api/groups/${groupId}`).send({ archived: false }).expect(200);
+
+    // Archivage refusé (409) si un créneau utilise le sous-groupe ou le groupe
+    const weeksRes = await request(server).get(`/api/years/${year.id}/weeks`).expect(200);
+    const firstWeekId = bodyOf<Week[]>(weeksRes)[0]!.id;
+    const teachingForSlot = await prisma.teaching.create({
+      data: {
+        yearId: year.id,
+        periodId: year.periods[0]!.id,
+        apogeeCode: `A-${tag.slice(0, 6)}`,
+        title: 'Test archivage',
+        cmHoursInitial: 0,
+        tdHoursInitial: 0,
+        tpHoursInitial: 2,
+      },
+    });
+    const usedSlot = await prisma.slot.create({
+      data: {
+        weekId: firstWeekId,
+        teachingId: teachingForSlot.id,
+        courseType: 'TP',
+        durationMinutes: 60,
+        subgroupId: subgroup.id,
+      },
+    });
+    await request(server).patch(`/api/subgroups/${subgroup.id}`).send({ archived: true }).expect(409);
+    await request(server).patch(`/api/groups/${groupId}`).send({ archived: true }).expect(409);
+    await prisma.slot.delete({ where: { id: usedSlot.id } });
+    await prisma.teaching.delete({ where: { id: teachingForSlot.id } });
 
     const tree = await request(server).get(`/api/years/${year.id}/promotions`).expect(200);
     expect(tree.body).toEqual([

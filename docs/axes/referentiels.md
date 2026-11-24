@@ -21,6 +21,12 @@ enseignements, libellés, couleurs des types de cours.
   (`/teachings/:id/rooms`, `/teachings/:id/teachers`, `/teachers/:id/teachings`).
 - Volumes horaires d'un enseignement : `{ initial, continued }`, en heures.
 - Supprimer un élément utilisé est **refusé (409)** ; les éléments rattachés partent en cascade.
+- **Archivage des groupes et sous-groupes** (`archived: boolean` sur `Group` et `Subgroup`) : un
+  groupe ou sous-groupe inutilisé dans l'année (aucun `Slot` ni `TimetableEntry` rattaché) peut être
+  archivé/désarchivé via `PATCH /groups/:id` ou `PATCH /subgroups/:id` (refusé en **409** s'il est
+  utilisé). Les routes de lecture (`/years/:yearId/promotions`, `/promotions/:id`, `/groups/:id`)
+  et le solveur (`load_promotion_tree`) excluent les archivés par défaut, sauf avec
+  `?includeArchived=true` (utilisé dans `GroupsPage`).
 - `POST /years/:yearId/clone` copie tout sauf les cours placés, pause déjeuner comprise.
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.

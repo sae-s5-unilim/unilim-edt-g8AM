@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
   createGroupSchema,
   createPromotionSchema,
@@ -27,8 +27,11 @@ export class GroupsController {
 
   /** Promotions d'une année, avec leurs groupes et sous-groupes. */
   @Get('years/:yearId/promotions')
-  listPromotions(@Param('yearId', IdPipe) yearId: number): Promise<Promotion[]> {
-    return this.groups.listPromotions(yearId);
+  listPromotions(
+    @Param('yearId', IdPipe) yearId: number,
+    @Query('includeArchived') includeArchived?: string,
+  ): Promise<Promotion[]> {
+    return this.groups.listPromotions(yearId, includeArchived === 'true');
   }
 
   @Post('years/:yearId/promotions')
@@ -41,8 +44,11 @@ export class GroupsController {
   }
 
   @Get('promotions/:id')
-  getPromotion(@Param('id', IdPipe) id: number): Promise<Promotion> {
-    return this.groups.getPromotion(id);
+  getPromotion(
+    @Param('id', IdPipe) id: number,
+    @Query('includeArchived') includeArchived?: string,
+  ): Promise<Promotion> {
+    return this.groups.getPromotion(id, includeArchived === 'true');
   }
 
   @Patch('promotions/:id')
@@ -71,8 +77,11 @@ export class GroupsController {
   }
 
   @Get('groups/:id')
-  getGroup(@Param('id', IdPipe) id: number): Promise<Group> {
-    return this.groups.getGroup(id);
+  getGroup(
+    @Param('id', IdPipe) id: number,
+    @Query('includeArchived') includeArchived?: string,
+  ): Promise<Group> {
+    return this.groups.getGroup(id, includeArchived === 'true');
   }
 
   @Get('subgroups/:id')
