@@ -6,7 +6,6 @@ import {
   Get,
   HttpCode,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -109,10 +108,15 @@ export class CalendarController {
     return this.calendar.availableTeachers(weekId, query.teachingId);
   }
 
+  /**
+   * Importe le prévisionnel d'une année depuis un CSV (champ `file`) : remplace les créneaux des
+   * semaines présentes dans le fichier, crée les semaines et les matières manquantes.
+   */
   @Post('years/:yearId/slots/csv')
+  @Roles('ADMIN')
   @UseInterceptors(FileInterceptor('file'))
   async importProvisionalCsv(
-    @Param('yearId', ParseIntPipe) yearId: number,
+    @Param('yearId', IdPipe) yearId: number,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) {
