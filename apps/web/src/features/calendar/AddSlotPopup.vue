@@ -591,16 +591,13 @@ const createSlot = async () => {
           </div>
 
           <RemovableChips
+            v-if="!isAutonomous"
             :items="selectedTeachersDetails"
-            :empty-text="
-              isAutonomous
-                ? 'Aucun professeur sélectionné (cours en autonomie).'
-                : 'Aucun professeur sélectionné.'
-            "
+            :empty-text="'Aucun professeur sélectionné.'"
             @remove="removeTeacher"
           />
 
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div v-if="!isAutonomous" class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               :id="`${formId}-teacher`"
               v-model="teacherIdToAdd"
@@ -611,13 +608,7 @@ const createSlot = async () => {
               @change="handleAddTeacher"
             >
               <option value="" disabled>
-                {{
-                  isAutonomous
-                    ? 'Cours en autonomie (aucun professeur)'
-                    : teachersLoading
-                      ? 'Chargement...'
-                      : 'Ajouter un professeur…'
-                }}
+                {{ teachersLoading ? 'Chargement...' : 'Ajouter un professeur…' }}
               </option>
               <option
                 v-for="teacher in availableTeacherOptions"
@@ -717,15 +708,11 @@ const createSlot = async () => {
             v-model="isAutonomous"
             type="checkbox"
             name="is_autonomous"
-            :disabled="isEvaluation"
             class="rounded border-gray-300 text-emerald-600 shadow-sm focus:border-emerald-300 focus:ring focus:ring-emerald-200 focus:ring-opacity-50 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <label
             for="isAutonomousAdd"
-            :class="[
-              'text-sm font-medium select-none',
-              isEvaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
-            ]"
+            class="text-sm font-medium select-none text-gray-700 cursor-pointer"
           >
             Autoriser un cours en autonomie
           </label>

@@ -16,7 +16,7 @@ application, reprises dans `data/`.
 | -------------------------- | ----------------------------------------------------------------------------- |
 | `years.json`               | L'année 2024-2025 : rentrée, zone A, vacances, semestres et 38 semaines       |
 | `users.json`               | Comptes : 3 comptes de service et 51 enseignants                              |
-| `teachers.json`            | Enseignants de l'année, par trigramme, avec leur statut                       |
+| `teachers.json`            | Enseignants de l'année, par trigramme, avec leur catégorie                    |
 | `promotions.json`          | Promotions, groupes de TD, groupes de TP et effectifs                         |
 | `teachings.json`           | 108 enseignements et volumes horaires `[initiale, continue]`                  |
 | `rooms.json`               | Salles et capacités                                                           |
@@ -84,8 +84,9 @@ données :
 - **Comptes** : trigramme = initiale du prénom + initiale du nom (`NM`), puis lettres suivantes en
   cas de doublon. Les 12 enseignants déjà présents dans l'ancien jeu gardent leur compte et leur
   trigramme. Identifiant = trigramme en minuscules, adresse `<identifiant>@example.com`.
-- **Statut** (plafond d'heures du solveur) : `Vacataire` → `CONTRACTOR`, `Superieur` →
-  `RESEARCHER`, `Secondaire` → `STAFF`.
+- **Catégorie de personnel** (heures dues et plafonds du solveur) : `Vacataire` → Vacataire,
+  `Superieur` → Enseignant-chercheur, `Secondaire` → Enseignant. Les catégories sont créées par la
+  migration ; le seed les retrouve par leur nom (`teachers.json`, champ `category`).
 - **Enseignements** : un code du CSV est rattaché à l'ancien référentiel par son code exact, puis
   sans la lettre de parcours (`R5A.08` → `R5.08`). Une variante `A`/`B` (`R1.08B`) devient un
   enseignement à part qui reprend le titre et les salles de la base. Un code inconnu (`EE1A`,
@@ -101,7 +102,7 @@ Mesuré à la conversion (le compte rendu les affiche) :
 - **8 couples (sous-groupe, semaine)** dépassent 50 h, le maximum qui tient dans une semaine sans
   samedi : aucun emploi du temps ne peut les satisfaire.
 - **Plafond d'heures par enseignant** : 12 couples (enseignant, semaine) dépassent, par promotion,
-  le plafond de leur statut (15 h chercheur, 20 h vacataire, 35 h personnel). La génération de la
+  le plafond de leur catégorie (15 h enseignant-chercheur, 20 h vacataire, 35 h enseignant). La génération de la
   promotion et de la semaine concernées ne place alors **aucun** cours : décocher « Volume horaire
   hebdomadaire » sur l'écran de génération la débloque.
 

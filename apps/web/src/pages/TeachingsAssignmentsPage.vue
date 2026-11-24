@@ -155,7 +155,7 @@ const assignmentsByTeaching = computed<Map<number, TeacherTypeMap>>(() => {
         acronym: a.teacher?.acronym ?? '',
         firstName: a.teacher?.firstName ?? '',
         lastName: a.teacher?.lastName ?? '',
-        status: null,
+        category: null,
       };
       teacherEntry = { teacher: fullTeacher, types: new Set() };
       teachingMap.set(a.teacherId, teacherEntry);

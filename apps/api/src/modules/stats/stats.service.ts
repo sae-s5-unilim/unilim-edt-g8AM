@@ -11,6 +11,7 @@ import {
 } from '@unilim-edt/shared';
 import type { CourseType, Prisma, Weekday } from '../../generated/prisma/client';
 import type { CurrentUser } from '../../common/auth/current-user';
+import { SERVICE_ADJUSTMENT_SELECT, toServiceAdjustment } from '../../common/mappers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildYearService } from './year-service';
 
@@ -239,7 +240,11 @@ export class StatsService {
         where: { yearId },
         select: {
           id: true,
-          status: true,
+          category: { select: { id: true, name: true, dueHours: true } },
+          serviceAdjustments: {
+            select: SERVICE_ADJUSTMENT_SELECT,
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          },
           user: { select: { acronym: true, firstName: true, lastName: true } },
           teachings: {
             select: {
@@ -276,7 +281,16 @@ export class StatsService {
         acronym: teacher.user.acronym,
         firstName: teacher.user.firstName,
         lastName: teacher.user.lastName,
-        status: teacher.status,
+        category:
+          teacher.category === null
+            ? null
+            : {
+                id: teacher.category.id,
+                name: teacher.category.name,
+                dueHours:
+                  teacher.category.dueHours === null ? null : teacher.category.dueHours.toNumber(),
+              },
+        adjustments: teacher.serviceAdjustments.map(toServiceAdjustment),
         planned: teacher.teachings.map((link) => ({
           teachingId: link.teaching.id,
           title: link.teaching.title,

@@ -2,6 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import type { TeacherYearService, YearService } from '@unilim-edt/shared';
 import {
+  activeAdjustments,
+  adjustmentMeta,
+  adjustmentTotal,
+  signedHours,
+} from '@/features/teachers/serviceAdjustments';
+import {
   formatHours,
   serviceSummary,
   sharePercent,
@@ -37,6 +43,9 @@ watch(
 const rows = computed(() => weekRows(props.teacher, props.yearWeeks));
 const summary = computed(() => serviceSummary(props.teacher, rows.value));
 const over = computed(() => (props.teacher.extraHours ?? 0) > 0);
+/** Ajustements qui comptent dans les heures dues (les supprimés restent dans la fenêtre d'enseignant). */
+const adjustments = computed(() => activeAdjustments(props.teacher.adjustments));
+const adjustmentsTotal = computed(() => adjustmentTotal(props.teacher.adjustments));
 const titleOf = computed(
   () => new Map(props.teacher.teachings.map((t) => [t.teachingId, t.title] as const)),
 );
@@ -71,9 +80,15 @@ function plannedLabel(planned: TeacherYearService['teachings'][number]['planned'
         <p class="text-xs font-semibold text-gray-500">Service dû</p>
         <p class="text-xl font-bold text-gray-900">
           <template v-if="teacher.dueHours !== null"
-            >{{ teacher.dueHours }} <span class="text-xs font-normal">h</span></template
+            >{{ formatHours(teacher.dueHours) }}
+            <span class="text-xs font-normal">h</span></template
           >
           <template v-else>—</template>
+        </p>
+        <p v-if="adjustmentsTotal !== 0" class="text-xs text-gray-500">
+          {{ formatHours(teacher.category?.dueHours ?? 0) }} h
+          {{ adjustmentsTotal > 0 ? '+' : '−' }} {{ formatHours(Math.abs(adjustmentsTotal)) }} h
+          d’ajustements
         </p>
       </div>
       <div class="rounded-lg border border-gray-200 bg-white p-3">
@@ -92,6 +107,35 @@ function plannedLabel(planned: TeacherYearService['teachings'][number]['planned'
     >
       {{ summary }}
     </p>
+
+    <section
+      v-if="adjustments.length"
+      aria-label="Ajustements de l’année"
+      class="flex flex-col gap-2"
+    >
+      <p class="text-sm font-semibold text-gray-900">Ajustements de l’année</p>
+      <ul class="flex flex-col gap-1.5">
+        <li
+          v-for="adjustment in adjustments"
+          :key="adjustment.id"
+          class="flex gap-3 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm"
+        >
+          <span
+            :class="[
+              'w-16 shrink-0 font-bold tabular-nums',
+              adjustment.hours > 0 ? 'text-emerald-700' : 'text-red-700',
+            ]"
+            >{{ signedHours(adjustment.hours) }}</span
+          >
+          <span class="min-w-0 flex-1 text-gray-900">
+            {{ adjustment.comment }}
+            <span class="block text-xs text-gray-500">{{
+              adjustmentMeta(adjustment.author, adjustment.createdAt)
+            }}</span>
+          </span>
+        </li>
+      </ul>
+    </section>
 
     <div class="inline-flex self-start rounded-md border border-gray-300 p-0.5" role="tablist">
       <button
