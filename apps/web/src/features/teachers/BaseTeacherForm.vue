@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useId } from 'vue';
 import type { User } from '@/types/models/teachers';
 
 const props = defineProps<{
@@ -6,6 +7,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits(['update:modelValue', 'submit']);
+
+const formId = useId();
 
 const updateField = (key: keyof User, value: string) => {
   emit('update:modelValue', {
@@ -19,8 +22,9 @@ const updateField = (key: keyof User, value: string) => {
   <form class="flex flex-col gap-6" @submit.prevent="emit('submit')">
     <!-- Prénom -->
     <div class="flex flex-col gap-2">
-      <label class="text-lg font-medium">Prénom</label>
+      <label :for="`${formId}-firstname`" class="text-lg font-medium">Prénom</label>
       <input
+        :id="`${formId}-firstname`"
         :value="modelValue.firstname"
         name="firstname"
         type="text"
@@ -32,8 +36,9 @@ const updateField = (key: keyof User, value: string) => {
 
     <!-- Nom -->
     <div class="flex flex-col gap-2">
-      <label class="text-lg font-medium">Nom</label>
+      <label :for="`${formId}-lastname`" class="text-lg font-medium">Nom</label>
       <input
+        :id="`${formId}-lastname`"
         :value="modelValue.lastname"
         name="lastname"
         type="text"

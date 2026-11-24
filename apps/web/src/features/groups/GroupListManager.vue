@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText } from '@/composables/useErrorMessage';
 import ListManager from '@/ui/list/ListManager.vue';
 import { onMounted, computed, ref, watch } from 'vue';
 import { useLabelsStore } from '@/stores/labelsStore';
@@ -49,8 +50,8 @@ const fetchGroups = (forceRefresh = false) => {
     .then((returnedGroups) => {
       groups.value = returnedGroups;
     })
-    .catch((error) => {
-      errorMessage.value = error;
+    .catch((error: unknown) => {
+      errorMessage.value = errorText(error);
     });
 };
 

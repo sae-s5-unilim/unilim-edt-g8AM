@@ -2,9 +2,10 @@
 import { computed } from 'vue';
 import { formatHours, hoursTooltip, sumHours } from '@/features/calendar/hoursFormat';
 import { countLeaves } from '@/features/calendar/weekRowHeight';
+import type { CalendarGroup } from '@/types/models/calendars';
 
 const props = defineProps<{
-  groupData: any;
+  groupData: CalendarGroup;
 }>();
 
 const groupHours = computed(() => sumHours(props.groupData?.contents));

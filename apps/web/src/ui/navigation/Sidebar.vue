@@ -55,7 +55,7 @@ const currentPath = computed(() => route.path.split('/')[1] || '');
           :key="item.route"
           :item="item"
           :active="currentPath === item.route"
-          @click="handleNavigate(item.route)"
+          @select="handleNavigate(item.route)"
         />
       </ul>
 
@@ -63,7 +63,7 @@ const currentPath = computed(() => route.path.split('/')[1] || '');
         <MenuItem
           :item="{ iconClass: 'Power', label: 'Déconnexion', route: 'logout' }"
           :active="false"
-          @click="logout"
+          @select="logout"
         />
       </div>
     </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText } from '@/composables/useErrorMessage';
 import { computed, onMounted, ref } from 'vue';
 import ListManager from '@/ui/list/ListManager.vue';
 import { useLabelsStore } from '@/stores/labelsStore';
@@ -40,7 +41,7 @@ const fetchRooms = () => {
   roomService
     .getRooms()
     .then((response) => (rooms.value = response))
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 };
 
 onMounted(() => {
@@ -88,7 +89,7 @@ const handleDeleteRoom = () => {
   roomService
     .deleteRoom(roomToDeleteId.value)
     .then(() => handleSuccessfullyDeleted(roomToDeleteId.value!))
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 };
 
 const resetErrorMessage = () => (errorMessage.value = undefined);
