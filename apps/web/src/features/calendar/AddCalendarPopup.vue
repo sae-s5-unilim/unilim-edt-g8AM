@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
+import type { TeachingPlanning } from '@unilim-edt/shared';
 import Popup from '@/ui/popup/Popup.vue';
 import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
@@ -94,8 +95,8 @@ const resolveTeachingYearId = async (): Promise<number | null> => {
 
   try {
     // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (501 pour l'instant).
-    const { data } = await api.get(`/teachings/${props.teaching.id}/planning`);
-    const resolvedYearId = data?.year?.id ?? data?.year_id ?? null;
+    const { data } = await api.get<TeachingPlanning>(`/teachings/${props.teaching.id}/planning`);
+    const resolvedYearId = data.year?.id ?? null;
     if (resolvedYearId) {
       teachingYearId.value = resolvedYearId;
       return resolvedYearId;

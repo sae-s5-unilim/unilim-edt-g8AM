@@ -16,7 +16,7 @@ import {
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
 import { useErrorMessage } from '@/composables/useErrorMessage';
-import { validateAvailabilitiesList, type Week } from '@unilim-edt/shared';
+import { teacherStatusSchema, validateAvailabilitiesList, type Week } from '@unilim-edt/shared';
 import { fromLegacyAvailability } from '@/services/adapters';
 import { api } from '@/api/client';
 
@@ -156,7 +156,8 @@ watch(selectedUserId, (value) => {
 });
 
 watch(selectedStatus, (value) => {
-  editedTeacher.status = value as any;
+  const parsed = teacherStatusSchema.safeParse(value);
+  editedTeacher.status = parsed.success ? parsed.data : null;
   if (!isSyncingFromProps.value) {
     emit('edited');
   }
