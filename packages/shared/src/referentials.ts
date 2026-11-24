@@ -266,12 +266,14 @@ export interface Subgroup {
   groupId: number;
   name: string;
   studentsCount: number;
+  archived: boolean;
 }
 
 export interface Group {
   id: number;
   promotionId: number;
   name: string;
+  archived: boolean;
   subgroups: Subgroup[];
 }
 
@@ -294,8 +296,20 @@ export type UpdatePromotion = z.infer<typeof updatePromotionSchema>;
 
 export const createGroupSchema = z.object({ name: requiredText() });
 export type CreateGroup = z.infer<typeof createGroupSchema>;
-export const updateGroupSchema = createGroupSchema.partial();
+export const updateGroupSchema = z.object({
+  name: requiredText().optional(),
+  archived: z.boolean().optional(),
+});
 export type UpdateGroup = z.infer<typeof updateGroupSchema>;
+
+/** `?includeArchived=true` : garder les groupes et sous-groupes archivés dans la réponse. */
+export const includeArchivedQuerySchema = z.object({
+  includeArchived: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
+});
+export type IncludeArchivedQuery = z.output<typeof includeArchivedQuerySchema>;
 
 export const createSubgroupSchema = z.object({
   name: requiredText(),
@@ -305,6 +319,7 @@ export type CreateSubgroup = z.input<typeof createSubgroupSchema>;
 export const updateSubgroupSchema = z.object({
   name: requiredText().optional(),
   studentsCount: z.number().int().min(0).optional(),
+  archived: z.boolean().optional(),
 });
 export type UpdateSubgroup = z.infer<typeof updateSubgroupSchema>;
 

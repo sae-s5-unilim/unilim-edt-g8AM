@@ -178,8 +178,14 @@ export class CalendarService {
         select: {
           id: true,
           name: true,
+          // Les groupes et sous-groupes archivés n'ont plus de ligne dans le calendrier
           groups: {
-            select: { id: true, name: true, subgroups: { select: { id: true, name: true } } },
+            where: { archived: false },
+            select: {
+              id: true,
+              name: true,
+              subgroups: { where: { archived: false }, select: { id: true, name: true } },
+            },
             orderBy: { name: 'asc' },
           },
         },

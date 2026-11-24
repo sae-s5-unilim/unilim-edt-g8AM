@@ -120,7 +120,7 @@ def load_promotion_tree(conn: Connection, promotion_id: int) -> Dict[Tuple[str, 
             raise LookupError(f"Promotion {promotion_id} introuvable.")
 
         cur.execute(
-            "SELECT id, name FROM groups WHERE promotion_id = %s ORDER BY name",
+            "SELECT id, name FROM groups WHERE promotion_id = %s AND NOT archived ORDER BY name",
             (promotion_id,),
         )
         group_rows = cur.fetchall()
@@ -128,7 +128,7 @@ def load_promotion_tree(conn: Connection, promotion_id: int) -> Dict[Tuple[str, 
         cur.execute(
             "SELECT sg.id, sg.group_id, sg.name, sg.students_count"
             " FROM subgroups sg JOIN groups g ON g.id = sg.group_id"
-            " WHERE g.promotion_id = %s ORDER BY sg.name",
+            " WHERE g.promotion_id = %s AND NOT g.archived AND NOT sg.archived ORDER BY sg.name",
             (promotion_id,),
         )
         subgroup_rows = cur.fetchall()

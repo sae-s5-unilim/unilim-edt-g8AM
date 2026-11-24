@@ -22,7 +22,8 @@ const emit = defineEmits(['select', 'successfullyAdded', 'successfullyEdited']);
 
 const groupService = useGroupService();
 
-const groups = ref<Item[] | undefined>();
+const groups = ref<Group[] | undefined>();
+const showArchived = ref(false);
 
 const groupToEditId = ref<number | undefined>();
 
@@ -44,25 +45,26 @@ const hideEditGroupPopup = () => (groupToEditId.value = undefined);
 
 const fetchGroups = (forceRefresh = false) => {
   groupService
-    .getGroups(props.promotionId, props.yearId ?? 1, forceRefresh)
+    .getGroups(props.promotionId, props.yearId ?? 1, forceRefresh, true)
     .then((returnedGroups) => {
-      const mapped = returnedGroups.map((group) => ({
-        ...group,
-        name: group.name,
-      }));
-      if (groups.value && forceRefresh) {
-        for (const current of groups.value) {
-          if (!mapped.some((g) => g.id === current.id)) {
-            mapped.push(current);
-          }
-        }
-      }
-      groups.value = mapped;
+      groups.value = returnedGroups;
     })
     .catch((error) => {
       errorMessage.value = error;
     });
 };
+
+const archivedCount = computed(() => (groups.value ?? []).filter((g) => g.archived).length);
+
+const visibleGroupItems = computed<Item[] | undefined>(() => {
+  if (!groups.value) return undefined;
+  return groups.value
+    .filter((g) => showArchived.value || !g.archived)
+    .map((g) => ({
+      ...g,
+      detail: g.archived ? 'Archivé' : undefined,
+    }));
+});
 
 watch(
   () => [props.promotionId, props.yearId],
@@ -108,12 +110,20 @@ const resetErrorMessage = () => (errorMessage.value = undefined);
 </script>
 
 <template>
-  <div class="group-list-manager h-full w-full">
+  <div class="group-list-manager h-full w-full flex flex-col gap-1.5">
+    <label
+      v-if="archivedCount > 0"
+      class="inline-flex items-center gap-1.5 self-end text-xs text-slate-600 cursor-pointer select-none"
+    >
+      <input v-model="showArchived" type="checkbox" class="rounded border-slate-300" />
+      <span>Afficher les archivés ({{ archivedCount }})</span>
+    </label>
     <ListManager
+      class="flex-1 min-h-0"
       :title="title"
       has-add
       :can-add="!!promotionId"
-      :items="groups"
+      :items="visibleGroupItems"
       :selected-items-id="selectedGroupId ? [selectedGroupId] : undefined"
       @select="handleSelect"
       @edit="showEditGroupPopup"

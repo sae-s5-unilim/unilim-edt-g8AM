@@ -17,6 +17,9 @@
 	servers {
 		protocols h1 h2 h3
 	}
+	# Caddy tourne sans root : il ne peut pas inscrire sa CA interne dans le magasin de
+	# certificats du conteneur, qui ne servirait d'ailleurs à personne.
+	skip_install_trust
 }
 
 https://{$PUBLIC_HOST} {

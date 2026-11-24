@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type {
   CreateGroup,
   CreatePromotion,
@@ -13,11 +13,36 @@ import type {
 import type { z } from 'zod';
 import { PrismaService } from '../../prisma/prisma.service';
 
-const SUBGROUPS = { subgroups: { orderBy: { name: 'asc' } } } as const;
-const TREE = { periods: true, groups: { orderBy: { name: 'asc' }, include: SUBGROUPS } } as const;
+const includeSubgroups = (includeArchived = false) => ({
+  subgroups: {
+    ...(includeArchived ? {} : { where: { archived: false } }),
+    orderBy: { name: 'asc' as const },
+  },
+});
 
-type SubgroupRow = { id: number; groupId: number; name: string; studentsCount: number };
-type GroupRow = { id: number; promotionId: number; name: string; subgroups: SubgroupRow[] };
+const includeTree = (includeArchived = false) => ({
+  periods: true,
+  groups: {
+    ...(includeArchived ? {} : { where: { archived: false } }),
+    orderBy: { name: 'asc' as const },
+    include: includeSubgroups(includeArchived),
+  },
+});
+
+type SubgroupRow = {
+  id: number;
+  groupId: number;
+  name: string;
+  studentsCount: number;
+  archived: boolean;
+};
+type GroupRow = {
+  id: number;
+  promotionId: number;
+  name: string;
+  archived: boolean;
+  subgroups: SubgroupRow[];
+};
 type PromotionRow = {
   id: number;
   yearId: number;
@@ -26,17 +51,19 @@ type PromotionRow = {
   groups: GroupRow[];
 };
 
-const toSubgroup = ({ id, groupId, name, studentsCount }: SubgroupRow): Subgroup => ({
+const toSubgroup = ({ id, groupId, name, studentsCount, archived }: SubgroupRow): Subgroup => ({
   id,
   groupId,
   name,
   studentsCount,
+  archived,
 });
 
 const toGroup = (g: GroupRow): Group => ({
   id: g.id,
   promotionId: g.promotionId,
   name: g.name,
+  archived: g.archived,
   subgroups: g.subgroups.map(toSubgroup),
 });
 
@@ -56,19 +83,22 @@ const toPromotion = (p: PromotionRow): Promotion => ({
 export class GroupsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listPromotions(yearId: number): Promise<Promotion[]> {
+  async listPromotions(yearId: number, includeArchived = false): Promise<Promotion[]> {
     await this.prisma.year.findUniqueOrThrow({ where: { id: yearId }, select: { id: true } });
     const rows = await this.prisma.promotion.findMany({
       where: { yearId },
-      include: TREE,
+      include: includeTree(includeArchived),
       orderBy: { name: 'asc' },
     });
     return rows.map(toPromotion);
   }
 
-  async getPromotion(id: number): Promise<Promotion> {
+  async getPromotion(id: number, includeArchived = false): Promise<Promotion> {
     return toPromotion(
-      await this.prisma.promotion.findUniqueOrThrow({ where: { id }, include: TREE }),
+      await this.prisma.promotion.findUniqueOrThrow({
+        where: { id },
+        include: includeTree(includeArchived),
+      }),
     );
   }
 
@@ -79,7 +109,7 @@ export class GroupsService {
         name: input.name,
         periods: { create: input.periodIds.map((periodId) => ({ periodId })) },
       },
-      include: TREE,
+      include: includeTree(false),
     });
     return toPromotion(row);
   }
@@ -93,7 +123,7 @@ export class GroupsService {
           ? { deleteMany: {}, create: input.periodIds.map((periodId) => ({ periodId })) }
           : undefined,
       },
-      include: TREE,
+      include: includeTree(false),
     });
     return toPromotion(row);
   }
@@ -102,9 +132,12 @@ export class GroupsService {
     await this.prisma.promotion.delete({ where: { id } });
   }
 
-  async getGroup(id: number): Promise<Group> {
+  async getGroup(id: number, includeArchived = false): Promise<Group> {
     return toGroup(
-      await this.prisma.group.findUniqueOrThrow({ where: { id }, include: SUBGROUPS }),
+      await this.prisma.group.findUniqueOrThrow({
+        where: { id },
+        include: includeSubgroups(includeArchived),
+      }),
     );
   }
 
@@ -114,13 +147,35 @@ export class GroupsService {
 
   async createGroup(promotionId: number, input: CreateGroup): Promise<Group> {
     return toGroup(
-      await this.prisma.group.create({ data: { promotionId, ...input }, include: SUBGROUPS }),
+      await this.prisma.group.create({
+        data: { promotionId, ...input },
+        include: includeSubgroups(false),
+      }),
     );
   }
 
   async updateGroup(id: number, input: UpdateGroup): Promise<Group> {
+    if (input.archived === true) {
+      const [slotCount, entryCount] = await Promise.all([
+        this.prisma.slot.count({
+          where: { OR: [{ groupId: id }, { subgroup: { groupId: id } }] },
+        }),
+        this.prisma.timetableEntry.count({
+          where: { OR: [{ groupId: id }, { subgroup: { groupId: id } }] },
+        }),
+      ]);
+      if (slotCount > 0 || entryCount > 0) {
+        throw new ConflictException(
+          "Impossible d'archiver ce groupe : il est utilisé dans le calendrier prévisionnel ou l'emploi du temps.",
+        );
+      }
+    }
     return toGroup(
-      await this.prisma.group.update({ where: { id }, data: input, include: SUBGROUPS }),
+      await this.prisma.group.update({
+        where: { id },
+        data: input,
+        include: includeSubgroups(true),
+      }),
     );
   }
 
@@ -136,6 +191,17 @@ export class GroupsService {
   }
 
   async updateSubgroup(id: number, input: UpdateSubgroup): Promise<Subgroup> {
+    if (input.archived === true) {
+      const [slotCount, entryCount] = await Promise.all([
+        this.prisma.slot.count({ where: { subgroupId: id } }),
+        this.prisma.timetableEntry.count({ where: { subgroupId: id } }),
+      ]);
+      if (slotCount > 0 || entryCount > 0) {
+        throw new ConflictException(
+          "Impossible d'archiver ce sous-groupe : il est utilisé dans le calendrier prévisionnel ou l'emploi du temps.",
+        );
+      }
+    }
     return toSubgroup(await this.prisma.subgroup.update({ where: { id }, data: input }));
   }
 
