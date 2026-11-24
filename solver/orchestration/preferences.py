@@ -125,7 +125,7 @@ def construire_objectif(
 ) -> None:
     print("Ajout des préférences...")
     if options.pref_courses_morning:
-        print("- Favoriser les cours le matin")
+        print("- Privilégier le placement le matin")
     if options.pref_17_19h:
         print("- Éviter les cours tardifs (17h30-19h30)")
     if options.pref_group_courses:
@@ -272,7 +272,7 @@ def calculer_scores_preferences(
     if options.pref_courses_morning:
         count = val_sum(p.debut)
         scores["USE_PREF_COURSES_MORNING"] = {
-            "name": "Favoriser les cours le matin",
+            "name": "Privilégier le placement le matin",
             "score": count * POIDS_DEBUT,
             "count": count,
             "unit": "créneau(x) après-midi",
