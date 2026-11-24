@@ -43,7 +43,8 @@ gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
 `features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
 par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
 le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
-des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
+des semaines (`ServiceYearOverview.vue`) ; en vue « Par enseignant », la page tient dans la hauteur
+de l'écran et seul le tableau défile (`fitsScreen`), les autres vues gardent le défilement de page ; la page ouvre sur la première semaine qui a des cours.
 Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
 d'un enseignant garde toujours tout son service (réponse sans filtre).
 Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
