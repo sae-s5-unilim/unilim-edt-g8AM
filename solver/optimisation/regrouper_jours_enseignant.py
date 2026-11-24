@@ -13,7 +13,7 @@ Cette règle est une préférence flexible :
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, DefaultDict, Dict, List, Set
+from typing import Any
 
 from models.cours import Cours
 from models.enseignant import Enseignant
@@ -26,7 +26,7 @@ from orchestration.options import Options
 POIDS_JOUR_PRESENCE = 50
 # Pénalité par jour de présence, selon le statut, quand elle diffère de POIDS_JOUR_PRESENCE. Pour un
 # vacataire, un jour évité vaut plus qu'une demi-heure après 17h30 (100).
-POIDS_JOUR_PRESENCE_PAR_STATUT: Dict[str, int] = {"CONTRACTOR": 120}
+POIDS_JOUR_PRESENCE_PAR_STATUT: dict[str, int] = {"CONTRACTOR": 120}
 
 
 def poids_jour_presence(enseignant: Enseignant) -> int:
@@ -37,9 +37,9 @@ def est_regroupement_actif(options: Options) -> bool:
     return options.pref_teacher_few_days
 
 
-def _variables_distinctes(slot_vars: List[List[Any]]) -> List[Any]:
+def _variables_distinctes(slot_vars: list[list[Any]]) -> list[Any]:
     """Les variables d'une journée d'occupation, sans doublon (un cours couvre plusieurs créneaux)."""
-    vues: Dict[int, Any] = {}
+    vues: dict[int, Any] = {}
     for vars_in_slot in slot_vars:
         for var in vars_in_slot:
             vues.setdefault(var.Index(), var)
@@ -67,14 +67,16 @@ def ajouter_penalites_jours_presence(modele: ModeleEdt, options: Options) -> Non
         modele.penalites.jours_presence_enseignant.append(poids_jour_presence(enseignant) * present)
 
 
-def analyser_jours_presence_enseignants(events: List[Dict[str, Any]], cours: List[Cours]) -> List[str]:
+def analyser_jours_presence_enseignants(
+    events: list[dict[str, Any]], cours: list[Cours]
+) -> list[str]:
     """Rapporte, pour chaque enseignant, les jours où il a cours dans l'emploi du temps produit."""
-    enseignants: Dict[int, Enseignant] = {}
+    enseignants: dict[int, Enseignant] = {}
     for c in cours:
         for e in [*c.enseignants, *(c.enseignants_possibles or [])]:
             enseignants[e.id] = e
 
-    jours_par_enseignant: DefaultDict[int, Set[int]] = defaultdict(set)
+    jours_par_enseignant: defaultdict[int, set[int]] = defaultdict(set)
     for evt in events:
         day_idx = evt.get("dayIndex")
         if day_idx is None:
@@ -83,7 +85,7 @@ def analyser_jours_presence_enseignants(events: List[Dict[str, Any]], cours: Lis
             if teacher_id in enseignants:
                 jours_par_enseignant[teacher_id].add(day_idx)
 
-    messages: List[str] = []
+    messages: list[str] = []
     total_jours = 0
     for teacher_id, jours_presents in sorted(jours_par_enseignant.items()):
         total_jours += len(jours_presents)

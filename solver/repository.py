@@ -11,7 +11,8 @@ Le vocabulaire des modèles reste celui du solveur (Cours, Groupe, Salle...), po
 from __future__ import annotations
 
 import datetime
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 from psycopg import Connection
 
@@ -26,7 +27,7 @@ from planning.regularite import CreneauxPrecedents
 from planning.verrouillage import reste_en_place
 
 # L'ordre des jours du solveur ; la base les nomme en toutes lettres.
-WEEKDAY_TO_INDEX: Dict[str, int] = {
+WEEKDAY_TO_INDEX: dict[str, int] = {
     "monday": 0,
     "tuesday": 1,
     "wednesday": 2,
@@ -34,7 +35,7 @@ WEEKDAY_TO_INDEX: Dict[str, int] = {
     "friday": 4,
     "saturday": 5,
 }
-INDEX_TO_JOUR: Dict[int, Jour] = {
+INDEX_TO_JOUR: dict[int, Jour] = {
     0: Jour.LUNDI,
     1: Jour.MARDI,
     2: Jour.MERCREDI,
@@ -55,7 +56,7 @@ def _hhmm(value: Any) -> str:
 
 
 # Colonne de `teachings` qui donne le nombre de salles, selon le type du créneau.
-ROOMS_COUNT_COLUMN: Dict[str, str] = {
+ROOMS_COUNT_COLUMN: dict[str, str] = {
     "CM": "cm_rooms_count",
     "TD": "td_rooms_count",
     "TP": "tp_rooms_count",
@@ -63,7 +64,7 @@ ROOMS_COUNT_COLUMN: Dict[str, str] = {
 }
 
 
-def _rooms_count(row: Dict[str, Any]) -> int:
+def _rooms_count(row: dict[str, Any]) -> int:
     """Nombre de salles voulu pour ce créneau (jumelage) ; 1 si absent ou incohérent."""
     column = ROOMS_COUNT_COLUMN.get(row["course_type"])
     value = row.get(column) if column else None
@@ -71,14 +72,14 @@ def _rooms_count(row: Dict[str, Any]) -> int:
 
 
 # Colonne de `teachings` qui indique si des ordinateurs sont requis, selon le type du créneau.
-REQUIRES_COMPUTERS_COLUMN: Dict[str, str] = {
+REQUIRES_COMPUTERS_COLUMN: dict[str, str] = {
     "CM": "cm_requires_computers",
     "TD": "td_requires_computers",
     "TP": "tp_requires_computers",
 }
 
 
-def _requires_computers(row: Dict[str, Any]) -> bool:
+def _requires_computers(row: dict[str, Any]) -> bool:
     """Indique si le créneau requiert des ordinateurs en salle ; par défaut True pour les TP."""
     course_type = row.get("course_type")
     column = REQUIRES_COMPUTERS_COLUMN.get(course_type) if course_type else None
@@ -87,7 +88,7 @@ def _requires_computers(row: Dict[str, Any]) -> bool:
     return course_type == "TP"
 
 
-def load_rooms(conn: Connection) -> List[Salle]:
+def load_rooms(conn: Connection) -> list[Salle]:
     with conn.cursor() as cur:
         cur.execute(
             "SELECT id, name, seat_capacity, computer_capacity, exam_capacity"
@@ -105,7 +106,7 @@ def load_rooms(conn: Connection) -> List[Salle]:
         ]
 
 
-def load_promotion_tree(conn: Connection, promotion_id: int) -> Dict[Tuple[str, int], Groupe]:
+def load_promotion_tree(conn: Connection, promotion_id: int) -> dict[tuple[str, int], Groupe]:
     """
     Construit l'arbre promotion -> groupes -> sous-groupes, indexé par (type, identifiant).
 
@@ -133,12 +134,12 @@ def load_promotion_tree(conn: Connection, promotion_id: int) -> Dict[Tuple[str, 
         )
         subgroup_rows = cur.fetchall()
 
-    index: Dict[Tuple[str, int], Groupe] = {}
-    groups: List[Groupe] = []
+    index: dict[tuple[str, int], Groupe] = {}
+    groups: list[Groupe] = []
 
     for group_row in group_rows:
         group_name = f"{promotion_row['name']} {group_row['name']}"
-        subgroups: List[Groupe] = []
+        subgroups: list[Groupe] = []
         for subgroup_row in subgroup_rows:
             if subgroup_row["group_id"] != group_row["id"]:
                 continue
@@ -182,7 +183,7 @@ def load_courses(
     week_id: int,
     promotion_id: int,
     keep_placed: bool,
-) -> List[Cours]:
+) -> list[Cours]:
     """
     Créneaux prévisionnels de la semaine qui concernent cette promotion, directement ou par
     l'un de ses groupes ou sous-groupes.
@@ -239,7 +240,7 @@ def load_courses(
         slot_ids = [row["id"] for row in slot_rows]
         teaching_ids = list({row["teaching_id"] for row in slot_rows})
 
-        teachers_by_slot: Dict[int, List[Enseignant]] = {}
+        teachers_by_slot: dict[int, list[Enseignant]] = {}
         if slot_ids:
             cur.execute(
                 """
@@ -253,12 +254,18 @@ def load_courses(
             )
             for row in cur.fetchall():
                 teachers_by_slot.setdefault(row["slot_id"], []).append(
-                    Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                    Enseignant(
+                        row["id"],
+                        row["acronym"],
+                        row["first_name"],
+                        row["last_name"],
+                        row["status"] or "OTHER",
+                    )
                 )
 
         # Enseignants autorisés par enseignement et par type de cours (table teacher_teachings)
-        teachers_by_teaching_and_type: Dict[Tuple[int, str], List[Enseignant]] = {}
-        hours_by_teacher_teaching_type: Dict[Tuple[int, int, str], float] = {}
+        teachers_by_teaching_and_type: dict[tuple[int, str], list[Enseignant]] = {}
+        hours_by_teacher_teaching_type: dict[tuple[int, int, str], float] = {}
         if teaching_ids:
             cur.execute(
                 """
@@ -274,10 +281,18 @@ def load_courses(
             )
             for row in cur.fetchall():
                 key = (row["teaching_id"], row["course_type"])
-                ens = Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                ens = Enseignant(
+                    row["id"],
+                    row["acronym"],
+                    row["first_name"],
+                    row["last_name"],
+                    row["status"] or "OTHER",
+                )
                 teachers_by_teaching_and_type.setdefault(key, []).append(ens)
                 if row["hours"] is not None:
-                    hours_by_teacher_teaching_type[(row["id"], row["teaching_id"], row["course_type"])] = float(row["hours"])
+                    hours_by_teacher_teaching_type[
+                        (row["id"], row["teaching_id"], row["course_type"])
+                    ] = float(row["hours"])
 
         # Salles possibles par enseignement et par type de cours.
         cur.execute(
@@ -288,7 +303,7 @@ def load_courses(
               JOIN rooms r ON r.id = tr.room_id
             """
         )
-        rooms_by_teaching: Dict[Tuple[int, str], List[Salle]] = {}
+        rooms_by_teaching: dict[tuple[int, str], list[Salle]] = {}
         for row in cur.fetchall():
             rooms_by_teaching.setdefault((row["teaching_id"], row["course_type"]), []).append(
                 Salle(
@@ -303,7 +318,7 @@ def load_courses(
     fixed_entry_ids = [row["entry_id"] for row in slot_rows if _reste_en_place(row, keep_placed)]
     rooms_by_entry, teachers_by_entry = _placement_reel(conn, fixed_entry_ids)
 
-    courses: List[Cours] = []
+    courses: list[Cours] = []
     for row in slot_rows:
         if row["subgroup_id"] is not None:
             audience = groups.get((TypeGroupe.SOUS_GROUPE, row["subgroup_id"]))
@@ -318,8 +333,8 @@ def load_courses(
         required_rooms = rooms_by_teaching.get((row["teaching_id"], row["course_type"]))
         teachers = teachers_by_slot.get(row["id"], [])
         duration_minutes = row["duration_minutes"]
-        day_index: Optional[int] = None
-        start_time: Optional[str] = None
+        day_index: int | None = None
+        start_time: str | None = None
         if _reste_en_place(row, keep_placed):
             day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
             start_time = _hhmm(row["start_time"])
@@ -333,20 +348,24 @@ def load_courses(
 
         allows_autonomy = bool(row.get("allows_autonomy", False))
 
-        possible_teachers: Optional[List[Enseignant]] = None
-        heures_max: Dict[int, float] = {}
+        possible_teachers: list[Enseignant] | None = None
+        heures_max: dict[int, float] = {}
         if not teachers and not is_autonomous and not allows_autonomy:
             key = (row["teaching_id"], row["course_type"])
             possible_teachers = list(teachers_by_teaching_and_type.get(key, []))
             for ens in possible_teachers:
-                h_limit = hours_by_teacher_teaching_type.get((ens.id, row["teaching_id"], row["course_type"]))
+                h_limit = hours_by_teacher_teaching_type.get(
+                    (ens.id, row["teaching_id"], row["course_type"])
+                )
                 if h_limit is not None:
                     heures_max[ens.id] = h_limit
         elif teachers and allows_autonomy:
             # Un cours qui peut passer en autonomie le fait quand son enseignant a atteint les heures
             # prévues pour lui sur cette ressource : ces heures doivent donc être connues du solveur.
             for ens in teachers:
-                h_limit = hours_by_teacher_teaching_type.get((ens.id, row["teaching_id"], row["course_type"]))
+                h_limit = hours_by_teacher_teaching_type.get(
+                    (ens.id, row["teaching_id"], row["course_type"])
+                )
                 if h_limit is not None:
                     heures_max[ens.id] = h_limit
 
@@ -373,7 +392,7 @@ def load_courses(
     return courses
 
 
-def _reste_en_place(row: Dict[str, Any], keep_placed: bool) -> bool:
+def _reste_en_place(row: dict[str, Any], keep_placed: bool) -> bool:
     return reste_en_place(
         est_pose=row["weekday"] is not None and row["start_time"] is not None,
         est_verrouille=bool(row["is_locked"]),
@@ -382,8 +401,8 @@ def _reste_en_place(row: Dict[str, Any], keep_placed: bool) -> bool:
 
 
 def _placement_reel(
-    conn: Connection, entry_ids: List[int]
-) -> Tuple[Dict[int, List[Salle]], Dict[int, List[Enseignant]]]:
+    conn: Connection, entry_ids: list[int]
+) -> tuple[dict[int, list[Salle]], dict[int, list[Enseignant]]]:
     """
     Salles et enseignants réellement attribués à des cours placés.
 
@@ -391,8 +410,8 @@ def _placement_reel(
     la main après le placement, et un cours qui reste en place doit garder exactement ces choix.
     Un enseignant choisi par le solveur n'est d'ailleurs connu qu'ici : le créneau n'en a pas.
     """
-    rooms: Dict[int, List[Salle]] = {}
-    teachers: Dict[int, List[Enseignant]] = {}
+    rooms: dict[int, list[Salle]] = {}
+    teachers: dict[int, list[Enseignant]] = {}
     if not entry_ids:
         return rooms, teachers
 
@@ -409,7 +428,13 @@ def _placement_reel(
         )
         for row in cur.fetchall():
             rooms.setdefault(row["timetable_entry_id"], []).append(
-                Salle(row["id"], row["name"], row["seat_capacity"], row["computer_capacity"], row["exam_capacity"])
+                Salle(
+                    row["id"],
+                    row["name"],
+                    row["seat_capacity"],
+                    row["computer_capacity"],
+                    row["exam_capacity"],
+                )
             )
 
         cur.execute(
@@ -424,14 +449,20 @@ def _placement_reel(
         )
         for row in cur.fetchall():
             teachers.setdefault(row["timetable_entry_id"], []).append(
-                Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"], row["status"] or "OTHER")
+                Enseignant(
+                    row["id"],
+                    row["acronym"],
+                    row["first_name"],
+                    row["last_name"],
+                    row["status"] or "OTHER",
+                )
             )
 
     return rooms, teachers
 
 
-def _gaps_from_available(spans: List[Tuple[str, str, str]]) -> List[Tuple[str, str, str]]:
-    gaps: List[Tuple[str, str, str]] = []
+def _gaps_from_available(spans: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    gaps: list[tuple[str, str, str]] = []
     cursor = DAY_START
     sorted_spans = sorted(spans, key=lambda s: s[0])
     for start, end, nature in sorted_spans:
@@ -445,12 +476,12 @@ def _gaps_from_available(spans: List[Tuple[str, str, str]]) -> List[Tuple[str, s
 
 
 def _subtract_spans(
-    sources: List[Tuple[str, str, str]],
-    cuts: List[Tuple[str, str, str]],
-) -> List[Tuple[str, str, str]]:
+    sources: list[tuple[str, str, str]],
+    cuts: list[tuple[str, str, str]],
+) -> list[tuple[str, str, str]]:
     current = list(sources)
     for cut_start, cut_end, _ in cuts:
-        next_spans: List[Tuple[str, str, str]] = []
+        next_spans: list[tuple[str, str, str]] = []
         for s_start, s_end, s_nature in current:
             if cut_end <= s_start or cut_start >= s_end:
                 next_spans.append((s_start, s_end, s_nature))
@@ -463,13 +494,13 @@ def _subtract_spans(
     return current
 
 
-def _is_exceptional_row(row: Dict[str, Any]) -> bool:
+def _is_exceptional_row(row: dict[str, Any]) -> bool:
     return row.get("recurrent") is False and row.get("week_id", 1) is not None
 
 
 def _to_unavailable_ranges(
-    rows: List[Dict[str, Any]],
-) -> Dict[Tuple[str, str], List[Tuple[str, str, str]]]:
+    rows: list[dict[str, Any]],
+) -> dict[tuple[str, str], list[tuple[str, str, str]]]:
     """
     Plages saisies -> plages d'indisponibilité, par (clé, jour).
 
@@ -480,18 +511,18 @@ def _to_unavailable_ranges(
     Les règles exceptionnelles (recurrent=False, week_id renseigné) sont prioritaires sur les
     règles récurrentes.
     """
-    by_key: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in rows:
         key = (row["key"], row["weekday"])
         by_key.setdefault(key, []).append(row)
 
-    result: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
+    result: dict[tuple[str, str], list[tuple[str, str, str]]] = {}
 
     for key, key_rows in by_key.items():
-        rec_avail: List[Tuple[str, str, str]] = []
-        rec_unavail: List[Tuple[str, str, str]] = []
-        exc_avail: List[Tuple[str, str, str]] = []
-        exc_unavail: List[Tuple[str, str, str]] = []
+        rec_avail: list[tuple[str, str, str]] = []
+        rec_unavail: list[tuple[str, str, str]] = []
+        exc_avail: list[tuple[str, str, str]] = []
+        exc_unavail: list[tuple[str, str, str]] = []
 
         for row in key_rows:
             kind_lower = str(row["kind"]).lower()
@@ -533,7 +564,7 @@ def _to_unavailable_ranges(
     return result
 
 
-def load_replaced_promotions(conn: Connection, week_id: int, promotion_id: int) -> List[int]:
+def load_replaced_promotions(conn: Connection, week_id: int, promotion_id: int) -> list[int]:
     """
     Autres promotions dont l'emploi du temps de cette semaine va être refait à partir de zéro : une
     demande « à partir des créneaux prévisionnels » les attend dans la file. Leurs cours non
@@ -558,9 +589,9 @@ def load_teacher_unavailabilities(
     conn: Connection,
     year_id: int,
     week_id: int,
-    exclude_promotion_id: Optional[int] = None,
+    exclude_promotion_id: int | None = None,
     replaced_promotion_ids: Sequence[int] = (),
-) -> List[IndisponibiliteEnseignant]:
+) -> list[IndisponibiliteEnseignant]:
     """
     Règles de l'année, plus celles propres à cette semaine, ainsi que les créneaux
     déjà occupés par d'autres promotions pour la même semaine. Les cours non verrouillés des
@@ -612,7 +643,7 @@ def load_teacher_unavailabilities(
         )
         rows.extend(cur.fetchall())
 
-    result: List[IndisponibiliteEnseignant] = []
+    result: list[IndisponibiliteEnseignant] = []
     for (acronym, weekday), spans in _to_unavailable_ranges(rows).items():
         jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
         if jour is None:
@@ -626,7 +657,7 @@ def load_teacher_preferences(
     conn: Connection,
     year_id: int,
     week_id: int,
-) -> List[PreferenceEnseignant]:
+) -> list[PreferenceEnseignant]:
     """Créneaux horaires souhaités (kind='preferred') déclarés par les enseignants."""
     with conn.cursor() as cur:
         cur.execute(
@@ -647,7 +678,7 @@ def load_teacher_preferences(
         )
         rows = cur.fetchall()
 
-    result: List[PreferenceEnseignant] = []
+    result: list[PreferenceEnseignant] = []
     for row in rows:
         jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(row["weekday"], -1))
         if jour is None:
@@ -668,9 +699,9 @@ def load_room_unavailabilities(
     conn: Connection,
     year_id: int,
     week_id: int,
-    exclude_promotion_id: Optional[int] = None,
+    exclude_promotion_id: int | None = None,
     replaced_promotion_ids: Sequence[int] = (),
-) -> List[IndisponibiliteSalle]:
+) -> list[IndisponibiliteSalle]:
     """Comme `load_teacher_unavailabilities`, pour les salles."""
     with conn.cursor() as cur:
         cur.execute(
@@ -715,7 +746,7 @@ def load_room_unavailabilities(
         )
         rows.extend(cur.fetchall())
 
-    result: List[IndisponibiliteSalle] = []
+    result: list[IndisponibiliteSalle] = []
     for (room_name, weekday), spans in _to_unavailable_ranges(rows).items():
         jour = INDEX_TO_JOUR.get(WEEKDAY_TO_INDEX.get(weekday, -1))
         if jour is None:
@@ -725,7 +756,9 @@ def load_room_unavailabilities(
     return result
 
 
-def load_previous_week_slots(conn: Connection, week_id: int, promotion_id: int) -> CreneauxPrecedents:
+def load_previous_week_slots(
+    conn: Connection, week_id: int, promotion_id: int
+) -> CreneauxPrecedents:
     """
     Jour et heure de chaque cours placé la semaine précédente (numéro - 1, même année) pour cette
     promotion, tels qu'ils sont dans l'emploi du temps : retouches à la main comprises, cours en
@@ -776,7 +809,7 @@ def load_previous_week_slots(conn: Connection, week_id: int, promotion_id: int) 
     return slots
 
 
-def load_lunch_break(conn: Connection, year_id: int) -> Tuple[str, str, int]:
+def load_lunch_break(conn: Connection, year_id: int) -> tuple[str, str, int]:
     """Pause déjeuner de l'année : fenêtre et durée, ex. (« 12:00 », « 14:00 », 60) (#232)."""
     with conn.cursor() as cur:
         cur.execute(
@@ -798,7 +831,7 @@ def week_year_id(conn: Connection, week_id: int) -> int:
         return row["year_id"]
 
 
-def load_future_cm_teachings(conn: Connection, week_id: int, promotion_id: int) -> Set[int]:
+def load_future_cm_teachings(conn: Connection, week_id: int, promotion_id: int) -> set[int]:
     """
     Identifiants des enseignements dont le CM n'a pas encore eu lieu pour cette promotion
     (aucun CM placé dans une semaine antérieure de l'année) et qui ont un CM prévu ou
@@ -849,7 +882,7 @@ def load_future_cm_teachings(conn: Connection, week_id: int, promotion_id: int) 
     return future_cm_teachings - past_cm_teachings
 
 
-def load_week_holidays(conn: Connection, week_id: int) -> Set[int]:
+def load_week_holidays(conn: Connection, week_id: int) -> set[int]:
     """
     Indices des jours (0=Lundi, 1=Mardi, 2=Mercredi, 3=Jeudi, 4=Vendredi, 5=Samedi)
     qui tombent sur un jour férié ou une période de vacances active.
@@ -880,7 +913,7 @@ def load_week_holidays(conn: Connection, week_id: int) -> Set[int]:
     if not holiday_rows:
         return set()
 
-    closed_days: Set[int] = set()
+    closed_days: set[int] = set()
     for day_idx in range(6):  # 0: Lundi .. 5: Samedi
         day_date = start_date + datetime.timedelta(days=day_idx)
         for h in holiday_rows:
@@ -889,4 +922,3 @@ def load_week_holidays(conn: Connection, week_id: int) -> Set[int]:
                 break
 
     return closed_days
-

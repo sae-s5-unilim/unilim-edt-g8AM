@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 import pytest
 
@@ -21,8 +21,8 @@ def database_url() -> str:
     return url
 
 
-@pytest.fixture()
-def conn(database_url: str) -> Iterator["object"]:
+@pytest.fixture
+def conn(database_url: str) -> Iterator[object]:
     """Connexion annulée à la fin : les tests ne laissent aucune trace dans la base."""
     import psycopg
     from psycopg.rows import dict_row
@@ -42,7 +42,7 @@ def conn(database_url: str) -> Iterator["object"]:
         connection.close()
 
 
-@pytest.fixture()
+@pytest.fixture
 def tag() -> str:
     """
     Suffixe unique par test.

@@ -12,7 +12,7 @@ Cette règle est une préférence flexible (soft constraint) :
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 from ortools.sat.python import cp_model
 
@@ -34,7 +34,7 @@ def est_ordre_cm_td_tp_active(options: Options) -> bool:
 def ajouter_penalites_ordre_cm_td_tp(
     modele: ModeleEdt,
     options: Options,
-    cm_futurs: Optional[Set[int]] = None,
+    cm_futurs: set[int] | None = None,
 ) -> None:
     """
     Ajoute les pénalités pour violation de l'ordre pédagogique CM -> TD/TP.
@@ -43,14 +43,14 @@ def ajouter_penalites_ordre_cm_td_tp(
         return
 
     # Regrouper les cours par enseignement (ressource)
-    cours_par_ressource: Dict[int, List[int]] = defaultdict(list)
+    cours_par_ressource: dict[int, list[int]] = defaultdict(list)
     for id_cours, c in enumerate(modele.cours):
         ressource_id = c.matiere.id if hasattr(c.matiere, "id") else None
         if ressource_id is not None:
             cours_par_ressource[ressource_id].append(id_cours)
 
     # Dictionnaire des cours fixés : id_cours -> (id_jour, start_idx)
-    cours_fixes_dict: Dict[int, tuple[int, int]] = {}
+    cours_fixes_dict: dict[int, tuple[int, int]] = {}
     for fixed in modele.fixed_courses:
         start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
         if start_idx is not None:
@@ -71,7 +71,7 @@ def ajouter_penalites_ordre_cm_td_tp(
                 if id_cm in cours_fixes_dict:
                     j_cm, s_cm = cours_fixes_dict[id_cm]
                     debut_cm: Any = j_cm * CRANEAUX_COUNT + s_cm
-                    place_cm_var: Optional[cp_model.IntVar] = None
+                    place_cm_var: cp_model.IntVar | None = None
                 else:
                     vars_cm = modele.course_assignments[id_cm]
                     if not vars_cm:
@@ -80,7 +80,11 @@ def ajouter_penalites_ordre_cm_td_tp(
                     modele.model.Add(place_cm_var == sum(vars_cm))
                     debut_cm = sum(
                         var * (id_jour * CRANEAUX_COUNT + start_idx)
-                        for (idc, id_jour, start_idx), vars_list in modele.course_day_start_map.items()
+                        for (
+                            idc,
+                            id_jour,
+                            start_idx,
+                        ), vars_list in modele.course_day_start_map.items()
                         if idc == id_cm
                         for var in vars_list
                     )
@@ -92,7 +96,7 @@ def ajouter_penalites_ordre_cm_td_tp(
                     if id_td in cours_fixes_dict:
                         j_td, s_td = cours_fixes_dict[id_td]
                         debut_td: Any = j_td * CRANEAUX_COUNT + s_td
-                        place_td_var: Optional[cp_model.IntVar] = None
+                        place_td_var: cp_model.IntVar | None = None
                     else:
                         vars_td = modele.course_assignments[id_td]
                         if not vars_td:
@@ -101,14 +105,18 @@ def ajouter_penalites_ordre_cm_td_tp(
                         modele.model.Add(place_td_var == sum(vars_td))
                         debut_td = sum(
                             var * (id_jour * CRANEAUX_COUNT + start_idx)
-                            for (idc, id_jour, start_idx), vars_list in modele.course_day_start_map.items()
+                            for (
+                                idc,
+                                id_jour,
+                                start_idx,
+                            ), vars_list in modele.course_day_start_map.items()
                             if idc == id_td
                             for var in vars_list
                         )
 
                     # violation = 1 si le TD commence avant la fin du CM
                     violation = modele.model.NewBoolVar(f"inversion_ordre_cm_{cm.id}_td_{td.id}")
-                    enforce_conditions: List[Any] = [violation.Not()]
+                    enforce_conditions: list[Any] = [violation.Not()]
                     if place_cm_var is not None:
                         enforce_conditions.append(place_cm_var)
                     if place_td_var is not None:
@@ -135,14 +143,14 @@ def ajouter_penalites_ordre_cm_td_tp(
 
 
 def analyser_ordre_cm_td_tp(
-    events: List[Dict[str, Any]],
-    cours: List[Cours],
-) -> List[str]:
+    events: list[dict[str, Any]],
+    cours: list[Cours],
+) -> list[str]:
     """
     Rapporte les éventuelles inversions d'ordre CM -> TD/TP et produit un bilan.
     """
-    messages: List[str] = []
-    events_par_ressource: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+    messages: list[str] = []
+    events_par_ressource: dict[int, list[dict[str, Any]]] = defaultdict(list)
     cours_by_slot = {c.id: c for c in cours}
 
     for evt in events:
@@ -153,7 +161,7 @@ def analyser_ordre_cm_td_tp(
     inversions = 0
     total_verifications = 0
 
-    for ressource_id, evts in events_par_ressource.items():
+    for evts in events_par_ressource.values():
         cms = [e for e in evts if e.get("type") == "CM"]
         td_tps = [e for e in evts if e.get("type") in ("TD", "TP")]
 
@@ -175,9 +183,7 @@ def analyser_ordre_cm_td_tp(
 
                 if cm_chrono > td_chrono:
                     inversions += 1
-                    c_cm = cours_by_slot.get(cm.get("slotId"))
                     c_td = cours_by_slot.get(td.get("slotId"))
-                    code_cm = c_cm.code if c_cm else f"Slot {cm.get('slotId')}"
                     code_td = c_td.code if c_td else f"Slot {td.get('slotId')}"
                     msg = (
                         f"[Ordre CM/TD/TP] Inversion pédagogique : {code_td} ({td.get('type')}) "

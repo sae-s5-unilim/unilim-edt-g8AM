@@ -10,13 +10,11 @@ Tests de la stabilité et continuité des salles pour un enseignant (salles/stab
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe, TypeGroupe
-from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
@@ -38,8 +36,8 @@ def cours_td(
     duree: float = 2.0,
     ordinateurs_requis: bool = False,
     nom_groupe: str = "G1",
-    id_jour: Optional[int] = None,
-    heure_debut: Optional[str] = None,
+    id_jour: int | None = None,
+    heure_debut: str | None = None,
 ) -> Cours:
     groupe = Groupe(id_cours, f"BUT1 {nom_groupe}", effectif, type=TypeGroupe.GROUPE)
     return Cours(
@@ -124,7 +122,9 @@ def test_enseignant_garde_la_meme_salle_pour_cours_consecutifs() -> None:
     assert evts[1]["roomIds"] == [SALLE_TD_A.id]
 
     # L'analyseur rapporte la conservation de la salle
-    messages = analyser_changements_salles_enseignants(resultat["events"], [c1, c2], [SALLE_TD_A, SALLE_TD_B])
+    messages = analyser_changements_salles_enseignants(
+        resultat["events"], [c1, c2], [SALLE_TD_A, SALLE_TD_B]
+    )
     assert any("conserve la salle" in m for m in messages)
 
 
@@ -132,8 +132,12 @@ def test_changement_de_salle_si_ordinateurs_requis_au_second_cours() -> None:
     # Jean Dupond enchaîne un cours sans PC (TD) puis un cours nécessitant des PC (TP).
     # SALLE_TD_A n'a aucun PC. SALLE_INFO a 20 PC.
     # L'enseignant doit obligatoirement changer de salle sans bloquer la génération (« fait sans »).
-    c1 = cours_td(1, effectif=20, enseignant=ENS_DUPOND, duree=2.0, ordinateurs_requis=False, nom_groupe="G1")
-    c2 = cours_td(2, effectif=20, enseignant=ENS_DUPOND, duree=2.0, ordinateurs_requis=True, nom_groupe="G2")
+    c1 = cours_td(
+        1, effectif=20, enseignant=ENS_DUPOND, duree=2.0, ordinateurs_requis=False, nom_groupe="G1"
+    )
+    c2 = cours_td(
+        2, effectif=20, enseignant=ENS_DUPOND, duree=2.0, ordinateurs_requis=True, nom_groupe="G2"
+    )
 
     resultat = do_generation(
         [c1, c2],
@@ -245,15 +249,25 @@ def test_best_effort_multiples_enseignants_partiellement_satisfait() -> None:
         id_jour=0,
         heure_debut="08:00",
     )
-    c4 = cours_td(4, effectif=20, enseignant=ENS_MARTIN, duree=2.0, nom_groupe="G4", ordinateurs_requis=True)
+    c4 = cours_td(
+        4, effectif=20, enseignant=ENS_MARTIN, duree=2.0, nom_groupe="G4", ordinateurs_requis=True
+    )
 
     indispos_ens = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI]:
-        indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30"))
-        indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30"))
+        indispos_ens.append(
+            IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30")
+        )
+        indispos_ens.append(
+            IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30")
+        )
     # Bloquer l'après-midi du lundi pour forcer c2 et c4 sur le créneau 10:00-12:00
-    indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30"))
-    indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30"))
+    indispos_ens.append(
+        IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30")
+    )
+    indispos_ens.append(
+        IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30")
+    )
 
     resultat = do_generation(
         [c1, c2, c3, c4],

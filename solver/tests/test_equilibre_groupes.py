@@ -45,7 +45,9 @@ def test_repartit_equitablement_les_cours_en_cas_de_penurie() -> None:
     # Disponible uniquement le lundi matin (08:00 - 12:00) -> 2 créneaux de 2h possibles
     indispos = [IndisponibiliteEnseignant(1, "ENS1", Jour.LUNDI, "12:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, "ENS1", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     cours_liste = [
@@ -75,7 +77,9 @@ def test_ne_sacrifie_jamais_un_cours_placable_pour_equilibrer() -> None:
 
     indispos = [
         IndisponibiliteEnseignant(1 + i, "ABS", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.LUNDI, Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.LUNDI, Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     cours_liste = [
@@ -105,7 +109,9 @@ def test_prend_en_compte_les_cours_deja_places_et_la_hierarchie() -> None:
 
     indispos = [IndisponibiliteEnseignant(1, "CONF", Jour.LUNDI, "10:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, "CONF", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     cours_liste = [

@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-23 (`main` à d02da54). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à be6740d). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -208,6 +208,11 @@ Pour travailler hors conteneur (PostgreSQL démarré, migrations appliquées), v
 `pip install -r requirements-dev.txt`, puis `python worker.py` avec `DATABASE_URL`, et
 `python -m pytest` dans `solver/`. Les tests du solveur ne font **pas** partie de `pnpm test` ; la CI
 les exécute dans un job séparé.
+
+Lint et mise en forme, dans `solver/` (`ruff`, installé par `requirements-dev.txt`, configuré dans
+`solver/ruff.toml`) : `ruff check .` et `ruff format --check .`, vérifiés par la CI avant les tests ;
+`ruff check --fix .` et `ruff format .` corrigent. `pnpm format` et `pnpm lint` ne touchent pas au
+Python.
 
 ## Vérification avant une génération
 

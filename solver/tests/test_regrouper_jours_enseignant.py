@@ -14,8 +14,6 @@ les regrouper oblige à les mettre ensemble un autre jour, à une heure un peu m
 
 from __future__ import annotations
 
-from typing import List, Tuple
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
@@ -34,7 +32,7 @@ SALLE_A = Salle(1, "101", 30, 0, 30)
 LUNDI, MARDI, JEUDI = 0, 1, 3
 
 # Plages d'indisponibilité : (jour, début, fin)
-Plages = List[Tuple[Jour, str, str]]
+Plages = list[tuple[Jour, str, str]]
 JOURS_BLOQUES: Plages = [
     (Jour.MERCREDI, "08:00", "19:30"),
     (Jour.VENDREDI, "08:00", "19:30"),
@@ -66,7 +64,7 @@ def cours_de(id_cours: int, enseignant: Enseignant) -> Cours:
     )
 
 
-def jours_places(enseignant: Enseignant, plages: Plages, regrouper: bool = True) -> List[int]:
+def jours_places(enseignant: Enseignant, plages: Plages, regrouper: bool = True) -> list[int]:
     indispos = [
         IndisponibiliteEnseignant(i, enseignant.code, jour, debut, fin)
         for i, (jour, debut, fin) in enumerate(plages)

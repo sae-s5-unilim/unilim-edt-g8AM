@@ -1,4 +1,6 @@
-import os, psycopg
+import os
+
+import psycopg
 from psycopg.rows import dict_row
 
 conn = psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row)
@@ -18,5 +20,10 @@ with conn.cursor() as cur:
     rows = cur.fetchall()
     print(f"Trouvé {len(rows)} entrées générées récemment :")
     for s in rows:
-        if "amp" in s["room_name"].lower() or s["room_name"] == "AC" or s["room_name"] == "AmpB" or s["room_name"] == "AmpA":
+        if (
+            "amp" in s["room_name"].lower()
+            or s["room_name"] == "AC"
+            or s["room_name"] == "AmpB"
+            or s["room_name"] == "AmpA"
+        ):
             print(dict(s))

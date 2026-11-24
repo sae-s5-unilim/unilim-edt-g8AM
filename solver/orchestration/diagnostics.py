@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Set, Tuple
-
 from models.cours import Cours
 from models.jours import Jour
 from models.salle import Salle
@@ -22,9 +20,8 @@ from orchestration.options import Options
 from salles.jumelage import est_jumele
 from salles.optimisation import est_promotion_complete, est_un_amphi
 
-
 # Statut de l'enseignant tel qu'on l'écrit dans un motif
-LIBELLES_STATUT: Dict[str, str] = {
+LIBELLES_STATUT: dict[str, str] = {
     "RESEARCHER": "chercheur",
     "CONTRACTOR": "vacataire",
     "STAFF": "personnel",
@@ -32,19 +29,19 @@ LIBELLES_STATUT: Dict[str, str] = {
 }
 
 
-def charges_enseignants(cours: List[Cours]) -> Dict[int, float]:
+def charges_enseignants(cours: list[Cours]) -> dict[int, float]:
     """
     Heures demandées par enseignant dans cette génération, en heures. Seuls comptent les cours dont
     l'enseignant est déjà connu : c'est ce que compte aussi la limite horaire hebdomadaire.
     """
-    charges: Dict[int, float] = {}
+    charges: dict[int, float] = {}
     for c in cours:
         for e in c.enseignants:
             charges[e.id] = charges.get(e.id, 0.0) + c.duree
     return charges
 
 
-def _plafond_depasse(c: Cours, charges: Optional[Dict[int, float]], options: Options) -> Optional[str]:
+def _plafond_depasse(c: Cours, charges: dict[int, float] | None, options: Options) -> str | None:
     """
     Motif du blocage quand un enseignant du cours a plus d'heures à donner que son plafond hebdomadaire :
     tous ses cours ne peuvent alors pas être placés, et le solveur en laisse certains de côté.
@@ -64,7 +61,7 @@ def _plafond_depasse(c: Cours, charges: Optional[Dict[int, float]], options: Opt
     return None
 
 
-def _plage_pause(pause_indices: Set[int]) -> str:
+def _plage_pause(pause_indices: set[int]) -> str:
     """« 12:00-13:30 » à partir des créneaux de la pause."""
     if not pause_indices:
         return "(aucune)"
@@ -73,13 +70,13 @@ def _plage_pause(pause_indices: Set[int]) -> str:
 
 def diagnostiquer_cours(
     c: Cours,
-    salles: List[Salle],
+    salles: list[Salle],
     indispos: Indisponibilites,
     options: Options,
-    charges: Optional[Dict[int, float]] = None,
-    pause_indices: Set[int] = PAUSE_INDICES,
+    charges: dict[int, float] | None = None,
+    pause_indices: set[int] = PAUSE_INDICES,
     pause_creneaux: int = 2,
-) -> Tuple[str, str]:
+) -> tuple[str, str]:
     """
     Détermine la raison précise pour laquelle un cours ne peut pas être placé.
     Renvoie un tuple (code, reason). `charges` : les heures demandées par enseignant (`charges_enseignants`),
@@ -89,8 +86,8 @@ def diagnostiquer_cours(
     if duree_c <= 0:
         return ("INVALID_DURATION", f"{c.id} ({c.nom_groupe}) : {MOTIF_DUREE_INVALIDE}")
 
-    candidats: List[Tuple[int, int, Salle]] = []
-    for id_j, j in enumerate(jours):
+    candidats: list[tuple[int, int, Salle]] = []
+    for id_j in range(len(jours)):
         for start in range(len(creneaux) - duree_c + 1):
             for s in salles:
                 candidats.append((id_j, start, s))
@@ -106,11 +103,13 @@ def diagnostiquer_cours(
 
     # --- TEST 2 : PAUSE DÉJEUNER ---
     filtered_lunch = []
-    for (id_j, start, s) in candidats:
+    for id_j, start, s in candidats:
         fin = start + duree_c
         # Pause déjeuner de l'année, du lundi au vendredi seulement (#232) : le cours seul doit en
         # laisser une dans la fenêtre
-        if jours[id_j] == Jour.SAMEDI or garde_une_pause(set(range(start, fin)), pause_indices, pause_creneaux):
+        if jours[id_j] == Jour.SAMEDI or garde_une_pause(
+            set(range(start, fin)), pause_indices, pause_creneaux
+        ):
             filtered_lunch.append((id_j, start, s))
     candidats = filtered_lunch
     if not candidats:
@@ -159,13 +158,16 @@ def diagnostiquer_cours(
     # --- TEST 6 : INDISPO SALLES ---
     if options.constraint_indispo_rooms:
         filtered_rooms = []
-        for (id_j, start, s) in candidats:
+        for id_j, start, s in candidats:
             is_blocked = False
             for ind in indispos.salles:
-                if ind.salle_numero == s.numero and ind.jour == jours[id_j]:
-                    if plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
-                        is_blocked = True
-                        break
+                if (
+                    ind.salle_numero == s.numero
+                    and ind.jour == jours[id_j]
+                    and plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin)
+                ):
+                    is_blocked = True
+                    break
             if not is_blocked:
                 filtered_rooms.append((id_j, start, s))
         candidats = filtered_rooms
@@ -189,16 +191,19 @@ def diagnostiquer_cours(
             )
 
         filtered_teachers = []
-        for (id_j, start, s) in candidats:
+        for id_j, start, s in candidats:
             config_disponible = False
             for ens_config in configs:
                 codes = [e.code for e in ens_config]
                 bloque = False
                 for ind in indispos.enseignants:
-                    if ind.enseignant_code in codes and ind.jour == jours[id_j]:
-                        if plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin):
-                            bloque = True
-                            break
+                    if (
+                        ind.enseignant_code in codes
+                        and ind.jour == jours[id_j]
+                        and plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin)
+                    ):
+                        bloque = True
+                        break
                 if not bloque:
                     config_disponible = True
                     break
@@ -213,7 +218,9 @@ def diagnostiquer_cours(
                 for ind in indispos.enseignants
                 if ind.enseignant_code in all_codes
             ]
-            details_str = ", ".join(details) if details else "Aucun créneau d'indisponibilité renseigné"
+            details_str = (
+                ", ".join(details) if details else "Aucun créneau d'indisponibilité renseigné"
+            )
             return (
                 "NOT_SCHEDULED",
                 f"{c.id} ({c.nom_groupe}) : Bloqué par INDISPO ENSEIGNANT (Agenda prof complet ou incompatible). Enseignants indisponibles: {details_str}",
