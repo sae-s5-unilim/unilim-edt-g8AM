@@ -9,6 +9,8 @@ export type EdtEventType = 'CM' | 'TD' | 'TP' | 'SAE' | (string & {});
 export interface EdtEvent {
   id: number;
   week_id: number;
+  /** Créneau prévisionnel d'origine, vide pour un cours ajouté à la main. */
+  slot_id?: number | null;
   promotion_id: number;
   day_id: number;
   start_time?: string;
@@ -41,6 +43,32 @@ export interface EdtEvent {
   debut?: string;
   fin?: string;
   salle?: string;
+}
+
+/** Ligne d'une grille d'emploi du temps : la promotion, un groupe ou un sous-groupe. */
+export interface GroupRow {
+  id: string;
+  name: string;
+  type: 'promotion' | 'group' | 'subgroup';
+  promotionId?: number;
+  groupId?: number;
+  subgroupId?: number;
+}
+
+/** Cours lâché sur une grille : le jour et l'heure visés (heure absente hors d'une case). */
+export interface EventDropPayload {
+  event: EdtEvent;
+  day: string;
+  time: string | null;
+  applyToAllGroups?: boolean;
+}
+
+/** Ce que l'infobulle d'un cours affiche. */
+export interface EventHoverSource {
+  event: EdtEvent;
+  startTime: string;
+  endTime: string;
+  professorNames: string;
 }
 
 export interface EdtGroupItem {

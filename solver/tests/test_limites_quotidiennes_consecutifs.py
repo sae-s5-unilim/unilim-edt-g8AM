@@ -14,13 +14,14 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from tests.categories import ENSEIGNANT, ENSEIGNANT_CHERCHEUR, VACATAIRE
 
 SALLE = Salle(1, "B101", 40, 20, 40)
 GROUPE = Groupe(1, "BUT1 G1", 20, type=TypeGroupe.GROUPE)
 
-ENS_CHERCHEUR = Enseignant(1, "RCH", "Curie", "Marie", status="RESEARCHER")
-ENS_VACATAIRE = Enseignant(2, "VAC", "Dupont", "Jean", status="CONTRACTOR")
-ENS_TITULAIRE = Enseignant(3, "STF", "Martin", "Claire", status="STAFF")
+ENS_CHERCHEUR = Enseignant(1, "RCH", "Curie", "Marie", **ENSEIGNANT_CHERCHEUR)
+ENS_VACATAIRE = Enseignant(2, "VAC", "Dupont", "Jean", **VACATAIRE)
+ENS_TITULAIRE = Enseignant(3, "STF", "Martin", "Claire", **ENSEIGNANT)
 
 
 def cours(id_cours: int, duree: float, enseignant: Enseignant, **kwargs) -> Cours:

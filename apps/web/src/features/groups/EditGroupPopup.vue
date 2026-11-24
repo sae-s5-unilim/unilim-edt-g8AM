@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText } from '@/composables/useErrorMessage';
 /**
  * Script setup for the add group popup.
  *
@@ -37,7 +38,7 @@ const fetchGroup = () =>
   groupService
     .getGroup(props.groupId)
     .then((returnedGroup) => (group.value = returnedGroup))
-    .catch((error) => (errorMessage.value = error));
+    .catch((error: unknown) => (errorMessage.value = errorText(error)));
 
 onMounted(fetchGroup);
 

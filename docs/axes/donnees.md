@@ -1,6 +1,6 @@
 # Axe Données (Prisma, PostgreSQL, jeu de démo)
 
-> Dernière vérification : 2026-10-19 (`main` à 1ae9783). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -13,7 +13,12 @@
   `TeacherAvailability`, `Slot`, `SlotTeacher`, `TimetableEntry`, `TimetableEntryRoom`,
   `TimetableEntryTeacher`, `CourseTypeStyle`, `Label`, `Generation`. Lire le schéma pour la liste à
   jour des enums (`Role`, `Periodicity`, `CourseType`, `AvailabilityKind`, `AvailabilityNature`,
-  `Weekday`, `TeacherStatus`, `GenerationStatus`).
+  `Weekday`, `GenerationStatus`). La catégorie de personnel d'un enseignant n'est pas une
+  énumération : c'est une table réglable (`TeacherCategory`, `teachers.category_id`), créée par la
+  migration `20261124170000_teacher_categories_and_service_adjustments` avec Enseignant (396 h),
+  Enseignant-chercheur (184 h) et Vacataire (sans heures dues), qui reprend les anciens statuts
+  (poste, chercheur, intervenant ; « autre » devient sans catégorie). `ServiceAdjustment` garde les
+  ajustements d'heures dues de chaque enseignant, suppressions comprises (`deleted_at`).
 
 ## Règles et invariants
 

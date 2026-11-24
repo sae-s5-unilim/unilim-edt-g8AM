@@ -17,32 +17,9 @@ from orchestration.grille import HORAIRE_TO_INDEX, duree_en_creneaux, jours
 from orchestration.modele import ModeleEdt, Occupation
 from orchestration.options import Options
 
-# Volume horaire hebdomadaire maximum (en minutes) selon le statut de l'enseignant
-STATUS_LIMITS: dict[str, int] = {
-    "RESEARCHER": 15 * 60,
-    "CONTRACTOR": 20 * 60,
-    "STAFF": 35 * 60,
-    "OTHER": 35 * 60,
-}
-LIMITE_PAR_DEFAUT = 35 * 60
-
-# Volume horaire quotidien maximum (en minutes) selon le statut de l'enseignant
-DAILY_STATUS_LIMITS: dict[str, int] = {
-    "RESEARCHER": 4 * 60,
-    "CONTRACTOR": 6 * 60,
-    "STAFF": 7 * 60,
-    "OTHER": 7 * 60,
-}
-LIMITE_QUOTIDIENNE_PAR_DEFAUT = 7 * 60
-
-# Nombre maximum de cours consécutifs selon le statut de l'enseignant
-CONSECUTIVE_COURSES_LIMITS: dict[str, int] = {
-    "RESEARCHER": 2,
-    "CONTRACTOR": 3,
-    "STAFF": 3,
-    "OTHER": 3,
-}
-LIMITE_CONSECUTIFS_PAR_DEFAUT = 3
+# Les limites de chaque enseignant (heures par semaine et par jour, cours d'affilée) viennent de sa
+# catégorie de personnel, lue en base avec lui (`Enseignant.plafond_semaine`, `plafond_jour`,
+# `max_consecutifs`) ; sans catégorie, les valeurs par défaut de `models/enseignant.py`.
 
 
 def ajouter_contraintes(modele: ModeleEdt, options: Options) -> None:
@@ -143,7 +120,7 @@ def limite_heures_enseignants(modele: ModeleEdt) -> None:
     """Les heures d'un enseignant dans la semaine (cours déjà placés compris) restent sous sa limite."""
     fixed_course_ids = modele.fixed_course_ids
     for teacher_id, e in modele.all_teachers.items():
-        limit = STATUS_LIMITS.get(e.status, LIMITE_PAR_DEFAUT)
+        limit = e.plafond_semaine
 
         fixed_duration = 0
         for fixed in modele.fixed_courses:
@@ -191,10 +168,10 @@ def limite_heures_enseignants(modele: ModeleEdt) -> None:
 
 
 def limite_heures_quotidiennes_enseignants(modele: ModeleEdt) -> None:
-    """Les heures d'un enseignant sur une même journée restent sous sa limite quotidienne selon son statut."""
+    """Les heures d'un enseignant sur une même journée restent sous la limite quotidienne de sa catégorie."""
     fixed_course_ids = modele.fixed_course_ids
     for teacher_id, e in modele.all_teachers.items():
-        daily_limit = DAILY_STATUS_LIMITS.get(e.status, LIMITE_QUOTIDIENNE_PAR_DEFAUT)
+        daily_limit = e.plafond_jour
 
         for id_jour in range(len(jours)):
             fixed_duration = 0
@@ -250,7 +227,7 @@ def limite_cours_consecutifs_enseignants(modele: ModeleEdt) -> None:
     fixed_course_ids = modele.fixed_course_ids
 
     for teacher_id, e in modele.all_teachers.items():
-        max_consec = CONSECUTIVE_COURSES_LIMITS.get(e.status, LIMITE_CONSECUTIFS_PAR_DEFAUT)
+        max_consec = e.max_consecutifs
 
         for id_jour in range(len(jours)):
             course_starts: defaultdict[tuple[int, int], list[cp_model.IntVar]] = defaultdict(list)

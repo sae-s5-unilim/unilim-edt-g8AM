@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { TeacherYearService, YearService } from '@unilim-edt/shared';
 import TeacherServiceDetail from './TeacherServiceDetail.vue';
-import { statusLabel } from './serviceRows';
+import { categoryLabel } from './serviceRows';
 
 /** Panneau de détail à droite de la page Service. Échap ou le voile le ferment. */
 const props = defineProps<{
@@ -40,7 +40,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
           {{ teacher.firstName }} {{ teacher.lastName }}
         </h3>
         <p class="text-sm text-gray-600">
-          {{ statusLabel(teacher.status) }} · {{ teacher.acronym }} · {{ yearName }}
+          {{ categoryLabel(teacher.category) }} · {{ teacher.acronym }} · {{ yearName }}
         </p>
       </div>
       <button

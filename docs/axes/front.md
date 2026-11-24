@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -24,9 +24,12 @@ deuxième domaine s'en sert.
 - `services/adapters.ts` traduit la nouvelle API vers les types historiques du front, en attendant que
   les composants utilisent les types de `packages/shared`. Un champ ajouté côté API se répercute dans
   l'adaptateur et son test (`adapters.spec.ts`).
-- Pas de `any` dans le code neuf. Il reste des **avertissements** ESLint hérités (`any` venant des
-  réponses de l'ancienne application), laissés en avertissement pour ne pas bloquer la CI : ils se
-  résorbent écran par écran. `pnpm typecheck:web` a des erreurs héritées connues.
+- **Aucun `any`** : `no-explicit-any` et `no-unsafe-*` sont des erreurs pour le front comme pour
+  l'API (`eslint.config.mjs`), et `pnpm typecheck` vérifie aussi le front (`vue-tsc`). Une réponse
+  de l'API se type par `packages/shared` (`api.get<Type>`) ; le type d'un cours de l'EDT passe en
+  `SlotType` par `toSlotType` (`services/adapters.ts`). Les types partagés des grilles d'EDT
+  (`GroupRow`, `EventDropPayload`, `EventHoverSource`) sont dans `types/models/edt.ts`, et le texte
+  d'une erreur pour l'écran vient de `errorText` (`composables/useErrorMessage.ts`).
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
   prévisionnel (clic, clic droit, glisser) sont décrits dans `docs/axes/calendrier-edt.md`.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
@@ -72,6 +75,27 @@ enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui inte
 l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
 détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
 `docs/axes/calendrier-edt.md`.
+
+## Catégories de personnel
+
+`pages/TeacherCategoriesPage.vue`, route `/configurations/categories` (administrateur), onglet des
+Configurations entre « Enseignements » et « Jours fériés et vacances » (`config/navigation.ts`).
+Appels par `services/teacherCategoryService.ts` (`useTeacherCategoryService` : liste, création,
+modification, suppression sur `/teacher-categories`, aussi utilisé par les fenêtres d'enseignant) ;
+la liste n'est jamais gardée en cache (le nombre d'enseignants change ailleurs) et une modification
+vide le cache des enseignants et du service, qui affichent la catégorie. La mise en forme des lignes et
+la conversion du formulaire (heures dues vides → `null`, validation par `teacherCategoryInputSchema`
+du paquet partagé) sont dans `features/teacherCategories/teacherCategoryForm.ts`. Une catégorie
+attribuée ne se supprime pas : le refus de l'API (409) s'affiche dans la fenêtre de confirmation.
+
+Fenêtres d'enseignant (`features/teachers/AddTeacherForm.vue`, `EditTeacherForm.vue`) : champ
+« Catégorie » (`useTeacherCategories`, options de `serviceAdjustments.ts`). La fenêtre de
+modification affiche « Heures dues de l'année » (`ServiceAdjustmentsEditor.vue`) : calcul des heures
+dues avec la catégorie choisie, ajustements (heures en plus ou en moins, commentaire obligatoire),
+suppression avec sa raison, ajustements supprimés repliés à part. Un ajustement s'enregistre tout de
+suite (`services/serviceAdjustmentService.ts`), sans attendre « Sauvegarder ». La page Service filtre
+par catégorie (`categoryFilterOptions`) et le récapitulatif (`TeacherServiceDetail.vue`) montre le
+détail des heures dues et les ajustements de l'année avec leurs commentaires.
 
 ## Thème de la maquette (refonte #401)
 

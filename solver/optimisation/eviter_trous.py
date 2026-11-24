@@ -25,14 +25,14 @@ from orchestration.options import Options
 
 # Pénalité par demi-heure de trou entre le premier et le dernier cours d'un groupe dans une journée
 POIDS_TROUS_GROUPE = 8
-# Pénalité par demi-heure de trou entre le premier et le dernier cours d'un enseignant. Un vacataire
-# (`Enseignant.est_vacataire`) est pénalisé davantage.
+# Pénalité par demi-heure de trou entre le premier et le dernier cours d'un enseignant. Une personne
+# venue de l'extérieur (`Enseignant.vient_de_l_exterieur`, un vacataire par exemple) l'est davantage.
 POIDS_TROUS_ENSEIGNANT = 12
 POIDS_TROUS_VACATAIRE = 25
 
 
 def poids_trous(enseignant: Enseignant) -> int:
-    return POIDS_TROUS_VACATAIRE if enseignant.est_vacataire else POIDS_TROUS_ENSEIGNANT
+    return POIDS_TROUS_VACATAIRE if enseignant.vient_de_l_exterieur else POIDS_TROUS_ENSEIGNANT
 
 
 def _trous_par_entite_jour(
