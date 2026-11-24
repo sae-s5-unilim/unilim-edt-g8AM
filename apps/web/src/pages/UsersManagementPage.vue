@@ -1,7 +1,8 @@
 <template>
   <AdminLayout>
-    <div class="flex flex-col gap-4 py-2">
-      <div class="page-head">
+    <!-- La page tient dans la hauteur de l'écran : seul le tableau défile, comme sur Groupes. -->
+    <div class="flex flex-col gap-4 py-2 h-full min-h-0">
+      <div class="page-head flex-shrink-0">
         <h1 class="page-title">Gestion des utilisateurs</h1>
         <button type="button" class="btn btn-primary" @click="openCreateModal">
           <Icon name="UserPlus" :size="16" />
@@ -10,7 +11,7 @@
       </div>
 
       <!-- Filtres (maquette) : ne changent que l'affichage, la liste vient toujours de l'API -->
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
         <input
           v-model="query"
           type="search"
@@ -35,8 +36,9 @@
         </button>
       </div>
 
-      <!-- Table des utilisateurs : l'en-tête reste visible au défilement, comme sur Service. -->
-      <div class="table-scroll card w-full">
+      <!-- Table des utilisateurs : l'en-tête reste visible au défilement, comme sur Service.
+           min-h-0 + max-h-none : elle prend la hauteur restante au lieu des 75vh de .table-scroll. -->
+      <div class="table-scroll card w-full min-h-0 max-h-none">
         <table class="min-w-full divide-y divide-slate-200 text-sm" aria-label="Utilisateurs">
           <thead class="table-head">
             <tr>

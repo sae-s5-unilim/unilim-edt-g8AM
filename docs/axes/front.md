@@ -98,7 +98,8 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - Lot 2 (#404), Utilisateurs : recherche, filtre de rôle et « Sans mot de passe (n) »
   (`features/users/userFilters.ts`, affichage seulement) ; tri par clic sur l'en-tête (nom
   d'utilisateur, acronyme, nom, e-mail ; `sortUsers` dans `userFilters.ts`, `SortableHeader.vue`,
-  `aria-sort`, affichage seulement) ; pastille « Mot de passe à définir » ;
+  `aria-sort`, affichage seulement) ; la page tient dans la hauteur de l'écran (`h-full min-h-0`,
+  le tableau prend la place restante au lieu des 75vh de `.table-scroll`) ; pastille « Mot de passe à définir » ;
   actions en icônes pastel avec un nom accessible (cadenas pour le mot de passe).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
