@@ -411,7 +411,10 @@ describe('Année, promotions, groupes, enseignements', () => {
       .expect(409);
 
     // Archivage d'un sous-groupe inutilisé puis désarchivage
-    await request(server).patch(`/api/subgroups/${subgroup.id}`).send({ archived: true }).expect(200);
+    await request(server)
+      .patch(`/api/subgroups/${subgroup.id}`)
+      .send({ archived: true })
+      .expect(200);
     const treeWithoutArchived = await request(server)
       .get(`/api/years/${year.id}/promotions`)
       .expect(200);
@@ -457,7 +460,10 @@ describe('Année, promotions, groupes, enseignements', () => {
         subgroupId: subgroup.id,
       },
     });
-    await request(server).patch(`/api/subgroups/${subgroup.id}`).send({ archived: true }).expect(409);
+    await request(server)
+      .patch(`/api/subgroups/${subgroup.id}`)
+      .send({ archived: true })
+      .expect(409);
     await request(server).patch(`/api/groups/${groupId}`).send({ archived: true }).expect(409);
     await prisma.slot.delete({ where: { id: usedSlot.id } });
     await prisma.teaching.delete({ where: { id: teachingForSlot.id } });
