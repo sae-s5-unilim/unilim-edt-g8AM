@@ -114,6 +114,6 @@ def test_analyser_jours_presence_enseignants_compte_les_jours() -> None:
 
     messages = analyser_jours_presence_enseignants(events, [c1, c2, c3])
 
-    assert any("Jean Vacataire (vacataire) : 2 jour(s) de présence" in m for m in messages)
+    assert any("Jean Vacataire (vient de l'extérieur) : 2 jour(s) de présence" in m for m in messages)
     assert any("Paul Permanent : 1 jour(s) de présence" in m for m in messages)
     assert messages[-1] == "[Jours enseignants] Bilan : 3 jour(s) de présence pour 2 enseignant(s)."
