@@ -840,12 +840,27 @@ function computeEventStyle(
 const isSlotForceable = (day: string, time: string): boolean =>
   !isSlotAvailable(day, time) && forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
 
+/** Position verticale (top/height) des zones de dépôt et du fantôme pour le cours déplacé. */
+const draggedZoneVerticalStyle = computed(() => {
+  if (!activeDraggedEvent.value || !props.groupRows || props.groupRows.length === 0) {
+    return { top: '0%', height: '100%' };
+  }
+  const totalLeafRows = leafGroupRows.value.length || 1;
+  const { lane, totalLanes: span } = getVerticalLaneForEvent(activeDraggedEvent.value);
+  const laneHeight = 100 / totalLeafRows;
+  return {
+    top: `${lane * laneHeight}%`,
+    height: `${span * laneHeight}%`,
+  };
+});
+
 /** Zones du jour où chaque créneau vérifie `matches`, en position dans la ligne. */
 const getZones = (day: string, matches: (day: string, time: string) => boolean) => {
   if (!activeDraggedEvent.value) return [];
   return matchingRanges(DAYS.indexOf(day), (time) => matches(day, time)).map((range) => ({
-    left: ((range.start - startMinutes) / SLOT_MINUTES) * slotWidth.value,
-    width: ((range.end - range.start) / SLOT_MINUTES) * slotWidth.value,
+    left: `${((range.start - startMinutes) / SLOT_MINUTES) * slotWidth.value}px`,
+    width: `${((range.end - range.start) / SLOT_MINUTES) * slotWidth.value}px`,
+    ...draggedZoneVerticalStyle.value,
   }));
 };
 
@@ -870,8 +885,7 @@ const ghostStyle = computed(() => {
   return {
     left: `${left}px`,
     width: `${width}px`,
-    top: '0',
-    height: '100%',
+    ...draggedZoneVerticalStyle.value,
     zIndex: 50,
     backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
     borderColor: isAvailable ? 'rgba(34, 197, 94, 0.8)' : 'rgba(239, 68, 68, 0.8)',
@@ -976,19 +990,13 @@ const hasEvents = computed(() => props.events.length > 0);
                   v-for="(zone, i) in getZones(row.day, isSlotAvailable)"
                   :key="`available-${row.day}-${i}`"
                   class="timetable-available-zone-horizontal"
-                  :style="{
-                    left: `${zone.left}px`,
-                    width: `${zone.width}px`,
-                  }"
+                  :style="zone"
                 />
                 <div
                   v-for="(zone, i) in getZones(row.day, isSlotForceable)"
                   :key="`forceable-${row.day}-${i}`"
                   class="timetable-forceable-zone-horizontal"
-                  :style="{
-                    left: `${zone.left}px`,
-                    width: `${zone.width}px`,
-                  }"
+                  :style="zone"
                 />
               </template>
 
