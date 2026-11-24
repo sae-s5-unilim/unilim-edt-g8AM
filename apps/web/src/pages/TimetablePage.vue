@@ -2335,7 +2335,7 @@ async function followGeneration(
             <button
               type="button"
               class="regenerate-button"
-              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId || stagedEvents.length === 0"
               @click="regenerateEdt"
             >
               <span>Placer les cours en attente/absents</span>
