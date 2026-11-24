@@ -6,6 +6,7 @@ import { useCalendarStore } from '@/stores/calendar';
 import { countLeaves } from '@/features/calendar/weekRowHeight';
 import { calendarActionsKey } from '@/features/calendar/calendarActions';
 import { canCopyInto } from '@/features/calendar/slotPayload';
+import { ADD_ROOM, SLOT_WIDTH, columnWidth } from '@/features/calendar/columnWidth';
 
 const calendarStore = useCalendarStore();
 const calendarActions = inject(calendarActionsKey, null);
@@ -88,17 +89,18 @@ const handleDrop = (e: DragEvent) => {
   }
 };
 
+// Même calcul que l'en-tête (`CalendarHeader.vue`), bande d'ajout comprise, pour rester alignés.
 const cellWidth = computed(() => {
-  const type = getGroupType();
-  switch (type) {
+  const editable = !isReadOnly.value;
+  switch (getGroupType()) {
     case SlotType.CM:
-      return props.biggestCM * 96;
+      return columnWidth(props.biggestCM, editable);
     case SlotType.TD:
-      return props.biggestTD * 96;
+      return columnWidth(props.biggestTD, editable);
     case SlotType.TP:
-      return props.biggestTP * 96;
+      return columnWidth(props.biggestTP, editable);
     default:
-      return 96;
+      return SLOT_WIDTH;
   }
 });
 
@@ -115,10 +117,16 @@ const addLabel = computed(
     `Ajouter un créneau ${getGroupType() ?? ''}${groupLabel.value ? ` · ${groupLabel.value}` : ''}`,
 );
 
-// Une place libre à la suite des créneaux : le cadre « + » du survol la montre.
-const showGhost = computed(
-  () => canAdd.value && props.groupData.contents.length * 96 < cellWidth.value,
-);
+// La place libre à la suite des créneaux : le cadre « + » du survol la montre. Elle se mesure sur la
+// case affichée, qui a une largeur minimale (`min-w-96`) plus grande que `cellWidth` quand la
+// colonne compte peu de créneaux. Il en reste toujours au moins la bande d'ajout.
+const freeWidth = ref(0);
+const measureRoom = (event: Event) => {
+  const width = (event.currentTarget as HTMLElement).clientWidth;
+  freeWidth.value = width - props.groupData.contents.length * SLOT_WIDTH;
+};
+const showGhost = computed(() => canAdd.value && freeWidth.value >= ADD_ROOM - 8);
+const ghostWidth = computed(() => Math.min(SLOT_WIDTH - 8, freeWidth.value - 8));
 
 const isInsideSlot = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest('.calendar-slot') !== null;
@@ -186,6 +194,8 @@ const handleContextMenu = (event: MouseEvent) => {
         :tabindex="canAdd ? 0 : undefined"
         :role="canAdd ? 'group' : undefined"
         :aria-label="canAdd ? addLabel : undefined"
+        @mouseenter="measureRoom"
+        @focus="measureRoom"
         @click="handleClick"
         @keydown="handleKeydown"
         @contextmenu="handleContextMenu"
@@ -210,7 +220,10 @@ const handleContextMenu = (event: MouseEvent) => {
         <div
           v-if="showGhost"
           class="cell-ghost"
-          :style="{ left: `${groupData.contents.length * 96}px` }"
+          :style="{
+            left: `${groupData.contents.length * SLOT_WIDTH}px`,
+            width: `${ghostWidth}px`,
+          }"
           aria-hidden="true"
         >
           +
@@ -250,7 +263,6 @@ const handleContextMenu = (event: MouseEvent) => {
   top: 2px;
   bottom: 2px;
   display: none;
-  width: 88px;
   margin-left: 4px;
   align-items: center;
   justify-content: center;

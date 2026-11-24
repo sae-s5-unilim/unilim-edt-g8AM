@@ -37,7 +37,12 @@ onMounted(() => {
   <div class="calendar-content">
     <!-- Header avec son propre scroll -->
     <div ref="headerRef" class="overflow-x-scroll hide-scrollbar">
-      <CalendarHeader :biggest-c-m="biggestCM" :biggest-t-d="biggestTD" :biggest-t-p="biggestTP" />
+      <CalendarHeader
+        :biggest-c-m="biggestCM"
+        :biggest-t-d="biggestTD"
+        :biggest-t-p="biggestTP"
+        :editable="!readonly"
+      />
     </div>
     <!-- Contenu scrollable -->
     <div ref="contentRef" class="overflow-x-scroll scrollbar-visible">

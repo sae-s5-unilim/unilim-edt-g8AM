@@ -35,8 +35,15 @@ const items = computed<MenuItem[]>(() => {
   const current = data.value;
   if (!current) return [];
   const { type, groupData, weekData, slot } = current;
+  // L'ajout reste proposé sur un créneau : une case pleine n'a plus de zone vide où cliquer.
+  const add: MenuItem = {
+    label: 'Ajouter un créneau ici',
+    hint: slot ? undefined : 'clic',
+    run: () => store.showAddCalendarPopup({ type, groupData, weekData, teacherIds: [] }),
+  };
   if (slot) {
     return [
+      add,
       {
         label: 'Dupliquer dans cette case',
         hint: 'ou glisser',
@@ -44,13 +51,7 @@ const items = computed<MenuItem[]>(() => {
       },
     ];
   }
-  return [
-    {
-      label: 'Ajouter un créneau ici',
-      hint: 'clic',
-      run: () => store.showAddCalendarPopup({ type, groupData, weekData, teacherIds: [] }),
-    },
-  ];
+  return [add];
 });
 
 const close = (): void => store.hideContextMenu();

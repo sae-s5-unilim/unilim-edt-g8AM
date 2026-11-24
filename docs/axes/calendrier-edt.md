@@ -31,8 +31,13 @@
 - Gestes du calendrier prévisionnel (administrateur seulement, rien pour les lecteurs) :
   - **Ajouter** : un clic dans la zone vide d'une case, la touche Entrée sur la case ou le clic droit
     (« Ajouter un créneau ici ») ouvre la fenêtre d'ajout (`AddCalendarPopup.vue`) sur cette case :
-    le type de cours, le groupe et la semaine en viennent. Le corps de `POST /slots` est construit par
-    `slotPayload.ts` (`buildSlotPayload`), partagé avec la copie.
+    le type de cours, le groupe et la semaine en viennent. Le clic droit sur un créneau propose aussi
+    « Ajouter un créneau ici ». Quand le calendrier est modifiable, chaque colonne garde au bout de ses
+    cases une bande vide de 48 px où cliquer, même pour une case pleine (`columnWidth.ts`, utilisé
+    par la case et par l'en-tête). Le cadre « + » du survol occupe la place libre, mesurée sur la case
+    affichée (sa largeur minimale `min-w-96` dépasse souvent celle calculée d'après le nombre de
+    créneaux). Le corps de `POST /slots` est construit par `slotPayload.ts` (`buildSlotPayload`),
+    partagé avec la copie.
   - **Dupliquer** : glisser un créneau sur une case du même type (la sienne comprise), ou clic droit
     sur le créneau puis « Dupliquer dans cette case ». C'est un `POST /slots` avec les mêmes heures,
     enseignants et indicateurs (`copySlotPayload`), pas la route `/timetable-entries/:id/duplicate`,
