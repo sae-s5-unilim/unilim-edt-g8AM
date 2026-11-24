@@ -3,12 +3,14 @@ import {
   createGroupSchema,
   createPromotionSchema,
   createSubgroupSchema,
+  includeArchivedQuerySchema,
   updateGroupSchema,
   updatePromotionSchema,
   updateSubgroupSchema,
   type CreateGroup,
   type CreatePromotion,
   type Group,
+  type IncludeArchivedQuery,
   type Promotion,
   type Subgroup,
   type UpdateGroup,
@@ -29,9 +31,9 @@ export class GroupsController {
   @Get('years/:yearId/promotions')
   listPromotions(
     @Param('yearId', IdPipe) yearId: number,
-    @Query('includeArchived') includeArchived?: string,
+    @Query(new ZodValidationPipe(includeArchivedQuerySchema)) query: IncludeArchivedQuery,
   ): Promise<Promotion[]> {
-    return this.groups.listPromotions(yearId, includeArchived === 'true');
+    return this.groups.listPromotions(yearId, query.includeArchived);
   }
 
   @Post('years/:yearId/promotions')
@@ -46,9 +48,9 @@ export class GroupsController {
   @Get('promotions/:id')
   getPromotion(
     @Param('id', IdPipe) id: number,
-    @Query('includeArchived') includeArchived?: string,
+    @Query(new ZodValidationPipe(includeArchivedQuerySchema)) query: IncludeArchivedQuery,
   ): Promise<Promotion> {
-    return this.groups.getPromotion(id, includeArchived === 'true');
+    return this.groups.getPromotion(id, query.includeArchived);
   }
 
   @Patch('promotions/:id')
@@ -79,9 +81,9 @@ export class GroupsController {
   @Get('groups/:id')
   getGroup(
     @Param('id', IdPipe) id: number,
-    @Query('includeArchived') includeArchived?: string,
+    @Query(new ZodValidationPipe(includeArchivedQuerySchema)) query: IncludeArchivedQuery,
   ): Promise<Group> {
-    return this.groups.getGroup(id, includeArchived === 'true');
+    return this.groups.getGroup(id, query.includeArchived);
   }
 
   @Get('subgroups/:id')

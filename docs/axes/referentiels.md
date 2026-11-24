@@ -26,7 +26,8 @@ enseignements, libellés, couleurs des types de cours.
   archivé/désarchivé via `PATCH /groups/:id` ou `PATCH /subgroups/:id` (refusé en **409** s'il est
   utilisé). Les routes de lecture (`/years/:yearId/promotions`, `/promotions/:id`, `/groups/:id`)
   et le solveur (`load_promotion_tree`) excluent les archivés par défaut, sauf avec
-  `?includeArchived=true` (utilisé dans `GroupsPage`).
+  `?includeArchived=true` (utilisé dans `GroupsPage`). Le calendrier prévisionnel n'affiche pas
+  leurs lignes et la vérification avant génération ne compare pas leur volume horaire.
 - `POST /years/:yearId/clone` copie tout sauf les cours placés, pause déjeuner comprise.
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.

@@ -287,6 +287,15 @@ export const updateGroupSchema = z.object({
 });
 export type UpdateGroup = z.infer<typeof updateGroupSchema>;
 
+/** `?includeArchived=true` : garder les groupes et sous-groupes archivés dans la réponse. */
+export const includeArchivedQuerySchema = z.object({
+  includeArchived: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
+});
+export type IncludeArchivedQuery = z.output<typeof includeArchivedQuerySchema>;
+
 export const createSubgroupSchema = z.object({
   name: requiredText(),
   studentsCount: z.number().int().min(0).default(0),
