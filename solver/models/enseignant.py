@@ -24,6 +24,8 @@ class Enseignant:
     plafond_jour: int = PLAFOND_JOUR_PAR_DEFAUT
     max_consecutifs: int = MAX_CONSECUTIFS_PAR_DEFAUT
     regrouper_jours: bool = False
+    # Souhaite rester dans la même salle entre deux cours (préférence « Même salle pour un enseignant »)
+    veut_meme_salle: bool = False
 
     def nom_complet(self) -> str:
         """Retourne le nom complet de l'enseignant : Prénom Nom"""
