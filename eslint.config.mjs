@@ -55,18 +55,6 @@ export default tseslint.config(
       // `console.log` oublié est du débogage qui a échappé à la revue.
       'no-console': ['error', { allow: ['error', 'warn'] }],
 
-      // Dette de typage héritée de l'ancienne application : environ 300 occurrences, dues aux
-      // réponses d'API lues en `any`. Les passer en erreur d'un coup reviendrait à bloquer
-      // toute la CI sur un chantier de typage qui se mène écran par écran. Elles restent
-      // visibles comme avertissements, et doivent descendre à zéro (issue de suivi).
-      '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-unsafe-member-access': 'warn',
-      '@typescript-eslint/no-unsafe-assignment': 'warn',
-      '@typescript-eslint/no-unsafe-call': 'warn',
-      '@typescript-eslint/no-unsafe-return': 'warn',
-      '@typescript-eslint/no-unsafe-argument': 'warn',
-      '@typescript-eslint/no-redundant-type-constituents': 'warn',
-
       // Les composants génériques portent un nom court assumé (Popup, Sidebar, Icon, Filter) :
       // le dossier dit déjà de quoi il s'agit.
       'vue/multi-word-component-names': 'off',

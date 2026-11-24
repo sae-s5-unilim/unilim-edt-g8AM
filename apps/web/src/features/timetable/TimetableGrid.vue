@@ -7,10 +7,11 @@ import {
   timeOfDayToMinutes,
   type PlacementOptionsResponse,
 } from '@unilim-edt/shared';
+import { isAxiosError } from 'axios';
 import { api } from '@/api/client';
-import { toPlacementPayload } from '@/services/adapters';
+import { toPlacementPayload, toSlotType } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
-import type { EdtEvent } from '@/types/models/edt';
+import type { EdtEvent, EventDropPayload, EventHoverSource, GroupRow } from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
@@ -47,7 +48,7 @@ const props = defineProps<{
   title?: string;
   isEditMode?: boolean;
   externalDraggedEvent?: EdtEvent | null;
-  groupRows?: any[];
+  groupRows?: GroupRow[];
   emptyMessage?: string | null;
   /** Vue compacte : créneaux plus serrés pour voir la semaine d'un coup d'œil. */
   compact?: boolean;
@@ -56,7 +57,7 @@ const props = defineProps<{
 const slotHeight = computed(() => displaySizes(props.compact ?? false).slotHeight);
 
 const emit = defineEmits<{
-  (e: 'event-drop', payload: any): void;
+  (e: 'event-drop', payload: EventDropPayload): void;
   (e: 'refresh'): void;
   (e: 'placement-refused', message: string): void;
 }>();
@@ -70,7 +71,7 @@ const openEditPopup = (event: EdtEvent) => {
   const content: CalendarContent & { start?: string; day?: number } = {
     id: event.id,
     hours: Number(event.duration) / 60,
-    type: event.type as any,
+    type: toSlotType(event.type),
     isNeutralized: Boolean(event.is_neutralized),
     isEvaluation: Boolean(event.is_evaluation),
     isAutonomous: Boolean(event.is_autonomous),
@@ -95,7 +96,7 @@ const openEditPopup = (event: EdtEvent) => {
       id: 0,
       contents: [],
       promotionId: event.promotion_id,
-      type: event.type as any,
+      type: toSlotType(event.type),
     },
     weekData: {
       id: event.week_id,
@@ -148,7 +149,7 @@ const draggedEvent = ref<EdtEvent | null>(null);
 const hoveredSlot = ref<{ day: string; time: string } | null>(null);
 const hoveredEventInfo = ref<{
   event: EdtEvent;
-  style: any;
+  style: Record<string, string>;
   startTime: string;
   endTime: string;
   professorNames: string;
@@ -156,7 +157,7 @@ const hoveredEventInfo = ref<{
 
 const activeDraggedEvent = computed(() => draggedEvent.value || props.externalDraggedEvent || null);
 
-const onEventMouseEnter = (e: MouseEvent, item: any) => {
+const onEventMouseEnter = (e: MouseEvent, item: EventHoverSource) => {
   const target = e.currentTarget as HTMLElement;
   const rect = target.getBoundingClientRect();
 
@@ -219,7 +220,7 @@ const onDropColumn = (e: DragEvent, day: string) => {
   const data = e.dataTransfer?.getData('application/json');
   if (!data) return;
 
-  const event = JSON.parse(data);
+  const event = JSON.parse(data) as EdtEvent;
 
   let time = hoveredSlot.value?.day === day ? hoveredSlot.value.time : null;
 
@@ -696,8 +697,8 @@ watch(
         availabilityMap.value = response.data.availability;
         reasonsMap.value = response.data.reasons ?? {};
         forceableMap.value = response.data.forceable ?? {};
-      } catch (error: any) {
-        if (error?.response?.status !== 501) {
+      } catch (error) {
+        if (!isAxiosError(error) || error.response?.status !== 501) {
           console.error('Erreur lors du chargement des disponibilités:', error);
         }
         availabilityMap.value = {};

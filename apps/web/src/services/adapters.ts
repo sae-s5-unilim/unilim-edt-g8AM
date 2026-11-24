@@ -18,7 +18,8 @@ import type {
   Weekday,
   Year,
 } from '@unilim-edt/shared';
-import type { EdtEvent } from '@/types/models/edt';
+import { SlotType } from '@/types/models/calendars';
+import type { EdtEvent, EdtEventType } from '@/types/models/edt';
 import { type Period, PeriodType } from '@/types/models/periods';
 import type { Room } from '@/types/models/rooms';
 import type { Teacher, User } from '@/types/models/teachers';
@@ -217,6 +218,10 @@ export const indexToWeekday = (index: number | null | undefined): Weekday | null
  * Les salles et les enseignants n'arrivent qu'avec ce dont les grilles se servent (nom,
  * trigramme) : les champs que l'API ne renvoie plus sont remplis de valeurs neutres.
  */
+/** Type d'un cours de l'emploi du temps sous la forme du calendrier ; CM si le type est absent. */
+export const toSlotType = (type: EdtEventType | undefined): SlotType =>
+  Object.values(SlotType).find((slotType) => slotType === type) ?? SlotType.CM;
+
 export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
   const rooms = entry.rooms.map((room): Room => ({
     id: room.id,
