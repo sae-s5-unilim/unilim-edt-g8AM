@@ -14,6 +14,8 @@ const props = defineProps<{
   recentIds: number[];
   disabled?: boolean;
   loading?: boolean;
+  /** Identifiant du champ de recherche, pour qu'un libellé `for` le désigne. */
+  inputId?: string;
 }>();
 
 const emit = defineEmits<{ pick: [id: number] }>();
@@ -97,6 +99,7 @@ function onKeydown(event: KeyboardEvent) {
     </div>
 
     <input
+      :id="inputId"
       type="text"
       role="combobox"
       autocomplete="off"
