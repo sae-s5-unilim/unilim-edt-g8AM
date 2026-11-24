@@ -92,6 +92,9 @@ model User {
   /// Trigramme affiché dans les emplois du temps (ex. « JL »).
   acronym               String   @unique @db.VarChar(3)
   role                  Role
+  /// Souhaite rester dans la même salle entre deux cours : la préférence « Même salle pour un
+  /// enseignant » de la génération ne vise que les utilisateurs qui l'ont cochée.
+  wantsSameRoom         Boolean  @default(false) @map("wants_same_room")
   /// Mot de passe provisoire envoyé à la création du compte.
   temporaryPasswordHash String?  @map("temporary_password_hash")
   /// Mot de passe choisi par l'utilisateur à sa première connexion.

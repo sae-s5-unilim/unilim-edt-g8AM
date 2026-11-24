@@ -18,14 +18,17 @@ const PUBLIC_FIELDS = {
   lastName: true,
   acronym: true,
   role: true,
+  wantsSameRoom: true,
   passwordHash: true,
+  _count: { select: { teachers: true } },
 } as const;
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof PUBLIC_FIELDS }>;
 
-const toUser = ({ passwordHash, ...user }: UserRow): User => ({
+const toUser = ({ passwordHash, _count, ...user }: UserRow): User => ({
   ...user,
   hasPassword: passwordHash !== null,
+  isTeacher: _count.teachers > 0,
 });
 
 @Injectable()

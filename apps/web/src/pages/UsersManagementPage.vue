@@ -245,6 +245,17 @@
             </select>
           </div>
 
+          <!-- Réservée aux enseignants (fiche enseignant) : la génération ne vise que les cochés -->
+          <label v-if="editingUser?.is_teacher" class="flex items-center gap-2 text-sm text-ink">
+            <input
+              v-model="form.wants_same_room"
+              type="checkbox"
+              name="wants_same_room"
+              class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            Souhaite rester dans la même salle entre deux cours
+          </label>
+
           <div class="mt-6 flex flex-wrap justify-end gap-2">
             <button type="button" class="btn" @click="closeModal">Annuler</button>
             <button type="submit" class="btn btn-primary">
@@ -335,6 +346,10 @@ interface UserView extends UserRow {
   role_id: Role;
   is_admin: boolean;
   role: { name: string };
+  /** Souhaite rester dans la même salle entre deux cours. */
+  wants_same_room: boolean;
+  /** A une fiche enseignant : la case « même salle » ne s'affiche que pour lui. */
+  is_teacher: boolean;
 }
 
 /** Saisie du formulaire d'ajout ou de modification. */
@@ -346,6 +361,7 @@ interface UserForm {
   email: string;
   role_id: Role | '';
   is_admin: boolean;
+  wants_same_room: boolean;
 }
 
 /** Rôle proposé dans la liste, tel que le renvoie `GET /roles`. */
@@ -366,6 +382,8 @@ const toRow = (u: User): UserView => ({
   is_admin: u.role === 'ADMIN',
   role: { name: ROLE_LABELS[u.role] },
   has_password: u.hasPassword,
+  wants_same_room: u.wantsSameRoom,
+  is_teacher: u.isTeacher,
 });
 
 // Formulaire de cette page -> corps attendu par l'API.
@@ -376,6 +394,7 @@ const toBody = (f: UserForm) => ({
   lastName: f.lastname,
   email: f.email,
   role: f.role_id,
+  wantsSameRoom: f.wants_same_room,
 });
 
 const users = ref<UserView[]>([]);
@@ -411,6 +430,7 @@ const form = ref<UserForm>({
   email: '',
   role_id: '',
   is_admin: false,
+  wants_same_room: false,
 });
 
 // Charger les utilisateurs
@@ -456,6 +476,7 @@ const openCreateModal = () => {
     email: '',
     role_id: '',
     is_admin: false,
+    wants_same_room: false,
   };
   isModalOpen.value = true;
 };
@@ -471,6 +492,7 @@ const openEditModal = (user: UserView) => {
     email: user.email,
     role_id: user.role_id,
     is_admin: user.is_admin,
+    wants_same_room: user.wants_same_room,
   };
   isModalOpen.value = true;
 };
@@ -487,6 +509,7 @@ const closeModal = () => {
     email: '',
     role_id: '',
     is_admin: false,
+    wants_same_room: false,
   };
 };
 

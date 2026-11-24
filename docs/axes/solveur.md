@@ -163,6 +163,12 @@ défaut, par tranches de 30 min entre 0,5 et 11,5), saisi dans la fenêtre de g�
 voyagent à côté des cases à cocher : colonne `generations.parameters`, schéma
 `generationParametersSchema` (shared), `do_generation(parametres=...)`, `Options.cm_max_creneaux_par_jour`.
 
+**Même salle pour un enseignant** (`USE_PREF_TEACHER_SAME_ROOM`, `salles/stabilite_enseignant.py`) :
+pénalise (**20**) un changement de salle entre deux créneaux consécutifs d'un enseignant. Elle ne vise
+que les enseignants qui ont coché « Souhaite rester dans la même salle entre deux cours »
+(`users.wants_same_room`, lu dans `Enseignant.veut_meme_salle` par `repository.py`) : sans personne de
+coché, la préférence n'a aucun effet. Le rapport de stabilité des salles ne parle lui aussi que d'eux.
+
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
 autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de sa catégorie, ou heures
