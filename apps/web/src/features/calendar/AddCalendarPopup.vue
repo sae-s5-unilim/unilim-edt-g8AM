@@ -308,16 +308,13 @@ const modifyCalendar = async () => {
           </div>
 
           <RemovableChips
+            v-if="!autonomous"
             :items="selectedTeachersDetails"
-            :empty-text="
-              autonomous
-                ? 'Aucun professeur sélectionné (cours en autonomie).'
-                : 'Aucun professeur sélectionné.'
-            "
+            :empty-text="'Aucun professeur sélectionné (cours en autonomie).'"
             @remove="removeTeacher"
           />
 
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div v-if="!autonomous" class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               v-model="teacherIdToAdd"
               aria-label="Ajouter un professeur"
@@ -328,11 +325,9 @@ const modifyCalendar = async () => {
             >
               <option value="" disabled>
                 {{
-                  autonomous
-                    ? 'Cours en autonomie (aucun professeur)'
-                    : teachersLoading
-                      ? 'Chargement...'
-                      : 'Ajouter un professeur…'
+                  teachersLoading
+                    ? 'Chargement...'
+                    : 'Ajouter un professeur…'
                 }}
               </option>
               <option
@@ -393,14 +388,10 @@ const modifyCalendar = async () => {
               v-model="autonomous"
               type="checkbox"
               name="is_autonomous"
-              :disabled="evaluation"
               class="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <span
-              :class="[
-                'text-base',
-                evaluation ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer',
-              ]"
+              class="text-base text-gray-700 cursor-pointer"
             >
               Autoriser un cours en autonomie
             </span>
