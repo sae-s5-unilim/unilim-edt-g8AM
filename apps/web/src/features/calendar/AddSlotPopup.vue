@@ -476,9 +476,12 @@ const createSlot = async () => {
       <form v-if="popupData" :id="formId" class="space-y-4" novalidate @submit.prevent="createSlot">
         <!-- Sélecteur de ressource -->
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Ressource</label>
+          <label :for="`${formId}-teaching`" class="block text-sm font-medium text-gray-700 mb-1"
+            >Ressource</label
+          >
           <TeachingSearchSelect
             v-model="selectedTeachingId"
+            :input-id="`${formId}-teaching`"
             :teachings="promotionTeachings"
             :loading="teachingsLoading"
           />
@@ -488,7 +491,9 @@ const createSlot = async () => {
         <!-- Sélectionner un groupe/sous-groupe -->
         <div v-if="showGroupAndSubgroupSelect" class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700"
+            <label
+              :for="groupAndSubgroupOptions.length ? `${formId}-group` : `${formId}-subgroup`"
+              class="block text-sm font-medium text-gray-700"
               >{{ groupAndSubgroupOptions.length ? 'Groupe / Sous-groupe' : 'Sous-groupe' }}
             </label>
           </div>
@@ -496,6 +501,7 @@ const createSlot = async () => {
           <div class="flex flex-col gap-2 w-full">
             <select
               v-if="groupAndSubgroupOptions.length"
+              :id="`${formId}-group`"
               v-model="groupOrSubgroupIdToAdd"
               name="group_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
@@ -531,7 +537,9 @@ const createSlot = async () => {
             </select>
             <select
               v-if="subgroupOptions.length"
+              :id="`${formId}-subgroup`"
               v-model="subgroupIdToAdd"
+              aria-label="Sous-groupe"
               name="subgroup_to_add"
               class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
               :disabled="subgroupsLoading"
@@ -555,8 +563,11 @@ const createSlot = async () => {
 
         <!-- Type de cours -->
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Type de cours</label>
+          <label :for="`${formId}-type`" class="block text-sm font-medium text-gray-700 mb-1"
+            >Type de cours</label
+          >
           <select
+            :id="`${formId}-type`"
             v-model="selectedType"
             name="type"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-primary-500 focus:border-primary-500"
@@ -571,7 +582,9 @@ const createSlot = async () => {
         <!-- Professeurs -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700">Professeurs</label>
+            <label :for="`${formId}-teacher`" class="block text-sm font-medium text-gray-700"
+              >Professeurs</label
+            >
             <span class="text-xs text-gray-500"
               >{{ selectedTeacherIds.length }} sélectionné(s)</span
             >
@@ -589,6 +602,7 @@ const createSlot = async () => {
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
+              :id="`${formId}-teacher`"
               v-model="teacherIdToAdd"
               aria-label="Ajouter un professeur"
               name="teacher_to_add"
@@ -627,7 +641,9 @@ const createSlot = async () => {
         <!-- Salles -->
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700">Salles</label>
+            <label :for="`${formId}-room`" class="block text-sm font-medium text-gray-700"
+              >Salles</label
+            >
             <span class="text-xs text-gray-500">{{ selectedRoomIds.length }} assignée(s)</span>
           </div>
 
@@ -639,6 +655,7 @@ const createSlot = async () => {
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
+              :id="`${formId}-room`"
               v-model="roomIdToAdd"
               aria-label="Ajouter une salle"
               name="room_to_add"

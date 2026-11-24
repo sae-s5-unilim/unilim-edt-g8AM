@@ -772,14 +772,22 @@ const slotTypeLabel = computed(() => {
         </div>
         <!-- Public du cours : seulement pour un cours placé de l'emploi du temps -->
         <div v-if="canChangeAudience && audienceOptions.length > 1">
-          <label class="block text-sm font-medium text-gray-700 mb-1">Public</label>
+          <label :for="`${formId}-audience`" class="block text-sm font-medium text-gray-700 mb-1"
+            >Public</label
+          >
           <fieldset :disabled="isPostponedCopy" class="contents">
-            <AudienceSelect v-model="audience" :options="audienceOptions" />
+            <AudienceSelect
+              :id="`${formId}-audience`"
+              v-model="audience"
+              :options="audienceOptions"
+            />
           </fieldset>
         </div>
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700">Professeurs</label>
+            <label :for="`${formId}-teacher`" class="block text-sm font-medium text-gray-700"
+              >Professeurs</label
+            >
             <span class="text-xs text-gray-500"
               >{{ selectedTeacherIds.length }} sélectionné(s)</span
             >
@@ -798,6 +806,7 @@ const slotTypeLabel = computed(() => {
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
+              :id="`${formId}-teacher`"
               v-model.number="teacherIdToAdd"
               aria-label="Ajouter un professeur"
               name="teacher_to_add"
@@ -847,7 +856,7 @@ const slotTypeLabel = computed(() => {
         </div>
 
         <div v-if="isPrevisional" class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">Salles possibles</label>
+          <span class="block text-sm font-medium text-gray-700">Salles possibles</span>
           <div class="flex flex-wrap gap-2">
             <span
               v-for="room in possibleRoomsDetails"
@@ -868,7 +877,9 @@ const slotTypeLabel = computed(() => {
 
         <div v-if="!isPrevisional" class="space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <label class="block text-sm font-medium text-gray-700">Salles</label>
+            <label :for="`${formId}-room`" class="block text-sm font-medium text-gray-700"
+              >Salles</label
+            >
             <span class="text-xs text-gray-500">{{ selectedRoomIds.length }} assignée(s)</span>
           </div>
 
@@ -880,6 +891,7 @@ const slotTypeLabel = computed(() => {
 
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
+              :id="`${formId}-room`"
               v-model="roomIdToAdd"
               aria-label="Ajouter une salle"
               name="room_to_add"
