@@ -2,7 +2,6 @@
 
 > Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
 
-
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
 ## Arborescence
