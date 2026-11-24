@@ -31,7 +31,7 @@ from salles.stabilite_enseignant import (
     analyser_changements_salles_enseignants,
 )
 
-# Les deux enseignants souhaitent rester dans la même salle : seuls ceux-là sont concernés (#490)
+# Les deux enseignants souhaitent rester dans la même salle : seuls ceux-là sont concernés
 ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean", veut_meme_salle=True)
 ENS_MARTIN = Enseignant(2, "MAR", "Martin", "Claire", veut_meme_salle=True)
 ENS_INDIFFERENT = Enseignant(3, "IND", "Indifférent", "Paul")
