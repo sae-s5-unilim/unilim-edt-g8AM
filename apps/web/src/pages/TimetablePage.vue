@@ -376,8 +376,49 @@ const SUBGROUP_VALUE_REGEX = /^SUBGROUP::(\d+)$/;
 const isExportingPdf = ref(false);
 const generating = ref(false);
 const regenerating = ref(false);
+const hasActiveServerGeneration = ref(false);
+const isGenerationBusy = computed(
+  () => generating.value || regenerating.value || hasActiveServerGeneration.value,
+);
+let activeGenerationPollTimer: ReturnType<typeof setInterval> | null = null;
 const isGenerationLeaveWarningOpen = ref(false);
 let resolveLeaveGuard: ((allow: boolean) => void) | null = null;
+
+const stopActiveGenerationPolling = () => {
+  if (activeGenerationPollTimer !== null) {
+    clearInterval(activeGenerationPollTimer);
+    activeGenerationPollTimer = null;
+  }
+};
+
+const syncActiveGenerationForWeek = async (weekId: number | null) => {
+  if (!weekId) {
+    hasActiveServerGeneration.value = false;
+    stopActiveGenerationPolling();
+    return;
+  }
+  try {
+    const { data } = await api.get<Generation[]>('/generations', { params: { weekId } });
+    if (selectedWeekId.value !== weekId) return;
+    const running = data.some((g) => g.status === 'PENDING' || g.status === 'RUNNING');
+    const wasBusy = hasActiveServerGeneration.value;
+    hasActiveServerGeneration.value = running;
+    if (running) {
+      if (activeGenerationPollTimer === null) {
+        activeGenerationPollTimer = setInterval(() => {
+          void syncActiveGenerationForWeek(selectedWeekId.value);
+        }, 2000);
+      }
+    } else {
+      stopActiveGenerationPolling();
+      if (wasBusy && !(generating.value || regenerating.value)) {
+        await loadEventsForSelection(true, weekId).catch(() => {});
+      }
+    }
+  } catch {
+    // Ignore polling errors; next check or manual refresh will recover.
+  }
+};
 
 const confirmLeaveDuringGeneration = () => {
   isGenerationLeaveWarningOpen.value = false;
@@ -392,7 +433,7 @@ const cancelLeaveDuringGeneration = () => {
 };
 
 onBeforeRouteLeave(() => {
-  if (!(generating.value || regenerating.value)) return true;
+  if (!isGenerationBusy.value) return true;
   isGenerationLeaveWarningOpen.value = true;
   return new Promise<boolean>((resolve) => {
     resolveLeaveGuard = resolve;
@@ -400,7 +441,7 @@ onBeforeRouteLeave(() => {
 });
 
 const handleBeforeUnloadDuringGeneration = (event: BeforeUnloadEvent) => {
-  if (!(generating.value || regenerating.value)) return;
+  if (!isGenerationBusy.value) return;
   event.preventDefault();
   event.returnValue = '';
 };
@@ -411,6 +452,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
+  stopActiveGenerationPolling();
   resolveLeaveGuard?.(false);
   resolveLeaveGuard = null;
 });
@@ -437,6 +479,16 @@ const selectedSchoolYearName = computed(() => {
 const selectedWeekId = computed(() => {
   return weeks.value[selectedWeekIndex.value]?.id ?? null;
 });
+
+watch(
+  selectedWeekId,
+  (weekId) => {
+    stopActiveGenerationPolling();
+    hasActiveServerGeneration.value = false;
+    void syncActiveGenerationForWeek(weekId);
+  },
+  { immediate: true },
+);
 
 /**
  * « Mêmes créneaux que la semaine précédente » n'a rien à reproduire en semaine 1, ni quand la
@@ -1403,7 +1455,7 @@ const groupRows = computed<GroupRow[]>(() => {
 });
 
 function generateEdt() {
-  if (generating.value || regenerating.value) return;
+  if (isGenerationBusy.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -1436,7 +1488,7 @@ function generateEdt() {
 }
 
 function regenerateEdt() {
-  if (generating.value || regenerating.value) return;
+  if (isGenerationBusy.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -2010,10 +2062,10 @@ async function followGeneration(
               v-if="!isReaderOrExtended && !isTeacherView"
               type="button"
               class="generate-button text-xs sm:text-sm px-3 py-2"
-              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="isGenerationBusy || !selectedSchoolYearId || !selectedWeekId"
               @click="generateEdt"
             >
-              <span v-if="!(generating || regenerating)">Générer l'EDT</span>
+              <span v-if="!isGenerationBusy">Générer l'EDT</span>
               <span v-else>Génération en cours…</span>
             </button>
           </div>
@@ -2396,8 +2448,7 @@ async function followGeneration(
               type="button"
               class="regenerate-button"
               :disabled="
-                generating ||
-                regenerating ||
+                isGenerationBusy ||
                 !selectedSchoolYearId ||
                 !selectedWeekId ||
                 stagedEvents.length === 0
