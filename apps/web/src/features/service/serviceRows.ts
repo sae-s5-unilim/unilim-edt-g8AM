@@ -248,7 +248,8 @@ export function teachingOptions(
   }
   const groups = new Map<string, TeachingOption[]>();
   for (const [teachingId, { title, promotions }] of byId) {
-    const promotion = [...promotions].sort()[0] ?? 'Sans cours placé';
+    const promotion =
+      [...promotions].sort((a, b) => a.localeCompare(b, 'fr'))[0] ?? 'Sans cours placé';
     groups.set(promotion, [
       ...(groups.get(promotion) ?? []),
       { teachingId, title, code: teachingCode(title) },

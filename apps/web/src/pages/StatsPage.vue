@@ -398,6 +398,7 @@ async function exportCsv() {
               >
                 <span id="stats-weeks-value" class="truncate">{{ selectedWeeksLabel }}</span>
                 <svg
+                  aria-hidden="true"
                   class="w-4 h-4 ml-2 flex-shrink-0"
                   fill="none"
                   stroke="currentColor"

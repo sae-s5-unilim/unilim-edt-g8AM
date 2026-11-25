@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@unilim-edt/shared": "workspace:*",
@@ -31,6 +32,7 @@
     "tailwindcss": "3.4.19",
     "typescript": "6.0.3",
     "vite": "8.3.0",
+    "@vitest/coverage-v8": "5.0.1",
     "vitest": "5.0.1",
     "vue-tsc": "3.3.11"
   }

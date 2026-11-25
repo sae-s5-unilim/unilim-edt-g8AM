@@ -9,7 +9,7 @@ import {
   type WaitingCounts,
 } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
-import { toLegacyEdtEvent, toPlacementPayload, toSlotType } from '@/services/adapters';
+import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
@@ -40,6 +40,8 @@ import { buildConstraintMap } from '@/features/timetable/generationConstraints';
 import { promotionsToGenerate } from '@/features/timetable/generationPromotions';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
+import { toEditPopupData } from '@/features/timetable/editPopupData';
+import { formatTime, parseTimeToMinutes } from '@/features/timetable/gridTime';
 import ComparisonPanel from '@/features/timetable/ComparisonPanel.vue';
 import {
   compareWeek,
@@ -85,18 +87,8 @@ const calendarStore = useCalendarStore();
 
 const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
-const parseTime = (t: string) => {
-  const [h, m] = t.split(':').map(Number);
-  return h * 60 + m;
-};
-
-const formatTime = (minutes: number) => {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-};
-
-const addTime = (start: string, duration: number) => formatTime(parseTime(start) + duration);
+const addTime = (start: string, duration: number) =>
+  formatTime(parseTimeToMinutes(start) + duration);
 
 const transformEdtEvent = (event: EdtEvent): EdtEvent => {
   const salle = event.rooms.length > 0 ? event.rooms.map((r) => r.name).join(', ') : 'N/A';
@@ -282,42 +274,7 @@ const onStagingDragEnd = () => {
 };
 
 const openEditPopupForStagedEvent = (event: EdtEvent) => {
-  const content = {
-    id: event.id,
-    hours: Number(event.duration) / 60,
-    type: toSlotType(event.type),
-    isNeutralized: Boolean(event.is_neutralized),
-    isEvaluation: Boolean(event.is_evaluation),
-    isAutonomous: Boolean(event.is_autonomous),
-    isLocked: Boolean(event.is_locked),
-    isPostponedCopy: event.postponement?.role === 'COPY',
-    teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
-    teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
-    assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
-    teacherIds: event.teachers.map((t) => t.id),
-    weekId: event.week_id,
-    teachingId: event.teaching_id,
-    start: event.start_time,
-    day: event.day_id,
-    timetableId: event.id,
-    groupId: event.group_id,
-    subgroupId: event.subgroup_id,
-  };
-
-  calendarStore.showEditCalendarPopup({
-    slot: content,
-    groupData: {
-      id: 0,
-      contents: [],
-      promotionId: event.promotion_id,
-      type: toSlotType(event.type),
-    },
-    weekData: {
-      id: event.week_id,
-      week: 0,
-      groups: [],
-    },
-  });
+  calendarStore.showEditCalendarPopup(toEditPopupData(event));
 };
 
 /** Panneau de génération : ce que l'écran permet de faire d'un cours non placé. */
@@ -701,7 +658,7 @@ const findSelectedEntity = (selection: string | null) => {
 
   const groupMatch = selection.match(GROUP_VALUE_REGEX);
   if (groupMatch) {
-    const groupId = parseInt(groupMatch[1], 10);
+    const groupId = Number.parseInt(groupMatch[1], 10);
     for (const year of yearGroups.value) {
       const group = year.groups.find((g) => g.id === groupId && g.type === 'group');
       if (group) {
@@ -712,7 +669,7 @@ const findSelectedEntity = (selection: string | null) => {
 
   const subgroupMatch = selection.match(SUBGROUP_VALUE_REGEX);
   if (subgroupMatch) {
-    const subgroupId = parseInt(subgroupMatch[1], 10);
+    const subgroupId = Number.parseInt(subgroupMatch[1], 10);
     for (const year of yearGroups.value) {
       const subgroup = year.groups.find((g) => g.id === subgroupId && g.type === 'subgroup');
       if (subgroup) {
@@ -898,7 +855,7 @@ const selectedGroupId = computed(() => {
 
   const groupMatch = selectedGroup.value.match(GROUP_VALUE_REGEX);
   if (groupMatch) {
-    return parseInt(groupMatch[1], 10);
+    return Number.parseInt(groupMatch[1], 10);
   }
 
   return null;
@@ -911,7 +868,7 @@ const selectedSubgroupId = computed(() => {
 
   const subgroupMatch = selectedGroup.value.match(SUBGROUP_VALUE_REGEX);
   if (subgroupMatch) {
-    return parseInt(subgroupMatch[1], 10);
+    return Number.parseInt(subgroupMatch[1], 10);
   }
 
   return null;

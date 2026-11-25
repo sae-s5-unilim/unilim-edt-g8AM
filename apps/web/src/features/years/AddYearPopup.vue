@@ -50,8 +50,8 @@ const handlePreviousYearChange = () => {
     // Suggère automatiquement l'année universitaire suivante si le nom est du type AAAA-AAAA
     const match = found.name.match(/^(\d{4})-(\d{4})$/);
     if (match) {
-      const nextStart = parseInt(match[1], 10) + 1;
-      const nextEnd = parseInt(match[2], 10) + 1;
+      const nextStart = Number.parseInt(match[1], 10) + 1;
+      const nextEnd = Number.parseInt(match[2], 10) + 1;
       yearName.value = `${nextStart}-${nextEnd}`;
 
       // Suggère le premier lundi de septembre de l'année suivante

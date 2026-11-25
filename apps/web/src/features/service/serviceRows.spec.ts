@@ -211,4 +211,11 @@ describe('teachingOptions', () => {
       ['Sans cours placé', ['R4.01']],
     ]);
   });
+
+  it("range une ressource de plusieurs promotions sous la première dans l'ordre français", () => {
+    const groups = teachingOptions([
+      teacher({ teachings: [ressource(3, 'R5.01 Projet', ['Zéphyr', 'Énergie'])] }),
+    ]);
+    expect(groups.map((g) => g.promotion)).toEqual(['Énergie']);
+  });
 });
