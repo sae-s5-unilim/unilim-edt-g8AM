@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import type { CreateTimetableEntry } from '@unilim-edt/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { PlacementContextService } from './placement-context.service';
+import { TimetableAudienceService } from './timetable-audience.service';
 import { TimetableService } from './timetable.service';
 
 const time = (value: string): Date => new Date(`1970-01-01T${value}:00.000Z`);
@@ -175,7 +177,12 @@ describe('TimetableService', () => {
       $transaction: vi.fn((run: (tx: unknown) => unknown) => run(prisma)),
       $executeRaw: vi.fn().mockResolvedValue(0),
     };
-    service = new TimetableService(prisma as unknown as PrismaService);
+    const db = prisma as unknown as PrismaService;
+    service = new TimetableService(
+      db,
+      new PlacementContextService(db),
+      new TimetableAudienceService(db),
+    );
   });
 
   describe('placementOptions', () => {
@@ -871,7 +878,13 @@ describe('TimetableService.weekEntryCounts', () => {
       year: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 3 }) },
       timetableEntry: { groupBy },
     };
-    return { groupBy, service: new TimetableService(prisma as unknown as PrismaService) };
+    const db = prisma as unknown as PrismaService;
+    const service = new TimetableService(
+      db,
+      new PlacementContextService(db),
+      new TimetableAudienceService(db),
+    );
+    return { groupBy, service };
   };
 
   it('donne une ligne par semaine, à zéro quand la semaine n’a aucun cours', async () => {
