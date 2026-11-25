@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { ApiCacheManager } from './cache';
 
 describe('ApiCacheManager.resolveTtl', () => {
+  it('ne garde jamais l’export des heures dues, qui suit les semaines réalisées', () => {
+    const cache = new ApiCacheManager();
+    expect(cache.resolveTtl('/years/1/teacher-hours')).toEqual({ ttl: 0, persist: false });
+    expect(cache.resolveTtl('/years/1/teacher-hours?weekIds=3')).toEqual({
+      ttl: 0,
+      persist: false,
+    });
+    // Le reste des lectures d'une année garde son cache
+    expect(cache.resolveTtl('/years/1/weeks').ttl).toBeGreaterThan(0);
+  });
+
   it('ne garde jamais le service, qui suit les cours placés', () => {
     const cache = new ApiCacheManager();
     expect(cache.resolveTtl('/years/1/service')).toEqual({ ttl: 0, persist: false });
