@@ -83,7 +83,7 @@ const fetchLabels = async (category: LabelCategory, ids: number[]) => {
   await Promise.all(
     pendingIds.map(async (id) => {
       try {
-        const { data } = await api.get(labelEndpoints[category](id));
+        const { data } = await api.get<{ name?: string }>(labelEndpoints[category](id));
         if (data?.name) {
           cache.set(id, data.name);
         }
@@ -138,8 +138,9 @@ const loadCalendar = async (teaching: Teaching) => {
     weeksData.value = null;
     // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (l'API répond 501 pour l'instant).
     weeksData.value = await api
-      .get(`/teachings/${teaching.id}/planning`)
-      .then((response) => response.data?.weeks ?? []);
+      // `TeachingPlanning` de l'API, lu sous la forme historique du calendrier (types en `SlotType`).
+      .get<{ weeks: Calendar }>(`/teachings/${teaching.id}/planning`)
+      .then((response) => response.data.weeks);
     await hydrateCalendarGroupLabels(weeksData.value);
     year.value = 2000;
   } catch (error) {

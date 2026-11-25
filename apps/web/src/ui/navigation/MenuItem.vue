@@ -11,26 +11,36 @@ const props = defineProps<{
   active: boolean;
 }>();
 
+const emit = defineEmits<{ select: [] }>();
+
 const displayLabel = computed(() => {
   return labelsStore.getLabel(props.item.label) || props.item.label;
 });
 </script>
 
 <template>
-  <li :class="['menu-item flex flex-col items-center w-full px-1', { disabled: item.disable }]">
-    <div
-      :class="[
-        'icon-wrapper flex justify-center items-center w-12 h-10 rounded-2xl transition-colors',
-        active ? 'bg-pink-100 text-pink-700' : 'bg-transparent text-slate-700 hover:bg-slate-100',
-      ]"
+  <li :class="['menu-item w-full px-1', { disabled: item.disable }]">
+    <button
+      type="button"
+      class="flex w-full flex-col items-center rounded-2xl"
+      :disabled="item.disable"
+      :aria-current="active ? 'page' : undefined"
+      @click="emit('select')"
     >
-      <Icon :name="item.iconClass" :size="22" :stroke-width="2" />
-    </div>
-    <span
-      class="text-center text-xs font-medium text-slate-700 leading-tight mt-1 max-w-full break-words select-none"
-    >
-      {{ displayLabel }}
-    </span>
+      <div
+        :class="[
+          'icon-wrapper flex justify-center items-center w-12 h-10 rounded-2xl transition-colors',
+          active ? 'bg-pink-100 text-pink-700' : 'bg-transparent text-slate-700 hover:bg-slate-100',
+        ]"
+      >
+        <Icon :name="item.iconClass" :size="22" :stroke-width="2" />
+      </div>
+      <span
+        class="text-center text-xs font-medium text-slate-700 leading-tight mt-1 max-w-full break-words select-none"
+      >
+        {{ displayLabel }}
+      </span>
+    </button>
   </li>
 </template>
 

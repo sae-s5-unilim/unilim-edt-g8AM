@@ -5,6 +5,7 @@ import Popup from '@/ui/popup/PopupComponent.vue';
 import AddTeachingForm from '@/features/teachings/AddTeachingForm.vue';
 import { usePeriodService } from '@/services/periodsService';
 import { Period, PeriodType } from '@/types/models/periods';
+import type { Teaching } from '@/types/models/teachings';
 
 const props = defineProps<{ yearId: number }>();
 
@@ -37,7 +38,7 @@ const handleHasBeenEdited = () => {
   hasBeenEdited.value = true;
 };
 
-const handleSuccessfullyAdded = (teaching: any) => {
+const handleSuccessfullyAdded = (teaching: Teaching) => {
   hasBeenEdited.value = false;
   emit('successfullyAdded', teaching);
 };

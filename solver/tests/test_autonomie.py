@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from generation import do_generation, jours
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
+from tests.categories import ENSEIGNANT_CHERCHEUR
 from models.groupe import Groupe, TypeGroupe
 from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
@@ -84,7 +85,7 @@ def test_l_enseignant_reste_prioritaire_meme_sur_un_creneau_moins_bon() -> None:
 
 def test_un_enseignant_a_son_quota_hebdomadaire_laisse_le_cours_en_autonomie() -> None:
     # 8 cours de 2 h pour un enseignant-chercheur limité à 15 h : 7 avec lui, le 8e en autonomie.
-    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", status="RESEARCHER")
+    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", **ENSEIGNANT_CHERCHEUR)
     liste = [sae(i, enseignant=chercheur, duree=2.0) for i in range(1, 9)]
 
     resultat = generer(liste)

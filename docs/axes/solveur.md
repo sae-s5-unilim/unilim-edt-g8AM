@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-23 (`main` à d02da54). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -146,7 +146,8 @@ examen ; le manque n'y est pas mesuré.
 **Regrouper les cours des enseignants** (`USE_PREF_TEACHER_FEW_DAYS`,
 `optimisation/regrouper_jours_enseignant.py`) : pour chaque enseignant et chaque jour, une variable
 « présent » vaut 1 s'il a au moins un cours ce jour-là. Chaque jour de présence coûte **50**, et
-**120** pour un vacataire (statut `CONTRACTOR`) : pour lui éviter de revenir, le solveur accepte
+**120** pour une personne venue de l'extérieur (catégorie qui demande de regrouper les jours, un
+vacataire par exemple) : pour lui éviter de revenir, le solveur accepte
 une demi-heure après 17h30 (100), ce qu'il ne fait pas pour un permanent. Les cours déjà placés
 comptent (un jour où l'enseignant vient déjà ne coûte rien de plus). Le bilan des jours de présence
 par enseignant est écrit dans les journaux du worker.
@@ -162,9 +163,15 @@ défaut, par tranches de 30 min entre 0,5 et 11,5), saisi dans la fenêtre de g�
 voyagent à côté des cases à cocher : colonne `generations.parameters`, schéma
 `generationParametersSchema` (shared), `do_generation(parametres=...)`, `Options.cm_max_creneaux_par_jour`.
 
+**Même salle pour un enseignant** (`USE_PREF_TEACHER_SAME_ROOM`, `salles/stabilite_enseignant.py`) :
+pénalise (**20**) un changement de salle entre deux créneaux consécutifs d'un enseignant. Elle ne vise
+que les enseignants qui ont coché « Souhaite rester dans la même salle entre deux cours »
+(`users.wants_same_room`, lu dans `Enseignant.veut_meme_salle` par `repository.py`) : sans personne de
+coché, la préférence n'a aucun effet. Le rapport de stabilité des salles ne parle lui aussi que d'eux.
+
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
-autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de son statut, ou heures
+autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de sa catégorie, ou heures
 prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est alors une configuration
 d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
 pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
@@ -172,18 +179,25 @@ est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'évén
 
 **Équilibre horaire entre groupes** (`optimisation/equilibre_groupes.py`) : toujours actif dans l'objectif. Lorsque des conflits de ressources ou d'indisponibilités empêchent de placer tous les cours d'une semaine, le solveur minimise l'écart de volume horaire entre les sous-groupes d'une même promotion (`POIDS_EQUILIBRE_ECART_MAX = 4` par minute d'écart max-min et `1` par minute d'écart au maximum), tout en restant inférieur à `POIDS_COURS_NON_PLACE` (10 000) pour ne jamais sacrifier un cours plaçable.
 
+**Limites par catégorie de personnel** : les plafonds d'un enseignant (heures par semaine, par jour,
+cours d'affilée) et le regroupement de ses jours viennent de sa catégorie, lue en base avec lui
+(`repository._enseignant`, jointure sur `teacher_categories`) et portée par `Enseignant`
+(`plafond_semaine`, `plafond_jour`, `max_consecutifs`, `regrouper_jours`). Sans catégorie : 35 h,
+7 h, 3 cours, pas de regroupement (`models/enseignant.py`). Les motifs nomment la catégorie
+(« plafond de 15 h, enseignant-chercheur »). Tests : `tests/categories.py` reprend les catégories de
+départ.
+
 **Volume horaire quotidien des enseignants** (`USE_CONSTRAINT_TEACHER_DAILY_HOURS_LIMIT`,
 `orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le volume
-horaire d'un enseignant sur une même journée selon son statut (4 h chercheur, 6 h vacataire, 7 h
-personnel ou autre statut), pour qu'il n'enchaîne pas 8 h de cours le même jour. Les cours
+horaire d'un enseignant sur une même journée selon sa catégorie de personnel (réglée dans les
+Configurations ; 7 h sans catégorie), pour qu'il n'enchaîne pas 8 h de cours le même jour. Les cours
 déjà placés de la promotion comptent ; comme la limite hebdomadaire, elle ne porte que sur les cours
 de la promotion générée : les heures posées dans les autres promotions ne s'y ajoutent pas, un
 enseignant peut donc dépasser sa limite en cumulant plusieurs promotions.
 
 **Cours consécutifs maximum pour un enseignant** (`USE_CONSTRAINT_TEACHER_CONSECUTIVE_LIMIT`,
 `orchestration/contraintes.py`) : contrainte obligatoire, toujours appliquée. Limite le nombre de
-cours d'affilée, sans pause, selon le statut (2 pour un chercheur, 3 pour un vacataire, un
-personnel ou un autre statut). La pause déjeuner et les créneaux libres coupent l'enchaînement. Même
+cours d'affilée, sans pause, selon la catégorie de personnel (3 sans catégorie). La pause déjeuner et les créneaux libres coupent l'enchaînement. Même
 périmètre que la limite quotidienne : les cours de la promotion générée.
 
 **Créneaux souhaités par les enseignants** (`kind = PREFERRED`, `repository.load_teacher_preferences`,

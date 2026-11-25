@@ -1,6 +1,6 @@
 # Axe Auth et utilisateurs
 
-> Dernière vérification : 2026-10-23 (`main` à 867a827). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 7069403). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -23,6 +23,15 @@
 - Un compte qui n'a qu'un mot de passe provisoire (création, réinitialisation) doit choisir son
   mot de passe définitif avant d'accéder au reste (`mustChoosePassword`). Les comptes de service du
   jeu de démo en sont dispensés.
+- `wantsSameRoom` (colonne `users.wants_same_room`, décoché à la création) : l'utilisateur souhaite
+  rester dans la même salle entre deux cours. Il se règle dans la fenêtre de modification de la page
+  Utilisateurs et alimente la préférence « Même salle pour un enseignant » du solveur. Il est absent du
+  schéma de création par défaut (pas de `.default()` : le schéma de modification en dérive et
+  remettrait la case à zéro).
+- `isTeacher` (calculé, jamais enregistré) : vrai si l'utilisateur a une fiche enseignant (`Teacher`),
+  quelle que soit l'année. Il n'y a pas de rôle « enseignant » : un administrateur qui enseigne est à la
+  fois `ADMIN` et enseignant. La page Utilisateurs n'affiche la case `wantsSameRoom` que pour eux ;
+  l'API enregistre la valeur sans contrôle pour les autres (sans effet sur la génération).
 - Aucune réponse de `/users` ne contient de mot de passe (`hasPassword` indique seulement s'il est posé).
 - **`DEV_USER`** (variable d'environnement) : tant que personne ne s'est connecté, l'utilisateur
   désigné est considéré comme connecté. Pratique en dev, **refusé en production**. Quand il est

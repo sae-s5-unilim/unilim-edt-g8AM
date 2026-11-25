@@ -3,8 +3,9 @@ Tests de la préférence flexible « Éviter les trous pour les enseignants »
 (USE_PREF_EVITER_TROUS_ENSEIGNANT).
 
 Même principe que « Éviter les trous pour les groupes » (`test_eviter_trous.py`), mais sur les
-créneaux occupés par l'enseignant plutôt que par un groupe, et avec un poids qui dépend de son
-statut (`poids_trous`) : un vacataire (`Enseignant.est_vacataire`) coûte plus cher qu'un permanent.
+créneaux occupés par l'enseignant plutôt que par un groupe, et avec un poids qui dépend de sa
+catégorie (`poids_trous`) : une personne venue de l'extérieur (`Enseignant.vient_de_l_exterieur`, un
+vacataire par exemple) coûte plus cher qu'un permanent.
 
 1. Fonctionnement de compactage : colle les cours d'un enseignant pour éviter les heures creuses.
 2. Fonctionnement flexible (soft constraint / best-effort) : un trou forcé par les disponibilités
@@ -19,6 +20,7 @@ from typing import List
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
+from tests.categories import ENSEIGNANT, ENSEIGNANT_CHERCHEUR, VACATAIRE
 from models.groupe import Groupe, TypeGroupe
 from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
@@ -109,11 +111,11 @@ def test_eviter_trous_enseignant_est_flexible_et_place_avec_trou_si_force() -> N
 
 
 def test_poids_trous_est_plus_eleve_pour_un_vacataire() -> None:
-    vacataire = Enseignant(1, "VAC", "Vacataire", "Jean", "CONTRACTOR")
+    vacataire = Enseignant(1, "VAC", "Vacataire", "Jean", **VACATAIRE)
     assert poids_trous(vacataire) == POIDS_TROUS_VACATAIRE
 
-    for statut in ("RESEARCHER", "STAFF", "OTHER"):
-        permanent = Enseignant(2, "PER", "Permanent", "Paul", statut)
+    for categorie in (ENSEIGNANT_CHERCHEUR, ENSEIGNANT, {}):
+        permanent = Enseignant(2, "PER", "Permanent", "Paul", **categorie)
         assert poids_trous(permanent) == POIDS_TROUS_ENSEIGNANT
 
     assert POIDS_TROUS_VACATAIRE > POIDS_TROUS_ENSEIGNANT

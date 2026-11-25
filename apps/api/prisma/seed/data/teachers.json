@@ -2,207 +2,207 @@
   "2024-2025-S": [
     {
       "acronym": "WA",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "VB",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "AB",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "TB",
-      "status": "RESEARCHER"
+      "category": "Enseignant-chercheur"
     },
     {
       "acronym": "IB",
-      "status": "RESEARCHER"
+      "category": "Enseignant-chercheur"
     },
     {
       "acronym": "MB",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "CB",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "CBO",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "FB",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "GC",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "OC",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "CC",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "BC",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "JD",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "YD",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "LD",
-      "status": "STAFF"
+      "category": "Enseignant"
     },
     {
       "acronym": "DD",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "KD",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "CE",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "JF",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "KG",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "JG",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "GH",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "TH",
-      "status": "STAFF"
+      "category": "Enseignant"
     },
     {
       "acronym": "EJ",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "PK",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "JL",
-      "status": "STAFF"
+      "category": "Enseignant"
     },
     {
       "acronym": "FL",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "AL",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "FLE",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "AM",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "NM",
-      "status": "RESEARCHER"
+      "category": "Enseignant-chercheur"
     },
     {
       "acronym": "SM",
-      "status": "RESEARCHER"
+      "category": "Enseignant-chercheur"
     },
     {
       "acronym": "DM",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "TM",
-      "status": "RESEARCHER"
+      "category": "Enseignant-chercheur"
     },
     {
       "acronym": "VN",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "CO",
-      "status": "RESEARCHER"
+      "category": "Enseignant-chercheur"
     },
     {
       "acronym": "JP",
-      "status": "STAFF"
+      "category": "Enseignant"
     },
     {
       "acronym": "WP",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "MP",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "DP",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "RP",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "HP",
-      "status": "STAFF"
+      "category": "Enseignant"
     },
     {
       "acronym": "HPO",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "JPR",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "CP",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "FS",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "GS",
-      "status": "STAFF"
+      "category": "Enseignant"
     },
     {
       "acronym": "AT",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "SV",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     },
     {
       "acronym": "RV",
-      "status": "CONTRACTOR"
+      "category": "Vacataire"
     }
   ]
 }
