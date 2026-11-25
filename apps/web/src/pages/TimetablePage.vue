@@ -41,7 +41,12 @@ import { promotionsToGenerate } from '@/features/timetable/generationPromotions'
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
 import { toEditPopupData } from '@/features/timetable/editPopupData';
-import { formatTime, parseTimeToMinutes } from '@/features/timetable/gridTime';
+import { formatTime, parseTimeToMinutes, shadeColor } from '@/features/timetable/gridTime';
+import {
+  courseBackground,
+  courseColorKey,
+  useCourseTypeColors,
+} from '@/composables/useCourseTypeColors';
 import ComparisonPanel from '@/features/timetable/ComparisonPanel.vue';
 import {
   compareWeek,
@@ -231,6 +236,39 @@ const postponeTargets = computed(() => weeks.value.filter((w) => w.id !== select
 
 /** Un cours dont la copie existe est gelé : on ne le modifie ni ne le glisse. */
 const isFrozenReference = (event: EdtEvent) => event.postponement?.role === 'REFERENCE';
+
+// Couleurs des types de cours, les mêmes que dans les grilles et le prévisionnel.
+const { colors: courseTypeColors } = useCourseTypeColors();
+
+/** Légende des grilles, reprise par l'export PDF. */
+const LEGEND_ITEMS = [
+  { key: 'CM', label: 'Cours Magistral', short: 'CM' },
+  { key: 'TD', label: 'Travaux Dirigés', short: 'TD' },
+  { key: 'TP', label: 'Travaux Pratiques', short: 'TP' },
+  { key: 'SAE', label: "Situation d'Apprentissage Évaluée", short: 'SAE' },
+] as const;
+const legendItems = computed(() => [
+  ...LEGEND_ITEMS.map((item) => ({
+    ...item,
+    color: courseBackground(courseTypeColors.value, item.key),
+  })),
+  {
+    key: 'EVAL',
+    label: 'Évaluation',
+    short: 'Éval.',
+    color: courseBackground(courseTypeColors.value, 'CM', true),
+  },
+]);
+
+/** Couleur d'un cours en attente : celle qu'il a dans la grille, et un bord plus foncé. */
+const stagedEventColors = (event: EdtEvent) => {
+  const background = courseBackground(
+    courseTypeColors.value,
+    courseColorKey(event.type, event.teaching?.title),
+    Boolean(event.is_evaluation),
+  );
+  return { background, border: shadeColor(background, -18) };
+};
 
 /** Reporte un cours en attente à la semaine choisie : une copie y apparaît, l'original est gelé. */
 const postponeStagedEvent = async (event: EdtEvent, targetWeekId: number) => {
@@ -2146,37 +2184,13 @@ async function followGeneration(
 
         <div class="timetable-legend border-b border-slate-200 px-6 py-4">
           <ul class="flex flex-wrap gap-3 text-xs text-slate-600">
-            <li class="flex items-center gap-2">
+            <li v-for="item in legendItems" :key="item.key" class="flex items-center gap-2">
               <span
                 class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #ffff0c"
+                :style="{ backgroundColor: item.color }"
               />
-              <span class="hidden sm:inline">Cours Magistral</span>
-              <span class="sm:hidden">CM</span>
-            </li>
-            <li class="flex items-center gap-2">
-              <span
-                class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #ffbbb4"
-              />
-              <span class="hidden sm:inline">Travaux Dirigés</span>
-              <span class="sm:hidden">TD</span>
-            </li>
-            <li class="flex items-center gap-2">
-              <span
-                class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #b4ffff"
-              />
-              <span class="hidden sm:inline">Travaux Pratiques</span>
-              <span class="sm:hidden">TP</span>
-            </li>
-            <li class="flex items-center gap-2">
-              <span
-                class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #a0ffa0"
-              />
-              <span class="hidden sm:inline">Situation d'Apprentissage Évaluée</span>
-              <span class="sm:hidden">SAE</span>
+              <span class="hidden sm:inline">{{ item.label }}</span>
+              <span class="sm:hidden">{{ item.short }}</span>
             </li>
           </ul>
         </div>
@@ -2383,7 +2397,8 @@ async function followGeneration(
                 :key="idx"
                 :draggable="!isFrozenReference(event)"
                 :data-staged-id="event.id"
-                class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 hover:shadow-md transition-shadow group relative"
+                class="bg-white p-3 rounded-lg shadow-sm border border-l-4 border-slate-200 hover:shadow-md transition-shadow group relative"
+                :style="{ borderLeftColor: stagedEventColors(event).border }"
                 :class="[
                   isFrozenReference(event) ? 'opacity-60' : 'cursor-move',
                   highlightedStagedId === event.id && 'ring-2 ring-brand-ink ring-offset-2',
@@ -2408,9 +2423,14 @@ async function followGeneration(
                   <span class="font-bold text-slate-800 text-sm">{{
                     event.teaching?.title ?? 'Sans titre'
                   }}</span>
-                  <span class="text-xs font-mono bg-slate-100 px-1.5 py-0.5 rounded">{{
-                    event.type ?? 'N/A'
-                  }}</span>
+                  <span
+                    class="badge-course flex-none"
+                    :style="{
+                      backgroundColor: stagedEventColors(event).background,
+                      borderLeftColor: stagedEventColors(event).border,
+                    }"
+                    >{{ event.type ?? 'N/A' }}</span
+                  >
                 </div>
                 <div class="text-xs text-slate-600 mb-1">
                   <span class="font-medium">Prof:</span>
