@@ -120,7 +120,7 @@ export class StatsService {
    */
   async teacherHours(yearId: number, weekIds: number[]): Promise<TeacherHoursRow[]> {
     const entries = await this.prisma.timetableEntry.findMany({
-      // L'export ne compte que les semaines réalisées (#547), même demandées
+      // L'export ne compte que les semaines réalisées, même demandées
       where: {
         weekId: { in: weekIds },
         week: { yearId, isCompleted: true },

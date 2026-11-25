@@ -3,7 +3,7 @@ import { WEEK_COMPLETED_MESSAGE } from '@unilim-edt/shared';
 import type { PrismaClient } from '../generated/prisma/client';
 
 /**
- * Une semaine marquée « réalisée » ne se modifie plus (#547) : ni son emploi du temps, ni sa
+ * Une semaine marquée « réalisée » ne se modifie plus : ni son emploi du temps, ni sa
  * génération. Lève 404 si la semaine n'existe pas, 409 si elle est réalisée.
  *
  * À appeler en tête de chaque écriture sur l'emploi du temps d'une semaine. Les lectures ne sont

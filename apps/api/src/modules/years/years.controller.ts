@@ -72,7 +72,7 @@ export class YearsController {
   }
 
   /**
-   * Marque une semaine comme réalisée, ou la rouvre (#547). Tant qu'elle est réalisée, son emploi du
+   * Marque une semaine comme réalisée, ou la rouvre. Tant qu'elle est réalisée, son emploi du
    * temps ne se modifie plus et l'export des heures dues la compte. Se bascule à volonté.
    */
   @Patch('weeks/:weekId')
