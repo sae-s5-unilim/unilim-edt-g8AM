@@ -202,7 +202,7 @@ export class StatsService {
   /**
    * Service de tous les enseignants d'une année, par ressource et par semaine (page Service).
    * Seuls les cours placés comptent. Un cours sans enseignant à lui prend ceux de son créneau
-   * prévisionnel et le remplaçant, comme l'EDT (`timetable.service.ts`). Un lecteur (`VIEWER`) ne
+   * prévisionnel et le remplaçant, comme l'EDT (`timetable-entry.mapper.ts`). Un lecteur (`VIEWER`) ne
    * reçoit que son propre service, et seulement s'il est enseignant de l'année.
    */
   async yearService(
