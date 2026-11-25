@@ -12,8 +12,6 @@ Tests de la préférence flexible « Éviter 17 h 30 - 19 h 30 » (USE_PREF_17_1
 
 from __future__ import annotations
 
-from typing import List
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
@@ -22,7 +20,6 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
-from orchestration.grille import jours
 from orchestration.resultats import analyser_cours_tardifs
 
 ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean")
@@ -62,7 +59,7 @@ def test_pref_17_19h_evite_les_cours_apres_17h30_si_possible() -> None:
 def test_pref_17_19h_est_flexible_et_place_apres_17h30_si_journee_pleine() -> None:
     # L'enseignant et le groupe sont indisponibles de 08:00 à 17:30 toute la semaine
     # Le cours DOIT être placé entre 17:30 et 19:30 sans échouer
-    indispos_ens: List[IndisponibiliteEnseignant] = []
+    indispos_ens: list[IndisponibiliteEnseignant] = []
     for jour in [Jour.LUNDI, Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]:
         indispos_ens.append(
             IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "17:30")

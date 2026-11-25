@@ -13,8 +13,6 @@ Tests de la capacité examen des salles pour une évaluation :
 
 from __future__ import annotations
 
-from typing import Dict, List
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
@@ -44,7 +42,7 @@ def evaluation(effectif: int = 25) -> Cours:
     )
 
 
-def generer(salles: List[Salle]) -> Dict[str, object]:
+def generer(salles: list[Salle]) -> dict[str, object]:
     return do_generation([evaluation()], salles, [], [], constraints={})
 
 
@@ -82,9 +80,7 @@ def test_une_evaluation_est_quand_meme_placee_si_seule_une_salle_peu_espacee_est
 
 def test_un_cours_ordinaire_n_est_pas_concerne_par_la_capacite_examen() -> None:
     groupe = Groupe(1, "BUT1 G1", 25, type=TypeGroupe.GROUPE)
-    cours_ordinaire = Cours(
-        1, Matiere(1, "R101", "Dev"), [groupe], TypeCours.TD, [ENSEIGNANT], 1.5
-    )
+    cours_ordinaire = Cours(1, Matiere(1, "R101", "Dev"), [groupe], TypeCours.TD, [ENSEIGNANT], 1.5)
 
     # Les deux salles ont la même capacité normale (40) : aucune préférence ne les départage,
     # le solveur peut choisir l'une ou l'autre (contrairement à une évaluation).
@@ -100,7 +96,7 @@ SALLE_30_B = Salle(5, "209", 30, 0, 30)
 SALLES_REPARTITION = [GRANDE_SALLE_ESPACEE, SALLE_30_A, SALLE_30_B]
 
 
-def _salles_du_cours(cours: Cours) -> List[int]:
+def _salles_du_cours(cours: Cours) -> list[int]:
     resultat = do_generation([cours], SALLES_REPARTITION, [], [], constraints={})
     assert resultat["errors"] == []
     [evenement] = resultat["events"]

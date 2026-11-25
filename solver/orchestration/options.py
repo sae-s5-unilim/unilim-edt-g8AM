@@ -9,10 +9,9 @@ divergent pas. Une clé absente d'une demande prend sa valeur par défaut.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, FrozenSet, Optional, Set
 
 # Attention au sens de USE_CONSTRAINT_SATURDAY : activée, elle INTERDIT le samedi (« Pas de samedi »).
-DEFAULT_CONSTRAINTS: Dict[str, bool] = {
+DEFAULT_CONSTRAINTS: dict[str, bool] = {
     "USE_CONSTRAINT_SATURDAY": True,
     "USE_CONSTRAINT_INDISPO_TEACHERS": True,
     "USE_CONSTRAINT_INDISPO_ROOMS": True,
@@ -42,7 +41,7 @@ DEFAULT_CONSTRAINTS: Dict[str, bool] = {
 DEFAULT_CM_MAX_HOURS_PER_DAY = 6.0
 
 
-def resolve_constraints(constraints: Optional[Dict[str, bool]]) -> Dict[str, bool]:
+def resolve_constraints(constraints: dict[str, bool] | None) -> dict[str, bool]:
     """Valeurs par défaut, complétées par celles de la demande ; une clé inconnue est ignorée."""
     resolved = dict(DEFAULT_CONSTRAINTS)
     for key, value in (constraints or {}).items():
@@ -82,17 +81,17 @@ class Options:
     pref_cm_before_td_tp: bool
     pref_teacher_few_days: bool
     pref_cm_daily_limit: bool
-    jours_feries: FrozenSet[int] = field(default_factory=frozenset)
+    jours_feries: frozenset[int] = field(default_factory=frozenset)
     # Heures de CM par jour au-delà desquelles la répartition est pénalisée, en créneaux de 30 min
     cm_max_creneaux_par_jour: int = int(DEFAULT_CM_MAX_HOURS_PER_DAY * 2)
 
     @classmethod
     def depuis_demande(
         cls,
-        constraints: Optional[Dict[str, bool]],
-        jours_feries: Optional[Set[int] | FrozenSet[int]] = None,
-        parametres: Optional[Dict[str, float]] = None,
-    ) -> "Options":
+        constraints: dict[str, bool] | None,
+        jours_feries: set[int] | frozenset[int] | None = None,
+        parametres: dict[str, float] | None = None,
+    ) -> Options:
         resolved = resolve_constraints(constraints)
         return cls(
             **{key.removeprefix("USE_").lower(): value for key, value in resolved.items()},
@@ -103,7 +102,7 @@ class Options:
         )
 
 
-def _creneaux_par_jour(heures: Optional[float], par_defaut: float) -> int:
+def _creneaux_par_jour(heures: float | None, par_defaut: float) -> int:
     """Heures -> créneaux de 30 min ; une valeur absente, négative ou non numérique revient au défaut."""
     if isinstance(heures, bool) or not isinstance(heures, (int, float)) or heures <= 0:
         heures = par_defaut

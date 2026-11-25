@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Optional
 
 # Limites d'un enseignant sans catégorie de personnel (en minutes pour les durées).
 PLAFOND_SEMAINE_PAR_DEFAUT = 35 * 60
@@ -19,7 +18,7 @@ class Enseignant:
     code: str
     nom: str
     prenom: str
-    categorie: Optional[str] = None
+    categorie: str | None = None
     plafond_semaine: int = PLAFOND_SEMAINE_PAR_DEFAUT
     plafond_jour: int = PLAFOND_JOUR_PAR_DEFAUT
     max_consecutifs: int = MAX_CONSECUTIFS_PAR_DEFAUT

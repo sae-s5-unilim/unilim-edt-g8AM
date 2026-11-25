@@ -8,8 +8,9 @@ modifiées par des fonctions imbriquées. Les regrouper permet de les passer d'u
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, DefaultDict, Dict, Iterable, List, Set, Tuple
+from typing import Any
 
 from ortools.sat.python import cp_model
 
@@ -19,18 +20,18 @@ from models.salle import Salle
 from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES
 
 # Occupations : (jour, salle), (enseignant, jour) ou (groupe, jour) -> une liste de variables par créneau.
-Occupation = DefaultDict[Tuple[Any, Any], List[List[cp_model.IntVar]]]
+Occupation = defaultdict[tuple[Any, Any], list[list[cp_model.IntVar]]]
 
 
 def _occupation() -> Occupation:
     return defaultdict(lambda: [[] for _ in range(CRANEAUX_COUNT)])
 
 
-def publics_des_cours(cours: List[Cours]) -> List[Set[str]]:
+def publics_des_cours(cours: list[Cours]) -> list[set[str]]:
     """Pour chaque cours, ses groupes et tous leurs sous-groupes (récursivement) : qui est occupé."""
-    publics: List[Set[str]] = []
+    publics: list[set[str]] = []
     for c in cours:
-        groupes_set: Set[str] = set()
+        groupes_set: set[str] = set()
         for g in c.groupes:
             groupes_set.add(g.nom)
             for sous_groupe in g.get_all_sous_groupes():
@@ -43,37 +44,37 @@ def publics_des_cours(cours: List[Cours]) -> List[Set[str]]:
 class Penalites:
     """Les variables pénalisées (ou récompensées) dans l'objectif, par préférence."""
 
-    debut: List[cp_model.IntVar] = field(default_factory=list)
-    tardifs: List[Any] = field(default_factory=list)
-    trous: List[cp_model.IntVar] = field(default_factory=list)
-    jeudi_aprem: List[cp_model.IntVar] = field(default_factory=list)
-    cm_matin: List[cp_model.IntVar] = field(default_factory=list)
-    jumelage: List[cp_model.IntVar] = field(default_factory=list)
-    surplus_capacite: List[Any] = field(default_factory=list)
-    amphi: List[cp_model.IntVar] = field(default_factory=list)
-    indispo_souhaitee: List[cp_model.IntVar] = field(default_factory=list)
-    creneau_prefere_enseignant: List[Any] = field(default_factory=list)
-    changement_salle_enseignant: List[Any] = field(default_factory=list)
-    changement_salle_groupe: List[Any] = field(default_factory=list)
-    regularite: List[cp_model.IntVar] = field(default_factory=list)
-    autonomie: List[cp_model.IntVar] = field(default_factory=list)
-    trous_groupes: List[Any] = field(default_factory=list)
-    cm_avant_td_tp: List[Any] = field(default_factory=list)
+    debut: list[cp_model.IntVar] = field(default_factory=list)
+    tardifs: list[Any] = field(default_factory=list)
+    trous: list[cp_model.IntVar] = field(default_factory=list)
+    jeudi_aprem: list[cp_model.IntVar] = field(default_factory=list)
+    cm_matin: list[cp_model.IntVar] = field(default_factory=list)
+    jumelage: list[cp_model.IntVar] = field(default_factory=list)
+    surplus_capacite: list[Any] = field(default_factory=list)
+    amphi: list[cp_model.IntVar] = field(default_factory=list)
+    indispo_souhaitee: list[cp_model.IntVar] = field(default_factory=list)
+    creneau_prefere_enseignant: list[Any] = field(default_factory=list)
+    changement_salle_enseignant: list[Any] = field(default_factory=list)
+    changement_salle_groupe: list[Any] = field(default_factory=list)
+    regularite: list[cp_model.IntVar] = field(default_factory=list)
+    autonomie: list[cp_model.IntVar] = field(default_factory=list)
+    trous_groupes: list[Any] = field(default_factory=list)
+    cm_avant_td_tp: list[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
-    jours_presence_enseignant: List[Any] = field(default_factory=list)
+    jours_presence_enseignant: list[Any] = field(default_factory=list)
     # Déjà multipliées par leur poids, qui dépend du statut de l'enseignant
-    trous_enseignants: List[Any] = field(default_factory=list)
+    trous_enseignants: list[Any] = field(default_factory=list)
     # Pause déjeuner impossible à garder, à cause de cours déjà placés (#232)
-    pause_sacrifiee: List[cp_model.IntVar] = field(default_factory=list)
+    pause_sacrifiee: list[cp_model.IntVar] = field(default_factory=list)
     # Créneaux de cours dans la fenêtre de pause (#232) : l'entamer reste un dernier recours
-    pause_entamee: List[Any] = field(default_factory=list)
+    pause_entamee: list[Any] = field(default_factory=list)
     # Places manquantes en condition examen, pour une évaluation
-    capacite_examen_insuffisante: List[Any] = field(default_factory=list)
+    capacite_examen_insuffisante: list[Any] = field(default_factory=list)
     # Évaluation répartie sur deux salles faute de capacité examen suffisante
-    repartition_evaluation: List[cp_model.IntVar] = field(default_factory=list)
-    equilibre_groupes: List[Any] = field(default_factory=list)
+    repartition_evaluation: list[cp_model.IntVar] = field(default_factory=list)
+    equilibre_groupes: list[Any] = field(default_factory=list)
     # Créneaux de CM au-delà de la limite d'une journée
-    cm_exces_jour: List[Any] = field(default_factory=list)
+    cm_exces_jour: list[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -88,7 +89,7 @@ class CoursFixe:
 
 class ModeleEdt:
     def __init__(
-        self, cours: List[Cours], pause_indices: Set[int] = PAUSE_INDICES, pause_creneaux: int = 2
+        self, cours: list[Cours], pause_indices: set[int] = PAUSE_INDICES, pause_creneaux: int = 2
     ) -> None:
         # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
         self.model = cp_model.CpModel()
@@ -102,26 +103,37 @@ class ModeleEdt:
         self.publics = publics_des_cours(cours)
 
         # Départ avec une seule salle : (cours, jour, créneau, salle, enseignants_tuple) -> variable
-        self.start_vars: Dict[Tuple[int, int, int, str, Tuple[Enseignant, ...]], cp_model.IntVar] = {}
+        self.start_vars: dict[
+            tuple[int, int, int, str, tuple[Enseignant, ...]], cp_model.IntVar
+        ] = {}
         # Jumelage (salles/jumelage.py) : (cours, jour, créneau, enseignants_tuple) -> (variable de départ, [(salle, variable)])
-        self.jumelage_vars: Dict[Tuple[int, int, int, Tuple[Enseignant, ...]], Tuple[cp_model.IntVar, List[Tuple[Salle, cp_model.IntVar]]]] = {}
+        self.jumelage_vars: dict[
+            tuple[int, int, int, tuple[Enseignant, ...]],
+            tuple[cp_model.IntVar, list[tuple[Salle, cp_model.IntVar]]],
+        ] = {}
         # Cours jumelés impossibles à placer, avec leur motif (remontés en ROOM_PAIRING)
-        self.jumelage_motifs: Dict[int, str] = {}
-        self.fixed_courses: List[CoursFixe] = []
+        self.jumelage_motifs: dict[int, str] = {}
+        self.fixed_courses: list[CoursFixe] = []
 
         # Toutes les variables de départ d'un cours (une seule doit valoir 1)
-        self.course_assignments: List[List[cp_model.IntVar]] = [[] for _ in cours]
-        self.course_day_start_map: DefaultDict[Tuple[int, int, int], List[cp_model.IntVar]] = defaultdict(list)
+        self.course_assignments: list[list[cp_model.IntVar]] = [[] for _ in cours]
+        self.course_day_start_map: defaultdict[tuple[int, int, int], list[cp_model.IntVar]] = (
+            defaultdict(list)
+        )
         self.room_time_usage: Occupation = _occupation()
         self.teacher_time_usage: Occupation = _occupation()
         self.group_time_usage: Occupation = _occupation()
         self.penalites = Penalites()
 
         # Suivi des variables par enseignant pour les limites d'heures
-        self.teacher_course_vars: DefaultDict[Tuple[int, int], List[cp_model.IntVar]] = defaultdict(list)
-        self.teacher_course_day_vars: DefaultDict[Tuple[int, int, int], List[cp_model.IntVar]] = defaultdict(list)
-        self.all_teachers: Dict[int, Enseignant] = {}
-        self.teacher_teaching_limits: Dict[Tuple[int, int, str], int] = {}
+        self.teacher_course_vars: defaultdict[tuple[int, int], list[cp_model.IntVar]] = defaultdict(
+            list
+        )
+        self.teacher_course_day_vars: defaultdict[tuple[int, int, int], list[cp_model.IntVar]] = (
+            defaultdict(list)
+        )
+        self.all_teachers: dict[int, Enseignant] = {}
+        self.teacher_teaching_limits: dict[tuple[int, int, str], int] = {}
 
         for c in cours:
             for e in c.enseignants:
@@ -132,13 +144,17 @@ class ModeleEdt:
             if getattr(c, "heures_max_par_enseignant", None):
                 for teacher_id, max_hours in c.heures_max_par_enseignant.items():
                     if max_hours is not None:
-                        self.teacher_teaching_limits[(teacher_id, c.matiere.id, c.type)] = int(max_hours * 60)
+                        self.teacher_teaching_limits[(teacher_id, c.matiere.id, c.type)] = int(
+                            max_hours * 60
+                        )
 
     @property
-    def fixed_course_ids(self) -> Set[int]:
+    def fixed_course_ids(self) -> set[int]:
         return {fixed.id_cours for fixed in self.fixed_courses}
 
-    def ajouter_depart(self, id_cours: int, id_jour: int, start_idx: int, var: cp_model.IntVar) -> None:
+    def ajouter_depart(
+        self, id_cours: int, id_jour: int, start_idx: int, var: cp_model.IntVar
+    ) -> None:
         """Enregistre une variable de départ possible du cours."""
         self.course_assignments[id_cours].append(var)
         self.course_day_start_map[(id_cours, id_jour, start_idx)].append(var)
@@ -148,13 +164,17 @@ class ModeleEdt:
         for slot in slot_range:
             room_slots[slot].append(var)
 
-    def occuper_enseignants(self, var: Any, id_jour: int, teacher_codes: Iterable[str], slot_range: range) -> None:
+    def occuper_enseignants(
+        self, var: Any, id_jour: int, teacher_codes: Iterable[str], slot_range: range
+    ) -> None:
         for teacher_code in teacher_codes:
             teacher_slots = self.teacher_time_usage[(teacher_code, id_jour)]
             for slot in slot_range:
                 teacher_slots[slot].append(var)
 
-    def occuper_groupes(self, var: Any, id_jour: int, groupes: Iterable[str], slot_range: range) -> None:
+    def occuper_groupes(
+        self, var: Any, id_jour: int, groupes: Iterable[str], slot_range: range
+    ) -> None:
         for groupe in groupes:
             groupe_slots = self.group_time_usage[(groupe, id_jour)]
             for slot in slot_range:
@@ -167,7 +187,7 @@ class ModeleEdt:
         self.teacher_course_vars[(enseignant.id, id_cours)].append(var)
         self.teacher_course_day_vars[(enseignant.id, id_cours, id_jour)].append(var)
 
-    def resoudre(self) -> Tuple[cp_model.CpSolver, Any]:
+    def resoudre(self) -> tuple[cp_model.CpSolver, Any]:
         print("Résolution...")
         solver = cp_model.CpSolver()
         # 90 s par promotion : 60 s ne suffisaient pas à placer tous les cours d'une promotion

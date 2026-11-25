@@ -28,7 +28,7 @@ Un cours à une seule salle ne passe jamais par ici : son modèle n'a pas chang�
 
 from __future__ import annotations
 
-from typing import Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Iterable, Sequence
 
 from ortools.sat.python import cp_model
 
@@ -37,7 +37,7 @@ from models.salle import Salle
 
 CODE_JUMELAGE = "ROOM_PAIRING"
 
-SalleChoisie = Tuple[Salle, cp_model.IntVar]
+SalleChoisie = tuple[Salle, cp_model.IntVar]
 
 
 def nb_salles_demandees(cours: Cours) -> int:
@@ -52,7 +52,9 @@ def est_jumele(cours: Cours) -> bool:
     return nb_salles_demandees(cours) > 1
 
 
-def salles_eligibles(cours: Cours, salles: Sequence[Salle], salle_requise_active: bool) -> List[Salle]:
+def salles_eligibles(
+    cours: Cours, salles: Sequence[Salle], salle_requise_active: bool
+) -> list[Salle]:
     """
     Salles où le cours peut avoir lieu, avant toute question de capacité.
 
@@ -78,7 +80,7 @@ def _assez_de_place(
     salles: Sequence[Salle],
     capacite_active: bool,
     pc_active: bool,
-    n: Optional[int] = None,
+    n: int | None = None,
     pour_examen: bool = False,
 ) -> bool:
     """Les N meilleures salles de la liste suffisent-elles au public ?"""
@@ -90,18 +92,16 @@ def _assez_de_place(
         and _somme_des_meilleures((_capacite(s, pour_examen) for s in salles), n) < cours.effectif
     ):
         return False
-    if (
+    return not (
         pc_active
         and cours.ordinateurs_requis
         and 2 * _somme_des_meilleures((s.ordinateurs for s in salles), n) < cours.effectif
-    ):
-        return False
-    return True
+    )
 
 
 def motif_jumelage_impossible(
     cours: Cours, eligibles: Sequence[Salle], capacite_active: bool, pc_active: bool
-) -> Optional[str]:
+) -> str | None:
     """
     Motif lisible si le jumelage est impossible quel que soit le créneau, sinon None.
 
@@ -143,7 +143,7 @@ def creneau_jumelable(
     salles_libres: Sequence[Salle],
     capacite_active: bool,
     pc_active: bool,
-    n: Optional[int] = None,
+    n: int | None = None,
     pour_examen: bool = False,
 ) -> bool:
     """Ce créneau laisse-t-il assez de salles libres, et assez grandes, pour le cours ?"""
@@ -157,7 +157,7 @@ def contraindre_jumelage(
     cours: Cours,
     capacite_active: bool,
     pc_active: bool,
-    n: Optional[int] = None,
+    n: int | None = None,
     pour_examen: bool = False,
 ) -> None:
     """
@@ -174,4 +174,6 @@ def contraindre_jumelage(
             >= cours.effectif * depart
         )
     if pc_active and cours.ordinateurs_requis:
-        model.Add(sum(2 * s.ordinateurs * var for s, var in salles_choisies) >= cours.effectif * depart)
+        model.Add(
+            sum(2 * s.ordinateurs * var for s, var in salles_choisies) >= cours.effectif * depart
+        )
