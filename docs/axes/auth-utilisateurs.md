@@ -1,6 +1,6 @@
 # Axe Auth et utilisateurs
 
-> Dernière vérification : 2026-11-24 (`main` à 7069403). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à 71a65ad). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -32,6 +32,13 @@
   quelle que soit l'année. Il n'y a pas de rôle « enseignant » : un administrateur qui enseigne est à la
   fois `ADMIN` et enseignant. La page Utilisateurs n'affiche la case `wantsSameRoom` que pour eux ;
   l'API enregistre la valeur sans contrôle pour les autres (sans effet sur la génération).
+- **Acronyme proposé à la création** : `suggestAcronym` (`packages/shared/src/acronym.ts`) donne le premier
+  acronyme libre : initiale du prénom + initiale du nom (« Louis Biard » -> `LB`), puis, s'il est pris,
+  les lettres suivantes du nom (`LBI`…), puis celles du prénom. Trois lettres au plus (colonne
+  `VarChar(3)`), accents et tirets ignorés. La page Utilisateurs masque le champ tant que prénom et nom
+  ne sont pas remplis, le préremplit avec cette proposition (modifiable) et ne le réécrit plus une fois
+  modifié à la main ; la liste des acronymes pris est celle qu'elle a déjà chargée. La contrainte
+  d'unicité de la base reste le garde-fou. Le seed (`makeAcronym`) utilise la même fonction.
 - Aucune réponse de `/users` ne contient de mot de passe (`hasPassword` indique seulement s'il est posé).
 - **`DEV_USER`** (variable d'environnement) : tant que personne ne s'est connecté, l'utilisateur
   désigné est considéré comme connecté. Pratique en dev, **refusé en production**. Quand il est
