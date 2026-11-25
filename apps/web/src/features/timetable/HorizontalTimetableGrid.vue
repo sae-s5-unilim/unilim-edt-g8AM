@@ -10,7 +10,6 @@ import type {
 } from '@/types/models/edt';
 import { teacherFullNames } from './teacherNames';
 import { dayRowHeight, displaySizes } from './displaySizes';
-import { roomParts, type RoomPart } from './roomParts';
 import {
   DAYS,
   END_HOUR,
@@ -297,29 +296,25 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
         ? formatTime(parseTimeToMinutes(startTimeStr) + dureeTiersTemps(event.duration))
         : null;
 
-      // Un cours sur plusieurs salles s'affiche en une partie par salle, l'une sous l'autre
-      // (roomParts.ts)
-      roomParts(event.rooms, event.salle || 'N/A').forEach((part, partIndex) => {
-        displayEvents.push({
-          key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}-${partIndex}`,
+      // Un cours sur plusieurs salles reste un seul bloc, pour tout son public, avec ses salles à la suite
+      displayEvents.push({
+        key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}`,
+        event,
+        style: computeEventStyle(
           event,
-          style: computeEventStyle(
-            event,
-            eventData.lane,
-            eventData.totalLanes,
-            false,
-            totalVerticalLanes,
-            part,
-          ),
-          startTime: startTimeStr,
-          endTime,
-          tiersTempsMarkerLeft,
-          tiersTempsEndTime,
-          professorNames,
-          resourceCode,
-          courseType,
-          courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
-        });
+          eventData.lane,
+          eventData.totalLanes,
+          false,
+          totalVerticalLanes,
+        ),
+        startTime: startTimeStr,
+        endTime,
+        tiersTempsMarkerLeft,
+        tiersTempsEndTime,
+        professorNames,
+        resourceCode,
+        courseType,
+        courseSummary: formatCourseSummary(teachingTitle, professorNames, event.salle || 'N/A'),
       });
     });
   });
@@ -361,7 +356,7 @@ const dayRows = computed(() => {
       rowLabel: 'Général',
       groupType: 'default',
       isFirstRowForDay: true,
-      events: eventsWithLanes.flatMap((eventData, index) => {
+      events: eventsWithLanes.map((eventData, index) => {
         const startTime = eventData.event.start_time
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
@@ -382,28 +377,23 @@ const dayRows = computed(() => {
           ? formatTime(parseTimeToMinutes(startTime) + dureeTiersTemps(eventData.event.duration))
           : null;
 
-        return roomParts(eventData.event.rooms, eventData.event.salle || 'N/A').map(
-          (part, partIndex) => ({
-            key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}-${partIndex}`,
-            event: eventData.event,
-            style: computeEventStyle(
-              eventData.event,
-              eventData.lane,
-              eventData.totalLanes,
-              false,
-              1,
-              part,
-            ),
-            startTime,
-            endTime,
-            tiersTempsMarkerLeft,
-            tiersTempsEndTime,
+        return {
+          key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}`,
+          event: eventData.event,
+          style: computeEventStyle(eventData.event, eventData.lane, eventData.totalLanes, false, 1),
+          startTime,
+          endTime,
+          tiersTempsMarkerLeft,
+          tiersTempsEndTime,
+          professorNames,
+          resourceCode,
+          courseType,
+          courseSummary: formatCourseSummary(
+            teachingTitle,
             professorNames,
-            resourceCode,
-            courseType,
-            courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
-          }),
-        );
+            eventData.event.salle || 'N/A',
+          ),
+        };
       }),
     };
   });
@@ -513,7 +503,6 @@ function computeEventStyle(
   verticalSpan: number = 1,
   _isGroupView: boolean = false,
   totalVerticalLanes: number = 1,
-  part: Pick<RoomPart, 'offset' | 'size'> = { offset: 0, size: 1 },
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
   // Une évaluation occupe la grille jusqu'à la fin du tiers temps, pas seulement sa durée
@@ -542,10 +531,9 @@ function computeEventStyle(
     background = themeColors.course.evaluation;
   }
 
-  // La place du cours dans la ligne, puis celle de sa partie quand il occupe plusieurs salles
   const laneHeight = totalVerticalLanes > 0 ? 100 / totalVerticalLanes : 100;
-  const topPosition = verticalLane * laneHeight + part.offset * verticalSpan * laneHeight;
-  const heightSpan = verticalSpan * laneHeight * part.size;
+  const topPosition = verticalLane * laneHeight;
+  const heightSpan = verticalSpan * laneHeight;
 
   return {
     left: `${left}px`,

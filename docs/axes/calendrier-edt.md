@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à cbe92f1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -168,9 +168,9 @@
   refus, comme pour le reste de ses règles.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
-  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en une partie par salle,
-  côte à côte ou l'une sous l'autre (`features/timetable/roomParts.ts`) ; chaque partie porte sa
-  salle, et déplacer ou modifier l'une agit sur le cours entier.
+  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en **un seul bloc**, sur tout
+  son public, avec ses salles à la suite (« R50, 108 », le champ `salle` du cours). Le dessiner en
+  une partie par salle faisait passer un TD de groupe pour deux TP de sous-groupes (#485).
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`) : chaque bouton
