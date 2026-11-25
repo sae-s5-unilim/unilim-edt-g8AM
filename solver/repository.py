@@ -53,14 +53,22 @@ DAY_END = "19:30"
 
 def _enseignant(row: dict[str, Any]) -> Enseignant:
     """Un enseignant lu en base, avec les limites de sa catégorie de personnel s'il en a une."""
+    veut_meme_salle = bool(row.get("wants_same_room", False))
     if row["category_name"] is None:
-        return Enseignant(row["id"], row["acronym"], row["first_name"], row["last_name"])
+        return Enseignant(
+            row["id"],
+            row["acronym"],
+            row["first_name"],
+            row["last_name"],
+            veut_meme_salle=veut_meme_salle,
+        )
     return Enseignant(
         row["id"],
         row["acronym"],
         row["first_name"],
         row["last_name"],
         categorie=row["category_name"],
+        veut_meme_salle=veut_meme_salle,
         plafond_semaine=row["weekly_max_hours"] * 60,
         plafond_jour=row["daily_max_hours"] * 60,
         max_consecutifs=row["max_consecutive_courses"],
@@ -259,7 +267,7 @@ def _load_slot_teachers(cur: Any, slot_ids: list[int]) -> dict[int, list[Enseign
         """
         SELECT st.slot_id, te.id, u.acronym, u.first_name, u.last_name,
                tc.name AS category_name, tc.weekly_max_hours, tc.daily_max_hours,
-               tc.max_consecutive_courses, tc.group_days
+               tc.max_consecutive_courses, tc.group_days, u.wants_same_room
           FROM slot_teachers st
           JOIN teachers te ON te.id = st.teacher_id
           JOIN users u ON u.id = te.user_id
@@ -300,7 +308,7 @@ def _load_teaching_teachers(cur: Any, teaching_ids: list[int]) -> _EnseignantsAu
         SELECT tt.teaching_id, tt.course_type, tt.hours,
                te.id, u.acronym, u.first_name, u.last_name,
                tc.name AS category_name, tc.weekly_max_hours, tc.daily_max_hours,
-               tc.max_consecutive_courses, tc.group_days
+               tc.max_consecutive_courses, tc.group_days, u.wants_same_room
           FROM teacher_teachings tt
           JOIN teachers te ON te.id = tt.teacher_id
           JOIN users u ON u.id = te.user_id
@@ -495,7 +503,7 @@ def _placement_reel(
             """
             SELECT tet.timetable_entry_id, te.id, u.acronym, u.first_name, u.last_name,
                        tc.name AS category_name, tc.weekly_max_hours, tc.daily_max_hours,
-                       tc.max_consecutive_courses, tc.group_days
+                       tc.max_consecutive_courses, tc.group_days, u.wants_same_room
               FROM timetable_entry_teachers tet
               JOIN teachers te ON te.id = tet.teacher_id
               JOIN users u ON u.id = te.user_id

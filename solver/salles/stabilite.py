@@ -7,7 +7,7 @@ groupe) et la façon de la nommer dans les variables et les messages.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Callable, Container, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
@@ -174,14 +174,25 @@ class _Transition:
         return changement
 
 
+def _suivie(entite: Hashable, concernees: Container[Hashable] | None) -> bool:
+    """Sans liste, toutes les entités sont suivies ; sinon, seulement celles de la liste."""
+    return concernees is None or entite in concernees
+
+
 def penaliser_changements_salle(
-    modele: ModeleEdt, presence: Presence, prefixe: str
+    modele: ModeleEdt,
+    presence: Presence,
+    prefixe: str,
+    concernees: Container[Hashable] | None = None,
 ) -> list[cp_model.IntVar]:
-    """Une variable par paire de créneaux contigus d'une entité : 1 si elle change de salle."""
+    """
+    Une variable par paire de créneaux contigus d'une entité : 1 si elle change de salle.
+    `concernees` : les seules entités à suivre (toutes sans liste).
+    """
     salles_par_creneau = _salles_par_creneau(presence)
     changements: list[cp_model.IntVar] = []
     for (entite, id_jour, s), salles_s in salles_par_creneau.items():
-        if s + 1 >= CRANEAUX_COUNT:
+        if not _suivie(entite, concernees) or s + 1 >= CRANEAUX_COUNT:
             continue
         salles_s1 = salles_par_creneau.get((entite, id_jour, s + 1))
         if not salles_s1:
@@ -286,10 +297,11 @@ def analyser_changements_salles(
     salles: list[Salle],
     entites_evenement: Callable[[Evenement, Cours | None], Iterable[Hashable]],
     redaction: Redaction,
+    concernees: Container[Hashable] | None = None,
 ) -> list[str]:
     """
     Parcourt les cours placés et produit un rapport textuel des continuités et des changements de
-    salle pour chaque entité ayant des cours consécutifs.
+    salle pour chaque entité ayant des cours consécutifs (parmi `concernees`, s'il y en a).
     """
     messages: list[str] = []
     cours_by_id = {c.id: c for c in cours}
@@ -299,7 +311,7 @@ def analyser_changements_salles(
     nb_conserves = 0
     nb_changes = 0
     for (entite, day_idx), evts in events_by_day.items():
-        if len(evts) < 2:
+        if not _suivie(entite, concernees) or len(evts) < 2:
             continue
         for msg, conservee in _transitions_du_jour(
             evts, entite, day_idx, cours_by_id, salles_by_id, redaction

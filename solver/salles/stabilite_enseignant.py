@@ -2,6 +2,9 @@
 Stabilité et continuité des salles pour un enseignant :
 Favorise le maintien d'un enseignant dans la même salle pour ses cours consécutifs (cours d'affilée).
 
+Seuls les enseignants qui ont coché « Souhaite rester dans la même salle entre deux cours »
+(`Enseignant.veut_meme_salle`) sont concernés : la préférence ne vise personne d'autre.
+
 Règles métier :
 1. Préférence flexible : si le solveur ne peut pas maintenir l'enseignant dans la même salle
    (conflit de salle, effectif nécessitant une autre capacité, ordinateurs requis, ou amphi
@@ -44,6 +47,11 @@ def est_stabilite_active(options: Options) -> bool:
     return bool(getattr(options, "pref_teacher_same_room", False))
 
 
+def enseignants_concernes(enseignants: Iterable[Enseignant]) -> set[int]:
+    """Identifiants des enseignants qui souhaitent rester dans la même salle entre deux cours."""
+    return {e.id for e in enseignants if e.veut_meme_salle}
+
+
 def _enseignants_du_cours(_cours: Cours, enseignants: Sequence[Enseignant]) -> Iterable[Hashable]:
     return [e.id for e in enseignants]
 
@@ -55,9 +63,13 @@ def ajouter_penalites_stabilite_enseignant(modele: ModeleEdt, options: Options) 
     """
     if not est_stabilite_active(options):
         return
+    # Seuls les enseignants qui souhaitent rester dans la même salle sont concernés
+    concernes = enseignants_concernes(modele.all_teachers.values())
+    if not concernes:
+        return
     presence = presence_par_salle(modele, _enseignants_du_cours)
     modele.penalites.changement_salle_enseignant.extend(
-        penaliser_changements_salle(modele, presence, "ens")
+        penaliser_changements_salle(modele, presence, "ens", concernes)
     )
 
 
@@ -92,4 +104,5 @@ def analyser_changements_salles_enseignants(
         salles,
         _enseignants_de_l_evenement,
         Redaction("[Stabilité salles]", _designer_enseignant),
+        enseignants_concernes(e for c in cours for e in c.enseignants),
     )

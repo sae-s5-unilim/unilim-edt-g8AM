@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkAvailabilityConflict,
+  createUserSchema,
   findAvailabilityConflict,
   syncHolidaysSchema,
   updateHolidaySchema,
+  updateUserSchema,
   updateYearSchema,
   validateAvailabilitiesList,
   type AvailabilityConflictCheckItem,
@@ -428,5 +430,31 @@ describe('updateYearSchema : année et pause déjeuner ensemble', () => {
       updateYearSchema.safeParse({ name: 'X', lunchStartTime: '12:00', lunchEndTime: '14:00' })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('wantsSameRoom d’un utilisateur', () => {
+  const user = {
+    username: 'jdupont',
+    email: 'j.dupont@example.com',
+    firstName: 'Jean',
+    lastName: 'Dupont',
+    acronym: 'JDU',
+    role: 'VIEWER',
+  };
+
+  it('est facultatif à la création : la base le laisse décoché', () => {
+    const parsed = createUserSchema.parse(user);
+    expect(parsed.wantsSameRoom).toBeUndefined();
+    expect(createUserSchema.parse({ ...user, wantsSameRoom: true }).wantsSameRoom).toBe(true);
+  });
+
+  it('ne se remet pas à zéro quand une modification ne le mentionne pas', () => {
+    // Un défaut dans le schéma de création serait réappliqué ici et décocherait la case
+    expect(updateUserSchema.parse({ firstName: 'Jean' })).not.toHaveProperty('wantsSameRoom');
+  });
+
+  it('refuse autre chose qu’un booléen', () => {
+    expect(updateUserSchema.safeParse({ wantsSameRoom: 'oui' }).success).toBe(false);
   });
 });

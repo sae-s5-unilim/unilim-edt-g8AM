@@ -98,7 +98,8 @@ sans aboutir ; règle dans `generationConstraints.ts`, `incompatibleConstraints`
 l'impose : l'API et le solveur acceptent encore les deux. Par défaut seule « enseignant » est cochée.
 Côté solveur, les deux reposent sur le même calcul (`salles/stabilite.py`, poids **20** par changement
 de salle entre deux créneaux contigus) : `stabilite_enseignant.py` et `stabilite_groupe.py` ne disent
-que qui est suivi (identifiant d'enseignant ou nom de groupe) et comment le nommer dans les messages.
+que qui est suivi (identifiant d'enseignant, parmi ceux qui le souhaitent, ou nom de groupe) et
+comment le nommer dans les messages.
 
 **Éviter les trous** (`USE_PREF_EVITER_TROUS` pour les groupes, `USE_PREF_EVITER_TROUS_ENSEIGNANT`
 pour les enseignants, `optimisation/eviter_trous.py`) : pour chaque groupe ou enseignant et chaque
@@ -165,6 +166,12 @@ prioritaire. La limite est un **réglage numérique** de la demande (`parameters
 défaut, par tranches de 30 min entre 0,5 et 11,5), saisi dans la fenêtre de génération. Ces réglages
 voyagent à côté des cases à cocher : colonne `generations.parameters`, schéma
 `generationParametersSchema` (shared), `do_generation(parametres=...)`, `Options.cm_max_creneaux_par_jour`.
+
+**Même salle pour un enseignant** (`USE_PREF_TEACHER_SAME_ROOM`, `salles/stabilite_enseignant.py`) :
+pénalise (**20**) un changement de salle entre deux créneaux consécutifs d'un enseignant. Elle ne vise
+que les enseignants qui ont coché « Souhaite rester dans la même salle entre deux cours »
+(`users.wants_same_room`, lu dans `Enseignant.veut_meme_salle` par `repository.py`) : sans personne de
+coché, la préférence n'a aucun effet. Le rapport de stabilité des salles ne parle lui aussi que d'eux.
 
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
