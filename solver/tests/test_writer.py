@@ -10,14 +10,14 @@ Chaque test travaille dans une transaction annulée à la fin : la base reste in
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
 from writer import write_timetable
 
 
-def _fixture_year(conn: Any, tag: str) -> Dict[str, int]:
+def _fixture_year(conn: Any, tag: str) -> dict[str, int]:
     """Une année avec une semaine, deux promotions, un enseignement et une salle."""
     with conn.cursor() as cur:
         cur.execute(
@@ -174,7 +174,13 @@ def test_refuse_d_ecrire_un_creneau_d_une_autre_promotion(conn: Any, tag: str) -
 def test_replace_remet_a_plat_la_promotion_concernee(conn: Any, tag: str) -> None:
     data = _fixture_year(conn, tag)
     slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
-    event = {"slotId": slot_id, "dayIndex": 0, "startTime": "08:00", "roomIds": [], "teacherIds": []}
+    event = {
+        "slotId": slot_id,
+        "dayIndex": 0,
+        "startTime": "08:00",
+        "roomIds": [],
+        "teacherIds": [],
+    }
 
     write_timetable(conn, data["weekId"], data["promotionA"], [event], replace=True)
     write_timetable(
@@ -231,7 +237,9 @@ def test_un_cours_non_place_n_est_pas_ecrit(conn: Any, tag: str) -> None:
     assert _entries(conn, data["weekId"], data["promotionA"]) == 0
 
 
-@pytest.mark.parametrize("day_index,expected", [(0, "monday"), (3, "thursday"), (5, "saturday")])
+@pytest.mark.parametrize(
+    ("day_index", "expected"), [(0, "monday"), (3, "thursday"), (5, "saturday")]
+)
 def test_les_jours_du_solveur_correspondent_a_ceux_de_la_base(
     conn: Any, tag: str, day_index: int, expected: str
 ) -> None:
@@ -259,7 +267,7 @@ def test_les_jours_du_solveur_correspondent_a_ceux_de_la_base(
         assert cur.fetchone()["weekday"] == expected
 
 
-def _entree(conn: Any, data: Dict[str, int], slot_id: int, locked: bool) -> int:
+def _entree(conn: Any, data: dict[str, int], slot_id: int, locked: bool) -> int:
     """Un cours posé le lundi à 08:00, pour 1 h 30 (le créneau prévisionnel en prévoit 2), avec sa salle."""
     with conn.cursor() as cur:
         cur.execute(
@@ -292,8 +300,20 @@ def test_replace_garde_les_cours_verrouilles_tels_quels(conn: Any, tag: str) -> 
         data["weekId"],
         data["promotionA"],
         [
-            {"slotId": slot_verrouille, "dayIndex": 2, "startTime": "10:00", "roomIds": [], "teacherIds": []},
-            {"slotId": slot_libre, "dayIndex": 1, "startTime": "14:00", "roomIds": [], "teacherIds": []},
+            {
+                "slotId": slot_verrouille,
+                "dayIndex": 2,
+                "startTime": "10:00",
+                "roomIds": [],
+                "teacherIds": [],
+            },
+            {
+                "slotId": slot_libre,
+                "dayIndex": 1,
+                "startTime": "14:00",
+                "roomIds": [],
+                "teacherIds": [],
+            },
         ],
         replace=True,
     )
@@ -322,7 +342,7 @@ def test_replace_garde_les_cours_verrouilles_tels_quels(conn: Any, tag: str) -> 
     assert salles == [data["roomId"]]
 
 
-def _en_attente(conn: Any, slot_id: int) -> Dict[str, Any]:
+def _en_attente(conn: Any, slot_id: int) -> dict[str, Any]:
     with conn.cursor() as cur:
         cur.execute(
             "SELECT id, weekday, start_time, unplaced_reason FROM timetable_entries WHERE slot_id = %s",
@@ -331,7 +351,7 @@ def _en_attente(conn: Any, slot_id: int) -> Dict[str, Any]:
         return cur.fetchone()
 
 
-def _refus(slot_id: int, reason: str) -> Dict[str, Any]:
+def _refus(slot_id: int, reason: str) -> dict[str, Any]:
     return {"slotId": slot_id, "teacherIds": [], "code": "GLOBAL_CONFLICT", "reason": reason}
 
 
@@ -360,7 +380,12 @@ def test_un_cours_deja_en_attente_ne_change_que_de_motif(conn: Any, tag: str) ->
     slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
     for reason in ("1 (G1) : Premier motif.", "1 (G1) : Second motif."):
         write_timetable(
-            conn, data["weekId"], data["promotionA"], [], replace=False, unplaced=[_refus(slot_id, reason)]
+            conn,
+            data["weekId"],
+            data["promotionA"],
+            [],
+            replace=False,
+            unplaced=[_refus(slot_id, reason)],
         )
 
     assert _entries(conn, data["weekId"], data["promotionA"]) == 1
@@ -371,7 +396,12 @@ def test_un_cours_place_perd_son_motif_de_refus(conn: Any, tag: str) -> None:
     data = _fixture_year(conn, tag)
     slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
     write_timetable(
-        conn, data["weekId"], data["promotionA"], [], replace=False, unplaced=[_refus(slot_id, "Motif.")]
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [],
+        replace=False,
+        unplaced=[_refus(slot_id, "Motif.")],
     )
 
     write_timetable(
@@ -392,11 +422,16 @@ def test_un_cours_refuse_d_une_autre_promotion_n_est_pas_ecrit(conn: Any, tag: s
     slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionB"])
 
     write_timetable(
-        conn, data["weekId"], data["promotionA"], [], replace=True, unplaced=[_refus(slot_id, "Motif.")]
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [],
+        replace=True,
+        unplaced=[_refus(slot_id, "Motif.")],
     )
 
     assert _entries(conn, data["weekId"], data["promotionB"]) == 0
-    
+
 
 def test_completer_ne_reecrit_pas_un_cours_deja_place(conn: Any, tag: str) -> None:
     data = _fixture_year(conn, tag)

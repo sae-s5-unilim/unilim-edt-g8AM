@@ -1,6 +1,6 @@
 # Axe Référentiels
 
-> Dernière vérification : 2026-11-23 (`main` à c4499e1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
 
 Années, périodes et semaines, promotions → groupes → sous-groupes, salles, enseignants,
 enseignements, libellés, couleurs des types de cours.
@@ -17,10 +17,26 @@ enseignements, libellés, couleurs des types de cours.
 ## Règles et invariants
 
 - Un **enseignant = un compte + une année** (`/years/:yearId/teachers`).
+- **Catégorie de personnel** (`/teacher-categories`, module `teacher-categories`) : commune à toutes
+  les années, réglée dans Configurations › Catégories de personnel. Elle porte les heures dues
+  (équivalent TD, vide = aucune) et les plafonds du solveur (heures par semaine et par jour, cours
+  d'affilée, regroupement des jours). Un nom n'existe qu'une fois ; une catégorie attribuée ne se
+  supprime pas (409). Un enseignant pointe vers sa catégorie (`categoryId`, facultatif).
+- **Ajustements d'heures dues** (`/teachers/:id/service-adjustments`,
+  `teachers/service-adjustments.service.ts`) : heures en plus ou en moins pour l'année, commentaire
+  obligatoire, auteur et date ; une suppression demande aussi une raison et garde la ligne. Saisie par
+  l'administrateur, dans la fenêtre d'un enseignant (`ServiceAdjustmentsEditor.vue`).
 - Le rattachement enseignements ↔ salles et ↔ enseignants se fait **par type de cours**
   (`/teachings/:id/rooms`, `/teachings/:id/teachers`, `/teachers/:id/teachings`).
 - Volumes horaires d'un enseignement : `{ initial, continued }`, en heures.
 - Supprimer un élément utilisé est **refusé (409)** ; les éléments rattachés partent en cascade.
+- **Archivage des groupes et sous-groupes** (`archived: boolean` sur `Group` et `Subgroup`) : un
+  groupe ou sous-groupe inutilisé dans l'année (aucun `Slot` ni `TimetableEntry` rattaché) peut être
+  archivé/désarchivé via `PATCH /groups/:id` ou `PATCH /subgroups/:id` (refusé en **409** s'il est
+  utilisé). Les routes de lecture (`/years/:yearId/promotions`, `/promotions/:id`, `/groups/:id`)
+  et le solveur (`load_promotion_tree`) excluent les archivés par défaut, sauf avec
+  `?includeArchived=true` (utilisé dans `GroupsPage`). Le calendrier prévisionnel n'affiche pas
+  leurs lignes et la vérification avant génération ne compare pas leur volume horaire.
 - `POST /years/:yearId/clone` copie tout sauf les cours placés, pause déjeuner comprise.
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.

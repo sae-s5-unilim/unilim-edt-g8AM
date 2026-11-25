@@ -1,7 +1,8 @@
 <template>
   <AdminLayout>
-    <div class="flex flex-col gap-4 py-2">
-      <div class="page-head">
+    <!-- La page tient dans la hauteur de l'écran : seul le tableau défile, comme sur Groupes. -->
+    <div class="flex flex-col gap-4 py-2 h-full min-h-0">
+      <div class="page-head flex-shrink-0">
         <h1 class="page-title">Gestion des utilisateurs</h1>
         <button type="button" class="btn btn-primary" @click="openCreateModal">
           <Icon name="UserPlus" :size="16" />
@@ -10,7 +11,7 @@
       </div>
 
       <!-- Filtres (maquette) : ne changent que l'affichage, la liste vient toujours de l'API -->
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
         <input
           v-model="query"
           type="search"
@@ -35,34 +36,24 @@
         </button>
       </div>
 
-      <!-- Table des utilisateurs : l'en-tête reste visible au défilement, comme sur Service. -->
-      <div class="table-scroll card w-full">
+      <!-- Table des utilisateurs : l'en-tête reste visible au défilement, comme sur Service.
+           min-h-0 + max-h-none : elle prend la hauteur restante au lieu des 75vh de .table-scroll. -->
+      <div class="table-scroll card w-full min-h-0 max-h-none">
         <table class="min-w-full divide-y divide-slate-200 text-sm" aria-label="Utilisateurs">
           <thead class="table-head">
             <tr>
               <th
+                v-for="column in sortableColumns"
+                :key="column.key"
                 scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
+                :aria-sort="ariaSort(column.key)"
+                class="px-4 py-3 text-left"
               >
-                Nom d'utilisateur
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Acronyme
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Nom
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Email
+                <SortableHeader
+                  :label="column.label"
+                  :direction="sortKey === column.key ? sortDirection : null"
+                  @click="toggleSort(column.key)"
+                />
               </th>
               <th
                 scope="col"
@@ -169,8 +160,11 @@
       >
         <form class="space-y-4" @submit.prevent="handleSubmit">
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Nom d'utilisateur</label>
+            <label for="user-username" class="block text-[13px] font-semibold text-ink"
+              >Nom d'utilisateur</label
+            >
             <input
+              id="user-username"
               v-model="form.username"
               type="text"
               required
@@ -179,10 +173,11 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink"
+            <label for="user-acronym" class="block text-[13px] font-semibold text-ink"
               >Acronyme (2 à 3 caractères)</label
             >
             <input
+              id="user-acronym"
               v-model="form.acronym"
               type="text"
               required
@@ -193,8 +188,11 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Prénom</label>
+            <label for="user-firstname" class="block text-[13px] font-semibold text-ink"
+              >Prénom</label
+            >
             <input
+              id="user-firstname"
               v-model="form.firstname"
               type="text"
               required
@@ -203,8 +201,9 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Nom</label>
+            <label for="user-lastname" class="block text-[13px] font-semibold text-ink">Nom</label>
             <input
+              id="user-lastname"
               v-model="form.lastname"
               type="text"
               required
@@ -213,8 +212,9 @@
           </div>
 
           <div>
-            <label class="block text-[13px] font-semibold text-ink">Email</label>
+            <label for="user-email" class="block text-[13px] font-semibold text-ink">Email</label>
             <input
+              id="user-email"
               v-model="form.email"
               type="email"
               required
@@ -223,8 +223,9 @@
           </div>
 
           <div v-if="!form.is_admin">
-            <label class="block text-[13px] font-semibold text-ink">Rôle</label>
+            <label for="user-role" class="block text-[13px] font-semibold text-ink">Rôle</label>
             <select
+              id="user-role"
               v-model="form.role_id"
               required
               class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
@@ -234,6 +235,17 @@
               </option>
             </select>
           </div>
+
+          <!-- Réservée aux enseignants (fiche enseignant) : la génération ne vise que les cochés -->
+          <label v-if="editingUser?.is_teacher" class="flex items-center gap-2 text-sm text-ink">
+            <input
+              v-model="form.wants_same_room"
+              type="checkbox"
+              name="wants_same_room"
+              class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            Souhaite rester dans la même salle entre deux cours
+          </label>
 
           <div class="mt-6 flex flex-wrap justify-end gap-2">
             <button type="button" class="btn" @click="closeModal">Annuler</button>
@@ -284,7 +296,7 @@
 
       <!-- Modal de confirmation de suppression -->
       <Popup
-        v-if="isResetPwdModalOpen"
+        v-if="isResetPwdModalOpen && userToResetPwd"
         :show="true"
         title="Confirmer la réinitialisation"
         @close="closeResetPwdModal"
@@ -306,20 +318,57 @@
   </AdminLayout>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, ref, onMounted } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
 import Icon from '@/ui/Icon.vue';
 import { themeColors } from '@/css/theme';
-import { filterUsers } from '@/features/users/userFilters';
-import { ROLE_LABELS } from '@unilim-edt/shared';
+import SortableHeader from '@/features/users/SortableHeader.vue';
+import {
+  filterUsers,
+  sortUsers,
+  type SortDirection,
+  type UserSortKey,
+} from '@/features/users/userFilters';
+import { ROLE_LABELS, type Role, type User } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
+import type { UserRow } from '@/features/users/userFilters';
+
+/** Ligne affichée par cette page. */
+interface UserView extends UserRow {
+  id: number;
+  role_id: Role;
+  is_admin: boolean;
+  role: { name: string };
+  /** Souhaite rester dans la même salle entre deux cours. */
+  wants_same_room: boolean;
+  /** A une fiche enseignant : la case « même salle » ne s'affiche que pour lui. */
+  is_teacher: boolean;
+}
+
+/** Saisie du formulaire d'ajout ou de modification. */
+interface UserForm {
+  username: string;
+  acronym: string;
+  firstname: string;
+  lastname: string;
+  email: string;
+  role_id: Role | '';
+  is_admin: boolean;
+  wants_same_room: boolean;
+}
+
+/** Rôle proposé dans la liste, tel que le renvoie `GET /roles`. */
+interface RoleOption {
+  id: Role;
+  name: string;
+}
 
 // Utilisateur de l'API -> format affiché par cette page.
-const toRow = (u) => ({
+const toRow = (u: User): UserView => ({
   id: u.id,
   username: u.username,
   acronym: u.acronym,
@@ -327,47 +376,75 @@ const toRow = (u) => ({
   lastname: u.lastName,
   email: u.email,
   role_id: u.role,
-  is_admin: u.role == 'ADMIN',
+  is_admin: u.role === 'ADMIN',
   role: { name: ROLE_LABELS[u.role] },
   has_password: u.hasPassword,
+  wants_same_room: u.wantsSameRoom,
+  is_teacher: u.isTeacher,
 });
 
 // Formulaire de cette page -> corps attendu par l'API.
-const toBody = (f) => ({
+const toBody = (f: UserForm) => ({
   username: f.username,
   acronym: f.acronym,
   firstName: f.firstname,
   lastName: f.lastname,
   email: f.email,
   role: f.role_id,
+  wantsSameRoom: f.wants_same_room,
 });
 
-const users = ref([]);
+const users = ref<UserView[]>([]);
 
 // Filtres de l'écran (maquette).
 const query = ref('');
 const roleFilter = ref('');
 const onlyWithoutPassword = ref(false);
-const visibleUsers = computed(() =>
-  filterUsers(users.value, {
+
+// Tri par colonne (affichage seulement) : aucun tri au départ, l'ordre de l'API est conservé.
+const sortableColumns: { key: UserSortKey; label: string }[] = [
+  { key: 'username', label: "Nom d'utilisateur" },
+  { key: 'acronym', label: 'Acronyme' },
+  { key: 'name', label: 'Nom' },
+  { key: 'email', label: 'Email' },
+];
+const sortKey = ref<UserSortKey | null>(null);
+const sortDirection = ref<SortDirection>('asc');
+// Autre colonne : tri croissant ; même colonne : on inverse le sens.
+const toggleSort = (key: UserSortKey) => {
+  if (sortKey.value === key) {
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortKey.value = key;
+    sortDirection.value = 'asc';
+  }
+};
+const ariaSort = (key: UserSortKey): 'none' | 'ascending' | 'descending' => {
+  if (sortKey.value !== key) return 'none';
+  return sortDirection.value === 'asc' ? 'ascending' : 'descending';
+};
+
+const visibleUsers = computed(() => {
+  const filtered = filterUsers(users.value, {
     query: query.value,
     role: roleFilter.value,
     withoutPassword: onlyWithoutPassword.value,
-  }),
-);
+  });
+  return sortKey.value ? sortUsers(filtered, sortKey.value, sortDirection.value) : filtered;
+});
 const withoutPasswordCount = computed(() => users.value.filter((u) => !u.has_password).length);
 const inputClass =
   'rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500';
-const roles = ref([]);
+const roles = ref<RoleOption[]>([]);
 const isModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
 const isResetPwdModalOpen = ref(false);
 const isAdminConfirmOpen = ref(false);
-const editingUser = ref(null);
-const userToDelete = ref(null);
-const userToResetPwd = ref(null);
+const editingUser = ref<UserView | null>(null);
+const userToDelete = ref<UserView | null>(null);
+const userToResetPwd = ref<UserView | null>(null);
 
-const form = ref({
+const form = ref<UserForm>({
   username: '',
   acronym: '',
   firstname: '',
@@ -375,12 +452,13 @@ const form = ref({
   email: '',
   role_id: '',
   is_admin: false,
+  wants_same_room: false,
 });
 
 // Charger les utilisateurs
 const loadUsers = async () => {
   try {
-    const response = await api.get('/users');
+    const response = await api.get<User[]>('/users');
     users.value = response.data.map(toRow);
   } catch (error) {
     alert(
@@ -392,7 +470,7 @@ const loadUsers = async () => {
 // Charger les rôles
 const loadRoles = async () => {
   try {
-    const response = await api.get('/roles');
+    const response = await api.get<{ value: Role; label: string }[]>('/roles');
     roles.value = response.data.map((r) => ({ id: r.value, name: r.label }));
   } catch (error) {
     alert(
@@ -402,9 +480,9 @@ const loadRoles = async () => {
 };
 
 // Donne les roles pour le select (si c'est en mode modification, pas de role ADMIN)
-const getRolesWithUser = (isEditing) => {
+const getRolesWithUser = (isEditing: UserView | null): RoleOption[] => {
   if (isEditing) {
-    return roles.value.filter((r) => r.id != 'ADMIN');
+    return roles.value.filter((r) => r.id !== 'ADMIN');
   }
   return roles.value;
 };
@@ -420,12 +498,13 @@ const openCreateModal = () => {
     email: '',
     role_id: '',
     is_admin: false,
+    wants_same_room: false,
   };
   isModalOpen.value = true;
 };
 
 // Ouvrir le modal de modification
-const openEditModal = (user) => {
+const openEditModal = (user: UserView) => {
   editingUser.value = user;
   form.value = {
     username: user.username,
@@ -435,6 +514,7 @@ const openEditModal = (user) => {
     email: user.email,
     role_id: user.role_id,
     is_admin: user.is_admin,
+    wants_same_room: user.wants_same_room,
   };
   isModalOpen.value = true;
 };
@@ -451,10 +531,11 @@ const closeModal = () => {
     email: '',
     role_id: '',
     is_admin: false,
+    wants_same_room: false,
   };
 };
 
-const formatSubmitError = (error) => errorMessage(error);
+const formatSubmitError = (error: unknown) => errorMessage(error);
 
 // Valider le formulaire : créer un administrateur demande d'abord une confirmation
 const handleSubmit = async () => {
@@ -492,7 +573,7 @@ const saveUser = async () => {
 };
 
 // Confirmer la suppression
-const confirmDelete = (user) => {
+const confirmDelete = (user: UserView) => {
   userToDelete.value = user;
   isDeleteModalOpen.value = true;
 };
@@ -505,6 +586,7 @@ const closeDeleteModal = () => {
 
 // Supprimer un utilisateur
 const deleteUser = async () => {
+  if (!userToDelete.value) return;
   try {
     await api.delete(`/users/${userToDelete.value.id}`);
     await loadUsers();
@@ -515,7 +597,7 @@ const deleteUser = async () => {
 };
 
 // Confirmer la suppression
-const confirmResetPwd = (user) => {
+const confirmResetPwd = (user: UserView) => {
   userToResetPwd.value = user;
   isResetPwdModalOpen.value = true;
 };
@@ -527,7 +609,7 @@ const closeResetPwdModal = () => {
 };
 
 // Réinitialiser le mot de passe
-const resetPassword = async (userId) => {
+const resetPassword = async (userId: number) => {
   try {
     await api.post(`/users/${userId}/reset-password`);
     closeResetPwdModal();
@@ -538,13 +620,13 @@ const resetPassword = async (userId) => {
 };
 
 // Classes pour les badges de rôle
-const getRoleClass = (roleName) => {
-  const classes = {
+const getRoleClass = (roleName: string): string => {
+  const classes: Record<string, string> = {
     Administrateur: 'bg-red-100 text-red-800',
     Responsable: 'bg-blue-100 text-blue-800',
     default: 'bg-gray-100 text-gray-800',
   };
-  return classes[roleName] || classes.default;
+  return classes[roleName] ?? classes.default;
 };
 
 onMounted(async () => {

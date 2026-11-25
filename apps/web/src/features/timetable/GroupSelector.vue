@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { WaitingCounts } from '@unilim-edt/shared';
-import type { EdtYearGroups } from '@/types/models/edt';
+import type { EdtGroupItem, EdtYearGroups } from '@/types/models/edt';
 import {
   buildGroupValue,
   buildPromoValue,
@@ -81,9 +81,12 @@ const groupsHierarchy = computed(() => {
   }));
 });
 
-function buildGroupHierarchy(groups: any[]) {
-  const hierarchy: any[] = [];
-  const groupMap = new Map();
+/** Groupe avec ses sous-groupes ; un sous-groupe sans groupe parent reste seul. */
+type GroupNode = EdtGroupItem & { subgroups?: EdtGroupItem[] };
+
+function buildGroupHierarchy(groups: EdtGroupItem[]): GroupNode[] {
+  const hierarchy: GroupNode[] = [];
+  const groupMap = new Map<number, EdtGroupItem & { subgroups: EdtGroupItem[] }>();
 
   groups.forEach((item) => {
     if (item.type === 'group') {
@@ -191,6 +194,7 @@ function handleSelectGroup(group: string) {
         <input
           v-model="search"
           type="text"
+          aria-label="Rechercher un groupe"
           placeholder="Rechercher un groupe..."
           class="w-full rounded-lg border border-gray-300 bg-white pl-9 pr-8 py-2 text-xs sm:text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 transition-all"
         />
@@ -285,7 +289,7 @@ function handleSelectGroup(group: string) {
                   </span>
                 </button>
 
-                <template v-if="item.type === 'group' && item.subgroups?.length > 0">
+                <template v-if="item.type === 'group' && item.subgroups?.length">
                   <button
                     v-for="subgroup in item.subgroups"
                     :key="`subgroup-${subgroup.id}`"

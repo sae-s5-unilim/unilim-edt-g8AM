@@ -1,14 +1,19 @@
-import type { TeacherStatus, TeacherYearService } from '@unilim-edt/shared';
+import type { TeacherCategoryRef, TeacherYearService } from '@unilim-edt/shared';
 
-export const STATUS_LABELS: Record<TeacherStatus, string> = {
-  STAFF: 'Poste',
-  RESEARCHER: 'Chercheur',
-  CONTRACTOR: 'Intervenant',
-  OTHER: 'Autre',
-};
+/** Nom de la catégorie de personnel, « Non définie » sans catégorie. */
+export const categoryLabel = (category: Pick<TeacherCategoryRef, 'name'> | null): string =>
+  category?.name ?? 'Non définie';
 
-export const statusLabel = (status: TeacherStatus | null): string =>
-  status === null ? 'Non défini' : STATUS_LABELS[status];
+/** Catégories présentes dans le service de l'année, pour le filtre, par nom. */
+export function categoryFilterOptions(
+  teachers: Pick<TeacherYearService, 'category'>[],
+): { id: number; name: string }[] {
+  const byId = new Map<number, string>();
+  for (const { category } of teachers) if (category) byId.set(category.id, category.name);
+  return [...byId.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+}
 
 /**
  * Code court d'une ressource (« R1.01 », « S1.01 » pour une SAÉ), comme dans l'EDT et le seed
@@ -56,10 +61,11 @@ const sortValue = (teacher: TeacherYearService, key: SortKey): number | string =
 
 export interface ServiceFilters {
   query: string;
-  status: TeacherStatus | '';
+  /** Identifiant de la catégorie ; vide : toutes. */
+  categoryId: number | '';
 }
 
-/** Enseignants filtrés (nom, trigramme, statut) puis triés. */
+/** Enseignants filtrés (nom, trigramme, catégorie) puis triés. */
 export function visibleTeachers(
   teachers: TeacherYearService[],
   filters: ServiceFilters,
@@ -67,7 +73,7 @@ export function visibleTeachers(
 ): TeacherYearService[] {
   const query = filters.query.trim().toLocaleLowerCase('fr');
   return teachers
-    .filter((teacher) => filters.status === '' || teacher.status === filters.status)
+    .filter((teacher) => filters.categoryId === '' || teacher.category?.id === filters.categoryId)
     .filter(
       (teacher) =>
         query === '' ||

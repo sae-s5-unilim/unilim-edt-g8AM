@@ -28,7 +28,9 @@ def test_une_demande_vide_prend_les_valeurs_par_defaut() -> None:
 
 
 def test_une_valeur_explicite_l_emporte_et_le_reste_garde_son_defaut() -> None:
-    resultat = resolve_constraints({"USE_CONSTRAINT_INDISPO_TEACHERS": False, "USE_PREF_CM_MORNING": True})
+    resultat = resolve_constraints(
+        {"USE_CONSTRAINT_INDISPO_TEACHERS": False, "USE_PREF_CM_MORNING": True}
+    )
 
     assert resultat["USE_CONSTRAINT_INDISPO_TEACHERS"] is False
     assert resultat["USE_PREF_CM_MORNING"] is True
@@ -45,10 +47,12 @@ def test_les_valeurs_par_defaut_sont_celles_de_l_ecran_de_generation() -> None:
     source = SHARED.read_text(encoding="utf-8")
     attendu = {
         identifiant: valeur == "true"
-        for identifiant, valeur in re.findall(r"id: '(USE_\w+)',.*?enabled: (true|false)", source, re.S)
+        for identifiant, valeur in re.findall(
+            r"id: '(USE_\w+)',.*?enabled: (true|false)", source, re.S
+        )
     }
     assert attendu, "aucune contrainte lue dans generation.ts"
-    assert DEFAULT_CONSTRAINTS == attendu
+    assert attendu == DEFAULT_CONSTRAINTS
 
 
 def test_une_demande_vide_respecte_quand_meme_les_indisponibilites_et_le_samedi() -> None:
@@ -112,4 +116,3 @@ def test_cours_avec_ordinateurs_requis_verifie_capacite_pc() -> None:
     )
     assert len(res4["events"]) == 1
     assert res4["events"][0]["roomIds"] == [1]
-

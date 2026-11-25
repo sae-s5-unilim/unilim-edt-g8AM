@@ -12,11 +12,9 @@ en respectant :
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
 
-import pytest
-
-from generation import do_generation, jours
+from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe, TypeGroupe
@@ -24,22 +22,23 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from tests.categories import ENSEIGNANT, ENSEIGNANT_CHERCHEUR
 
 SALLE_1 = Salle(1, "B101", 30, 0, 30)
 SALLE_2 = Salle(2, "B102", 30, 0, 30)
 MATIERE = Matiere(10, "R101", "Développement")
 
-ENS_ALICE = Enseignant(1, "ALC", "Alice", "Dupont", status="STAFF")
-ENS_BOB = Enseignant(2, "BOB", "Bob", "Martin", status="STAFF")
-ENS_CHERCHEUR = Enseignant(3, "RCH", "Chercheur", "Curie", status="RESEARCHER")
+ENS_ALICE = Enseignant(1, "ALC", "Alice", "Dupont", **ENSEIGNANT)
+ENS_BOB = Enseignant(2, "BOB", "Bob", "Martin", **ENSEIGNANT)
+ENS_CHERCHEUR = Enseignant(3, "RCH", "Chercheur", "Curie", **ENSEIGNANT_CHERCHEUR)
 
 
 def cours_sans_prof(
     id_cours: int,
-    candidats: List[Enseignant],
+    candidats: list[Enseignant],
     duree: float = 2.0,
     is_autonomous: bool = False,
-    heures_max: Dict[int, float] | None = None,
+    heures_max: dict[int, float] | None = None,
     **placement: Any,
 ) -> Cours:
     groupe = Groupe(id_cours, f"BUT1 G{id_cours}", 25, type=TypeGroupe.GROUPE, promotion_id=1)
@@ -76,7 +75,9 @@ def test_choix_enseignant_respecte_indisponibilite_stricte() -> None:
     # Bob est indisponible le lundi toute la journée, mais libre le reste de la semaine.
     indispos_alice = [
         IndisponibiliteEnseignant(100 + i, "ALC", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
     indispos_bob = [
         IndisponibiliteEnseignant(200, "BOB", Jour.LUNDI, "08:00", "19:30"),
@@ -84,17 +85,14 @@ def test_choix_enseignant_respecte_indisponibilite_stricte() -> None:
 
     # Cours forcé le lundi matin via id_jour et heure_debut dans les options ou via indispos
     # Si le seul créneau libre pour placer le cours est le lundi 08:00-10:00 (en bloquant mardi-vendredi pour les salles)
-    # alors seule Alice peut être choisie.
-    indispos_salle = [
-        # Salle bloquée du mardi au samedi
-        IndisponibiliteEnseignant(300 + i, "B101", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
-    ]
+    # alors seule Alice peut être choisie. Salle bloquée du mardi au samedi :
     from models.indispo import IndisponibiliteSalle
 
     indispos_salle_obj = [
         IndisponibiliteSalle(300 + i, "B101", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     c = cours_sans_prof(1, [ENS_ALICE, ENS_BOB], duree=2.0)
@@ -120,10 +118,10 @@ def test_deux_cours_sans_enseignant_ne_chevauchent_pas_le_meme_enseignant() -> N
     # les deux cours ne peuvent pas être placés tous les deux avec le même enseignant !
     indispos_alice = [
         IndisponibiliteEnseignant(100 + i, "ALC", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
-    ] + [
-        IndisponibiliteEnseignant(110, "ALC", Jour.LUNDI, "10:00", "19:30")
-    ]
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
+    ] + [IndisponibiliteEnseignant(110, "ALC", Jour.LUNDI, "10:00", "19:30")]
     # Alice n'est libre que le lundi 08:00-10:00
 
     c1 = cours_sans_prof(1, [ENS_ALICE], duree=2.0)
@@ -144,9 +142,12 @@ def test_choix_enseignant_respecte_quota_heures_enseignant() -> None:
     # Un nouveau cours de 2h (120 min) ne peut pas lui être attribué car 14h + 2h = 16h > 15h.
     # L'autre candidat (Bob, STAFF 35h) doit être choisi.
     slots = [
-        (0, "08:00"), (0, "10:00"),
-        (1, "08:00"), (1, "10:00"),
-        (2, "08:00"), (2, "10:00"),
+        (0, "08:00"),
+        (0, "10:00"),
+        (1, "08:00"),
+        (1, "10:00"),
+        (2, "08:00"),
+        (2, "10:00"),
         (3, "08:00"),
     ]
     fixed_courses = [
@@ -165,7 +166,7 @@ def test_choix_enseignant_respecte_quota_heures_enseignant() -> None:
 
     nouveau_cours = cours_sans_prof(1, [ENS_CHERCHEUR, ENS_BOB], duree=2.0)
 
-    resultat = do_generation(fixed_courses + [nouveau_cours], [SALLE_1], [], [])
+    resultat = do_generation([*fixed_courses, nouveau_cours], [SALLE_1], [], [])
 
     events_by_id = {e["slotId"]: e for e in resultat["events"]}
     assert events_by_id[1]["teacherIds"] == [ENS_BOB.id]
@@ -203,7 +204,9 @@ def test_preference_indisponibilite_flexible_oriente_le_choix_d_enseignant() -> 
     # Bloquer mardi à samedi pour les salles
     indispos_salle = [
         IndisponibiliteSalle(300 + i, "B101", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
     # Lundi après-midi bloqué pour les salles
     indispos_salle.append(IndisponibiliteSalle(310, "B101", Jour.LUNDI, "10:00", "19:30"))

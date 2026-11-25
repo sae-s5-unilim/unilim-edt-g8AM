@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import contextlib
 import io
-from typing import Any, Dict, List, Optional
+from typing import Any
+
+from test_generation_baseline import SALLE
 
 from generation import do_generation, jours
 from models.cours import Cours, TypeCours
@@ -17,14 +19,14 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
-from test_generation_baseline import SALLE
+from tests.categories import ENSEIGNANT_CHERCHEUR
 
 ENSEIGNANT = Enseignant(5, "ABC", "Nom", "Prénom")
 
 
 def sae(
     id_cours: int,
-    enseignant: Optional[Enseignant] = ENSEIGNANT,
+    enseignant: Enseignant | None = ENSEIGNANT,
     duree: float = 1.5,
     autonomie: bool = True,
     **champs: Any,
@@ -43,12 +45,14 @@ def sae(
     )
 
 
-def generer(liste: List[Cours], indispos: Optional[List[IndisponibiliteEnseignant]] = None) -> Dict[str, Any]:
+def generer(
+    liste: list[Cours], indispos: list[IndisponibiliteEnseignant] | None = None
+) -> dict[str, Any]:
     with contextlib.redirect_stdout(io.StringIO()):
         return do_generation(liste, [SALLE], indispos or [], [], None)
 
 
-def par_cours(resultat: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
+def par_cours(resultat: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return {e["slotId"]: e for e in resultat["events"]}
 
 
@@ -73,7 +77,9 @@ def test_l_enseignant_reste_prioritaire_meme_sur_un_creneau_moins_bon() -> None:
     # reste avec lui plutôt que de passer en autonomie à un meilleur moment.
     occupe = [
         IndisponibiliteEnseignant(i, "ABC", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.LUNDI, Jour.MARDI, Jour.MERCREDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.LUNDI, Jour.MARDI, Jour.MERCREDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ] + [IndisponibiliteEnseignant(9, "ABC", Jour.JEUDI, "08:00", "13:30")]
 
     [evenement] = generer([sae(1)], occupe)["events"]
@@ -85,7 +91,7 @@ def test_l_enseignant_reste_prioritaire_meme_sur_un_creneau_moins_bon() -> None:
 
 def test_un_enseignant_a_son_quota_hebdomadaire_laisse_le_cours_en_autonomie() -> None:
     # 8 cours de 2 h pour un enseignant-chercheur limité à 15 h : 7 avec lui, le 8e en autonomie.
-    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", status="RESEARCHER")
+    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", **ENSEIGNANT_CHERCHEUR)
     liste = [sae(i, enseignant=chercheur, duree=2.0) for i in range(1, 9)]
 
     resultat = generer(liste)
@@ -95,10 +101,13 @@ def test_un_enseignant_a_son_quota_hebdomadaire_laisse_le_cours_en_autonomie() -
     for evenement in resultat["events"]:
         (avec if evenement["teacherIds"] else sans).append(evenement)
     assert len(avec) == 7
-    assert len(sans) == 1 and sans[0]["isAutonomous"] is True
+    assert len(sans) == 1
+    assert sans[0]["isAutonomous"] is True
 
 
-def test_un_enseignant_au_bout_de_ses_heures_sur_la_ressource_laisse_le_cours_en_autonomie() -> None:
+def test_un_enseignant_au_bout_de_ses_heures_sur_la_ressource_laisse_le_cours_en_autonomie() -> (
+    None
+):
     # 3 h prévues pour lui sur cette ressource et ce type : 2 cours de 1 h 30 avec lui, le 3e sans.
     liste = [sae(i, heures_max_par_enseignant={5: 3.0}) for i in range(1, 4)]
 
@@ -123,8 +132,12 @@ def test_un_cours_autonome_coche_a_la_main_le_reste() -> None:
 
 
 def _groupe_avec_deux_sous_groupes(effectif_sg: int = 14) -> tuple[Groupe, Groupe, Groupe]:
-    g1a = Groupe(101, "BUT1 G1A", effectif_sg, [], TypeGroupe.SOUS_GROUPE, promotion_id=3, group_id=11)
-    g1b = Groupe(102, "BUT1 G1B", effectif_sg, [], TypeGroupe.SOUS_GROUPE, promotion_id=3, group_id=11)
+    g1a = Groupe(
+        101, "BUT1 G1A", effectif_sg, [], TypeGroupe.SOUS_GROUPE, promotion_id=3, group_id=11
+    )
+    g1b = Groupe(
+        102, "BUT1 G1B", effectif_sg, [], TypeGroupe.SOUS_GROUPE, promotion_id=3, group_id=11
+    )
     g1 = Groupe(11, "BUT1 G1", effectif_sg * 2, [g1a, g1b], TypeGroupe.GROUPE, promotion_id=3)
     return g1, g1a, g1b
 
@@ -229,7 +242,9 @@ def test_td_autonome_garde_une_seule_salle_en_cas_de_penurie_de_salles() -> None
     # Enseignant disponible uniquement lundi 08:00-10:00, salle unique disponible lundi 08:00-12:00
     indispos = [IndisponibiliteEnseignant(1, "ABC", Jour.LUNDI, "10:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, "ABC", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
     salle_unique = Salle(10, "A101", 30, 0, 30)
 

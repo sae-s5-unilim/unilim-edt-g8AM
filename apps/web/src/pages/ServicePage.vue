@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
-import type { TeacherStatus, TeacherYearService, YearService } from '@unilim-edt/shared';
+import type { TeacherYearService, YearService } from '@unilim-edt/shared';
 import MainLayout from '@/layouts/MainLayout.vue';
 import { useYearsStore } from '@/stores/yearsStore';
 import { useServiceHoursService } from '@/services/serviceHoursService';
@@ -9,11 +9,11 @@ import TeacherServiceDetail from '@/features/service/TeacherServiceDetail.vue';
 import ServiceWeekReport from '@/features/service/ServiceWeekReport.vue';
 import ServiceYearOverview from '@/features/service/ServiceYearOverview.vue';
 import {
-  STATUS_LABELS,
+  categoryFilterOptions,
+  categoryLabel,
   formatHours,
   progressPercent,
   serviceTotals,
-  statusLabel,
   teachingCode,
   busyWeekNumbers,
   teachingOptions,
@@ -45,11 +45,12 @@ const loading = ref(false);
 const loadError = ref('');
 
 const query = ref('');
-const status = ref<TeacherStatus | ''>('');
+const categoryId = ref<number | ''>('');
 const sortKey = ref<SortKey>('progress');
 const sortDirection = ref<1 | -1>(-1);
 
-const statusOptions = Object.entries(STATUS_LABELS) as [TeacherStatus, string][];
+/** Catégories présentes cette année, pour le filtre. */
+const categoryOptions = computed(() => categoryFilterOptions(data.value?.teachers ?? []));
 
 /** Enseignant dont le détail est ouvert, et l'onglet à montrer. */
 const selectedId = ref<number | null>(null);
@@ -134,7 +135,7 @@ async function chooseTeaching(id: number | null): Promise<void> {
 const teachers = computed<TeacherYearService[]>(() =>
   visibleTeachers(
     shown.value?.teachers ?? [],
-    { query: query.value, status: status.value },
+    { query: query.value, categoryId: categoryId.value },
     { key: sortKey.value, direction: sortDirection.value },
   ),
 );
@@ -148,6 +149,13 @@ const shownEquivalentTd = computed(() =>
 /** Une année sans aucun cours placé : rien à montrer, on le dit. */
 const noPlacedCourse = computed(
   () => data.value !== null && data.value.teachers.every((t) => t.hours.total === 0),
+);
+/**
+ * Vue « Par enseignant » avec son tableau : la page tient dans la hauteur de l'écran et seul le
+ * tableau défile. Les autres vues (« Par semaine », « Mon service ») gardent le défilement de page.
+ */
+const fitsScreen = computed(
+  () => view.value === 'teachers' && data.value !== null && !self.value && !noPlacedCourse.value,
 );
 
 function sortBy(key: SortKey): void {
@@ -183,8 +191,8 @@ function gaugeClass(teacher: TeacherYearService): string {
 
 <template>
   <MainLayout>
-    <div class="py-2 flex flex-col gap-5">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div :class="['py-2 flex flex-col gap-5', { 'h-full min-h-0': fitsScreen }]">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 flex-shrink-0">
         <h1 class="page-title">
           {{ self ? 'Mon service' : 'Service des enseignants' }}
         </h1>
@@ -234,13 +242,17 @@ function gaugeClass(teacher: TeacherYearService): string {
         </div>
       </div>
 
-      <p class="text-sm text-gray-600">
+      <p class="text-sm text-gray-600 flex-shrink-0">
         Calculé à partir des cours placés dans l’emploi du temps, en équivalent TD (CM × 1,5, TD ×
-        1, TP et SAÉ × 2/3). Service dû : 384 h pour un poste, 192 h pour un chercheur, aucun pour
-        un intervenant.
+        1, TP et SAÉ × 2/3). Service dû : celui de la catégorie de personnel (réglée dans les
+        Configurations), plus ou moins les ajustements de la personne.
       </p>
 
-      <p v-if="loadError" role="alert" class="rounded bg-yellow-50 p-3 text-sm text-yellow-800">
+      <p
+        v-if="loadError"
+        role="alert"
+        class="rounded bg-yellow-50 p-3 text-sm text-yellow-800 flex-shrink-0"
+      >
         {{ loadError }}
       </p>
 
@@ -265,7 +277,7 @@ function gaugeClass(teacher: TeacherYearService): string {
       </div>
 
       <template v-else-if="data">
-        <div class="flex flex-col sm:flex-row gap-3">
+        <div class="flex flex-col sm:flex-row gap-3 flex-shrink-0">
           <input
             v-model="query"
             type="search"
@@ -274,13 +286,13 @@ function gaugeClass(teacher: TeacherYearService): string {
             class="block w-full sm:w-64 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
           />
           <select
-            v-model="status"
-            aria-label="Statut"
+            v-model="categoryId"
+            aria-label="Catégorie"
             class="block w-full sm:w-48 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
           >
-            <option value="">Tous les statuts</option>
-            <option v-for="[value, label] in statusOptions" :key="value" :value="value">
-              {{ label }}
+            <option value="">Toutes les catégories</option>
+            <option v-for="option in categoryOptions" :key="option.id" :value="option.id">
+              {{ option.name }}
             </option>
           </select>
           <select
@@ -310,7 +322,7 @@ function gaugeClass(teacher: TeacherYearService): string {
 
         <div
           v-if="teachingId !== null"
-          class="flex flex-col gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 sm:flex-row sm:items-start"
+          class="flex flex-col gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 sm:flex-row sm:items-start flex-shrink-0"
         >
           <div class="flex-1">
             <p class="font-semibold">
@@ -336,7 +348,7 @@ function gaugeClass(teacher: TeacherYearService): string {
         </div>
 
         <template v-if="view === 'teachers'">
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 flex-shrink-0">
             <div class="rounded-lg bg-white p-4 shadow-sm">
               <p class="text-xs font-semibold text-gray-500">
                 Équivalent TD réalisé{{ teachingId !== null ? ' sur la ressource' : '' }}
@@ -366,7 +378,8 @@ function gaugeClass(teacher: TeacherYearService): string {
             </div>
           </div>
 
-          <div class="table-scroll">
+          <!-- min-h-0 + max-h-none : le tableau prend la hauteur restante au lieu des 75vh. -->
+          <div class="table-scroll min-h-0 max-h-none">
             <table class="min-w-full text-sm" aria-label="Service des enseignants">
               <thead class="table-head text-xs uppercase tracking-wide">
                 <tr>
@@ -379,7 +392,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                       Enseignant
                     </button>
                   </th>
-                  <th scope="col" class="px-3 py-2 text-left">Statut</th>
+                  <th scope="col" class="px-3 py-2 text-left">Catégorie</th>
                   <th scope="col" class="px-3 py-2 text-left">
                     {{ teachingId === null ? 'Ressources' : 'Ressource' }}
                   </th>
@@ -451,7 +464,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                     }}</span>
                   </td>
                   <td class="px-3 py-2 whitespace-nowrap text-gray-700">
-                    {{ statusLabel(teacher.status) }}
+                    {{ categoryLabel(teacher.category) }}
                   </td>
                   <td class="px-3 py-2">
                     <div class="flex gap-1 whitespace-nowrap">

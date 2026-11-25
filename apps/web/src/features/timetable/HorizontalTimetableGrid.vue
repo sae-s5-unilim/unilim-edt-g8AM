@@ -7,10 +7,17 @@ import {
   timeOfDayToMinutes,
   type PlacementOptionsResponse,
 } from '@unilim-edt/shared';
+import { isAxiosError } from 'axios';
 import { api } from '@/api/client';
-import { toPlacementPayload } from '@/services/adapters';
+import { toPlacementPayload, toSlotType } from '@/services/adapters';
 import { getSlotTypes } from '@/services/displayService';
-import type { EdtEvent } from '@/types/models/edt';
+import type {
+  EdtEvent,
+  EdtEventType,
+  EventDropPayload,
+  EventHoverSource,
+  GroupRow,
+} from '@/types/models/edt';
 import { refusalMessage } from './placementRefusal';
 import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
@@ -40,13 +47,26 @@ interface SlotType {
 const typeColors = ref<Record<string, string>>({});
 const slotTypes = ref<SlotType[]>([]);
 
-interface GroupRow {
-  id: string;
-  name: string;
-  type: 'promotion' | 'group' | 'subgroup';
-  promotionId?: number;
-  groupId?: number;
-  subgroupId?: number;
+/** Cours tel que la grille le dessine : une partie par salle. */
+interface DisplayEvent extends EventHoverSource {
+  key: string;
+  style: ReturnType<typeof computeEventStyle>;
+  tiersTempsMarkerLeft: number | null;
+  tiersTempsEndTime: string | null;
+  resourceCode: string;
+  courseType: EdtEventType;
+  courseSummary: string;
+}
+
+/** Une ligne de la grille : un jour, avec ses cours. */
+interface DayRow {
+  day: string;
+  dayIndex: number;
+  rowId: string;
+  rowLabel: string;
+  groupType: string;
+  isFirstRowForDay: boolean;
+  events: DisplayEvent[];
 }
 
 const props = defineProps<{
@@ -71,7 +91,7 @@ const slotWidth = computed(() => sizes.value.slotWidth);
 const calendarStore = useCalendarStore();
 
 const emit = defineEmits<{
-  (e: 'event-drop', payload: any): void;
+  (e: 'event-drop', payload: EventDropPayload): void;
   (e: 'refresh'): void;
   (e: 'placement-refused', message: string): void;
 }>();
@@ -83,7 +103,7 @@ const openEditPopup = (event: EdtEvent) => {
   const content: CalendarContent & { start?: string; day?: number } = {
     id: event.id,
     hours: Number(event.duration) / 60,
-    type: event.type as any,
+    type: toSlotType(event.type),
     isNeutralized: Boolean(event.is_neutralized), // convert number to boolean
     isEvaluation: Boolean(event.is_evaluation),
     isAutonomous: Boolean(event.is_autonomous),
@@ -108,7 +128,7 @@ const openEditPopup = (event: EdtEvent) => {
       id: 0,
       contents: [],
       promotionId: event.promotion_id,
-      type: event.type as any,
+      type: toSlotType(event.type),
     },
     weekData: {
       id: event.week_id,
@@ -161,7 +181,7 @@ const draggedEvent = ref<EdtEvent | null>(null);
 const hoveredSlot = ref<{ day: string; rowId: string; time: string } | null>(null);
 const hoveredEventInfo = ref<{
   event: EdtEvent;
-  style: any;
+  style: Record<string, string>;
   startTime: string;
   endTime: string;
   professorNames: string;
@@ -169,7 +189,7 @@ const hoveredEventInfo = ref<{
 
 const activeDraggedEvent = computed(() => draggedEvent.value || props.externalDraggedEvent || null);
 
-const onEventMouseEnter = (e: MouseEvent, item: any) => {
+const onEventMouseEnter = (e: MouseEvent, item: EventHoverSource) => {
   const target = e.currentTarget as HTMLElement;
   const rect = target.getBoundingClientRect();
 
@@ -240,8 +260,8 @@ watch(
         availabilityMap.value = response.data.availability;
         reasonsMap.value = response.data.reasons ?? {};
         forceableMap.value = response.data.forceable ?? {};
-      } catch (error: any) {
-        if (error?.response?.status !== 501) {
+      } catch (error) {
+        if (!isAxiosError(error) || error.response?.status !== 501) {
           console.error('Erreur lors du chargement des disponibilités:', error);
         }
         availabilityMap.value = {};
@@ -312,7 +332,7 @@ const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   const data = e.dataTransfer?.getData('application/json');
   if (!data) return;
 
-  const event = JSON.parse(data);
+  const event = JSON.parse(data) as EdtEvent;
 
   const currentRowId = row.rowId ?? row.day;
   let time = hoveredSlot.value?.rowId === currentRowId ? hoveredSlot.value.time : null;
@@ -513,7 +533,7 @@ const getVerticalLaneForEvent = (event: EdtEvent): { lane: number; totalLanes: n
 };
 
 const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPrefix: string) => {
-  const displayEvents: any[] = [];
+  const displayEvents: DisplayEvent[] = [];
   const totalVerticalLanes = leafGroupRows.value.length || 1;
 
   const timeGroups = new Map<string, EdtEvent[]>();
@@ -589,7 +609,7 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
 
 const dayRows = computed(() => {
   if (props.groupRows && props.groupRows.length > 0) {
-    const rows: any[] = [];
+    const rows: DayRow[] = [];
 
     DAYS.forEach((dayName, dayIndex) => {
       const dayEvents = sortEventsByStart(
@@ -840,12 +860,27 @@ function computeEventStyle(
 const isSlotForceable = (day: string, time: string): boolean =>
   !isSlotAvailable(day, time) && forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
 
+/** Position verticale (top/height) des zones de dépôt et du fantôme pour le cours déplacé. */
+const draggedZoneVerticalStyle = computed(() => {
+  if (!activeDraggedEvent.value || !props.groupRows || props.groupRows.length === 0) {
+    return { top: '0%', height: '100%' };
+  }
+  const totalLeafRows = leafGroupRows.value.length || 1;
+  const { lane, totalLanes: span } = getVerticalLaneForEvent(activeDraggedEvent.value);
+  const laneHeight = 100 / totalLeafRows;
+  return {
+    top: `${lane * laneHeight}%`,
+    height: `${span * laneHeight}%`,
+  };
+});
+
 /** Zones du jour où chaque créneau vérifie `matches`, en position dans la ligne. */
 const getZones = (day: string, matches: (day: string, time: string) => boolean) => {
   if (!activeDraggedEvent.value) return [];
   return matchingRanges(DAYS.indexOf(day), (time) => matches(day, time)).map((range) => ({
-    left: ((range.start - startMinutes) / SLOT_MINUTES) * slotWidth.value,
-    width: ((range.end - range.start) / SLOT_MINUTES) * slotWidth.value,
+    left: `${((range.start - startMinutes) / SLOT_MINUTES) * slotWidth.value}px`,
+    width: `${((range.end - range.start) / SLOT_MINUTES) * slotWidth.value}px`,
+    ...draggedZoneVerticalStyle.value,
   }));
 };
 
@@ -870,8 +905,7 @@ const ghostStyle = computed(() => {
   return {
     left: `${left}px`,
     width: `${width}px`,
-    top: '0',
-    height: '100%',
+    ...draggedZoneVerticalStyle.value,
     zIndex: 50,
     backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
     borderColor: isAvailable ? 'rgba(34, 197, 94, 0.8)' : 'rgba(239, 68, 68, 0.8)',
@@ -976,19 +1010,13 @@ const hasEvents = computed(() => props.events.length > 0);
                   v-for="(zone, i) in getZones(row.day, isSlotAvailable)"
                   :key="`available-${row.day}-${i}`"
                   class="timetable-available-zone-horizontal"
-                  :style="{
-                    left: `${zone.left}px`,
-                    width: `${zone.width}px`,
-                  }"
+                  :style="zone"
                 />
                 <div
                   v-for="(zone, i) in getZones(row.day, isSlotForceable)"
                   :key="`forceable-${row.day}-${i}`"
                   class="timetable-forceable-zone-horizontal"
-                  :style="{
-                    left: `${zone.left}px`,
-                    width: `${zone.width}px`,
-                  }"
+                  :style="zone"
                 />
               </template>
 
@@ -1010,7 +1038,6 @@ const hasEvents = computed(() => props.events.length > 0);
                   'cursor-move hover:opacity-90 hover:ring-2 hover:ring-amber-400 hover:ring-offset-1 hover:z-10':
                     isEditMode,
                   'is-exporting': isExporting,
-                  'horizontal-event--compact': isExporting && item.hasMultipleLanes,
                 }"
                 :style="item.style"
                 :draggable="isEditMode"
@@ -1389,18 +1416,6 @@ const hasEvents = computed(() => props.events.length > 0);
 
 .horizontal-event__tiers-temps {
   font-style: italic;
-}
-
-.horizontal-event--compact {
-  padding: 2px 2px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-}
-
-.horizontal-event--compact .horizontal-event__summary {
-  font-size: 0.6875rem;
-  flex-shrink: 0;
 }
 
 .horizontal-event.is-exporting .horizontal-event__info {

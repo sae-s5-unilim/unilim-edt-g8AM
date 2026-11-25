@@ -90,6 +90,14 @@ const handleEdit = () => {
     .then((returnedSubgroup) => emit('successfullyEdited', returnedSubgroup))
     .catch((error) => setError(error));
 };
+
+const handleToggleArchive = () => {
+  resetError();
+  subgroupService
+    .updateSubgroup(editedSubgroup.id, { archived: !editedSubgroup.archived })
+    .then((returnedSubgroup) => emit('successfullyEdited', returnedSubgroup))
+    .catch((error) => setError(error));
+};
 </script>
 
 <template>
@@ -111,6 +119,13 @@ const handleEdit = () => {
       required
     />
     <FormActions>
+      <FormButton
+        type="button"
+        class="bg-amber-500 hover:bg-amber-600 text-white w-full sm:w-auto transition-colors"
+        @click="handleToggleArchive"
+      >
+        {{ editedSubgroup.archived ? 'Désarchiver' : 'Archiver' }}
+      </FormButton>
       <FormButton
         type="submit"
         class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"

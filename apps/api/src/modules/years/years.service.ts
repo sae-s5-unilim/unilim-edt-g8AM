@@ -267,7 +267,7 @@ export class YearsService {
           promotionMap.set(promotion.id, newPromotion.id);
           for (const group of promotion.groups) {
             const newGroup = await tx.group.create({
-              data: { promotionId: newPromotion.id, name: group.name },
+              data: { promotionId: newPromotion.id, name: group.name, archived: group.archived },
             });
             groupMap.set(group.id, newGroup.id);
             for (const subgroup of group.subgroups) {
@@ -276,6 +276,7 @@ export class YearsService {
                   groupId: newGroup.id,
                   name: subgroup.name,
                   studentsCount: subgroup.studentsCount,
+                  archived: subgroup.archived,
                 },
               });
               subgroupMap.set(subgroup.id, newSubgroup.id);

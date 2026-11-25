@@ -12,8 +12,6 @@ Tests de la préférence flexible « Éviter les trous pour les groupes » (USE_
 
 from __future__ import annotations
 
-from typing import List
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
@@ -45,7 +43,7 @@ def cours_groupe(id_cours: int, enseignant: Enseignant, duree: float = 2.0) -> C
 def test_eviter_trous_place_les_cours_consecutifs_pour_le_groupe() -> None:
     # Deux cours de 2h pour le même groupe le lundi (tous les autres jours bloqués)
     # Le solveur doit placer c1 et c2 de façon consécutive (ex: 08:00-10:00 et 10:00-12:00) pour avoir 0 trou
-    indispos_ens: List[IndisponibiliteEnseignant] = []
+    indispos_ens: list[IndisponibiliteEnseignant] = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]:
         indispos_ens.append(
             IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30")
@@ -86,7 +84,7 @@ def test_eviter_trous_est_flexible_et_place_avec_trou_si_force() -> None:
     # L'enseignant 2 n'est disponible qu'à 15:30-17:30 le lundi
     # Tous les autres créneaux sont bloqués
     # Le solveur DOIT placer les deux cours malgré le trou (best worker)
-    indispos: List[IndisponibiliteEnseignant] = []
+    indispos: list[IndisponibiliteEnseignant] = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]:
         indispos.append(
             IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, jour, "08:00", "19:30")
@@ -128,8 +126,22 @@ def test_analyser_trous_groupes_remonte_le_bilan() -> None:
     c2 = cours_groupe(2, ENS_MARTIN, duree=2.0)
 
     events = [
-        {"slotId": 1, "dayIndex": 0, "startIndex": 0, "duration": 4, "startTime": "08:00", "endTime": "10:00"},
-        {"slotId": 2, "dayIndex": 0, "startIndex": 6, "duration": 4, "startTime": "11:00", "endTime": "13:00"},
+        {
+            "slotId": 1,
+            "dayIndex": 0,
+            "startIndex": 0,
+            "duration": 4,
+            "startTime": "08:00",
+            "endTime": "10:00",
+        },
+        {
+            "slotId": 2,
+            "dayIndex": 0,
+            "startIndex": 6,
+            "duration": 4,
+            "startTime": "11:00",
+            "endTime": "13:00",
+        },
     ]
 
     messages = analyser_trous_groupes(events, [c1, c2])

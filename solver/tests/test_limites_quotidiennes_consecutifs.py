@@ -6,8 +6,6 @@ Tests des contraintes par statut d'enseignant :
 
 from __future__ import annotations
 
-from typing import List
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
@@ -16,13 +14,14 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from tests.categories import ENSEIGNANT, ENSEIGNANT_CHERCHEUR, VACATAIRE
 
 SALLE = Salle(1, "B101", 40, 20, 40)
 GROUPE = Groupe(1, "BUT1 G1", 20, type=TypeGroupe.GROUPE)
 
-ENS_CHERCHEUR = Enseignant(1, "RCH", "Curie", "Marie", status="RESEARCHER")
-ENS_VACATAIRE = Enseignant(2, "VAC", "Dupont", "Jean", status="CONTRACTOR")
-ENS_TITULAIRE = Enseignant(3, "STF", "Martin", "Claire", status="STAFF")
+ENS_CHERCHEUR = Enseignant(1, "RCH", "Curie", "Marie", **ENSEIGNANT_CHERCHEUR)
+ENS_VACATAIRE = Enseignant(2, "VAC", "Dupont", "Jean", **VACATAIRE)
+ENS_TITULAIRE = Enseignant(3, "STF", "Martin", "Claire", **ENSEIGNANT)
 
 
 def cours(id_cours: int, duree: float, enseignant: Enseignant, **kwargs) -> Cours:
@@ -37,7 +36,7 @@ def cours(id_cours: int, duree: float, enseignant: Enseignant, **kwargs) -> Cour
     )
 
 
-def bloquer_jours_sauf(code_enseignant: str, jour_libre: Jour) -> List[IndisponibiliteEnseignant]:
+def bloquer_jours_sauf(code_enseignant: str, jour_libre: Jour) -> list[IndisponibiliteEnseignant]:
     """Bloque tous les jours ouvrés sauf `jour_libre` pour forcer les cours sur ce jour."""
     jours_a_bloquer = [
         Jour.LUNDI,
@@ -121,7 +120,9 @@ def test_cours_consecutifs_chercheur_limite_a_2() -> None:
     # Bloquer tous les jours sauf lundi, et bloquer le matin ainsi que la fin de journée
     indispos = bloquer_jours_sauf(ENS_CHERCHEUR.code, Jour.LUNDI)
     indispos.append(IndisponibiliteEnseignant(99, ENS_CHERCHEUR.code, Jour.LUNDI, "08:00", "13:30"))
-    indispos.append(IndisponibiliteEnseignant(100, ENS_CHERCHEUR.code, Jour.LUNDI, "18:00", "19:30"))
+    indispos.append(
+        IndisponibiliteEnseignant(100, ENS_CHERCHEUR.code, Jour.LUNDI, "18:00", "19:30")
+    )
 
     resultat = do_generation([c1, c2, c3], [SALLE], indispos, [], None)
 
@@ -137,7 +138,9 @@ def test_sans_contrainte_consecutifs_le_chercheur_peut_enchainer_3_cours() -> No
 
     indispos = bloquer_jours_sauf(ENS_CHERCHEUR.code, Jour.LUNDI)
     indispos.append(IndisponibiliteEnseignant(99, ENS_CHERCHEUR.code, Jour.LUNDI, "08:00", "13:30"))
-    indispos.append(IndisponibiliteEnseignant(100, ENS_CHERCHEUR.code, Jour.LUNDI, "18:00", "19:30"))
+    indispos.append(
+        IndisponibiliteEnseignant(100, ENS_CHERCHEUR.code, Jour.LUNDI, "18:00", "19:30")
+    )
 
     resultat = do_generation(
         [c1, c2, c3],

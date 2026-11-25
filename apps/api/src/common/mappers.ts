@@ -1,4 +1,4 @@
-import type { Availability, HourVolume, TimeOfDay } from '@unilim-edt/shared';
+import type { Availability, HourVolume, ServiceAdjustment, TimeOfDay } from '@unilim-edt/shared';
 import type { Prisma } from '../generated/prisma/client';
 
 /**
@@ -12,6 +12,47 @@ export const fromTimeOfDay = (value: TimeOfDay): Date => new Date(`1970-01-01T${
 
 /** Décimal de la base (volumes horaires) -> nombre JSON. */
 export const toNumber = (value: Prisma.Decimal): number => value.toNumber();
+
+/** Champs lus pour un ajustement d'heures dues, avec les noms de son auteur et de qui l'a supprimé. */
+export const SERVICE_ADJUSTMENT_SELECT = {
+  id: true,
+  teacherId: true,
+  hours: true,
+  comment: true,
+  createdAt: true,
+  deletedAt: true,
+  deletionComment: true,
+  author: { select: { firstName: true, lastName: true } },
+  deletedBy: { select: { firstName: true, lastName: true } },
+} as const;
+
+type PersonName = { firstName: string; lastName: string } | null;
+const fullName = (person: PersonName): string | null =>
+  person === null ? null : `${person.firstName} ${person.lastName}`;
+
+export function toServiceAdjustment(row: {
+  id: number;
+  teacherId: number;
+  hours: Prisma.Decimal;
+  comment: string;
+  createdAt: Date;
+  deletedAt: Date | null;
+  deletionComment: string | null;
+  author: PersonName;
+  deletedBy: PersonName;
+}): ServiceAdjustment {
+  return {
+    id: row.id,
+    teacherId: row.teacherId,
+    hours: row.hours.toNumber(),
+    comment: row.comment,
+    author: fullName(row.author),
+    createdAt: row.createdAt.toISOString(),
+    deletedAt: row.deletedAt === null ? null : row.deletedAt.toISOString(),
+    deletedBy: fullName(row.deletedBy),
+    deletionComment: row.deletionComment,
+  };
+}
 
 export const toHourVolume = (
   initial: Prisma.Decimal,

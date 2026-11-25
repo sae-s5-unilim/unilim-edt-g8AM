@@ -11,18 +11,14 @@ Tests de la continuité et stabilité des salles pour un groupe d'étudiants (sa
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe, TypeGroupe
-from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle
+from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
-from orchestration.grille import jours
-from salles.stabilite_groupe import analyser_changements_salles_groupes
 
 ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean")
 ENS_MARTIN = Enseignant(2, "MAR", "Martin", "Claire")
@@ -44,9 +40,9 @@ def cours_groupe(
     enseignant: Enseignant = ENS_DUPOND,
     duree: float = 2.0,
     ordinateurs_requis: bool = False,
-    id_jour: Optional[int] = None,
-    heure_debut: Optional[str] = None,
-    salles_requises: Optional[List[Salle]] = None,
+    id_jour: int | None = None,
+    heure_debut: str | None = None,
+    salles_requises: list[Salle] | None = None,
 ) -> Cours:
     return Cours(
         id_cours,
@@ -83,8 +79,12 @@ def test_groupe_garde_la_meme_salle_pour_cours_consecutifs() -> None:
     # Indisponibilités pour forcer c2 sur le créneau 10:00-12:00 le lundi
     indispos_ens = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI]:
-        indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30"))
-    indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30"))
+        indispos_ens.append(
+            IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30")
+        )
+    indispos_ens.append(
+        IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30")
+    )
 
     resultat = do_generation(
         [c1, c2],
@@ -128,8 +128,12 @@ def test_changement_de_salle_groupe_si_machines_requises() -> None:
 
     indispos_ens = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI]:
-        indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30"))
-    indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30"))
+        indispos_ens.append(
+            IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30")
+        )
+    indispos_ens.append(
+        IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30")
+    )
 
     resultat = do_generation(
         [c1, c2],
@@ -176,8 +180,12 @@ def test_changement_de_salle_groupe_si_salle_occupee_par_autre_cours() -> None:
 
     indispos_ens = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI]:
-        indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30"))
-    indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30"))
+        indispos_ens.append(
+            IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30")
+        )
+    indispos_ens.append(
+        IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30")
+    )
 
     resultat = do_generation(
         [c1, c2, c3],
@@ -236,10 +244,18 @@ def test_best_effort_multiples_groupes_partiellement_satisfait() -> None:
 
     indispos_ens = []
     for jour in [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI]:
-        indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30"))
-        indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30"))
-    indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30"))
-    indispos_ens.append(IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30"))
+        indispos_ens.append(
+            IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, jour, "08:00", "19:30")
+        )
+        indispos_ens.append(
+            IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, jour, "08:00", "19:30")
+        )
+    indispos_ens.append(
+        IndisponibiliteEnseignant(len(indispos_ens), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30")
+    )
+    indispos_ens.append(
+        IndisponibiliteEnseignant(len(indispos_ens), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30")
+    )
 
     resultat = do_generation(
         [c1, c2, c3, c4],

@@ -11,11 +11,11 @@ Deux garde-fous par rapport à l'ancien fonctionnement :
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from psycopg import Connection
 
-INDEX_TO_WEEKDAY: Dict[int, str] = {
+INDEX_TO_WEEKDAY: dict[int, str] = {
     0: "monday",
     1: "tuesday",
     2: "wednesday",
@@ -25,7 +25,7 @@ INDEX_TO_WEEKDAY: Dict[int, str] = {
 }
 
 
-def _slots_by_id(conn: Connection, slot_ids: List[int]) -> Dict[int, Dict[str, Any]]:
+def _slots_by_id(conn: Connection, slot_ids: list[int]) -> dict[int, dict[str, Any]]:
     """Le créneau prévisionnel reste la source de vérité : public, durée, type, indicateurs."""
     if not slot_ids:
         return {}
@@ -60,9 +60,9 @@ def write_timetable(
     conn: Connection,
     week_id: int,
     promotion_id: int,
-    events: List[Dict[str, Any]],
+    events: list[dict[str, Any]],
     replace: bool,
-    unplaced: Optional[List[Dict[str, Any]]] = None,
+    unplaced: list[dict[str, Any]] | None = None,
 ) -> int:
     """
     Enregistre les cours placés et renvoie leur nombre.
@@ -81,9 +81,7 @@ def write_timetable(
     réécrit, pour ne pas écraser sa durée, ses salles ou ses enseignants.
     """
     unplaced = unplaced or []
-    slot_ids = [
-        item["slotId"] for item in [*events, *unplaced] if item.get("slotId") is not None
-    ]
+    slot_ids = [item["slotId"] for item in [*events, *unplaced] if item.get("slotId") is not None]
     slots = _slots_by_id(conn, slot_ids)
 
     with conn.cursor() as cur:
@@ -204,7 +202,9 @@ def write_timetable(
                 )
             entry_id = cur.fetchone()["id"]
 
-            cur.execute("DELETE FROM timetable_entry_rooms WHERE timetable_entry_id = %s", (entry_id,))
+            cur.execute(
+                "DELETE FROM timetable_entry_rooms WHERE timetable_entry_id = %s", (entry_id,)
+            )
             for room_id in event.get("roomIds") or []:
                 cur.execute(
                     "INSERT INTO timetable_entry_rooms (timetable_entry_id, room_id)"
@@ -233,7 +233,7 @@ def write_timetable(
     return written
 
 
-def _mettre_en_attente(cur: Any, week_id: int, slot: Dict[str, Any], item: Dict[str, Any]) -> None:
+def _mettre_en_attente(cur: Any, week_id: int, slot: dict[str, Any], item: dict[str, Any]) -> None:
     """
     Enregistre un cours non placé dans la zone d'attente, avec le motif du refus.
 

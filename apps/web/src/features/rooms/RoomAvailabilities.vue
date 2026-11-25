@@ -481,11 +481,11 @@ const submitAvailability = (isRecurring: boolean) => {
       v-if="editingIndex !== null"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
       @click.self="cancelEdit"
+      @keydown.esc.stop="cancelEdit"
     >
       <form
         id="formAvailability"
         class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg flex flex-col gap-5"
-        @click.stop
         @submit.prevent="
           submitAvailability(
             editingIndex !== null
@@ -598,9 +598,12 @@ const submitAvailability = (isRecurring: boolean) => {
 
           <!-- Sélection des semaines en mode récurrent -->
           <div v-if="localAvailabilities[editingIndex].is_recurring" class="flex flex-col gap-1.5">
-            <label class="text-sm font-medium text-gray-700">Semaines d'application</label>
+            <label for="room-recurring-weeks" class="text-sm font-medium text-gray-700"
+              >Semaines d'application</label
+            >
             <div class="relative">
               <select
+                id="room-recurring-weeks"
                 class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 @change="handleRecurringWeekSelect"
               >
@@ -660,7 +663,7 @@ const submitAvailability = (isRecurring: boolean) => {
 
           <div class="flex flex-col gap-2">
             <div class="flex items-center justify-between">
-              <label class="text-sm font-medium text-gray-700">Horaires</label>
+              <span class="text-sm font-medium text-gray-700">Horaires</span>
               <div class="flex flex-wrap gap-1.5 text-xs">
                 <button
                   type="button"

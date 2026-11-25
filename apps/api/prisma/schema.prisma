@@ -92,6 +92,9 @@ model User {
   /// Trigramme affiché dans les emplois du temps (ex. « JL »).
   acronym               String   @unique @db.VarChar(3)
   role                  Role
+  /// Souhaite rester dans la même salle entre deux cours : la préférence « Même salle pour un
+  /// enseignant » de la génération ne vise que les utilisateurs qui l'ont cochée.
+  wantsSameRoom         Boolean  @default(false) @map("wants_same_room")
   /// Mot de passe provisoire envoyé à la création du compte.
   temporaryPasswordHash String?  @map("temporary_password_hash")
   /// Mot de passe choisi par l'utilisateur à sa première connexion.
@@ -101,8 +104,10 @@ model User {
   createdAt             DateTime @default(now()) @map("created_at")
   updatedAt             DateTime @updatedAt @map("updated_at")
 
-  teachers    Teacher[]
-  generations Generation[]
+  teachers                  Teacher[]
+  generations               Generation[]
+  serviceAdjustments        ServiceAdjustment[] @relation("ServiceAdjustmentAuthor")
+  deletedServiceAdjustments ServiceAdjustment[] @relation("ServiceAdjustmentDeletedBy")
 
   @@map("users")
 }
@@ -258,6 +263,7 @@ model Group {
   promotionId Int      @map("promotion_id")
   /// Ex. « G1 ».
   name        String
+  archived    Boolean  @default(false)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -278,6 +284,7 @@ model Subgroup {
   /// Ex. « G1A ».
   name          String
   studentsCount Int      @default(0) @map("students_count")
+  archived      Boolean  @default(false)
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
@@ -293,29 +300,66 @@ model Subgroup {
 // Enseignants et enseignements
 // ---------------------------------------------------------------------------
 
-enum TeacherStatus {
-  RESEARCHER
-  CONTRACTOR
-  STAFF
-  OTHER
+/// Catégorie de personnel, commune à toutes les années : heures dues et limites du solveur.
+model TeacherCategory {
+  id                    Int      @id @default(autoincrement())
+  name                  String   @unique
+  /// Heures dues sur l'année, en équivalent TD ; vide quand la catégorie n'en a pas.
+  dueHours              Decimal? @map("due_hours") @db.Decimal(6, 1)
+  /// Plafonds du solveur : heures par semaine, par jour, cours d'affilée sans pause.
+  weeklyMaxHours        Int      @map("weekly_max_hours")
+  dailyMaxHours         Int      @map("daily_max_hours")
+  maxConsecutiveCourses Int      @map("max_consecutive_courses")
+  /// Le solveur regroupe les cours de la personne sur le moins de jours possible.
+  groupDays             Boolean  @default(false) @map("group_days")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  teachers Teacher[]
+
+  @@map("teacher_categories")
+}
+
+/// Heures ajoutées ou retirées aux heures dues d'un enseignant pour l'année, avec leur raison.
+/// Une suppression garde la ligne (date, auteur et commentaire de suppression).
+model ServiceAdjustment {
+  id              Int       @id @default(autoincrement())
+  teacherId       Int       @map("teacher_id")
+  /// Positif : heures ajoutées ; négatif : heures retirées.
+  hours           Decimal   @db.Decimal(6, 1)
+  comment         String
+  authorId        Int?      @map("author_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  deletedAt       DateTime? @map("deleted_at")
+  deletedById     Int?      @map("deleted_by_id")
+  deletionComment String?   @map("deletion_comment")
+
+  teacher   Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  author    User?   @relation("ServiceAdjustmentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  deletedBy User?   @relation("ServiceAdjustmentDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([teacherId])
+  @@map("service_adjustments")
 }
 
 /// Un utilisateur qui enseigne une année donnée.
 model Teacher {
-  id        Int            @id @default(autoincrement())
-  userId    Int            @map("user_id")
-  yearId    Int            @map("year_id")
-  status    TeacherStatus?
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  yearId     Int      @map("year_id")
+  categoryId Int?     @map("category_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
-  user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  year             Year                    @relation(fields: [yearId], references: [id], onDelete: Cascade)
-  teachings        TeacherTeaching[]
-  slots            SlotTeacher[]
-  substitutedSlots Slot[]                  @relation("SlotSubstitute")
-  timetableEntries TimetableEntryTeacher[]
-  availabilities   TeacherAvailability[]
+  user               User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year               Year                    @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  category           TeacherCategory?        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  serviceAdjustments ServiceAdjustment[]
+  teachings          TeacherTeaching[]
+  slots              SlotTeacher[]
+  substitutedSlots   Slot[]                  @relation("SlotSubstitute")
+  timetableEntries   TimetableEntryTeacher[]
+  availabilities     TeacherAvailability[]
 
   @@unique([userId, yearId])
   @@map("teachers")

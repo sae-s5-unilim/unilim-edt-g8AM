@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 from ortools.sat.python import cp_model
 
@@ -12,15 +12,6 @@ from models.cours import Cours
 from models.enseignant import Enseignant
 from models.groupe import TypeGroupe
 from models.salle import Salle
-from orchestration.diagnostics import charges_enseignants, diagnostiquer_cours
-from orchestration.grille import HORAIRE_TO_INDEX, creneaux, duree_en_creneaux, heure_fin, heure_fin_bornee, jours
-from orchestration.indisponibilites import Indisponibilites
-from orchestration.modele import CoursFixe, ModeleEdt
-from orchestration.options import Options
-from planning.autonomie import peut_etre_en_autonomie
-from salles.jumelage import CODE_JUMELAGE
-from salles.stabilite_enseignant import analyser_changements_salles_enseignants, est_stabilite_active
-from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
 from optimisation.eviter_trous import (
     analyser_trous_enseignants,
     analyser_trous_groupes,
@@ -28,8 +19,30 @@ from optimisation.eviter_trous import (
     est_eviter_trous_enseignant_active,
 )
 from optimisation.ordre_cm_td_tp import analyser_ordre_cm_td_tp, est_ordre_cm_td_tp_active
-from optimisation.regrouper_jours_enseignant import analyser_jours_presence_enseignants, est_regroupement_actif
+from optimisation.regrouper_jours_enseignant import (
+    analyser_jours_presence_enseignants,
+    est_regroupement_actif,
+)
+from orchestration.diagnostics import charges_enseignants, diagnostiquer_cours
+from orchestration.grille import (
+    HORAIRE_TO_INDEX,
+    creneaux,
+    duree_en_creneaux,
+    heure_fin,
+    heure_fin_bornee,
+    jours,
+)
+from orchestration.indisponibilites import Indisponibilites
+from orchestration.modele import CoursFixe, ModeleEdt
+from orchestration.options import Options
 from orchestration.preferences import calculer_scores_preferences
+from planning.autonomie import peut_etre_en_autonomie
+from salles.jumelage import CODE_JUMELAGE
+from salles.stabilite_enseignant import (
+    analyser_changements_salles_enseignants,
+    est_stabilite_active,
+)
+from salles.stabilite_groupe import analyser_changements_salles_groupes, est_stabilite_groupe_active
 
 # Trace de mise au point : un fichier n'est écrit que si SOLVER_DEBUG_FILE le demande.
 # L'ancien solveur écrivait « edt.json » à chaque résolution, dans son dossier courant.
@@ -41,9 +54,9 @@ def evenement(
     id_jour: int,
     debut: str,
     fin: str,
-    salle_ids: List[int],
-    enseignants: Optional[List[Enseignant]] = None,
-) -> Dict[str, Any]:
+    salle_ids: list[int],
+    enseignants: list[Enseignant] | None = None,
+) -> dict[str, Any]:
     """Cours placé, au format attendu par `writer.py`."""
     promotion_id = None
     group_id = None
@@ -79,17 +92,17 @@ def evenement(
         "promotionId": promotion_id,
         "groupId": group_id,
         "subgroupId": subgroup_id,
-        "teachingId": c.matiere.id if hasattr(c.matiere, 'id') else None,
+        "teachingId": c.matiere.id if hasattr(c.matiere, "id") else None,
         "duration": c.duree,
         "type": c.type,
-        "isNeutralized": getattr(c, 'is_neutralized', False),
-        "isEvaluation": getattr(c, 'is_evaluation', False),
-        "isReplaced": getattr(c, 'is_replaced', False),
+        "isNeutralized": getattr(c, "is_neutralized", False),
+        "isEvaluation": getattr(c, "is_evaluation", False),
+        "isReplaced": getattr(c, "is_replaced", False),
         "isAutonomous": en_autonomie,
     }
 
 
-def erreur(c: Cours, code: str, reason: str, **champs_vides: None) -> Dict[str, Any]:
+def erreur(c: Cours, code: str, reason: str, **champs_vides: None) -> dict[str, Any]:
     """Cours non placé. `champs_vides` : champs d'un événement renvoyés à None (roomIds…)."""
     return {
         "slotId": c.id,
@@ -107,14 +120,14 @@ def lire_resultat(
     modele: ModeleEdt,
     solver: cp_model.CpSolver,
     status: Any,
-    salles: List[Salle],
+    salles: list[Salle],
     indispos: Indisponibilites,
     options: Options,
     duration_seconds: float = 0.0,
-) -> Dict[str, Any]:
-    edt_json: List[Dict[str, Any]] = []
-    errors: List[Dict[str, Any]] = []
-    cours_places: Set[int] = set()  # Pour tracker les cours qui ont été placés
+) -> dict[str, Any]:
+    edt_json: list[dict[str, Any]] = []
+    errors: list[dict[str, Any]] = []
+    cours_places: set[int] = set()  # Pour tracker les cours qui ont été placés
     cours = modele.cours
     charges = charges_enseignants(cours)
 
@@ -135,8 +148,8 @@ def lire_resultat(
         status_name = "UNKNOWN"
         status_label = "aucune solution"
 
-    objective_value: Optional[float] = None
-    preference_scores: Dict[str, Any] = {}
+    objective_value: float | None = None
+    preference_scores: dict[str, Any] = {}
 
     if status in [cp_model.OPTIMAL, cp_model.FEASIBLE]:
         edt_json.extend(_evenements_une_salle(modele, solver, salles, cours_places))
@@ -176,7 +189,9 @@ def lire_resultat(
             if id_cours in modele.jumelage_motifs:
                 continue
 
-            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges, modele.pause_indices, modele.pause_creneaux)
+            code, reason = diagnostiquer_cours(
+                c, salles, indispos, options, charges, modele.pause_indices, modele.pause_creneaux
+            )
             # Éviter de présenter un timeout comme un conflit global
             if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
                 code = "TIMEOUT"
@@ -185,7 +200,9 @@ def lire_resultat(
                 code = "INFEASIBLE"
                 reason = f"{c.id} ({c.nom_groupe}) : Contraintes insolubles (aucune combinaison admissible n'existe)."
 
-            errors.append(erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None))
+            errors.append(
+                erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None)
+            )
             cours_places.add(id_cours)
 
     # Cours splittés : marquer le parent/les enfants comme traités pour ne pas émettre d'erreurs redondantes
@@ -208,7 +225,9 @@ def lire_resultat(
     for id_cours, c in enumerate(cours):
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
-            code, reason = diagnostiquer_cours(c, salles, indispos, options, charges, modele.pause_indices, modele.pause_creneaux)
+            code, reason = diagnostiquer_cours(
+                c, salles, indispos, options, charges, modele.pause_indices, modele.pause_creneaux
+            )
             if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
                 code = "TIMEOUT"
                 reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({duration_seconds}s) sans trouver de solution admissible."
@@ -229,9 +248,9 @@ def lire_resultat(
 
 
 def _evenements_une_salle(
-    modele: ModeleEdt, solver: cp_model.CpSolver, salles: List[Salle], cours_places: Set[int]
-) -> List[Dict[str, Any]]:
-    evenements: List[Dict[str, Any]] = []
+    modele: ModeleEdt, solver: cp_model.CpSolver, salles: list[Salle], cours_places: set[int]
+) -> list[dict[str, Any]]:
+    evenements: list[dict[str, Any]] = []
     for (id_cours, id_jour, start, salle_numero, ens_tuple), var in modele.start_vars.items():
         if solver.Value(var) != 1:
             continue
@@ -241,25 +260,36 @@ def _evenements_une_salle(
         debut = creneaux[start]
         fin = heure_fin(start, duree_en_creneaux(c.duree))
         enseignants_choisis = list(ens_tuple)
-        noms = [e.nom_complet() for e in enseignants_choisis] if enseignants_choisis else c.nom_enseignants
-        print(f"({c.code} - {c.nom_groupe}, "
+        noms = (
+            [e.nom_complet() for e in enseignants_choisis]
+            if enseignants_choisis
+            else c.nom_enseignants
+        )
+        print(
+            f"({c.code} - {c.nom_groupe}, "
             f"{c.effectif} pers) avec {noms} -> "
-            f"{jours[id_jour].value} {debut}-{fin} ({salle_numero})")
+            f"{jours[id_jour].value} {debut}-{fin} ({salle_numero})"
+        )
 
         # Trouver l'ID de la salle à partir de son numéro
         salle_obj = next((s for s in salles if s.numero == salle_numero), None)
         salle_id = salle_obj.id if salle_obj else None
 
-        evenements.append(evenement(c, id_jour, debut, fin, [salle_id] if salle_id else [], enseignants_choisis))
+        evenements.append(
+            evenement(c, id_jour, debut, fin, [salle_id] if salle_id else [], enseignants_choisis)
+        )
     return evenements
 
 
 def _evenements_jumeles(
-    modele: ModeleEdt, solver: cp_model.CpSolver, cours_places: Set[int]
-) -> List[Dict[str, Any]]:
+    modele: ModeleEdt, solver: cp_model.CpSolver, cours_places: set[int]
+) -> list[dict[str, Any]]:
     """Cours jumelés : un seul événement, qui porte toutes ses salles."""
-    evenements: List[Dict[str, Any]] = []
-    for (id_cours, id_jour, start, ens_tuple), (depart, salles_choisies) in modele.jumelage_vars.items():
+    evenements: list[dict[str, Any]] = []
+    for (id_cours, id_jour, start, ens_tuple), (
+        depart,
+        salles_choisies,
+    ) in modele.jumelage_vars.items():
         if solver.Value(depart) != 1:
             continue
         c = modele.cours[id_cours]
@@ -269,18 +299,26 @@ def _evenements_jumeles(
         debut = creneaux[start]
         fin = heure_fin(start, duree_en_creneaux(c.duree))
         enseignants_choisis = list(ens_tuple)
-        noms = [e.nom_complet() for e in enseignants_choisis] if enseignants_choisis else c.nom_enseignants
-        print(f"({c.code} - {c.nom_groupe}, "
+        noms = (
+            [e.nom_complet() for e in enseignants_choisis]
+            if enseignants_choisis
+            else c.nom_enseignants
+        )
+        print(
+            f"({c.code} - {c.nom_groupe}, "
             f"{c.effectif} pers) avec {noms} -> "
-            f"{jours[id_jour].value} {debut}-{fin} (jumelé : {', '.join(s.numero for s in salles_prises)})")
+            f"{jours[id_jour].value} {debut}-{fin} (jumelé : {', '.join(s.numero for s in salles_prises)})"
+        )
 
-        evenements.append(evenement(c, id_jour, debut, fin, [s.id for s in salles_prises], enseignants_choisis))
+        evenements.append(
+            evenement(c, id_jour, debut, fin, [s.id for s in salles_prises], enseignants_choisis)
+        )
     return evenements
 
 
-def _evenements_fixes(modele: ModeleEdt, cours_places: Set[int]) -> List[Dict[str, Any]]:
+def _evenements_fixes(modele: ModeleEdt, cours_places: set[int]) -> list[dict[str, Any]]:
     """Les cours déjà placés sont rendus tels quels, marqués `isFixed`."""
-    evenements: List[Dict[str, Any]] = []
+    evenements: list[dict[str, Any]] = []
     for fixed in modele.fixed_courses:
         cours_places.add(fixed.id_cours)
         evenement_fixe = _evenement_fixe(fixed)
@@ -289,23 +327,25 @@ def _evenements_fixes(modele: ModeleEdt, cours_places: Set[int]) -> List[Dict[st
     return evenements
 
 
-def _evenement_fixe(fixed: CoursFixe) -> Dict[str, Any] | None:
+def _evenement_fixe(fixed: CoursFixe) -> dict[str, Any] | None:
     c = fixed.cours
     start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
     if start_idx is None:
         return None
 
     fin = heure_fin_bornee(start_idx, duree_en_creneaux(c.duree))
-    print(f"(Cours fixé: {c.code} - {c.nom_groupe}, "
+    print(
+        f"(Cours fixé: {c.code} - {c.nom_groupe}, "
         f"{c.effectif} pers) avec {c.nom_enseignants} -> "
-        f"{jours[fixed.id_jour].value} {fixed.heure_debut}-{fin}")
+        f"{jours[fixed.id_jour].value} {fixed.heure_debut}-{fin}"
+    )
 
     # Les salles déjà assignées au cours
     salle_ids = [s.id for s in c.salles_requises] if c.salles_requises else []
     return {**evenement(c, fixed.id_jour, fixed.heure_debut, fin, salle_ids), "isFixed": True}
 
 
-def ecrire_trace(resultat: Dict[str, Any]) -> None:
+def ecrire_trace(resultat: dict[str, Any]) -> None:
     """Écrit le résultat dans SOLVER_DEBUG_FILE, quand la variable d'environnement est renseignée."""
     if FILE_NAME:
         with open(FILE_NAME, "w", encoding="utf-8") as f:
@@ -314,13 +354,13 @@ def ecrire_trace(resultat: Dict[str, Any]) -> None:
 
 
 def analyser_cours_tardifs(
-    events: List[Dict[str, Any]],
-    cours: List[Cours],
-) -> List[str]:
+    events: list[dict[str, Any]],
+    cours: list[Cours],
+) -> list[str]:
     """
     Rapporte les cours placés sur la plage 17h30-19h30 et produit un bilan best-effort.
     """
-    messages: List[str] = []
+    messages: list[str] = []
     cours_by_id = {c.id: c for c in cours}
     tardifs_events = [e for e in events if e.get("endTime", "") > "17:30"]
 
@@ -337,9 +377,7 @@ def analyser_cours_tardifs(
         print(msg)
 
     if tardifs_events:
-        bilan = (
-            f"[Créneaux tardifs] Bilan best-effort : {len(tardifs_events)} cours placé(s) en fin de journée (17h30-19h30)."
-        )
+        bilan = f"[Créneaux tardifs] Bilan best-effort : {len(tardifs_events)} cours placé(s) en fin de journée (17h30-19h30)."
     else:
         bilan = "[Créneaux tardifs] Bilan best-effort : 0 cours placé en fin de journée (aucun débordement sur 17h30-19h30)."
     messages.append(bilan)

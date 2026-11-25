@@ -8,7 +8,7 @@ Ils décrivent ce que fait le solveur aujourd'hui, pas forcément ce qu'il devra
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
 
 from generation import do_generation, jours
 from models.cours import Cours, TypeCours
@@ -18,6 +18,7 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from tests.categories import ENSEIGNANT_CHERCHEUR
 
 SALLE = Salle(7, "B201", 40, 20, 40)
 ENSEIGNANT = Enseignant(5, "ABC", "Nom", "Prénom")
@@ -42,11 +43,13 @@ def cours(
     )
 
 
-def generer(liste: List[Cours], **options: Any) -> Dict[str, Any]:
+def generer(liste: list[Cours], **options: Any) -> dict[str, Any]:
     return do_generation(liste, [SALLE], [], [], options or None)
 
 
-def generer_avec_indispos(liste: List[Cours], indispos: List[IndisponibiliteEnseignant]) -> Dict[str, Any]:
+def generer_avec_indispos(
+    liste: list[Cours], indispos: list[IndisponibiliteEnseignant]
+) -> dict[str, Any]:
     return do_generation(liste, [SALLE], indispos, [], None)
 
 
@@ -85,7 +88,9 @@ def test_un_cours_deja_place_est_rendu_tel_quel_et_bloque_son_enseignant() -> No
     a_placer = cours(2, duree=2.0)
     indispos = [IndisponibiliteEnseignant(1, "ABC", Jour.LUNDI, "12:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, "ABC", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     resultat = generer_avec_indispos([fixe, a_placer], indispos)
@@ -93,15 +98,23 @@ def test_un_cours_deja_place_est_rendu_tel_quel_et_bloque_son_enseignant() -> No
     assert resultat["errors"] == []
     par_cours = {e["slotId"]: e for e in resultat["events"]}
     assert par_cours[1]["isFixed"] is True
-    assert (par_cours[1]["dayIndex"], par_cours[1]["startTime"], par_cours[1]["endTime"]) == (0, "08:00", "10:00")
+    assert (par_cours[1]["dayIndex"], par_cours[1]["startTime"], par_cours[1]["endTime"]) == (
+        0,
+        "08:00",
+        "10:00",
+    )
     assert par_cours[1]["roomIds"] == [7]
     assert "isFixed" not in par_cours[2]
-    assert (par_cours[2]["dayIndex"], par_cours[2]["startTime"], par_cours[2]["endTime"]) == (0, "10:00", "12:00")
+    assert (par_cours[2]["dayIndex"], par_cours[2]["startTime"], par_cours[2]["endTime"]) == (
+        0,
+        "10:00",
+        "12:00",
+    )
 
 
 def test_la_limite_hebdomadaire_laisse_de_cote_seulement_les_cours_en_trop() -> None:
     # 8 cours de 2 h pour un enseignant-chercheur limité à 15 h : 7 tiennent, 1 est refusé (#220).
-    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", status="RESEARCHER")
+    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", **ENSEIGNANT_CHERCHEUR)
     liste = [cours(i, duree=2.0, enseignant=chercheur) for i in range(1, 9)]
 
     resultat = generer(liste)
@@ -111,7 +124,7 @@ def test_la_limite_hebdomadaire_laisse_de_cote_seulement_les_cours_en_trop() -> 
 
 
 def test_sans_limite_hebdomadaire_tous_les_cours_sont_places() -> None:
-    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", status="RESEARCHER")
+    chercheur = Enseignant(9, "RCH", "Nom", "Prénom", **ENSEIGNANT_CHERCHEUR)
     liste = [cours(i, duree=2.0, enseignant=chercheur) for i in range(1, 9)]
 
     resultat = generer(liste, USE_CONSTRAINT_TEACHER_HOURS_LIMIT=False)

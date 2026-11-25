@@ -854,6 +854,9 @@ describe('TimetableService', () => {
     });
 
     describe('splitToTp', () => {
+      /** Données écrites par `splitToTp` pour chaque TP créé ou modifié. */
+      type SplitData = Record<string, unknown> & { subgroupId: number };
+
       const makeSplitTx = (
         overrides: Record<string, unknown> = {},
         subgroups = [{ id: 21 }, { id: 22 }],
@@ -869,25 +872,29 @@ describe('TimetableService', () => {
               postponedTo: null,
               ...overrides,
             }),
-            update: vi.fn().mockImplementation(async ({ data }) => ({
-              ...target,
-              ...data,
-              subgroup: { id: data.subgroupId, name: 'A1' },
-              group: null,
-              postponedFrom: null,
-              postponedTo: null,
-            })),
-            create: vi.fn().mockImplementation(async ({ data }) => ({
-              ...target,
-              id: 101,
-              ...data,
-              subgroup: { id: data.subgroupId, name: 'A2' },
-              group: null,
-              rooms: [],
-              teachers: [],
-              postponedFrom: null,
-              postponedTo: null,
-            })),
+            update: vi.fn().mockImplementation(({ data }: { data: SplitData }) =>
+              Promise.resolve({
+                ...target,
+                ...data,
+                subgroup: { id: data.subgroupId, name: 'A1' },
+                group: null,
+                postponedFrom: null,
+                postponedTo: null,
+              }),
+            ),
+            create: vi.fn().mockImplementation(({ data }: { data: SplitData }) =>
+              Promise.resolve({
+                ...target,
+                id: 101,
+                ...data,
+                subgroup: { id: data.subgroupId, name: 'A2' },
+                group: null,
+                rooms: [],
+                teachers: [],
+                postponedFrom: null,
+                postponedTo: null,
+              }),
+            ),
           },
           subgroup: {
             findMany: vi.fn().mockResolvedValue(subgroups),
@@ -895,7 +902,7 @@ describe('TimetableService', () => {
         };
         prisma.$transaction = vi
           .fn()
-          .mockImplementation(async (fn: (client: typeof tx) => unknown) => fn(tx));
+          .mockImplementation((fn: (client: typeof tx) => unknown) => Promise.resolve(fn(tx)));
         return tx;
       };
 
@@ -927,7 +934,7 @@ describe('TimetableService', () => {
               startTime: null,
               isAutonomous: true,
               isLocked: false,
-            }),
+            }) as unknown,
           }),
         );
       });
