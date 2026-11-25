@@ -845,6 +845,14 @@ def week_year_id(conn: Connection, week_id: int) -> int:
         return row["year_id"]
 
 
+def week_is_completed(conn: Connection, week_id: int) -> bool:
+    """Semaine marquée « réalisée » : son emploi du temps ne se modifie plus."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT is_completed FROM weeks WHERE id = %s", (week_id,))
+        row = cur.fetchone()
+        return bool(row and row["is_completed"])
+
+
 def load_future_cm_teachings(conn: Connection, week_id: int, promotion_id: int) -> set[int]:
     """
     Identifiants des enseignements dont le CM n'a pas encore eu lieu pour cette promotion

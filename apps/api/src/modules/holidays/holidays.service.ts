@@ -497,6 +497,7 @@ export class HolidaysService {
         name: w.name,
         startDate: w.startDate ? w.startDate.toISOString().slice(0, 10) : null,
         endDate: w.endDate ? w.endDate.toISOString().slice(0, 10) : null,
+        isCompleted: w.isCompleted,
       }));
     }
 
@@ -555,6 +556,7 @@ export class HolidaysService {
       name: w.name,
       startDate: w.startDate ? w.startDate.toISOString().slice(0, 10) : null,
       endDate: w.endDate ? w.endDate.toISOString().slice(0, 10) : null,
+      isCompleted: w.isCompleted,
     }));
   }
 }

@@ -92,7 +92,20 @@ export interface Week {
   name: string;
   startDate?: string | null;
   endDate?: string | null;
+  /**
+   * Semaine réalisée : son emploi du temps ne se modifie plus et l'export des heures dues ne compte
+   * que les semaines réalisées.
+   */
+  isCompleted: boolean;
 }
+
+/** `PATCH /api/weeks/:weekId` (ADMIN) : marque une semaine comme réalisée, ou la rouvre. */
+export const updateWeekSchema = z.object({ isCompleted: z.boolean() });
+export type UpdateWeek = z.infer<typeof updateWeekSchema>;
+
+/** Refus d'une écriture sur l'emploi du temps d'une semaine réalisée. */
+export const WEEK_COMPLETED_MESSAGE =
+  'Cette semaine est marquée réalisée : rouvrez-la pour modifier son emploi du temps.';
 
 export const SCHOOL_ZONES = ['Zone A', 'Zone B', 'Zone C', 'Corse'] as const;
 export type SchoolZone = (typeof SCHOOL_ZONES)[number];

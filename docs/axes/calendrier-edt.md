@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à cbe92f1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à b8f217b). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -210,6 +210,22 @@
   créneau (ajout à la main, copie, copie reçue d'un report). Un créneau neutralisé et son cours ne
   comptent pas. **Un écart est un avertissement, jamais un blocage** : rien n'empêche d'enregistrer
   ni de générer. Recalculé à chaque rechargement des cours de la semaine.
+
+## Semaine réalisée
+
+`Week.isCompleted` (`weeks.is_completed`, faux par défaut) marque une semaine comme **réalisée**. Seul un
+ADMIN la bascule (`PATCH /weeks/:weekId`), à volonté : aucun verrou définitif pour l'instant.
+
+- **Tant qu'elle est réalisée, l'emploi du temps de la semaine ne se modifie plus** : ajout,
+  modification, déplacement, duplication, suppression et report d'un cours (depuis ou vers elle), et
+  génération répondent **409** (`assertWeekNotCompleted`, `common/week-completion.ts`, message
+  `WEEK_COMPLETED_MESSAGE`). Les lectures, le calendrier prévisionnel et les disponibilités ne sont pas
+  concernés. Le worker du solveur refuse aussi une demande déposée avant le marquage.
+- **L'export des heures dues ne compte que les semaines réalisées** (`GET /years/:yearId/teacher-hours`,
+  même quand une semaine non réalisée est demandée). La page Service et les statistiques gardent toutes
+  les semaines.
+- Front (page Emploi du temps) : bouton « Marquer la semaine réalisée » / « Rouvrir la semaine » (ADMIN),
+  badge « Semaine réalisée », édition et boutons de génération désactivés.
 
 ## Pièges connus
 
