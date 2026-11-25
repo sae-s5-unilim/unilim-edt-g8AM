@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à cbe92f1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à bec7db2). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -163,9 +163,23 @@
   le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
   durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
   résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
-  dans les deux vues). **Le calendrier prévisionnel**
-  (`checkAvailability`, `calendar.service.ts`) n'est pas concerné : il reste un avertissement, pas un
-  refus, comme pour le reste de ses règles.
+  dans les deux vues). Les conflits d'horaire du **calendrier prévisionnel** (`checkAvailability`,
+  `calendar.service.ts`) n'en tiennent pas compte et restent un avertissement, pas un refus. Seule
+  la capacité horaire de la semaine (ci-dessous) compte le tiers temps et refuse au prévisionnel.
+- **Capacité horaire d'une semaine au prévisionnel** : un créneau est refusé (400) s'il fait
+  dépasser à un sous-groupe la capacité de sa semaine. Heures d'un sous-groupe = ses créneaux, ceux
+  de son groupe et ceux de sa promotion, tous enseignements confondus ; un créneau neutralisé ne
+  compte pas, une évaluation compte sa durée réservée (`dureeReservee`, comme l'EDT). Capacité =
+  `weeklyCapacityMinutes(Year.lunchMinutes)` (`packages/shared/src/common.ts`) : cinq journées
+  moins la pause déjeuner, plus le samedi matin, soit 57 h 30 avec les valeurs par défaut. Seuls
+  les groupes et sous-groupes non archivés comptent ; un groupe sans sous-groupe actif est contrôlé
+  lui-même, une promotion sans groupe actif aussi. Calcul pur dans
+  `calendar/weekly-capacity.ts` (testé). `POST /slots` et `PATCH /slots/:id` contrôlent et
+  écrivent sous `withWeekLock` ; `PATCH` ne contrôle que si la durée comptée du créneau augmente
+  (durée, neutralisation retirée, évaluation cochée), et seuls les publics qui suivent le créneau
+  sont contrôlés. Le message nomme le public, les heures prévues et le maximum
+  (« 58 h 30 », « 57 h 30 »). Ne pas confondre avec `WEEKLY_CAPACITY_HOURS` du seed (50 h, sans
+  samedi), qui ne sert qu'au bilan du jeu d'essai.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en une partie par salle,

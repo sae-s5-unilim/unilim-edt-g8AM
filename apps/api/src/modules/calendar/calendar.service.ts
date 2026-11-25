@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   AvailabilityConflicts,
   AvailableTeacher,
@@ -10,10 +10,20 @@ import type {
   TeachingPlanning,
   UpdateSlot,
 } from '@unilim-edt/shared';
+import { weeklyCapacityMinutes } from '@unilim-edt/shared';
 import { fromTimeOfDay } from '../../common/mappers';
+import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { applyRecurringRulesToWeek } from '../years/years.service';
+import {
+  countedMinutes,
+  findWeeklyOverload,
+  overloadMessage,
+  type CapacityAudience,
+  type CapacityPromotion,
+  type CapacitySlot,
+} from './weekly-capacity';
 
 /** Heure stockée en `time` : Prisma la rend au 1er janvier 1970 en UTC, d'où les `getUTC…`. */
 const toMinutes = (value: Date): number => value.getUTCHours() * 60 + value.getUTCMinutes();
@@ -37,6 +47,17 @@ const SLOT_INCLUDE = {
 } satisfies Prisma.SlotInclude;
 
 type SlotRow = Prisma.SlotGetPayload<{ include: typeof SLOT_INCLUDE }>;
+
+/** Ce que la capacité horaire de la semaine lit d'un créneau (`weekly-capacity.ts`). */
+const CAPACITY_SELECT = {
+  id: true,
+  durationMinutes: true,
+  isNeutralized: true,
+  isEvaluation: true,
+  promotionId: true,
+  groupId: true,
+  subgroupId: true,
+} satisfies Prisma.SlotSelect;
 
 function toSlot(row: SlotRow, possibleRoomIds: number[]): Slot {
   return {
@@ -248,28 +269,108 @@ export class CalendarService {
     };
   }
 
+  /**
+   * Publics d'une année (groupes et sous-groupes non archivés seulement) et capacité horaire de
+   * ses semaines, pour le contrôle de `findWeeklyOverload`.
+   */
+  private async capacityContext(
+    client: Prisma.TransactionClient,
+    yearId: number,
+  ): Promise<{ promotions: CapacityPromotion[]; capacityMinutes: number }> {
+    // Requêtes l'une après l'autre : une transaction n'a qu'une connexion
+    const year = await client.year.findUniqueOrThrow({
+      where: { id: yearId },
+      select: { lunchMinutes: true },
+    });
+    const promotions = await client.promotion.findMany({
+      where: { yearId },
+      select: {
+        id: true,
+        name: true,
+        groups: {
+          where: { archived: false },
+          select: {
+            id: true,
+            name: true,
+            subgroups: {
+              where: { archived: false },
+              select: { id: true, name: true },
+              orderBy: { name: 'asc' },
+            },
+          },
+          orderBy: { name: 'asc' },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return { promotions, capacityMinutes: weeklyCapacityMinutes(year.lunchMinutes) };
+  }
+
+  /**
+   * Refuse (400) une semaine dont les créneaux, dans leur état après l'écriture, font dépasser
+   * sa capacité horaire à l'un des publics qui suivent `concerned`. À appeler sous le verrou de
+   * la semaine, dans la transaction qui écrit ensuite.
+   */
+  private async assertWeekCapacity(
+    tx: Prisma.TransactionClient,
+    yearId: number,
+    slots: CapacitySlot[],
+    concerned: CapacityAudience,
+  ): Promise<void> {
+    const { promotions, capacityMinutes } = await this.capacityContext(tx, yearId);
+    const overload = findWeeklyOverload(promotions, slots, capacityMinutes, concerned);
+    if (overload) {
+      throw new BadRequestException(overloadMessage(overload));
+    }
+  }
+
   async create(input: CreateSlot): Promise<Slot> {
     if (input.durationMinutes % 30) {
       throw new BadRequestException("La durée du cours n'est pas un multiple de 30.");
     }
 
-    const row = await this.prisma.slot.create({
-      data: {
-        weekId: input.weekId,
-        teachingId: input.teachingId,
-        courseType: input.courseType,
+    const audience: CapacityAudience = {
+      promotionId: input.promotionId ?? null,
+      groupId: input.groupId ?? null,
+      subgroupId: input.subgroupId ?? null,
+    };
+
+    // Lecture de la semaine puis écriture sous son verrou : un créneau ajouté entre-temps est compté
+    const row = await withWeekLock(this.prisma, input.weekId, async (tx) => {
+      const week = await tx.week.findUnique({
+        where: { id: input.weekId },
+        select: { yearId: true, slots: { select: CAPACITY_SELECT } },
+      });
+      if (!week) {
+        throw new NotFoundException('Semaine introuvable.');
+      }
+      const added: CapacitySlot = {
         durationMinutes: input.durationMinutes,
-        promotionId: input.promotionId ?? null,
-        groupId: input.groupId ?? null,
-        subgroupId: input.subgroupId ?? null,
-        substituteTeacherId: input.substituteTeacherId ?? null,
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
-        isAutonomous: input.isAutonomous,
-        isReplaced: input.isReplaced,
-        teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
-      },
-      include: SLOT_INCLUDE,
+        ...audience,
+      };
+      // Un créneau neutralisé ne compte pas : il ne peut rien faire dépasser
+      if (countedMinutes(added) > 0) {
+        await this.assertWeekCapacity(tx, week.yearId, [...week.slots, added], audience);
+      }
+
+      return tx.slot.create({
+        data: {
+          weekId: input.weekId,
+          teachingId: input.teachingId,
+          courseType: input.courseType,
+          durationMinutes: input.durationMinutes,
+          ...audience,
+          substituteTeacherId: input.substituteTeacherId ?? null,
+          isNeutralized: input.isNeutralized,
+          isEvaluation: input.isEvaluation,
+          isAutonomous: input.isAutonomous,
+          isReplaced: input.isReplaced,
+          teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
+        },
+        include: SLOT_INCLUDE,
+      });
     });
     return (await this.decorate([row]))[0]!;
   }
@@ -307,7 +408,48 @@ export class CalendarService {
       };
     }
 
-    const row = await this.prisma.slot.update({ where: { id }, data, include: SLOT_INCLUDE });
+    // Le public et la semaine ne changent pas (`updateSlotSchema`) : seuls la durée, la
+    // neutralisation et l'évaluation (tiers temps) changent les heures comptées de la semaine.
+    const changesHours =
+      input.durationMinutes !== undefined ||
+      input.isNeutralized !== undefined ||
+      input.isEvaluation !== undefined;
+    if (!changesHours) {
+      const row = await this.prisma.slot.update({ where: { id }, data, include: SLOT_INCLUDE });
+      return (await this.decorate([row]))[0]!;
+    }
+
+    const { weekId } = await this.prisma.slot.findUniqueOrThrow({
+      where: { id },
+      select: { weekId: true },
+    });
+    const row = await withWeekLock(this.prisma, weekId, async (tx) => {
+      const week = await tx.week.findUniqueOrThrow({
+        where: { id: weekId },
+        select: { yearId: true, slots: { select: CAPACITY_SELECT } },
+      });
+      // Relu sous le verrou : le créneau a pu être supprimé entre-temps
+      const current = week.slots.find((slot) => slot.id === id);
+      if (!current) {
+        throw new NotFoundException('Créneau introuvable.');
+      }
+      const updated: CapacitySlot = {
+        ...current,
+        durationMinutes: input.durationMinutes ?? current.durationMinutes,
+        isNeutralized: input.isNeutralized ?? current.isNeutralized,
+        isEvaluation: input.isEvaluation ?? current.isEvaluation,
+      };
+      // Raccourcir ou neutraliser reste toujours possible, même dans une semaine déjà trop chargée
+      if (countedMinutes(updated) > countedMinutes(current)) {
+        await this.assertWeekCapacity(
+          tx,
+          week.yearId,
+          week.slots.map((slot) => (slot.id === id ? updated : slot)),
+          current,
+        );
+      }
+      return tx.slot.update({ where: { id }, data, include: SLOT_INCLUDE });
+    });
     return (await this.decorate([row]))[0]!;
   }
 
