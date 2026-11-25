@@ -10,8 +10,10 @@
   Un cours placé est lié à son créneau prévisionnel par `TimetableEntry.slotId` (unique : un créneau
   a au plus un cours placé).
 - Un public est toujours unique : `promotionId` | `groupId` | `subgroupId`. Demander un groupe renvoie
-  aussi les cours de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe (un
-  étudiant suit les CM de sa promotion et les TD de son groupe).
+  aussi les cours de sa promotion et ceux de ses sous-groupes ; demander un sous-groupe renvoie en
+  plus ceux de son groupe (un étudiant suit les CM de sa promotion, les TD de son groupe et les TP
+  de son sous-groupe : la vue d'un groupe montre donc les TP de chacun de ses sous-groupes, côte à
+  côte quand ils ont lieu en même temps).
 - **Vue enseignant** : `GET /timetable-entries?teacherId=` (sans public) renvoie les cours d'un
   enseignant, toutes promotions confondues ; `weekId` y est facultatif. Un cours placé sans
   enseignant propre prend ceux de son créneau prévisionnel (et son remplaçant) : l'API l'affiche et
@@ -112,9 +114,12 @@
   son type (voir plus bas). Cocher « évaluation » revérifie aussi le placement depuis #279 (voir
   plus bas, tiers temps) : seule une modification qui ne touche à rien de tout ça n'est pas revérifiée.
   Un refus répond 400 avec une phrase
-  par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
+  par règle enfreinte dans `details` ; `placement-options` donne la même liste dans `reasons`. Les deux
   viennent de `findViolations` (`timetable/placement-rules.ts`) : une règle s'ajoute à la liste `RULES`,
-  à sa place dans l'ordre.
+  à sa place dans l'ordre. Un public, un enseignant ou une salle déjà pris nomme le cours qui gêne
+  (« G1A a déjà R1.10 Anglais (TP, JP) de 08:00 à 10:00. », `overlapViolations`), une phrase par
+  cours, et un cours n'est nommé qu'une fois. Les cours de la semaine portent pour cela leur intitulé,
+  leur type, leur public et leurs enseignants (`label`, chargé par `placement-context.service.ts`).
 - `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
   quand le cours est créé directement dans la grille, avec les enseignants et salles envoyés ; un
   cours créé en attente n'est pas vérifié. Le corps d'un ajout n'a pas de `force` : une règle qu'on
@@ -190,8 +195,23 @@
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`) : chaque bouton
   compte les cours que la zone d'attente montre quand on le choisit (une promotion, tous ses cours ;
-  un groupe, les siens et ceux de la promotion ; un sous-groupe, les siens, ceux de son groupe et
-  ceux de la promotion). Un CM compte donc sur tous les boutons de sa promotion.
+  un groupe, les siens, ceux de ses sous-groupes et ceux de la promotion ; un sous-groupe, les siens,
+  ceux de son groupe et ceux de la promotion ; `waiting-counts.ts`). Un CM compte donc sur tous les
+  boutons de sa promotion. Chaque carte de la zone d'attente donne la durée du cours
+  (`courseDuration.ts`), et pour une évaluation la durée avec tiers temps : « 2 h (2 h 40 avec tiers
+  temps) ».
+- **Glisser un cours dans la grille** (`useTimetableGrid.ts`, commun aux deux grilles) : les zones
+  vertes (et orange, après confirmation) montrent toute la place que le cours peut prendre, du
+  premier début possible à la fin du cours posé au dernier (`footprintRanges`, `slotZones.ts`). Le
+  cours est tenu par son milieu et se cale sur le début possible le plus proche, jusqu'à 1 h hors de
+  sa place (`snapStart`, `dropSnap.ts`) ; le fantôme dit où il tombera (« Mardi 17:30 – 19:30 »).
+  Lâché là où il ne peut pas aller, il ne bouge pas (un cours de la grille revient à sa place, un
+  cours en attente y reste) et un message monte en bas de l'écran avec chaque règle enfreinte
+  (`placementRefusal.ts`, `PlacementRefusalToast.vue`, 10 s, croix ou Échap). Un refus de l'API au
+  dépôt passe par le même message.
+- **Copie reportée dans la grille** : une étiquette violette avec la semaine d'origine (« S2 »,
+  `postponedFromWeek`, icône seule en vue compacte et sur une carte courte) et « Reporté depuis S2 »
+  dans l'infobulle. L'export PDF ne l'imprime pas.
 - **Panneau après une génération** (`features/timetable/GenerationReport.vue`, lignes calculées par
   `generationReport.ts`, fonction pure testée) : un seul panneau ambre, même quand aucun cours n'est
   placé (plus de bouton « Réessayer » : on relance par « Générer l'EDT » ou « Placer les cours en

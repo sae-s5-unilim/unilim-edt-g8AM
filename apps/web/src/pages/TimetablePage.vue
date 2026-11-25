@@ -8,7 +8,7 @@ import {
   type TimetableEntry,
   type WaitingCounts,
 } from '@unilim-edt/shared';
-import { api, errorMessage } from '@/api/client';
+import { api, errorDetails, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
@@ -32,6 +32,9 @@ import {
 } from '@/services/timetableService';
 import { previousWeek } from '@/features/timetable/previousWeek';
 import { postponedPlacementLabel } from '@/features/timetable/postponement';
+import { durationLabel } from '@/features/timetable/courseDuration';
+import type { PlacementRefusal } from '@/features/timetable/placementRefusal';
+import PlacementRefusalToast from '@/features/timetable/PlacementRefusalToast.vue';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
@@ -135,6 +138,13 @@ const stagedEvents = ref<EdtEvent[]>([]);
 const waitingCounts = ref<WaitingCounts | null>(null);
 const externalDraggedEvent = ref<EdtEvent | null>(null);
 const placementError = ref<string | null>(null);
+// Refus d'un placement, affiché en bas de l'écran ; la clé recrée le message à chaque refus.
+const placementRefusal = ref<PlacementRefusal | null>(null);
+const placementRefusalKey = ref(0);
+const showPlacementRefusal = (refusal: PlacementRefusal) => {
+  placementRefusal.value = refusal;
+  placementRefusalKey.value += 1;
+};
 
 const toggleEditMode = () => {
   if (isReaderOrExtended.value || isWeekCompleted.value) return;
@@ -198,7 +208,15 @@ const persistEventPlacement = async (payload: {
     );
   } catch (error) {
     console.error('Erreur lors de la mise à jour du créneau:', error);
-    placementError.value = errorMessage(error);
+    // L'API refuse avec une phrase par règle enfreinte ; le cours ne bouge pas.
+    const details = errorDetails(error);
+    showPlacementRefusal({
+      title:
+        payload.dayLabel === null
+          ? 'Impossible de mettre ce cours en attente'
+          : 'Impossible de placer ce cours ici',
+      reasons: details.length > 0 ? details : [errorMessage(error)],
+    });
     throw error;
   }
 };
@@ -2352,11 +2370,12 @@ async function followGeneration(
               :is-edit-mode="isEditMode && !isTeacherView"
               :compact="isCompact && !isExportingPdf"
               :frozen="isWeekCompleted"
+              :is-exporting="isExportingPdf"
               :external-dragged-event="externalDraggedEvent"
               :group-rows="groupRows"
               :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
-              @placement-refused="placementError = $event"
+              @placement-refused="showPlacementRefusal"
               @refresh="loadEventsForSelection"
             />
             <HorizontalTimetableGrid
@@ -2372,7 +2391,7 @@ async function followGeneration(
               :external-dragged-event="externalDraggedEvent"
               :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
-              @placement-refused="placementError = $event"
+              @placement-refused="showPlacementRefusal"
               @refresh="loadEventsForSelection"
             />
           </div>
@@ -2469,8 +2488,12 @@ async function followGeneration(
                       : event.teachers?.map((t) => t.user?.acronym).join(', ') || 'Non assigné'
                   }}
                 </div>
-                <div class="text-xs text-slate-600 mb-2">
+                <div class="text-xs text-slate-600 mb-1">
                   <span class="font-medium">Salle:</span> {{ event.salle || 'Non assignée' }}
+                </div>
+                <div class="text-xs text-slate-600 mb-2">
+                  <span class="font-medium">Durée:</span>
+                  {{ durationLabel(event.duration, Boolean(event.is_evaluation)) }}
                 </div>
                 <p
                   v-if="event.unplaced_reason"
@@ -2554,6 +2577,12 @@ async function followGeneration(
       :check="generationCheck.check.value"
       @confirm="generationCheck.confirm"
       @cancel="generationCheck.cancel"
+    />
+    <PlacementRefusalToast
+      v-if="placementRefusal"
+      :key="placementRefusalKey"
+      :refusal="placementRefusal"
+      @dismiss="placementRefusal = null"
     />
     <ConfirmViolationsPopup
       v-if="placementConfirmation.reasons.value"

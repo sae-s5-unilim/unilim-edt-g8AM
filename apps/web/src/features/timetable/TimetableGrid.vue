@@ -18,11 +18,13 @@ import {
   extractResourceCode,
   formatTime,
   parseTimeToMinutes,
+  pointerMinutesAt,
   shadeColor,
-  slotTimeAt,
 } from './gridTime';
+import type { PlacementRefusal } from './placementRefusal';
+import { postponedFromWeek } from './postponement';
 import { useTimetableGrid } from './useTimetableGrid';
-import { Pencil } from 'lucide-vue-next';
+import { History, Pencil } from 'lucide-vue-next';
 import { themeColors } from '@/css/theme';
 
 const props = defineProps<{
@@ -37,6 +39,8 @@ const props = defineProps<{
   compact?: boolean;
   /** Semaine réalisée : un flocon rappelle que l'emploi du temps est gelé. */
   frozen?: boolean;
+  /** Export PDF en cours : les repères de travail (report) ne sont pas imprimés. */
+  isExporting?: boolean;
 }>();
 
 const slotHeight = computed(() => displaySizes(props.compact ?? false).slotHeight);
@@ -44,7 +48,7 @@ const slotHeight = computed(() => displaySizes(props.compact ?? false).slotHeigh
 const emit = defineEmits<{
   (e: 'event-drop', payload: EventDropPayload): void;
   (e: 'refresh'): void;
-  (e: 'placement-refused', message: string): void;
+  (e: 'placement-refused', refusal: PlacementRefusal): void;
 }>();
 
 const {
@@ -59,9 +63,10 @@ const {
   onDragEnd,
   onDragLeave,
   isSlotAvailable,
-  canDropOnSlot,
   isSlotForceable,
   zonesOf,
+  snappedTime,
+  occupiedMinutes,
   dropAt,
   openEditPopup,
   moveToWaitingZone,
@@ -76,15 +81,8 @@ const onDropColumn = (e: DragEvent, day: string) => {
   if (!data) return;
 
   const event = JSON.parse(data) as EdtEvent;
-
-  let time = hoveredSlot.value?.day === day ? hoveredSlot.value.time : null;
-
-  if (!time) {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    time = slotTimeAt(e.clientY - rect.top, slotHeight.value);
-  }
-
-  dropAt(event, day, time);
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  dropAt(event, day, pointerMinutesAt(e.clientY - rect.top, slotHeight.value));
 };
 
 const gridHeight = computed(() => TOTAL_SLOTS * slotHeight.value);
@@ -394,8 +392,7 @@ const ghostStyle = computed(() => {
   if (!hoveredSlot.value || !activeDraggedEvent.value) return null;
 
   const start = parseTimeToMinutes(hoveredSlot.value.time);
-  const duration = activeDraggedEvent.value.duration;
-  const end = start + duration;
+  const end = start + occupiedMinutes(activeDraggedEvent.value);
 
   const boundedStart = Math.max(start, START_MINUTES);
   const boundedEnd = Math.min(end, END_MINUTES);
@@ -415,15 +412,23 @@ const ghostStyle = computed(() => {
   };
 });
 
+/** Où le cours tiré se poserait : « Mardi 17:30 – 19:30 ». */
+const ghostLabel = computed(() => {
+  if (!hoveredSlot.value || !activeDraggedEvent.value) return '';
+  const start = parseTimeToMinutes(hoveredSlot.value.time);
+  const end = formatTime(start + activeDraggedEvent.value.duration);
+  return `${hoveredSlot.value.day} ${hoveredSlot.value.time} – ${end}`;
+});
+
 const onDragOverColumn = (e: DragEvent, day: string) => {
   if (!props.isEditMode) return;
 
   e.preventDefault();
 
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const time = slotTimeAt(e.clientY - rect.top, slotHeight.value);
+  const time = snappedTime(day, pointerMinutesAt(e.clientY - rect.top, slotHeight.value));
 
-  if (!canDropOnSlot(day, time)) {
+  if (time === null) {
     hoveredSlot.value = null;
     return;
   }
@@ -519,10 +524,14 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
           <div
             v-if="hoveredSlot?.day === column.day && activeDraggedEvent && ghostStyle"
             class="timetable-ghost-event"
+            :class="{
+              'timetable-ghost-event--forceable': isSlotForceable(column.day, hoveredSlot.time),
+            }"
             :style="ghostStyle"
           >
-            <div class="text-xs font-bold opacity-50 p-1">
-              {{ activeDraggedEvent.code }}
+            <div class="timetable-ghost-event__label">
+              <span>{{ extractResourceCode(activeDraggedEvent.teaching?.title ?? '') }}</span>
+              <span>{{ ghostLabel }}</span>
             </div>
           </div>
 
@@ -566,6 +575,17 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             <template v-if="item.isShortEvent || compact">
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
+                <span
+                  v-if="!isExporting && postponedFromWeek(item.event.postponement)"
+                  class="timetable-event__postponed"
+                  :title="`Reporté depuis ${postponedFromWeek(item.event.postponement)}`"
+                >
+                  <History :size="12" aria-hidden="true" />
+                  <span class="sr-only">Reporté depuis</span>
+                  <span :class="{ 'sr-only': item.isShortEvent || compact }">{{
+                    postponedFromWeek(item.event.postponement)
+                  }}</span>
+                </span>
               </p>
               <p class="timetable-event__compact">
                 <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }} ·
@@ -578,6 +598,17 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             <template v-else>
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
+                <span
+                  v-if="!isExporting && postponedFromWeek(item.event.postponement)"
+                  class="timetable-event__postponed"
+                  :title="`Reporté depuis ${postponedFromWeek(item.event.postponement)}`"
+                >
+                  <History :size="12" aria-hidden="true" />
+                  <span class="sr-only">Reporté depuis</span>
+                  <span :class="{ 'sr-only': item.isShortEvent || compact }">{{
+                    postponedFromWeek(item.event.postponement)
+                  }}</span>
+                </span>
               </p>
               <p class="timetable-event__info">
                 <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }}
@@ -618,6 +649,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
         class="text-xs text-slate-500 italic mt-1"
       >
         {{ hoveredEventInfo.event.cible.join(', ') }}
+      </p>
+      <p
+        v-if="postponedFromWeek(hoveredEventInfo.event.postponement)"
+        class="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2 text-xs font-semibold text-violet-800"
+      >
+        <History :size="14" aria-hidden="true" />
+        Reporté depuis {{ postponedFromWeek(hoveredEventInfo.event.postponement) }}
       </p>
     </div>
   </div>
@@ -757,11 +795,31 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-ghost-event {
   position: absolute;
-  background-color: rgba(59, 130, 246, 0.15);
-  border: 2px dashed rgba(59, 130, 246, 0.5);
+  background-color: rgba(34, 197, 94, 0.22);
+  border: 2px solid #15803d;
   border-radius: 0.5rem;
   pointer-events: none;
   transition: all 0.1s ease;
+}
+
+/* Possible après confirmation : même code que la zone orange */
+.timetable-ghost-event--forceable {
+  background-color: rgba(245, 158, 11, 0.2);
+  border: 2px dashed rgba(217, 119, 6, 0.9);
+}
+
+.timetable-ghost-event__label {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem 0.375rem;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #14532d;
+}
+
+.timetable-ghost-event--forceable .timetable-ghost-event__label {
+  color: #78350f;
 }
 
 .timetable-event {
@@ -832,6 +890,22 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-event--short {
   padding: 0.5rem;
+}
+
+.timetable-event__postponed {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+  padding: 0 5px 0 3px;
+  border: 1px solid #c4b5fd;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #5b21b6;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  vertical-align: 1px;
 }
 
 .timetable-event--short .timetable-event__title {

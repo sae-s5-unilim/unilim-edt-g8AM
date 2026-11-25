@@ -192,14 +192,14 @@ describe('Lire l’emploi du temps d’une semaine', () => {
     );
   });
 
-  it('pour un groupe, renvoie ses cours et les cours de promotion, pas ceux d’un autre groupe', async () => {
+  it('pour un groupe, renvoie ses cours, ceux de ses sous-groupes et de sa promotion, pas ceux d’un autre groupe', async () => {
     const found = await list(`weekId=${weekId}&groupId=${groupAId}`);
     const ids = found.map((entry) => entry.id);
     expect(ids).toContain(entries.cm);
     expect(ids).toContain(entries.tdA);
     expect(ids).not.toContain(entries.tdB);
-    // Le TP d'un sous-groupe ne concerne pas tout le groupe.
-    expect(ids).not.toContain(entries.tp);
+    // Un étudiant du groupe est dans l'un de ses sous-groupes : leurs TP s'affichent aussi.
+    expect(ids).toContain(entries.tp);
   });
 
   it('pour un sous-groupe, renvoie aussi les cours de son groupe et de sa promotion', async () => {
@@ -416,8 +416,9 @@ describe('Ajouter un cours à la main', () => {
         startTime: '10:00',
       })
       .expect(400);
+    // Le refus nomme le cours qui gêne
     expect(bodyOf<ApiError>(res).details?.map((detail) => detail.message)).toContain(
-      'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
+      'A a déjà Test EDT (TD) de 10:00 à 12:00.',
     );
   });
 
@@ -550,8 +551,8 @@ describe('Déplacer un cours', () => {
           expect(data.reasons[Number(day)]?.[time] === undefined).toBe(free);
         }
       }
-      expect(data.reasons[0]?.['12:00']).toMatch(/pause déjeuner/);
-      expect(data.reasons[1]?.['10:00']).toMatch(/ont déjà cours à ce moment/);
+      expect(data.reasons[0]?.['12:00']?.join(' ')).toMatch(/pause déjeuner/);
+      expect(data.reasons[1]?.['10:00']).toContain('A a déjà Test EDT (TD) de 10:00 à 12:00.');
     });
 
     it('permet à deux groupes disjoints (TD A et TD B) d’avoir cours en même temps', async () => {
@@ -718,14 +719,17 @@ describe('Déplacer un cours', () => {
         .expect(200);
       const data = bodyOf<PlacementOptionsResponse>(res);
 
-      expect(data.reasons[4]?.['09:00']).toBe(`${acronym} a déjà un cours à ce moment.`);
-      expect(data.reasons[3]?.['14:00']).toBe(
-        `La salle ${room.name} est déjà occupée à ce moment.`,
-      );
-      expect(data.reasons[1]?.['14:00']).toBe(`${acronym} est indisponible à ce moment.`);
-      expect(data.reasons[0]?.['15:00']).toBe(
+      // Le cours qui gêne est nommé, avec son public
+      expect(data.reasons[4]?.['09:00']).toEqual([
+        `${acronym} a déjà Test EDT (TD, A) de 09:00 à 10:00.`,
+      ]);
+      expect(data.reasons[3]?.['14:00']).toEqual([
+        `La salle ${room.name} est déjà occupée par Test EDT (TD, A) de 14:00 à 15:00.`,
+      ]);
+      expect(data.reasons[1]?.['14:00']).toEqual([`${acronym} est indisponible à ce moment.`]);
+      expect(data.reasons[0]?.['15:00']).toEqual([
         `La salle ${room.name} est indisponible à ce moment.`,
-      );
+      ]);
 
       // Un créneau libre n'a pas de raison.
       expect(data.availability[2]?.['10:00']).toBe(true);
@@ -767,9 +771,9 @@ describe('Déplacer un cours', () => {
       expect(data.availability[4]?.['11:30']).toBe(true);
       // 12:00-13:00 ne laisse que 30 min avant le cours de 13:30
       expect(data.availability[4]?.['12:00']).toBe(false);
-      expect(data.reasons[4]?.['12:00']).toBe(
+      expect(data.reasons[4]?.['12:00']).toEqual([
         'Les étudiants n’auraient plus 1 h de pause déjeuner entre 12:00 et 14:00.',
-      );
+      ]);
     });
 
     it('refuse le déplacement d’un cours vers un créneau invalide selon les règles (400)', async () => {
@@ -976,10 +980,10 @@ describe('Cours en attente', () => {
     const after = await counts();
     const gained = (kind: keyof WaitingCounts, id: number) =>
       (after[kind][id] ?? 0) - (before[kind][id] ?? 0);
-    // La promotion voit ses 5 cours en attente ; le groupe A, ses 3 et le CM ; son sous-groupe,
-    // son TP, les 3 du groupe A et le CM ; le groupe B, le CM seulement.
+    // La promotion voit ses 5 cours en attente ; le groupe A, ses 3, le TP de son sous-groupe et
+    // le CM ; son sous-groupe, son TP, les 3 du groupe A et le CM ; le groupe B, le CM seulement.
     expect(gained('promotions', promotionId)).toBe(5);
-    expect(gained('groups', groupAId)).toBe(4);
+    expect(gained('groups', groupAId)).toBe(5);
     expect(gained('subgroups', subgroupId)).toBe(5);
     expect(gained('groups', groupBId)).toBe(1);
 

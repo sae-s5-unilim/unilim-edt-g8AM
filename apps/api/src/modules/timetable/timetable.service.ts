@@ -395,7 +395,8 @@ export class TimetableService {
    * - Indisponibilités strictes des enseignants (règles UNAVAILABLE et AVAILABLE)
    * - Salles disponibles (si le cours est assigné à des salles)
    *
-   * `reasons` explique chaque créneau refusé par la première règle enfreinte (#312).
+   * `reasons` explique chaque créneau refusé : une phrase par règle enfreinte, dans l'ordre de
+   * `findViolations`, qui nomme le cours qui gêne.
    */
   async placementOptions(weekId: number, timetableId: number): Promise<PlacementOptionsResponse> {
     // Simple affichage : lu sans verrou
