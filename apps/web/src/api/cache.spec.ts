@@ -11,6 +11,10 @@ describe('ApiCacheManager.resolveTtl', () => {
   it('garde toujours les années longtemps', () => {
     expect(new ApiCacheManager().resolveTtl('/years').persist).toBe(true);
   });
+
+  it("ne garde jamais l'état d'une génération, relu pendant le calcul", () => {
+    expect(new ApiCacheManager().resolveTtl('/generations/12')).toEqual({ ttl: 0, persist: false });
+  });
 });
 
 describe('ApiCacheManager.invalidateOnMutation', () => {
