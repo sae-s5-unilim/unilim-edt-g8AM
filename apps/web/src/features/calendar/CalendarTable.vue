@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import CalendarLeftSidebar from '@/features/calendar/CalendarLeftSidebar.vue';
 import CalendarContent from '@/features/calendar/CalendarContent.vue';
-import CalendarRightSidebar from '@/features/calendar/CalendarRightSidebar.vue';
+import CalendarWeekColumns from '@/features/calendar/CalendarWeekColumns.vue';
 import CalendarTopBar from '@/features/calendar/CalendarTopBar.vue';
 import AddCalendarPopup from '@/features/calendar/AddCalendarPopup.vue';
 import EditCalendarPopup from '@/features/calendar/EditCalendarPopup.vue';
-import CalendarCell from '@/features/calendar/CalendarCell.vue';
 import CalendarContextMenu from '@/features/calendar/CalendarContextMenu.vue';
 import UndoToast from '@/features/calendar/UndoToast.vue';
-import { computed, onMounted, provide, ref } from 'vue';
+import { computed, onMounted, provide, ref, watch } from 'vue';
 import { Calendar, CalendarGroup, SlotType } from '@/types/models/calendars';
 import { api, errorMessage } from '@/api/client';
-import RightSidebarHeader from '@/features/calendar/RightSidebarHeader.vue';
 import { Teaching } from '@/types/models/teachings';
 import { useCalendarStore } from '@/stores/calendar';
 import { calendarActionsKey, type CalendarActions } from '@/features/calendar/calendarActions';
 import { copySlotPayload } from '@/features/calendar/slotPayload';
+import Icon from '@/ui/Icon.vue';
+import {
+  readCalendarLayout,
+  saveCalendarLayout,
+  type CalendarLayout,
+} from '@/features/calendar/weekColumns';
 
 const props = withDefaults(defineProps<{ readonly?: boolean }>(), {
   readonly: false,
@@ -24,6 +27,14 @@ const props = withDefaults(defineProps<{ readonly?: boolean }>(), {
 const weeksData = ref<Calendar | null>(null);
 const teaching = ref<Teaching | null>(null);
 const year = ref(0);
+
+const browserStorage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+const layout = ref<CalendarLayout>(readCalendarLayout(browserStorage()));
+watch(layout, (value) => saveCalendarLayout(browserStorage(), value));
+const layoutChoices: { value: CalendarLayout; label: string; icon: 'Rows3' | 'Columns3' }[] = [
+  { value: 'rows', label: 'Semaines en lignes', icon: 'Rows3' },
+  { value: 'columns', label: 'Semaines en colonnes', icon: 'Columns3' },
+];
 
 const calendarStore = useCalendarStore();
 
@@ -225,9 +236,33 @@ const runToastUndo = async () => {
   if (undo) await undo();
 };
 
-const slotAdded = async () => {
+// Ajout d'un ou de plusieurs créneaux (« Répéter ») : « Annuler » les retire tous.
+const slotsAdded = async (result: {
+  createdIds: number[];
+  planned: number;
+  error: string | null;
+}) => {
   await handleSlotCreated();
-  showToast('Créneau ajouté.');
+  const current = teaching.value;
+  const { createdIds, planned, error } = result;
+  const undo =
+    createdIds.length > 1 && current
+      ? async () => {
+          try {
+            for (const id of createdIds) await api.delete(`/slots/${id}`);
+          } catch (undoError) {
+            showToast(`L'ajout n'a pas pu être annulé en entier : ${errorMessage(undoError)}`);
+          }
+          await loadCalendar(current);
+        }
+      : undefined;
+  if (error) {
+    showToast(`${createdIds.length} créneau(x) ajouté(s) sur ${planned} : ${error}`, undo);
+  } else if (createdIds.length > 1) {
+    showToast(`${createdIds.length} créneaux ajoutés.`, undo);
+  } else {
+    showToast('Créneau ajouté.');
+  }
 };
 
 // Copie d'un créneau dans une autre case : même enseignement, mêmes heures et enseignants.
@@ -268,8 +303,9 @@ provide(calendarActionsKey, { copySlot });
       v-model:show="calendarStore.showingAddCalendarPopup"
       v-bind="calendarStore.addCalendarPopupData"
       :teaching="teaching"
+      :weeks="weeksData ?? []"
       @close="calendarStore.hideAddCalendarPopup"
-      @slot-created="slotAdded"
+      @slots-created="slotsAdded"
     />
     <EditCalendarPopup
       v-if="!props.readonly && calendarStore.showingEditCalendarPopup"
@@ -284,93 +320,72 @@ provide(calendarActionsKey, { copySlot });
       @action="runToastUndo"
       @dismiss="toast = null"
     />
-    <!-- Top Bar -->
-    <CalendarTopBar class="mb-4 ml-12" @teaching-selected="handleTeachingSelected" />
+    <div class="mb-4 ml-12 flex flex-wrap items-center gap-3">
+      <CalendarTopBar class="min-w-0 flex-1" @teaching-selected="handleTeachingSelected" />
+      <div
+        class="inline-flex shrink-0 overflow-hidden rounded-ctl border border-slate-300 bg-white shadow-card"
+        role="group"
+        aria-label="Disposition du calendrier"
+      >
+        <button
+          v-for="(choice, index) in layoutChoices"
+          :key="choice.value"
+          type="button"
+          :aria-pressed="layout === choice.value"
+          :class="[
+            'flex h-10 items-center gap-2 px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500',
+            layout === choice.value ? 'bg-brand text-brand-ink' : 'text-ink hover:bg-slate-50',
+            { 'border-l border-slate-300': index > 0 },
+          ]"
+          @click="layout = choice.value"
+        >
+          <Icon :name="choice.icon" :size="16" color="currentColor" />
+          {{ choice.label }}
+        </button>
+      </div>
+    </div>
 
-    <!-- Contenu défilant -->
-    <!-- Défilement vertical seulement : le tableau a sa propre barre horizontale (CalendarContent),
-         une seconde barre apparaissait ici pour deux pixels de débordement. -->
-    <div class="flex-1 relative overflow-y-auto overflow-x-hidden">
-      <CalendarLeftSidebar
-        :weeks-data="weeksData ?? []"
-        class="absolute left-0 top-0 bottom-0 pt-12"
-      />
-      <div class="relative flex-1">
+    <!-- Un seul cadre défile, dans les deux sens : sa barre horizontale reste en bas de l'écran. -->
+    <div class="calendar-scroll min-h-0 flex-1 overflow-auto">
+      <template v-if="weeksData">
         <CalendarContent
-          v-if="weeksData"
+          v-if="layout === 'rows'"
           :weeks-data="weeksData"
           :biggest-c-m="biggestCM"
           :biggest-t-d="biggestTD"
           :biggest-t-p="biggestTP"
           :readonly="props.readonly"
-          class="absolute left-12 right-36"
-        >
-          <template v-for="week in weeksData" :key="week.id">
-            <div class="flex flex-col">
-              <CalendarCell
-                v-for="group in week.groups"
-                :key="group.id"
-                :group-data="group"
-                :biggest-c-m="biggestCM"
-                :biggest-t-d="biggestTD"
-                :biggest-t-p="biggestTP"
-                :week-data="week"
-                :readonly="props.readonly"
-              >
-                <template v-for="subgroup in group.groups" :key="subgroup.id">
-                  <CalendarCell
-                    :group-data="subgroup"
-                    :biggest-c-m="biggestCM"
-                    :biggest-t-d="biggestTD"
-                    :biggest-t-p="biggestTP"
-                    :week-data="week"
-                    :readonly="props.readonly"
-                  >
-                    <template v-for="finalGroup in subgroup.groups" :key="finalGroup.id">
-                      <CalendarCell
-                        :group-data="finalGroup"
-                        :biggest-c-m="biggestCM"
-                        :biggest-t-d="biggestTD"
-                        :biggest-t-p="biggestTP"
-                        :week-data="week"
-                        :readonly="props.readonly"
-                      />
-                    </template>
-                  </CalendarCell>
-                </template>
-              </CalendarCell>
-            </div>
-          </template>
-        </CalendarContent>
-        <div class="absolute right-0 top-0 bottom-0 w-36">
-          <RightSidebarHeader />
-          <CalendarRightSidebar :weeks-data="weeksData ?? []" />
-        </div>
-      </div>
+        />
+        <CalendarWeekColumns v-else :weeks-data="weeksData" :readonly="props.readonly" />
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.scrollbar-visible {
-  scrollbar-gutter: stable;
+.calendar-scroll {
+  scrollbar-color: #9ca3af #f1f1f1;
 }
 
-.scrollbar-visible::-webkit-scrollbar {
-  width: 15px;
-  display: block;
+.calendar-scroll::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
 }
 
-.scrollbar-visible::-webkit-scrollbar-track {
+.calendar-scroll::-webkit-scrollbar-track {
   background: #f1f1f1;
 }
 
-.scrollbar-visible::-webkit-scrollbar-thumb {
+.calendar-scroll::-webkit-scrollbar-thumb {
   background: #9ca3af;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 
-.scrollbar-visible::-webkit-scrollbar-thumb:hover {
+.calendar-scroll::-webkit-scrollbar-thumb:hover {
   background: #555;
+}
+
+.calendar-scroll::-webkit-scrollbar-corner {
+  background: #f1f1f1;
 }
 </style>

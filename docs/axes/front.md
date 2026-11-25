@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-25 (`main` à 779b708). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -45,7 +45,10 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
   `editPopupData.ts` (le cours pour la fenêtre de modification, aussi pour la zone d'attente de
   `TimetablePage`). Une correction de comportement se fait là, pas dans une grille.
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
-  prévisionnel (clic, clic droit, glisser) sont décrits dans `docs/axes/calendrier-edt.md`.
+  prévisionnel (clic, clic droit, glisser, « Répéter ») et ses deux dispositions (semaines en lignes
+  ou en colonnes, choix gardé sous la clé `edt_calendrier_disposition`) sont décrits dans
+  `docs/axes/calendrier-edt.md`. Le tableau défile dans son propre cadre, en-têtes figés : ne pas
+  remettre de défilement horizontal sur la page (`AdminCalendarPage.vue`).
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).

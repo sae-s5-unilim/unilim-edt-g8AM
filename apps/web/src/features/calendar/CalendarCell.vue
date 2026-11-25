@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import CalendarSlot from '@/features/calendar/CalendarSlot.vue';
-import { computed, inject, ref } from 'vue';
+import { computed, ref, toRef } from 'vue';
 import { CalendarGroup, CalendarWeek, SlotType } from '@/types/models/calendars';
-import { useCalendarStore } from '@/stores/calendar';
 import { countLeaves } from '@/features/calendar/weekRowHeight';
-import { calendarActionsKey } from '@/features/calendar/calendarActions';
-import { canCopyInto } from '@/features/calendar/slotPayload';
-import { ADD_ROOM, SLOT_WIDTH, columnWidth } from '@/features/calendar/columnWidth';
-
-const calendarStore = useCalendarStore();
-const calendarActions = inject(calendarActionsKey, null);
+import {
+  LABEL_WIDTH,
+  LEVEL_GAP,
+  addRoom,
+  columnWidth,
+  slotWidth,
+} from '@/features/calendar/columnWidth';
+import { useCellActions } from '@/features/calendar/useCellActions';
 
 const props = defineProps<{
   groupData: CalendarGroup;
@@ -20,166 +21,61 @@ const props = defineProps<{
   readonly?: boolean;
 }>();
 
-const isDragOver = ref<boolean>(false);
-
 const isReadOnly = computed(() => props.readonly ?? false);
 
-const getGroupType = (): SlotType | null => {
-  if (props.groupData.type) {
-    return props.groupData.type;
-  }
-
-  if (props.groupData.contents && props.groupData.contents.length > 0) {
-    return props.groupData.contents[0].type;
-  }
-
-  return null;
-};
-
-// Un cours glissé ne se dépose que dans une case du même type.
-const draggedSlot = computed(() => calendarStore.draggedSlot);
-const dropAllowed = computed(() =>
-  draggedSlot.value ? canCopyInto(draggedSlot.value.type, getGroupType()) : false,
-);
-const dropState = computed<'ok' | 'no' | null>(() => {
-  if (!draggedSlot.value || isReadOnly.value) return null;
-  return dropAllowed.value ? 'ok' : 'no';
-});
-
-const handleDragOver = (event: DragEvent) => {
-  if (isReadOnly.value || !draggedSlot.value) {
-    return;
-  }
-  if (!dropAllowed.value) {
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
-    return;
-  }
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-  isDragOver.value = true;
-};
-
-const handleDragLeave = () => {
-  if (isReadOnly.value) {
-    return;
-  }
-  isDragOver.value = false;
-};
-
-const handleDrop = (e: DragEvent) => {
-  if (isReadOnly.value) {
-    return;
-  }
-
-  const dragged = draggedSlot.value;
-  if (!dragged) {
-    return;
-  }
-
-  e.preventDefault();
-  isDragOver.value = false;
-  calendarStore.endSlotDrag();
-  const type = getGroupType();
-  if (type && canCopyInto(dragged.type, type)) {
-    void calendarActions?.copySlot(dragged.content, {
-      type,
-      groupData: props.groupData,
-      weekData: props.weekData,
-    });
-  }
-};
+const {
+  groupType,
+  groupLabel,
+  draggedSlot,
+  dropAllowed,
+  dropState,
+  isDragOver,
+  canAdd,
+  addLabel,
+  handleDragOver,
+  handleDragLeave,
+  handleDrop,
+  handleClick,
+  handleKeydown,
+  handleContextMenu,
+} = useCellActions(toRef(props, 'groupData'), toRef(props, 'weekData'), isReadOnly);
 
 // Même calcul que l'en-tête (`CalendarHeader.vue`), bande d'ajout comprise, pour rester alignés.
 const cellWidth = computed(() => {
   const editable = !isReadOnly.value;
-  switch (getGroupType()) {
+  switch (groupType.value) {
     case SlotType.CM:
-      return columnWidth(props.biggestCM, editable);
+      return columnWidth(props.biggestCM, editable, SlotType.CM);
     case SlotType.TD:
-      return columnWidth(props.biggestTD, editable);
+      return columnWidth(props.biggestTD, editable, SlotType.TD);
     case SlotType.TP:
-      return columnWidth(props.biggestTP, editable);
+      return columnWidth(props.biggestTP, editable, SlotType.TP);
     default:
-      return SLOT_WIDTH;
+      return slotWidth(null);
   }
 });
 
-const groupLabel = computed(() => {
-  const explicitLabel = props.groupData.name ?? props.groupData.label ?? props.groupData.code;
-  return explicitLabel ?? null;
-});
-
-// Ajout d'un créneau : un clic dans la zone vide de la case, la touche Entrée ou un clic droit.
-const canAdd = computed(() => !isReadOnly.value && getGroupType() !== null);
-
-const addLabel = computed(
-  () =>
-    `Ajouter un créneau ${getGroupType() ?? ''}${groupLabel.value ? ` · ${groupLabel.value}` : ''}`,
-);
-
-// La place libre à la suite des créneaux : le cadre « + » du survol la montre. Elle se mesure sur la
-// case affichée, qui a une largeur minimale (`min-w-96`) plus grande que `cellWidth` quand la
-// colonne compte peu de créneaux. Il en reste toujours au moins la bande d'ajout.
+// La place libre à la suite des créneaux : le cadre « + » du survol la montre. Il en reste toujours
+// au moins la bande d'ajout.
+const unit = computed(() => slotWidth(groupType.value));
 const freeWidth = ref(0);
 const measureRoom = (event: Event) => {
   const width = (event.currentTarget as HTMLElement).clientWidth;
-  freeWidth.value = width - props.groupData.contents.length * SLOT_WIDTH;
+  freeWidth.value = width - props.groupData.contents.length * unit.value;
 };
-const showGhost = computed(() => canAdd.value && freeWidth.value >= ADD_ROOM - 8);
-const ghostWidth = computed(() => Math.min(SLOT_WIDTH - 8, freeWidth.value - 8));
-
-const isInsideSlot = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('.calendar-slot') !== null;
-
-// La fenêtre d'ajout s'ouvre sur la case : type de cours, groupe et semaine sont déjà choisis.
-const openAddWindow = () => {
-  const type = getGroupType();
-  if (!type) return;
-  calendarStore.showAddCalendarPopup({
-    type,
-    groupData: props.groupData,
-    weekData: props.weekData,
-    teacherIds: [],
-  });
-};
-
-const handleClick = (event: MouseEvent) => {
-  if (!canAdd.value || isInsideSlot(event.target)) return;
-  openAddWindow();
-};
-
-const handleKeydown = (event: KeyboardEvent) => {
-  if (!canAdd.value || event.target !== event.currentTarget) return;
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  event.preventDefault();
-  openAddWindow();
-};
-
-const handleContextMenu = (event: MouseEvent) => {
-  // Le menu d'un créneau est ouvert par le créneau lui-même.
-  if (!canAdd.value || isInsideSlot(event.target)) return;
-  const type = getGroupType();
-  if (!type) return;
-  event.preventDefault();
-  calendarStore.showContextMenu({
-    x: event.clientX,
-    y: event.clientY,
-    type,
-    groupData: props.groupData,
-    weekData: props.weekData,
-  });
-};
+const showGhost = computed(() => canAdd.value && freeWidth.value >= addRoom(groupType.value) - 8);
+const ghostWidth = computed(() => Math.min(unit.value - 8, freeWidth.value - 8));
 </script>
 
 <template>
-  <div class="calendar-cell flex w-max h-full" :data-cell-type="getGroupType()">
-    <div v-if="groupLabel" class="calendar-cell__label">
+  <div class="calendar-cell flex w-max h-full" :data-cell-type="groupType">
+    <div v-if="groupLabel" class="calendar-cell__label" :style="{ width: `${LABEL_WIDTH}px` }">
       <span class="calendar-cell__label-text">{{ groupLabel }}</span>
     </div>
-    <div class="calendar-cell__body flex">
+    <div class="calendar-cell__body flex" :style="{ gap: `${LEVEL_GAP}px` }">
       <div
         :class="[
-          'relative min-w-96 flex items-center justify-start border-r-2 border-b-2 border-gray-200 drop-target',
+          'relative flex items-center justify-start border-r-2 border-b-2 border-gray-200 drop-target',
           {
             'bg-white': dropState !== 'ok',
             'cursor-pointer': canAdd,
@@ -201,18 +97,13 @@ const handleContextMenu = (event: MouseEvent) => {
         @contextmenu="handleContextMenu"
         @dragover="handleDragOver"
         @dragleave="handleDragLeave"
-        @drop="
-          (e) => {
-            handleDrop(e);
-            isDragOver = false;
-          }
-        "
+        @drop="handleDrop"
       >
         <CalendarSlot
           v-for="(content, index) in groupData.contents"
           :key="content.id ?? index"
           :content="content"
-          :content-type="getGroupType()"
+          :content-type="groupType"
           :group-data="groupData"
           :week-data="props.weekData"
           :readonly="isReadOnly"
@@ -221,7 +112,7 @@ const handleContextMenu = (event: MouseEvent) => {
           v-if="showGhost"
           class="cell-ghost"
           :style="{
-            left: `${groupData.contents.length * SLOT_WIDTH}px`,
+            left: `${groupData.contents.length * unit}px`,
             width: `${ghostWidth}px`,
           }"
           aria-hidden="true"
@@ -285,8 +176,7 @@ const handleContextMenu = (event: MouseEvent) => {
 }
 
 .calendar-cell__label {
-  width: 30%;
-  min-width: 40px;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -299,9 +189,5 @@ const handleContextMenu = (event: MouseEvent) => {
   color: #1f2937;
   text-align: right;
   word-break: break-word;
-}
-
-.calendar-cell__body {
-  gap: 0.5rem;
 }
 </style>
