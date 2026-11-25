@@ -8,7 +8,7 @@ ou de groupe. Réglable : le volume horaire hebdomadaire des enseignants.
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, DefaultDict, Dict, List, Set, Tuple
+from typing import Any
 
 from ortools.sat.python import cp_model
 
@@ -46,7 +46,9 @@ def afficher_variables_par_cours(modele: ModeleEdt) -> None:
         if id_cours not in fixed_course_ids:
             c = modele.cours[id_cours]
             if len(vars_list) == 0:
-                print(f"ATTENTION: Cours {c.id} ({c.code} - {c.nom_groupe}) n'a AUCUNE variable de décision créée!")
+                print(
+                    f"ATTENTION: Cours {c.id} ({c.code} - {c.nom_groupe}) n'a AUCUNE variable de décision créée!"
+                )
             else:
                 print(f"Cours {c.id} ({c.code} - {c.nom_groupe}): {len(vars_list)} variables")
 
@@ -137,7 +139,11 @@ def limite_heures_enseignants(modele: ModeleEdt) -> None:
         if var_duration_expr:
             modele.model.Add(fixed_duration + sum(var_duration_expr) <= limit)
 
-    for (teacher_id, teaching_id, course_type), limit_minutes in modele.teacher_teaching_limits.items():
+    for (
+        teacher_id,
+        teaching_id,
+        course_type,
+    ), limit_minutes in modele.teacher_teaching_limits.items():
         fixed_duration = 0
         for fixed in modele.fixed_courses:
             fc = fixed.cours
@@ -170,7 +176,9 @@ def limite_heures_quotidiennes_enseignants(modele: ModeleEdt) -> None:
         for id_jour in range(len(jours)):
             fixed_duration = 0
             for fixed in modele.fixed_courses:
-                if fixed.id_jour == id_jour and teacher_id in [te.id for te in fixed.cours.enseignants]:
+                if fixed.id_jour == id_jour and teacher_id in [
+                    te.id for te in fixed.cours.enseignants
+                ]:
                     fixed_duration += int(fixed.cours.duree * 60)
 
             var_duration_expr = []
@@ -185,6 +193,35 @@ def limite_heures_quotidiennes_enseignants(modele: ModeleEdt) -> None:
                 modele.model.Add(fixed_duration + sum(var_duration_expr) <= daily_limit)
 
 
+Placement = tuple[int, int, Any, bool]
+"""Un cours d'un enseignant : (id du cours, créneau de fin, expression « placé », cours fixé)."""
+
+
+def _chaines_consecutives(
+    placements_par_debut: dict[int, list[Placement]], longueur: int
+) -> list[list[Placement]]:
+    """Toutes les suites de `longueur` cours distincts où chacun commence à la fin du précédent."""
+    chaines: list[list[Placement]] = []
+
+    def prolonger(chaine: list[Placement], ids_utilises: set[int]) -> None:
+        if len(chaine) == longueur:
+            chaines.append(list(chaine))
+            return
+        for suivant in placements_par_debut.get(chaine[-1][1], []):
+            id_suivant = suivant[0]
+            if id_suivant not in ids_utilises:
+                chaine.append(suivant)
+                ids_utilises.add(id_suivant)
+                prolonger(chaine, ids_utilises)
+                ids_utilises.remove(id_suivant)
+                chaine.pop()
+
+    for placements in placements_par_debut.values():
+        for placement in placements:
+            prolonger([placement], {placement[0]})
+    return chaines
+
+
 def limite_cours_consecutifs_enseignants(modele: ModeleEdt) -> None:
     """Un enseignant ne peut pas enchaîner plus que son nombre maximum de cours consécutifs."""
     fixed_course_ids = modele.fixed_course_ids
@@ -193,21 +230,35 @@ def limite_cours_consecutifs_enseignants(modele: ModeleEdt) -> None:
         max_consec = e.max_consecutifs
 
         for id_jour in range(len(jours)):
-            course_starts: DefaultDict[Tuple[int, int], List[cp_model.IntVar]] = defaultdict(list)
+            course_starts: defaultdict[tuple[int, int], list[cp_model.IntVar]] = defaultdict(list)
 
             # 1. Variables de cours à une salle
-            for (id_cours, id_j, start_idx, _salle_num, ens_tuple), var in modele.start_vars.items():
-                if id_j == id_jour and id_cours not in fixed_course_ids:
-                    if any(te.id == teacher_id for te in ens_tuple):
-                        course_starts[(id_cours, start_idx)].append(var)
+            for (
+                id_cours,
+                id_j,
+                start_idx,
+                _salle_num,
+                ens_tuple,
+            ), var in modele.start_vars.items():
+                if (
+                    id_j == id_jour
+                    and id_cours not in fixed_course_ids
+                    and any(te.id == teacher_id for te in ens_tuple)
+                ):
+                    course_starts[(id_cours, start_idx)].append(var)
 
             # 2. Variables de cours jumelés
             for (id_cours, id_j, start_idx, ens_tuple), (depart, _) in modele.jumelage_vars.items():
-                if id_j == id_jour and id_cours not in fixed_course_ids:
-                    if any(te.id == teacher_id for te in ens_tuple):
-                        course_starts[(id_cours, start_idx)].append(depart)
+                if (
+                    id_j == id_jour
+                    and id_cours not in fixed_course_ids
+                    and any(te.id == teacher_id for te in ens_tuple)
+                ):
+                    course_starts[(id_cours, start_idx)].append(depart)
 
-            placements_by_start: DefaultDict[int, List[Tuple[int, int, Any, bool]]] = defaultdict(list)
+            placements_by_start: defaultdict[int, list[tuple[int, int, Any, bool]]] = defaultdict(
+                list
+            )
 
             for (id_cours, start_idx), vars_list in course_starts.items():
                 c = modele.cours[id_cours]
@@ -218,7 +269,9 @@ def limite_cours_consecutifs_enseignants(modele: ModeleEdt) -> None:
 
             # 3. Cours fixés
             for fixed in modele.fixed_courses:
-                if fixed.id_jour == id_jour and any(te.id == teacher_id for te in fixed.cours.enseignants):
+                if fixed.id_jour == id_jour and any(
+                    te.id == teacher_id for te in fixed.cours.enseignants
+                ):
                     start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
                     if start_idx is not None:
                         duration_slots = duree_en_creneaux(fixed.cours.duree)
@@ -228,27 +281,9 @@ def limite_cours_consecutifs_enseignants(modele: ModeleEdt) -> None:
                         )
 
             # Recherche des chaînes de longueur max_consec + 1
-            chains: List[List[Tuple[int, int, Any, bool]]] = []
+            chains = _chaines_consecutives(placements_by_start, max_consec + 1)
 
-            def dfs(current_chain: List[Tuple[int, int, Any, bool]], used_course_ids: Set[int]) -> None:
-                if len(current_chain) == max_consec + 1:
-                    chains.append(list(current_chain))
-                    return
-                last_end = current_chain[-1][1]
-                for nxt in placements_by_start.get(last_end, []):
-                    nxt_id = nxt[0]
-                    if nxt_id not in used_course_ids:
-                        current_chain.append(nxt)
-                        used_course_ids.add(nxt_id)
-                        dfs(current_chain, used_course_ids)
-                        used_course_ids.remove(nxt_id)
-                        current_chain.pop()
-
-            for start_slot, items in placements_by_start.items():
-                for item in items:
-                    dfs([item], {item[0]})
-
-            added_chains: Set[Tuple[Tuple[int, int], ...]] = set()
+            added_chains: set[tuple[tuple[int, int], ...]] = set()
             for chain in chains:
                 if all(item[3] for item in chain):
                     continue

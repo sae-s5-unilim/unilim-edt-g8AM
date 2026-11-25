@@ -13,7 +13,6 @@ de la demande (ceux à placer, comme ceux déjà posés) se cumulent dans la mê
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import DefaultDict, Dict, List, Tuple
 
 from ortools.sat.python import cp_model
 
@@ -41,11 +40,13 @@ def ajouter_penalites_limite_cm_jour(modele: ModeleEdt, options: Options) -> Non
     if not cm_ids:
         return
 
-    duree: Dict[int, int] = {id_cours: duree_en_creneaux(modele.cours[id_cours].duree) for id_cours in cm_ids}
-    fixes: Dict[int, int] = {f.id_cours: f.id_jour for f in modele.fixed_courses}
+    duree: dict[int, int] = {
+        id_cours: duree_en_creneaux(modele.cours[id_cours].duree) for id_cours in cm_ids
+    }
+    fixes: dict[int, int] = {f.id_cours: f.id_jour for f in modele.fixed_courses}
 
     # Départs possibles de chaque CM à placer, regroupés par jour
-    departs: DefaultDict[int, List[Tuple[int, cp_model.IntVar]]] = defaultdict(list)
+    departs: defaultdict[int, list[tuple[int, cp_model.IntVar]]] = defaultdict(list)
     for (id_cours, id_jour, _start), vars_list in modele.course_day_start_map.items():
         if id_cours in duree and id_cours not in fixes:
             departs[id_jour].extend((duree[id_cours], var) for var in vars_list)

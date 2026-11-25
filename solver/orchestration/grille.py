@@ -4,19 +4,38 @@ from __future__ import annotations
 
 import datetime
 import math
-from typing import Dict, Set
 
 from models.jours import Jour
 
 jours = [Jour.LUNDI, Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
-JOUR_TO_INDEX: Dict[Jour, int] = {jour: idx for idx, jour in enumerate(jours)}
+JOUR_TO_INDEX: dict[Jour, int] = {jour: idx for idx, jour in enumerate(jours)}
 ID_JEUDI = JOUR_TO_INDEX.get(Jour.JEUDI, -1)
 
 # Créneaux horaires de 30 min de 8h à 19h30
 creneaux = [
-    "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
-    "12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30",
-    "16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00"
+    "08:00",
+    "08:30",
+    "09:00",
+    "09:30",
+    "10:00",
+    "10:30",
+    "11:00",
+    "11:30",
+    "12:00",
+    "12:30",
+    "13:00",
+    "13:30",
+    "14:00",
+    "14:30",
+    "15:00",
+    "15:30",
+    "16:00",
+    "16:30",
+    "17:00",
+    "17:30",
+    "18:00",
+    "18:30",
+    "19:00",
 ]
 
 CRANEAUX_COUNT = len(creneaux)
@@ -24,12 +43,13 @@ HORAIRE_TO_INDEX = {horaire: idx for idx, horaire in enumerate(creneaux)}
 # Ajouter aussi le format HH:MM:SS pour compatibilité avec l'API
 HORAIRE_TO_INDEX.update({f"{horaire}:00": idx for idx, horaire in enumerate(creneaux)})
 
-def indices_pause(debut: str, fin: str) -> Set[int]:
+
+def indices_pause(debut: str, fin: str) -> set[int]:
     """Créneaux de 30 min de la fenêtre de pause déjeuner [debut, fin[, ex. 12:00-14:00."""
     return {idx for idx, horaire in enumerate(creneaux) if debut <= horaire < fin}
 
 
-def garde_une_pause(occupes: Set[int], fenetre: Set[int], nb_creneaux: int) -> bool:
+def garde_une_pause(occupes: set[int], fenetre: set[int], nb_creneaux: int) -> bool:
     """Vrai si `occupes` laisse au moins `nb_creneaux` créneaux libres d'affilée dans `fenetre`."""
     libres_d_affilee = 0
     for idx in sorted(fenetre):
@@ -44,7 +64,7 @@ def garde_une_pause(occupes: Set[int], fenetre: Set[int], nb_creneaux: int) -> b
 # `lunch_minutes` libres d'affilée dans la fenêtre. Valeur d'une année créée sans la préciser :
 # 1 h entre 12:00 et 14:00. Pas de pause le samedi.
 PAUSE_PAR_DEFAUT = ("12:00", "14:00", 60)
-PAUSE_INDICES: Set[int] = indices_pause(PAUSE_PAR_DEFAUT[0], PAUSE_PAR_DEFAUT[1])
+PAUSE_INDICES: set[int] = indices_pause(PAUSE_PAR_DEFAUT[0], PAUSE_PAR_DEFAUT[1])
 
 # Le samedi ferme à 13:00, comme dans l'API et le front (`SATURDAY_CLOSING_TIME`, packages/shared) :
 # aucun cours ne finit après ce créneau (borne de fin exclue).
@@ -56,7 +76,9 @@ INDICES_TARDIFS = {i for i, h in enumerate(creneaux) if "17:30" <= h <= "19:30"}
 INDICES_APREM = {i for i, h in enumerate(creneaux) if h >= "12:30"}
 INDICES_MATIN = {i for i, h in enumerate(creneaux) if h < "12:00"}
 
-MOTIF_DUREE_INVALIDE = "Durée nulle ou négative : le cours ne peut pas être placé (durée minimale : 30 min)."
+MOTIF_DUREE_INVALIDE = (
+    "Durée nulle ou négative : le cours ne peut pas être placé (durée minimale : 30 min)."
+)
 
 
 def normalize_time(time_str: str) -> str:

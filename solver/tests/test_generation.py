@@ -12,11 +12,9 @@ Vérifications demandées :
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-import pytest
-
-from generation import do_generation, jours
+from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe, TypeGroupe
@@ -35,8 +33,8 @@ MATIERE = Matiere(1, "R1.01", "Initiation")
 def creer_cours(
     id_cours: int = 1,
     duree: float = 1.5,
-    enseignant: Optional[Enseignant] = ENSEIGNANT,
-    groupe: Optional[Groupe] = GROUPE,
+    enseignant: Enseignant | None = ENSEIGNANT,
+    groupe: Groupe | None = GROUPE,
     type_cours: TypeCours = TypeCours.TD,
     **placement: Any,
 ) -> Cours:
@@ -55,12 +53,12 @@ def creer_cours(
 
 
 def generer(
-    cours: List[Cours],
-    salles: Optional[List[Salle]] = None,
-    indispos_profs: Optional[List[IndisponibiliteEnseignant]] = None,
-    indispos_salles: Optional[List[IndisponibiliteSalle]] = None,
-    constraints: Optional[Dict[str, bool]] = None,
-) -> Dict[str, Any]:
+    cours: list[Cours],
+    salles: list[Salle] | None = None,
+    indispos_profs: list[IndisponibiliteEnseignant] | None = None,
+    indispos_salles: list[IndisponibiliteSalle] | None = None,
+    constraints: dict[str, bool] | None = None,
+) -> dict[str, Any]:
     """Exécute do_generation avec la configuration minimale par défaut."""
     return do_generation(
         cours,
@@ -87,7 +85,9 @@ def test_pas_de_chevauchement_sur_une_seule_salle() -> None:
     # Bloquer toute la semaine sauf lundi 08:00 - 12:00 via indispos de la salle
     indispos_salle = [IndisponibiliteSalle(1, SALLE.numero, Jour.LUNDI, "12:00", "19:30")] + [
         IndisponibiliteSalle(2 + i, SALLE.numero, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     c1 = creer_cours(1, duree=2.0, enseignant=ENSEIGNANT, groupe=GROUPE)
@@ -97,10 +97,13 @@ def test_pas_de_chevauchement_sur_une_seule_salle() -> None:
 
     assert len(res["events"]) == 2
     ev1, ev2 = res["events"]
-    assert ev1["dayIndex"] == 0 and ev2["dayIndex"] == 0
+    assert ev1["dayIndex"] == 0
+    assert ev2["dayIndex"] == 0
 
     # L'un est à 08:00-10:00 et l'autre à 10:00-12:00 (pas de superposition)
-    creneaux_occupes = sorted([(ev1["startTime"], ev1["endTime"]), (ev2["startTime"], ev2["endTime"])])
+    creneaux_occupes = sorted(
+        [(ev1["startTime"], ev1["endTime"]), (ev2["startTime"], ev2["endTime"])]
+    )
     assert creneaux_occupes == [("08:00", "10:00"), ("10:00", "12:00")]
 
 
@@ -115,7 +118,9 @@ def test_pas_de_chevauchement_pour_le_meme_enseignant() -> None:
     # Restreindre l'enseignant à une fenêtre restreinte : lundi 08:00-12:00
     indispos = [IndisponibiliteEnseignant(1, ENSEIGNANT.code, Jour.LUNDI, "12:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, ENSEIGNANT.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     c1 = creer_cours(1, duree=2.0, enseignant=ENSEIGNANT, groupe=GROUPE)
@@ -125,7 +130,8 @@ def test_pas_de_chevauchement_pour_le_meme_enseignant() -> None:
 
     assert len(res["events"]) == 2
     ev1, ev2 = res["events"]
-    assert ev1["dayIndex"] == 0 and ev2["dayIndex"] == 0
+    assert ev1["dayIndex"] == 0
+    assert ev2["dayIndex"] == 0
     # Les deux cours se succèdent sans se chevaucher
     assert ev1["endTime"] <= ev2["startTime"] or ev2["endTime"] <= ev1["startTime"]
 
@@ -143,12 +149,16 @@ def test_pas_de_chevauchement_pour_le_meme_groupe() -> None:
         [IndisponibiliteEnseignant(1, ENSEIGNANT.code, Jour.LUNDI, "12:00", "19:30")]
         + [
             IndisponibiliteEnseignant(2 + i, ENSEIGNANT.code, jour, "08:00", "19:30")
-            for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+            for i, jour in enumerate(
+                [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+            )
         ]
         + [IndisponibiliteEnseignant(10, ens_2.code, Jour.LUNDI, "12:00", "19:30")]
         + [
             IndisponibiliteEnseignant(11 + i, ens_2.code, jour, "08:00", "19:30")
-            for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+            for i, jour in enumerate(
+                [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+            )
         ]
     )
 
@@ -159,7 +169,8 @@ def test_pas_de_chevauchement_pour_le_meme_groupe() -> None:
 
     assert len(res["events"]) == 2
     ev1, ev2 = res["events"]
-    assert ev1["dayIndex"] == 0 and ev2["dayIndex"] == 0
+    assert ev1["dayIndex"] == 0
+    assert ev2["dayIndex"] == 0
     assert ev1["endTime"] <= ev2["startTime"] or ev2["endTime"] <= ev1["startTime"]
 
 
@@ -176,7 +187,9 @@ def test_indisponibilite_enseignant_respectee() -> None:
         IndisponibiliteEnseignant(2, ENSEIGNANT.code, Jour.LUNDI, "12:00", "19:30"),
     ] + [
         IndisponibiliteEnseignant(3 + i, ENSEIGNANT.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     c = creer_cours(1, duree=2.0)
@@ -197,7 +210,9 @@ def test_indisponibilite_salle_respectee() -> None:
         IndisponibiliteSalle(2, SALLE.numero, Jour.MARDI, "16:00", "19:30"),
     ] + [
         IndisponibiliteSalle(3 + i, SALLE.numero, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.LUNDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.LUNDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     c = creer_cours(1, duree=2.0)
@@ -246,7 +261,9 @@ def test_un_cours_qui_ne_laisse_pas_de_pause_n_est_pas_place() -> None:
         IndisponibiliteEnseignant(2, ENSEIGNANT.code, Jour.LUNDI, "14:00", "19:30"),
     ] + [
         IndisponibiliteEnseignant(3 + i, ENSEIGNANT.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     res = generer([creer_cours(1, duree=3.0)], indispos_profs=indispos)
@@ -262,7 +279,9 @@ def test_cours_places_autour_de_la_pause_dejeuner() -> None:
         IndisponibiliteEnseignant(2, ENSEIGNANT.code, Jour.LUNDI, "15:30", "19:30"),
     ] + [
         IndisponibiliteEnseignant(3 + i, ENSEIGNANT.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     res = generer([creer_cours(1, duree=2.0), creer_cours(2, duree=2.0)], indispos_profs=indispos)
@@ -279,7 +298,9 @@ def test_cours_places_autour_de_la_pause_dejeuner() -> None:
 def test_capacite_salle_insuffisante_refuse_placement() -> None:
     """Si la capacité de la salle est strictement inférieure à l'effectif du groupe, le cours n'est pas placé."""
     salle_trop_petite = Salle(1, "Salle Petite", 20, 0, 20)  # Capacité 20
-    groupe_grand = Groupe(1, "Groupe Grand", 35, type=TypeGroupe.GROUPE, promotion_id=10)  # Effectif 35
+    groupe_grand = Groupe(
+        1, "Groupe Grand", 35, type=TypeGroupe.GROUPE, promotion_id=10
+    )  # Effectif 35
 
     c = creer_cours(1, duree=1.5, groupe=groupe_grand)
     res = generer([c], salles=[salle_trop_petite])
@@ -325,7 +346,9 @@ def test_cours_deja_place_garde_sa_place_et_bloque_son_creneau() -> None:
     # Restreindre le lundi à 08:00-12:00
     indispos = [IndisponibiliteEnseignant(1, ENSEIGNANT.code, Jour.LUNDI, "12:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, ENSEIGNANT.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     res = generer([fixe, a_placer], indispos_profs=indispos)
@@ -360,7 +383,9 @@ def test_preference_grouper_cours_evite_les_trous() -> None:
     # Les autres jours sont bloqués
     indispos = [IndisponibiliteEnseignant(1, ENSEIGNANT.code, Jour.LUNDI, "12:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, ENSEIGNANT.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     c1 = creer_cours(1, duree=1.5)

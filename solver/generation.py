@@ -9,7 +9,7 @@ fichier ne fait que les appeler dans l'ordre. Les noms réexportés ici restent 
 from __future__ import annotations
 
 import datetime
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 from models.cours import Cours
 from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, PreferenceEnseignant
@@ -49,18 +49,18 @@ __all__ = [
 
 
 def do_generation(
-    cours: List[Cours],
-    salles: List[Salle],
-    indisponibilites_enseignants: List[IndisponibiliteEnseignant],
-    indisponibilites_salles: List[IndisponibiliteSalle],
-    constraints: Optional[Dict[str, bool]] = None,
-    creneaux_precedents: Optional[CreneauxPrecedents] = None,
-    cm_futurs: Optional[Set[int]] = None,
-    jours_feries: Optional[Set[int]] = None,
-    pause: Tuple[str, str, int] = PAUSE_PAR_DEFAUT,
-    preferences_enseignants: Optional[List[PreferenceEnseignant]] = None,
-    parametres: Optional[Dict[str, float]] = None,
-) -> Dict[str, Any]:
+    cours: list[Cours],
+    salles: list[Salle],
+    indisponibilites_enseignants: list[IndisponibiliteEnseignant],
+    indisponibilites_salles: list[IndisponibiliteSalle],
+    constraints: dict[str, bool] | None = None,
+    creneaux_precedents: CreneauxPrecedents | None = None,
+    cm_futurs: set[int] | None = None,
+    jours_feries: set[int] | None = None,
+    pause: tuple[str, str, int] = PAUSE_PAR_DEFAUT,
+    preferences_enseignants: list[PreferenceEnseignant] | None = None,
+    parametres: dict[str, float] | None = None,
+) -> dict[str, Any]:
     """
     `pause` : pause déjeuner de l'année, du lundi au vendredi (#232) : fenêtre et durée à garder
     libre d'affilée, ex. (« 12:00 », « 14:00 », 60).
@@ -77,7 +77,9 @@ def do_generation(
         preferences_enseignants or (),
     )
     debut_pause, fin_pause, minutes_pause = pause
-    modele = ModeleEdt(cours, indices_pause(debut_pause, fin_pause), duree_en_creneaux(minutes_pause / 60))
+    modele = ModeleEdt(
+        cours, indices_pause(debut_pause, fin_pause), duree_en_creneaux(minutes_pause / 60)
+    )
 
     creer_variables(modele, salles, indispos, options)
     ajouter_penalites_trous(modele, options)
@@ -89,7 +91,9 @@ def do_generation(
 
     solver, status = modele.resoudre()
     duration_seconds = round((datetime.datetime.now() - tic).total_seconds(), 2)
-    resultat = lire_resultat(modele, solver, status, salles, indispos, options, duration_seconds=duration_seconds)
+    resultat = lire_resultat(
+        modele, solver, status, salles, indispos, options, duration_seconds=duration_seconds
+    )
     ecrire_trace(resultat)
 
     print(f"Durée totale : {duration_seconds}s (statut : {resultat.get('statusLabel')})")

@@ -92,6 +92,7 @@ avec une capacité cumulée suffisante.
 ```bash
 pip install -r requirements-dev.txt
 DATABASE_URL=postgresql://edt:MOT_DE_PASSE@127.0.0.1:5432/unilim_edt python -m pytest
+ruff check . && ruff format --check .   # lint et mise en forme, comme la CI (ruff.toml)
 ```
 
 Écrire `127.0.0.1` et non `localhost` : sous Windows, chaque connexion attendrait sinon
