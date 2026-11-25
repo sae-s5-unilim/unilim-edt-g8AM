@@ -51,10 +51,9 @@ export interface CsvSlot {
  * est présent dans l'en-tête, la tabulation sinon. Les lignes de moins de dix colonnes sont écartées.
  */
 export function readCsvRows(csvContent: string): CsvRow[] {
-  const lines = csvContent
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  // Les lignes ne sont pas rognées avant le découpage : la tabulation compte comme un espace pour
+  // `trim()`, et une ligne tabulée qui commence par des colonnes vides perdrait ces colonnes.
+  const lines = csvContent.split(/\r?\n/).filter((line) => line.trim().length > 0);
   if (lines.length <= 1) {
     throw new BadRequestException('Le fichier est vide ou ne contient que l’en-tête.');
   }
