@@ -30,7 +30,12 @@ import {
   hasPlacedCourses,
   postponeEntry,
   getWeekComparisonSources,
+  getWeekGenerations,
 } from '@/services/timetableService';
+import {
+  hasRunningGeneration,
+  isGenerationBusy as computeGenerationBusy,
+} from '@/features/timetable/activeGeneration';
 import { previousWeek } from '@/features/timetable/previousWeek';
 import { postponedPlacementLabel } from '@/features/timetable/postponement';
 import MainLayout from '@/layouts/MainLayout.vue';
@@ -376,11 +381,19 @@ const SUBGROUP_VALUE_REGEX = /^SUBGROUP::(\d+)$/;
 const isExportingPdf = ref(false);
 const generating = ref(false);
 const regenerating = ref(false);
+// Seul l'administrateur génère : les lecteurs et responsables ne suivent pas les générations.
+const canGenerate = computed(() => !isReaderOrExtended.value);
 const hasActiveServerGeneration = ref(false);
-const isGenerationBusy = computed(
-  () => generating.value || regenerating.value || hasActiveServerGeneration.value,
+const isGenerationBusy = computed(() =>
+  computeGenerationBusy({
+    canGenerate: canGenerate.value,
+    followingLocally: generating.value || regenerating.value,
+    runningOnServer: hasActiveServerGeneration.value,
+  }),
 );
 let activeGenerationPollTimer: ReturnType<typeof setInterval> | null = null;
+// Une réponse arrivée après le départ de la page ne doit pas relancer la relecture.
+let isPageUnmounted = false;
 const isGenerationLeaveWarningOpen = ref(false);
 let resolveLeaveGuard: ((allow: boolean) => void) | null = null;
 
@@ -392,15 +405,15 @@ const stopActiveGenerationPolling = () => {
 };
 
 const syncActiveGenerationForWeek = async (weekId: number | null) => {
-  if (!weekId) {
+  if (!weekId || !canGenerate.value || isPageUnmounted) {
     hasActiveServerGeneration.value = false;
     stopActiveGenerationPolling();
     return;
   }
   try {
-    const { data } = await api.get<Generation[]>('/generations', { params: { weekId } });
-    if (selectedWeekId.value !== weekId) return;
-    const running = data.some((g) => g.status === 'PENDING' || g.status === 'RUNNING');
+    const generations = await getWeekGenerations(weekId);
+    if (isPageUnmounted || selectedWeekId.value !== weekId) return;
+    const running = hasRunningGeneration(generations);
     const wasBusy = hasActiveServerGeneration.value;
     hasActiveServerGeneration.value = running;
     if (running) {
@@ -416,7 +429,7 @@ const syncActiveGenerationForWeek = async (weekId: number | null) => {
       }
     }
   } catch {
-    // Ignore polling errors; next check or manual refresh will recover.
+    // Erreur de relecture ignorée : la suivante, ou un rechargement de la page, rattrapera l'état.
   }
 };
 
@@ -451,6 +464,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  isPageUnmounted = true;
   window.removeEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
   stopActiveGenerationPolling();
   resolveLeaveGuard?.(false);
@@ -481,8 +495,8 @@ const selectedWeekId = computed(() => {
 });
 
 watch(
-  selectedWeekId,
-  (weekId) => {
+  [selectedWeekId, canGenerate],
+  ([weekId]) => {
     stopActiveGenerationPolling();
     hasActiveServerGeneration.value = false;
     void syncActiveGenerationForWeek(weekId);
