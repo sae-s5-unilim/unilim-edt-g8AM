@@ -131,17 +131,26 @@ Ces routes sont **faites**. L'API ne résout rien elle-même : elle dépose une 
 worker `solver/` traite (voir [`solver/README.md`](../solver/README.md)). Sans worker en
 marche, une demande reste « en attente ».
 
-| Méthode | Adresse                           | Rôle     | État | Rôle de la route                                                                                                                        |
-| ------- | --------------------------------- | -------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/generation/constraints`         | connecté | fait | Contraintes et préférences proposées                                                                                                    |
-| POST    | `/generations`                    | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) ; `parameters` : réglages numériques (`cmMaxHoursPerDay`)                        |
-| GET     | `/generations/:id`                | connecté | fait | État : en attente, en cours, terminée, échouée                                                                                          |
-| GET     | `/generations?weekId=`            | connecté | fait | Historique d'une semaine, le plus récent en premier                                                                                     |
-| GET     | `/weeks/:weekId/generation-check` | connecté | fait | À consulter avant de générer (`?promotionIds=1,2`) : cours des semaines passées sans cours placé ni reporté, volume horaire des groupes |
+| Méthode | Adresse                           | Rôle     | État | Rôle de la route                                                                                                                           |
+| ------- | --------------------------------- | -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET     | `/generation/constraints`         | connecté | fait | Contraintes et préférences proposées                                                                                                       |
+| POST    | `/generations`                    | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) ; `parameters` : réglages numériques (`cmMaxHoursPerDay`, `maxToleratedGapMinutes`) |
+| GET     | `/generations/:id`                | connecté | fait | État : en attente, en cours, terminée, échouée                                                                                             |
+| GET     | `/generations?weekId=`            | connecté | fait | Historique d'une semaine, le plus récent en premier                                                                                        |
+| GET     | `/weeks/:weekId/generation-check` | connecté | fait | À consulter avant de générer (`?promotionIds=1,2`) : cours des semaines passées sans cours placé ni reporté, volume horaire des groupes    |
 
 Une demande porte sur **une semaine et une promotion** : la génération ne touche qu'aux cours
 de cette promotion. Une deuxième demande sur le même couple, alors qu'une première est en
 attente ou en cours, est refusée (409).
+
+Réglages numériques (`parameters`, schéma `generationParametersSchema`) ; un réglage absent prend
+sa valeur par défaut, et la demande enregistrée les contient tous :
+
+- `cmMaxHoursPerDay` : heures de CM par jour avant pénalité, par tranches de 30 min entre 0,5 et
+  11,5 (6 par défaut).
+- `maxToleratedGapMinutes` : durée de trou tolérée, en minutes, de 0 à 360 par pas de 30 (0 par
+  défaut). Seul l'excédent au-delà de cette durée est pénalisé, pour les trous des groupes comme
+  pour ceux des enseignants.
 
 ## Implémenter une route « 501 »
 
