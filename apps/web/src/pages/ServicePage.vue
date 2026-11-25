@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
-import type { TeacherStatus, TeacherYearService, YearService } from '@unilim-edt/shared';
+import type { TeacherYearService, YearService } from '@unilim-edt/shared';
 import MainLayout from '@/layouts/MainLayout.vue';
 import { useYearsStore } from '@/stores/yearsStore';
 import { useServiceHoursService } from '@/services/serviceHoursService';
@@ -9,11 +9,11 @@ import TeacherServiceDetail from '@/features/service/TeacherServiceDetail.vue';
 import ServiceWeekReport from '@/features/service/ServiceWeekReport.vue';
 import ServiceYearOverview from '@/features/service/ServiceYearOverview.vue';
 import {
-  STATUS_LABELS,
+  categoryFilterOptions,
+  categoryLabel,
   formatHours,
   progressPercent,
   serviceTotals,
-  statusLabel,
   teachingCode,
   busyWeekNumbers,
   teachingOptions,
@@ -45,11 +45,12 @@ const loading = ref(false);
 const loadError = ref('');
 
 const query = ref('');
-const status = ref<TeacherStatus | ''>('');
+const categoryId = ref<number | ''>('');
 const sortKey = ref<SortKey>('progress');
 const sortDirection = ref<1 | -1>(-1);
 
-const statusOptions = Object.entries(STATUS_LABELS) as [TeacherStatus, string][];
+/** Catégories présentes cette année, pour le filtre. */
+const categoryOptions = computed(() => categoryFilterOptions(data.value?.teachers ?? []));
 
 /** Enseignant dont le détail est ouvert, et l'onglet à montrer. */
 const selectedId = ref<number | null>(null);
@@ -134,7 +135,7 @@ async function chooseTeaching(id: number | null): Promise<void> {
 const teachers = computed<TeacherYearService[]>(() =>
   visibleTeachers(
     shown.value?.teachers ?? [],
-    { query: query.value, status: status.value },
+    { query: query.value, categoryId: categoryId.value },
     { key: sortKey.value, direction: sortDirection.value },
   ),
 );
@@ -243,8 +244,8 @@ function gaugeClass(teacher: TeacherYearService): string {
 
       <p class="text-sm text-gray-600 flex-shrink-0">
         Calculé à partir des cours placés dans l’emploi du temps, en équivalent TD (CM × 1,5, TD ×
-        1, TP et SAÉ × 2/3). Service dû : 384 h pour un poste, 192 h pour un chercheur, aucun pour
-        un intervenant.
+        1, TP et SAÉ × 2/3). Service dû : celui de la catégorie de personnel (réglée dans les
+        Configurations), plus ou moins les ajustements de la personne.
       </p>
 
       <p
@@ -285,13 +286,13 @@ function gaugeClass(teacher: TeacherYearService): string {
             class="block w-full sm:w-64 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
           />
           <select
-            v-model="status"
-            aria-label="Statut"
+            v-model="categoryId"
+            aria-label="Catégorie"
             class="block w-full sm:w-48 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
           >
-            <option value="">Tous les statuts</option>
-            <option v-for="[value, label] in statusOptions" :key="value" :value="value">
-              {{ label }}
+            <option value="">Toutes les catégories</option>
+            <option v-for="option in categoryOptions" :key="option.id" :value="option.id">
+              {{ option.name }}
             </option>
           </select>
           <select
@@ -391,7 +392,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                       Enseignant
                     </button>
                   </th>
-                  <th scope="col" class="px-3 py-2 text-left">Statut</th>
+                  <th scope="col" class="px-3 py-2 text-left">Catégorie</th>
                   <th scope="col" class="px-3 py-2 text-left">
                     {{ teachingId === null ? 'Ressources' : 'Ressource' }}
                   </th>
@@ -463,7 +464,7 @@ function gaugeClass(teacher: TeacherYearService): string {
                     }}</span>
                   </td>
                   <td class="px-3 py-2 whitespace-nowrap text-gray-700">
-                    {{ statusLabel(teacher.status) }}
+                    {{ categoryLabel(teacher.category) }}
                   </td>
                   <td class="px-3 py-2">
                     <div class="flex gap-1 whitespace-nowrap">

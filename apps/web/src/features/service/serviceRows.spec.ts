@@ -20,8 +20,9 @@ const teacher = (over: Partial<TeacherYearService>): TeacherYearService => ({
   acronym: 'JL',
   firstName: 'Judith',
   lastName: 'Lenoir',
-  status: 'STAFF',
-  dueHours: 384,
+  category: { id: 1, name: 'Enseignant', dueHours: 396 },
+  dueHours: 396,
+  adjustments: [],
   hours: { CM: 0, TD: 0, TP: 0, SAE: 0, total: 0, equivalentTd: 0 },
   serviceEquivalentTd: 0,
   extraHours: 0,
@@ -55,7 +56,7 @@ describe('visibleTeachers', () => {
     acronym: 'LD',
     firstName: 'Léa',
     lastName: 'Dumont',
-    status: 'RESEARCHER',
+    category: { id: 2, name: 'Enseignant-chercheur', dueHours: 184 },
     hours: { CM: 0, TD: 0, TP: 3, SAE: 0, total: 3, equivalentTd: 2 },
   });
 
@@ -63,25 +64,25 @@ describe('visibleTeachers', () => {
     const all = [lenoir, dumont];
     const sort = { key: 'name' as const, direction: 1 as const };
     expect(
-      visibleTeachers(all, { query: 'léa', status: '' }, sort).map((t) => t.teacherId),
+      visibleTeachers(all, { query: 'léa', categoryId: '' }, sort).map((t) => t.teacherId),
     ).toEqual([2]);
-    expect(visibleTeachers(all, { query: 'jl', status: '' }, sort).map((t) => t.teacherId)).toEqual(
-      [1],
-    );
     expect(
-      visibleTeachers(all, { query: '', status: 'STAFF' }, sort).map((t) => t.teacherId),
+      visibleTeachers(all, { query: 'jl', categoryId: '' }, sort).map((t) => t.teacherId),
+    ).toEqual([1]);
+    expect(
+      visibleTeachers(all, { query: '', categoryId: 1 }, sort).map((t) => t.teacherId),
     ).toEqual([1]);
   });
 
   it('trie par nom ou par heures, la SAÉ comptée avec le TP', () => {
     const all = [lenoir, dumont];
     expect(
-      visibleTeachers(all, { query: '', status: '' }, { key: 'name', direction: 1 }).map(
+      visibleTeachers(all, { query: '', categoryId: '' }, { key: 'name', direction: 1 }).map(
         (t) => t.lastName,
       ),
     ).toEqual(['Dumont', 'Lenoir']);
     expect(
-      visibleTeachers(all, { query: '', status: '' }, { key: 'TP', direction: -1 }).map(
+      visibleTeachers(all, { query: '', categoryId: '' }, { key: 'TP', direction: -1 }).map(
         (t) => t.teacherId,
       ),
     ).toEqual([1, 2]);
@@ -137,7 +138,7 @@ describe('weekRows et serviceSummary', () => {
     const inside = teacher({ dueHours: 192, serviceEquivalentTd: 100.5, extraHours: 0 });
     expect(serviceSummary(inside, [])).toBe('Dans le service dû : reste 91,5 h équivalent TD.');
     const contractor = teacher({
-      status: 'CONTRACTOR',
+      category: { id: 3, name: 'Vacataire', dueHours: null },
       dueHours: null,
       serviceEquivalentTd: 12,
       extraHours: null,

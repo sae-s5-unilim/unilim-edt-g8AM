@@ -20,7 +20,14 @@ RUN pnpm --filter @unilim-edt/shared build \
 
 # --- Runtime : Caddy avec support HTTP/3 (QUIC) et reverse-proxy API ------------
 FROM caddy:2.9-alpine AS runtime
+# Caddy tourne sans root. Le binaire de l'image officielle porte déjà la capacité
+# cap_net_bind_service : il ouvre les ports 80 et 443 sans autre privilège.
+# L'identifiant est fixe : les volumes /data et /config lui appartiennent d'un build à l'autre.
+RUN addgroup -S -g 1000 caddy \
+ && adduser -S -D -H -u 1000 -G caddy -s /sbin/nologin caddy \
+ && chown -R caddy:caddy /data /config
 COPY --from=build /repo/apps/web/dist /srv/web
 COPY infra/caddy/Caddyfile /etc/caddy/Caddyfile
+USER caddy
 EXPOSE 80 443 443/udp
 CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

@@ -19,13 +19,7 @@ import {
   getDefaultZoneAVacations,
   getFrenchPublicHolidays,
 } from '../../src/modules/holidays/holidays.service';
-import {
-  CourseType,
-  Periodicity,
-  Role,
-  TeacherStatus,
-  Weekday,
-} from '../../src/generated/prisma/enums';
+import { CourseType, Periodicity, Role, Weekday } from '../../src/generated/prisma/enums';
 
 /**
  * Les SAÉ et le Portfolio ont souvent lieu sans enseignant : dans ce jeu de démo, ils peuvent être
@@ -70,7 +64,7 @@ const schemas = {
   ),
   teachers: z.record(
     z.string(),
-    z.array(z.object({ acronym: z.string(), status: z.enum(TeacherStatus).optional() })),
+    z.array(z.object({ acronym: z.string(), category: z.string().optional() })),
   ),
   promotions: z.array(
     z.object({
@@ -363,13 +357,20 @@ async function main(): Promise<void> {
         });
         const userIds = new Map(users.map((u) => [u.acronym, u.id]));
         const teacherIds = new Map<string, number>();
+        // Catégories de personnel : celles que la migration a créées, retrouvées par leur nom.
+        const categoryIds = new Map(
+          (await tx.teacherCategory.findMany({ select: { id: true, name: true } })).map((c) => [
+            c.name,
+            c.id,
+          ]),
+        );
         for (const [yearKey, acronyms] of Object.entries(data.teachers)) {
           const yearId = lookup(yearIds, yearKey, 'Année');
           const teachers = await tx.teacher.createManyAndReturn({
-            data: acronyms.map(({ acronym, status }) => ({
+            data: acronyms.map(({ acronym, category }) => ({
               yearId,
               userId: lookup(userIds, acronym, 'Utilisateur'),
-              status: status ?? null,
+              categoryId: category ? lookup(categoryIds, category, 'Catégorie de personnel') : null,
             })),
             include: { user: true },
           });

@@ -4,7 +4,7 @@ Tests pour la préférence flexible « Ordre pédagogique CM avant TD et TP ».
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
 
 from generation import do_generation
 from models.cours import Cours, TypeCours
@@ -22,10 +22,10 @@ MATIERE_R102 = Matiere(102, "R1.02", "Systèmes")
 
 
 def generer(
-    liste: List[Cours],
-    cm_futurs: Optional[Set[int]] = None,
+    liste: list[Cours],
+    cm_futurs: set[int] | None = None,
     **options: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     constraints = {"USE_PREF_CM_BEFORE_TD_TP": True, **options}
     return do_generation(
         liste,

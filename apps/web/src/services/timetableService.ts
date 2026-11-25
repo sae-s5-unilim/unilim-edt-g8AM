@@ -1,6 +1,7 @@
 import type {
   GenerationCheck,
   Promotion,
+  Slot,
   TimetableEntry,
   WaitingCounts,
   Week,
@@ -116,4 +117,24 @@ export async function getGenerationCheck(
       forceRefresh: true,
     })
   ).data;
+}
+
+/**
+ * Ce qu'il faut pour comparer le prévisionnel et l'EDT d'une semaine : les créneaux de la semaine
+ * (toutes promotions) et les cours de la promotion. Jamais mis en cache : les deux changent à chaque
+ * génération ou placement.
+ */
+export async function getWeekComparisonSources(
+  weekId: number,
+  promotionId: number,
+): Promise<{ slots: Slot[]; entries: TimetableEntry[] }> {
+  const [slots, entries] = await Promise.all([
+    api.get<Slot[]>(`/weeks/${weekId}/slots`, { cache: false, forceRefresh: true }),
+    api.get<TimetableEntry[]>('/timetable-entries', {
+      params: { weekId, promotionId },
+      cache: false,
+      forceRefresh: true,
+    }),
+  ]);
+  return { slots: slots.data, entries: entries.data };
 }

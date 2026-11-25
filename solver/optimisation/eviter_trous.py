@@ -14,29 +14,30 @@ Cette règle est une préférence flexible (soft constraint / best-effort) :
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, DefaultDict, Dict, Iterator, List, Set, Tuple
-
-from ortools.sat.python import cp_model
+from collections.abc import Iterator
+from typing import Any
 
 from models.cours import Cours
 from models.enseignant import Enseignant
-from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES, creneaux, duree_en_creneaux, jours
+from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES, duree_en_creneaux, jours
 from orchestration.modele import ModeleEdt, Occupation
 from orchestration.options import Options
 
 # Pénalité par demi-heure de trou entre le premier et le dernier cours d'un groupe dans une journée
 POIDS_TROUS_GROUPE = 8
-# Pénalité par demi-heure de trou entre le premier et le dernier cours d'un enseignant. Un vacataire
-# (`Enseignant.est_vacataire`) est pénalisé davantage.
+# Pénalité par demi-heure de trou entre le premier et le dernier cours d'un enseignant. Une personne
+# venue de l'extérieur (`Enseignant.vient_de_l_exterieur`, un vacataire par exemple) l'est davantage.
 POIDS_TROUS_ENSEIGNANT = 12
 POIDS_TROUS_VACATAIRE = 25
 
 
 def poids_trous(enseignant: Enseignant) -> int:
-    return POIDS_TROUS_VACATAIRE if enseignant.est_vacataire else POIDS_TROUS_ENSEIGNANT
+    return POIDS_TROUS_VACATAIRE if enseignant.vient_de_l_exterieur else POIDS_TROUS_ENSEIGNANT
 
 
-def _trous_par_entite_jour(modele: ModeleEdt, occupation: Occupation) -> Iterator[Tuple[Any, int, Any]]:
+def _trous_par_entite_jour(
+    modele: ModeleEdt, occupation: Occupation
+) -> Iterator[tuple[Any, int, Any]]:
     """
     Calcule, pour chaque (entité, jour) d'une occupation (groupe ou enseignant), les créneaux
     encadrés par des cours de l'entité ce jour-là mais non occupés : des trous. Produit un triplet
@@ -49,7 +50,7 @@ def _trous_par_entite_jour(modele: ModeleEdt, occupation: Occupation) -> Iterato
         if not a_un_creneau_possible:
             continue
 
-        occ_vars: List[Any] = []
+        occ_vars: list[Any] = []
         for t in range(CRANEAUX_COUNT):
             vars_in_slot = slot_vars[t]
             if not vars_in_slot:
@@ -64,7 +65,7 @@ def _trous_par_entite_jour(modele: ModeleEdt, occupation: Occupation) -> Iterato
                 occ_vars.append(occ_t)
 
         # actif_avant[t] = 1 s'il y a un cours au créneau t ou avant
-        actif_avant: List[Any] = []
+        actif_avant: list[Any] = []
         for t in range(CRANEAUX_COUNT):
             if t == 0:
                 actif_avant.append(occ_vars[0])
@@ -74,7 +75,7 @@ def _trous_par_entite_jour(modele: ModeleEdt, occupation: Occupation) -> Iterato
                 actif_avant.append(prefix)
 
         # actif_apres[t] = 1 s'il y a un cours au créneau t ou après
-        actif_apres: List[Any] = [None] * CRANEAUX_COUNT
+        actif_apres: list[Any] = [None] * CRANEAUX_COUNT
         for t in range(CRANEAUX_COUNT - 1, -1, -1):
             if t == CRANEAUX_COUNT - 1:
                 actif_apres[t] = occ_vars[t]
@@ -128,7 +129,9 @@ def ajouter_penalites_eviter_trous_enseignant(modele: ModeleEdt, options: Option
         return
 
     enseignant_par_code = {e.code: e for e in modele.all_teachers.values()}
-    for teacher_code, _id_jour, trou_var in _trous_par_entite_jour(modele, modele.teacher_time_usage):
+    for teacher_code, _id_jour, trou_var in _trous_par_entite_jour(
+        modele, modele.teacher_time_usage
+    ):
         enseignant = enseignant_par_code.get(teacher_code)
         if enseignant is None:
             continue
@@ -136,18 +139,18 @@ def ajouter_penalites_eviter_trous_enseignant(modele: ModeleEdt, options: Option
 
 
 def analyser_trous_groupes(
-    events: List[Dict[str, Any]],
-    cours: List[Cours],
-    pause_indices: Set[int] = PAUSE_INDICES,
-) -> List[str]:
+    events: list[dict[str, Any]],
+    cours: list[Cours],
+    pause_indices: set[int] = PAUSE_INDICES,
+) -> list[str]:
     """
     Rapporte les trous constatés dans l'emploi du temps des groupes et produit un bilan best-effort.
     """
-    messages: List[str] = []
+    messages: list[str] = []
     cours_by_id = {c.id: c for c in cours}
 
     # Indexer par (groupe, dayIndex) la liste des créneaux occupés
-    occupation: DefaultDict[Tuple[str, int], Set[int]] = defaultdict(set)
+    occupation: defaultdict[tuple[str, int], set[int]] = defaultdict(set)
 
     for evt in events:
         day_idx = evt.get("dayIndex")
@@ -157,12 +160,14 @@ def analyser_trous_groupes(
         if not c:
             continue
         start_idx = evt.get("startIndex")
-        duration = evt.get("duration")  # en nombre de créneaux ou calculer depuis startTime / endTime
+        duration = evt.get(
+            "duration"
+        )  # en nombre de créneaux ou calculer depuis startTime / endTime
         if start_idx is None:
             continue
         duree_creneaux = duration if duration is not None else duree_en_creneaux(c.duree)
 
-        groupes_cours: Set[str] = set()
+        groupes_cours: set[str] = set()
         for g in c.groupes:
             groupes_cours.add(g.nom)
             for sg in g.get_all_sous_groupes():
@@ -173,7 +178,7 @@ def analyser_trous_groupes(
                 occupation[(g_nom, day_idx)].add(s)
 
     total_trous = 0
-    details_par_groupe_jour: List[str] = []
+    details_par_groupe_jour: list[str] = []
 
     for (g_nom, day_idx), slots_occupes in sorted(occupation.items()):
         if len(slots_occupes) < 2:
@@ -210,23 +215,23 @@ def analyser_trous_groupes(
 
 
 def analyser_trous_enseignants(
-    events: List[Dict[str, Any]],
-    cours: List[Cours],
-    pause_indices: Set[int] = PAUSE_INDICES,
-) -> List[str]:
+    events: list[dict[str, Any]],
+    cours: list[Cours],
+    pause_indices: set[int] = PAUSE_INDICES,
+) -> list[str]:
     """
     Rapporte les trous constatés dans l'emploi du temps de chaque enseignant et produit un bilan
     best-effort.
     """
-    messages: List[str] = []
+    messages: list[str] = []
     cours_by_id = {c.id: c for c in cours}
-    enseignants: Dict[int, Enseignant] = {}
+    enseignants: dict[int, Enseignant] = {}
     for c in cours:
         for e in [*c.enseignants, *(c.enseignants_possibles or [])]:
             enseignants[e.id] = e
 
     # Indexer par (teacher_id, dayIndex) la liste des créneaux occupés
-    occupation: DefaultDict[Tuple[int, int], Set[int]] = defaultdict(set)
+    occupation: defaultdict[tuple[int, int], set[int]] = defaultdict(set)
 
     for evt in events:
         day_idx = evt.get("dayIndex")
@@ -237,14 +242,16 @@ def analyser_trous_enseignants(
             continue
         c = cours_by_id.get(evt.get("slotId"))
         duration = evt.get("duration")
-        duree_creneaux = duration if duration is not None else (duree_en_creneaux(c.duree) if c else 1)
+        duree_creneaux = (
+            duration if duration is not None else (duree_en_creneaux(c.duree) if c else 1)
+        )
 
         for teacher_id in evt.get("teacherIds", []):
             for s in range(start_idx, start_idx + duree_creneaux):
                 occupation[(teacher_id, day_idx)].add(s)
 
     total_trous = 0
-    details_par_enseignant_jour: List[str] = []
+    details_par_enseignant_jour: list[str] = []
 
     for (teacher_id, day_idx), slots_occupes in sorted(occupation.items()):
         if len(slots_occupes) < 2:

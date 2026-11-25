@@ -8,7 +8,7 @@
  */
 import { z } from 'zod';
 import { queryIdSchema, type CourseType } from './common.js';
-import type { TeacherStatus } from './referentials.js';
+import type { TeacherCategoryRef } from './referentials.js';
 
 /**
  * Coefficients d'équivalence TD, règle de l'IUT validée par l'équipe. L'export CSV des
@@ -22,16 +22,62 @@ export const SERVICE_EQUIVALENCE: Record<CourseType, number> = {
 };
 
 /**
- * Service dû par statut, en heures équivalent TD : 384 h pour un poste, 192 h pour un
- * chercheur. Il se fixe par statut, pas enseignant par enseignant. Un intervenant n'a pas de
- * service dû, pas plus qu'un statut « Autre » ou non renseigné (`null`).
+ * Heures ajoutées (positives) ou retirées (négatives) aux heures dues d'un enseignant pour
+ * l'année, chacune avec sa raison. Une suppression garde la ligne, avec son propre commentaire ;
+ * seules les lignes non supprimées comptent.
  */
-export const SERVICE_DUE_BY_STATUS: Record<TeacherStatus, number | null> = {
-  RESEARCHER: 192,
-  STAFF: 384,
-  CONTRACTOR: null,
-  OTHER: null,
-};
+export interface ServiceAdjustment {
+  id: number;
+  teacherId: number;
+  hours: number;
+  comment: string;
+  /** « Prénom Nom » de l'auteur ; `null` si son compte a été supprimé. */
+  author: string | null;
+  createdAt: string;
+  deletedAt: string | null;
+  deletedBy: string | null;
+  deletionComment: string | null;
+}
+
+/** Heures d'un ajustement : non nulles, de demi-heure en demi-heure. */
+const adjustmentHoursSchema = z
+  .number()
+  .refine((hours) => hours !== 0 && Math.abs(hours) <= 2000 && Number.isInteger(hours * 2), {
+    message: 'Indiquez un nombre d’heures non nul, de demi-heure en demi-heure.',
+  });
+
+const adjustmentCommentSchema = z
+  .string()
+  .trim()
+  .min(1, 'Le commentaire est obligatoire : il explique la modification.')
+  .max(500);
+
+/** `POST /api/teachers/:id/service-adjustments` */
+export const createServiceAdjustmentSchema = z.object({
+  hours: adjustmentHoursSchema,
+  comment: adjustmentCommentSchema,
+});
+export type CreateServiceAdjustment = z.infer<typeof createServiceAdjustmentSchema>;
+
+/** `DELETE /api/service-adjustments/:id` : la suppression demande aussi sa raison. */
+export const deleteServiceAdjustmentSchema = z.object({
+  comment: adjustmentCommentSchema,
+});
+export type DeleteServiceAdjustment = z.infer<typeof deleteServiceAdjustmentSchema>;
+
+/**
+ * Heures dues d'un enseignant : celles de sa catégorie, plus ses ajustements non supprimés.
+ * `null` quand il n'y en a pas du tout (catégorie sans heures dues ou absente, sans ajustement).
+ */
+export function dueHoursOf(
+  categoryDueHours: number | null,
+  adjustments: Pick<ServiceAdjustment, 'hours' | 'deletedAt'>[],
+): number | null {
+  const active = adjustments.filter((adjustment) => adjustment.deletedAt === null);
+  if (categoryDueHours === null && active.length === 0) return null;
+  const total = active.reduce((sum, adjustment) => sum + adjustment.hours, categoryDueHours ?? 0);
+  return Math.round(total * 10) / 10;
+}
 
 /** `GET /api/years/:yearId/service?teachingId=3` */
 export const yearServiceQuerySchema = z.object({
@@ -89,9 +135,14 @@ export interface TeacherYearService {
   acronym: string;
   firstName: string;
   lastName: string;
-  status: TeacherStatus | null;
-  /** Service dû en heures équivalent TD ; `null` s'il n'y en a pas (vacataire, statut inconnu). */
+  category: TeacherCategoryRef | null;
+  /**
+   * Service dû en heures équivalent TD : celui de la catégorie plus les ajustements ; `null` s'il
+   * n'y en a pas (catégorie sans heures dues ou absente, sans ajustement).
+   */
   dueHours: number | null;
+  /** Ajustements de l'année, supprimés compris, du plus ancien au plus récent. */
+  adjustments: ServiceAdjustment[];
   /** Heures de la réponse : celles de la ressource demandée, sinon tout le service. */
   hours: ServiceHours;
   /** Tout le service en équivalent TD, même quand une ressource est demandée. */

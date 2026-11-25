@@ -13,6 +13,7 @@ import { GroupsModule } from './modules/groups/groups.module';
 import { HolidaysModule } from './modules/holidays/holidays.module';
 import { RoomsModule } from './modules/rooms/rooms.module';
 import { StatsModule } from './modules/stats/stats.module';
+import { TeacherCategoriesModule } from './modules/teacher-categories/teacher-categories.module';
 import { TeachersModule } from './modules/teachers/teachers.module';
 import { TeachingsModule } from './modules/teachings/teachings.module';
 import { TimetableModule } from './modules/timetable/timetable.module';
@@ -33,6 +34,7 @@ import { PrismaModule } from './prisma/prisma.module';
     HolidaysModule,
     GroupsModule,
     RoomsModule,
+    TeacherCategoriesModule,
     TeachersModule,
     TeachingsModule,
     DisplayModule,

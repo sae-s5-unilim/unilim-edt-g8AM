@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   type Generation,
   type GenerationParameters,
@@ -9,11 +9,17 @@ import {
   type WaitingCounts,
 } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
-import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
+import { toLegacyEdtEvent, toPlacementPayload, toSlotType } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
+import GenerationReport from '@/features/timetable/GenerationReport.vue';
+import type {
+  GenerationError,
+  GenerationErrorItem,
+  ReportPermissions,
+} from '@/features/timetable/generationReport';
 import {
   getEdtGroups,
   getEdtWeeks,
@@ -21,6 +27,7 @@ import {
   getWaitingCounts,
   hasPlacedCourses,
   postponeEntry,
+  getWeekComparisonSources,
 } from '@/services/timetableService';
 import { previousWeek } from '@/features/timetable/previousWeek';
 import { postponedPlacementLabel } from '@/features/timetable/postponement';
@@ -33,7 +40,21 @@ import { buildConstraintMap } from '@/features/timetable/generationConstraints';
 import { promotionsToGenerate } from '@/features/timetable/generationPromotions';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
-import type { EdtEvent, EdtYearGroups } from '@/types/models/edt';
+import ComparisonPanel from '@/features/timetable/ComparisonPanel.vue';
+import {
+  compareWeek,
+  readComparisonPanelPreference,
+  saveComparisonPanelPreference,
+  type ComparisonPromotion,
+  type WeekComparison,
+} from '@/features/timetable/weekComparison';
+import type {
+  EdtEvent,
+  EdtGroupItem,
+  EdtYearGroups,
+  EventDropPayload,
+  GroupRow,
+} from '@/types/models/edt';
 import HorizontalTimetableGrid from '@/features/timetable/HorizontalTimetableGrid.vue';
 import {
   displaySizes,
@@ -115,13 +136,6 @@ const transformEdtEvent = (event: EdtEvent): EdtEvent => {
   };
 };
 
-type EventDropPayload = {
-  event: EdtEvent;
-  day: string;
-  time: string;
-  applyToAllGroups?: boolean;
-};
-
 const isEditMode = ref(false);
 const stagedEvents = ref<EdtEvent[]>([]);
 // Pastilles du sélecteur : cours en attente de la semaine, par public.
@@ -189,10 +203,9 @@ const persistEventPlacement = async (payload: {
     await placementConfirmation.saveWithConfirmation((force) =>
       api.patch(`/timetable-entries/${payload.eventId}`, force ? { ...body, force } : body),
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error('Erreur lors de la mise à jour du créneau:', error);
-    const apiMessage = error?.response?.data?.message ?? error?.response?.data?.error;
-    placementError.value = apiMessage ?? 'Impossible de mettre à jour ce créneau pour le moment.';
+    placementError.value = errorMessage(error);
     throw error;
   }
 };
@@ -272,7 +285,7 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
   const content = {
     id: event.id,
     hours: Number(event.duration) / 60,
-    type: event.type as any,
+    type: toSlotType(event.type),
     isNeutralized: Boolean(event.is_neutralized),
     isEvaluation: Boolean(event.is_evaluation),
     isAutonomous: Boolean(event.is_autonomous),
@@ -297,7 +310,7 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
       id: 0,
       contents: [],
       promotionId: event.promotion_id,
-      type: event.type as any,
+      type: toSlotType(event.type),
     },
     weekData: {
       id: event.week_id,
@@ -306,6 +319,45 @@ const openEditPopupForStagedEvent = (event: EdtEvent) => {
     },
   });
 };
+
+/** Panneau de génération : ce que l'écran permet de faire d'un cours non placé. */
+const reportPermissions = computed<ReportPermissions>(() => ({
+  canShowWaitingZone: !isReaderOrExtended.value && !isTeacherView.value,
+  canEdit: !isReaderOrExtended.value,
+  canPostpone: !isReaderOrExtended.value && postponeTargets.value.length > 0,
+}));
+
+const stagingList = ref<HTMLElement | null>(null);
+const highlightedStagedId = ref<number | null>(null);
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Ouvre la zone d'attente (mode édition) si besoin, fait défiler jusqu'à la carte du cours et la
+ * met en évidence un court instant.
+ */
+const revealStagedEvent = async (event: EdtEvent): Promise<HTMLElement | null> => {
+  if (!isEditMode.value) isEditMode.value = true;
+  await nextTick();
+  const card =
+    stagingList.value?.querySelector<HTMLElement>(`[data-staged-id="${event.id}"]`) ?? null;
+  if (!card) return null;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+  highlightedStagedId.value = event.id;
+  clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => {
+    highlightedStagedId.value = null;
+  }, 1500);
+  return card;
+};
+
+/** Amène la carte du cours et donne le focus à son sélecteur « Reporter à la semaine… ». */
+const postponeFromReport = async (event: EdtEvent) => {
+  const card = await revealStagedEvent(event);
+  card?.querySelector<HTMLSelectElement>('[data-postpone-select]')?.focus({ preventScroll: true });
+};
+
+onBeforeUnmount(() => clearTimeout(highlightTimer));
 
 const handleEventDrop = async ({ event: sourceEvent, day, time }: EventDropPayload) => {
   if (!isEditMode.value) {
@@ -350,11 +402,6 @@ interface Week {
   endDate?: string | null;
 }
 
-interface GenerationError {
-  count: number;
-  items: Array<{ slotInfo: string; reason: string }>;
-}
-
 const loading = ref(false);
 const events = ref<EdtEvent[]>([]);
 const yearGroups = ref<EdtYearGroups[]>([]);
@@ -372,7 +419,6 @@ const generating = ref(false);
 const regenerating = ref(false);
 const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
-const generateTooRestrictive = ref(false);
 const showConstraintsModal = ref(false);
 // Contraintes impossibles pour la génération demandée, avec leur raison (case grisée).
 const disabledGenerationConstraints = ref<Record<string, string>>({});
@@ -776,7 +822,7 @@ async function loadEventsForSelection(force = false, targetWeekId?: number) {
     loading.value = false;
   }
   // Rechargées avec les cours : génération, déplacement et remise en attente passent tous ici.
-  await loadWaitingCounts();
+  await Promise.all([loadWaitingCounts(), loadComparison()]);
 }
 
 async function loadWaitingCounts() {
@@ -959,6 +1005,66 @@ function toggleCompact() {
   );
 }
 
+// Prévu / EDT : le prévisionnel de la semaine comparé aux cours de la promotion affichée. Réservé à
+// ceux qui préparent l'EDT (administrateur, responsable) ; un écart n'est qu'un avertissement.
+const canCompare = computed(
+  () => (auth.isAdmin || auth.user?.role === 'SUPERVISOR') && !isTeacherView.value,
+);
+const showComparison = ref(
+  readComparisonPanelPreference(typeof window === 'undefined' ? undefined : window.localStorage),
+);
+const comparison = ref<WeekComparison | null>(null);
+const comparisonLoading = ref(false);
+const comparisonError = ref<string | null>(null);
+let comparisonRequest = 0;
+
+/** Promotion du public affiché : un groupe ou un sous-groupe montre le damier de sa promotion. */
+const comparisonPromotion = computed<ComparisonPromotion | null>(() => {
+  const entity = findSelectedEntity(selectedGroup.value);
+  if (!entity) return null;
+  const year = yearGroups.value.find((y) =>
+    entity.type === 'promotion'
+      ? y.id === entity.id
+      : y.groups.some((g) => g.id === entity.id && g.type === entity.type),
+  );
+  if (!year) return null;
+  const pick = (type: 'group' | 'subgroup') =>
+    year.groups.filter((g) => g.type === type).map(({ id, name }) => ({ id, name }));
+  return { id: year.id, name: year.label, groups: pick('group'), subgroups: pick('subgroup') };
+});
+
+function toggleComparison() {
+  showComparison.value = !showComparison.value;
+  saveComparisonPanelPreference(
+    typeof window === 'undefined' ? undefined : window.localStorage,
+    showComparison.value,
+  );
+}
+
+async function loadComparison() {
+  const request = ++comparisonRequest;
+  const weekId = selectedWeekId.value;
+  const promotion = comparisonPromotion.value;
+  if (!canCompare.value || !weekId || !promotion) {
+    comparison.value = null;
+    comparisonError.value = null;
+    return;
+  }
+  comparisonLoading.value = true;
+  try {
+    const { slots, entries } = await getWeekComparisonSources(weekId, promotion.id);
+    if (request !== comparisonRequest) return;
+    comparison.value = compareWeek(slots, entries, promotion);
+    comparisonError.value = null;
+  } catch (error) {
+    if (request !== comparisonRequest) return;
+    comparison.value = null;
+    comparisonError.value = `Comparaison impossible : ${errorMessage(error)}`;
+  } finally {
+    if (request === comparisonRequest) comparisonLoading.value = false;
+  }
+}
+
 const availableOrientations = computed(() => {
   if (!isTeacherView.value && isPromoSelection.value && selectedPromoGroups.value.length > 0) {
     return orientationOptions;
@@ -1020,13 +1126,13 @@ async function exportPdf() {
           legend.style.borderBottom = 'none';
           legend.style.paddingLeft = '0';
 
-          const hiddenSm = legend.querySelectorAll('.hidden.sm\\:inline');
-          hiddenSm.forEach((el: any) => {
+          const hiddenSm = legend.querySelectorAll<HTMLElement>('.hidden.sm\\:inline');
+          hiddenSm.forEach((el) => {
             el.classList.remove('hidden');
             el.style.display = 'inline';
           });
-          const smHidden = legend.querySelectorAll('.sm\\:hidden');
-          smHidden.forEach((el: any) => {
+          const smHidden = legend.querySelectorAll<HTMLElement>('.sm\\:hidden');
+          smHidden.forEach((el) => {
             el.style.display = 'none';
           });
         }
@@ -1061,16 +1167,16 @@ async function exportPdf() {
 
             injectLegend(clonedDoc, clonedElement);
 
-            const lanes = clonedElement.querySelectorAll('.horizontal-row__lanes');
-            lanes.forEach((lane: any) => {
+            const lanes = clonedElement.querySelectorAll<HTMLElement>('.horizontal-row__lanes');
+            lanes.forEach((lane) => {
               lane.style.backgroundImage =
                 'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)';
               // L'export se fait toujours en vue normale (la vue compacte est désactivée pendant l'export)
               lane.style.backgroundSize = `${displaySizes(false).slotWidth}px 100%`;
             });
 
-            const events = clonedElement.querySelectorAll('.horizontal-event');
-            events.forEach((event: any) => {
+            const events = clonedElement.querySelectorAll<HTMLElement>('.horizontal-event');
+            events.forEach((event) => {
               event.style.overflow = 'visible';
               event.style.whiteSpace = 'normal';
               event.style.wordWrap = 'break-word';
@@ -1102,8 +1208,8 @@ async function exportPdf() {
 
             injectLegend(clonedDoc, clonedElement);
 
-            const events = clonedElement.querySelectorAll('.timetable-event');
-            events.forEach((event: any) => {
+            const events = clonedElement.querySelectorAll<HTMLElement>('.timetable-event');
+            events.forEach((event) => {
               const originalHeight = event.style.height;
               event.style.overflow = 'visible';
               event.style.minHeight = originalHeight;
@@ -1111,10 +1217,10 @@ async function exportPdf() {
               event.style.maxHeight = 'none';
             });
 
-            const textElements = clonedElement.querySelectorAll(
+            const textElements = clonedElement.querySelectorAll<HTMLElement>(
               '.timetable-event__title, .timetable-event__info, .timetable-event__compact, .timetable-event__prof',
             );
-            textElements.forEach((el: any) => {
+            textElements.forEach((el) => {
               el.style.overflow = 'visible';
               el.style.maxHeight = 'none';
               el.style.whiteSpace = 'normal';
@@ -1230,15 +1336,6 @@ function extractParentGroup(subgroup: string) {
   return subgroup.replace(/[A-Za-z]$/, '');
 }
 
-interface GroupRow {
-  id: string;
-  name: string;
-  type: 'promotion' | 'group' | 'subgroup';
-  promotionId?: number;
-  groupId?: number;
-  subgroupId?: number;
-}
-
 const PROMO_ROW_ORDER: Record<string, string[]> = {
   A1: ['G1', 'G1A', 'G1B', 'G2', 'G2A', 'G2B', 'G3', 'G3A', 'G3B'],
   A2: ['G4', 'G4A', 'G4B', 'G5', 'G5A', 'G5B'],
@@ -1271,7 +1368,7 @@ const groupRows = computed<GroupRow[]>(() => {
   const orderedNames = PROMO_ROW_ORDER[promoLabel] ?? [];
   const addedKeys = new Set<string>();
 
-  const pushRow = (item: any) => {
+  const pushRow = (item: EdtGroupItem | undefined) => {
     if (!item) {
       return;
     }
@@ -1470,7 +1567,6 @@ async function performGeneration(
   generateError.value = null;
   generateSuccess.value = null;
   generationSummary.value = null;
-  generateTooRestrictive.value = false;
 
   const weekId = selectedWeekId.value;
   const promotions = promotionsToGenerate(yearGroups.value, promotionIds);
@@ -1562,7 +1658,7 @@ async function performGeneration(
     }
 
     let totalPlaced = 0;
-    const allErrors: Array<{ slotInfo: string; reason: string }> = [];
+    const allErrors: GenerationErrorItem[] = [];
 
     for (const { promo, generation } of results) {
       if (!generation) continue;
@@ -1588,6 +1684,13 @@ async function performGeneration(
         allErrors.push({
           slotInfo: `[${promo.label}] ${err.courseCode ? `${err.courseCode} (${err.group ?? ''})` : `Créneau #${err.slotId ?? '?'}`}`,
           reason: err.reason || err.code,
+          course: {
+            slotId: err.slotId,
+            promoLabel: promo.label,
+            courseCode: err.courseCode,
+            group: err.group,
+            courseType: err.courseType,
+          },
         });
       }
     }
@@ -1595,9 +1698,9 @@ async function performGeneration(
     // Aucun cours placé : on le dit, et l'écran relit ce que la base contient (rien n'est supprimé).
     if (totalPlaced === 0) {
       await showStoredTimetable(weekId);
-      generateTooRestrictive.value = true;
       generateError.value = {
         count: allErrors.length,
+        placed: 0,
         items:
           allErrors.length > 0
             ? allErrors
@@ -1693,6 +1796,7 @@ async function performGeneration(
     if (allErrors.length > 0) {
       generateError.value = {
         count: allErrors.length,
+        placed: totalPlaced,
         items: allErrors,
       };
     }
@@ -1735,7 +1839,7 @@ async function followGeneration(
         ) {
           item.status = 'DONE';
         } else {
-          item.status = (data.status as any) || 'RUNNING';
+          item.status = data.status || 'RUNNING';
         }
       }
     }
@@ -1866,6 +1970,29 @@ async function followGeneration(
               <span class="hidden text-xs opacity-70 md:block">Tout voir d'un coup d'œil</span>
             </button>
             <button
+              v-if="canCompare"
+              type="button"
+              class="export-button comparison-button text-xs sm:text-sm px-3 py-2"
+              :class="{ 'comparison-button--open': showComparison }"
+              :aria-expanded="showComparison"
+              aria-controls="week-comparison-panel"
+              :title="
+                comparison
+                  ? `${comparison.gapCount} case(s) du prévisionnel en écart avec l'EDT`
+                  : undefined
+              "
+              @click="toggleComparison"
+            >
+              Prévu / EDT
+              <span
+                v-if="comparison"
+                class="comparison-count"
+                :class="{ 'comparison-count--none': comparison.gapCount === 0 }"
+              >
+                {{ comparison.gapCount }}
+              </span>
+            </button>
+            <button
               type="button"
               class="export-button text-xs sm:text-sm px-3 py-2"
               :disabled="exporting"
@@ -1902,90 +2029,17 @@ async function followGeneration(
           {{ exportError }}
         </p>
 
-        <!-- Bloc "conditions trop restrictives" : échec total du solveur -->
-        <div
-          v-if="generateTooRestrictive && generateError"
-          class="border-b border-amber-200 bg-amber-50 px-6 py-5 text-sm"
-        >
-          <div class="flex items-start gap-4">
-            <div class="mt-0.5 flex-shrink-0 text-amber-500">
-              <!-- Warning icon -->
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                class="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path
-                  fill-rule="evenodd"
-                  d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z"
-                  clip-rule="evenodd"
-                />
-              </svg>
-            </div>
-            <div class="flex-1">
-              <p class="font-semibold text-amber-800 text-base mb-1">
-                Impossible de générer l'emploi du temps
-              </p>
-              <p class="text-amber-700 mb-3">
-                Les conditions sélectionnées sont trop restrictives : le solveur n'a trouvé aucune
-                solution valide<template v-if="generateError.count > 0">
-                  pour {{ generateError.count }} cours</template
-                ><template v-else> dans le délai imparti</template>. Veuillez réessayer avec moins
-                de restrictions ou des conditions plus souples.
-              </p>
-              <details
-                v-if="
-                  generateError.count > 0 && generateError.items && generateError.items.length > 0
-                "
-                class="mb-3"
-              >
-                <summary
-                  class="cursor-pointer text-amber-700 font-medium hover:text-amber-900 select-none"
-                >
-                  Afficher les détails ({{ generateError.count }} cours non placé{{
-                    generateError.count > 1 ? 's' : ''
-                  }})
-                </summary>
-                <ul class="mt-2 space-y-1 pl-2 border-l-2 border-amber-300">
-                  <li
-                    v-for="(error, index) in generateError.items"
-                    :key="index"
-                    class="text-amber-800"
-                  >
-                    <span class="font-medium">{{ error.slotInfo }}</span>
-                    <span class="text-amber-600"> — {{ error.reason }}</span>
-                  </li>
-                </ul>
-              </details>
-              <button
-                v-if="!isReaderOrExtended"
-                type="button"
-                class="generate-button"
-                :disabled="generating || regenerating"
-                @click="isRegenerateMode ? regenerateEdt() : generateEdt()"
-              >
-                Réessayer avec moins de restrictions
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bloc erreurs standard (erreurs partielles ou système) -->
-        <div
-          v-else-if="generateError"
-          class="border-b border-rose-100 bg-rose-50 px-6 py-4 text-sm text-rose-700"
-        >
-          <p class="font-semibold mb-3">
-            {{ generateError.count }} erreur{{ generateError.count > 1 ? 's' : '' }}
-          </p>
-          <ul class="space-y-2">
-            <li v-for="(error, index) in generateError.items" :key="index" class="flex gap-2">
-              <span class="font-medium min-w-fit">{{ error.slotInfo }}:</span>
-              <span class="text-rose-600">{{ error.reason }}</span>
-            </li>
-          </ul>
-        </div>
+        <!-- Cours non placés et erreurs de la dernière génération -->
+        <GenerationReport
+          v-if="generateError"
+          :error="generateError"
+          :staged-events="stagedEvents"
+          :permissions="reportPermissions"
+          @close="generateError = null"
+          @edit="openEditPopupForStagedEvent"
+          @show="revealStagedEvent"
+          @postpone="postponeFromReport"
+        />
 
         <!-- Bilan enrichi de la génération (statut CP-SAT, durée, score par préférence) -->
         <div
@@ -2318,6 +2372,15 @@ async function followGeneration(
             />
           </div>
 
+          <ComparisonPanel
+            v-if="canCompare && showComparison && !isExportingPdf"
+            :comparison="comparison"
+            :subtitle="`${comparisonPromotion?.name ?? ''} · ${selectedWeekName}`"
+            :loading="comparisonLoading"
+            :error="comparisonError"
+            @close="toggleComparison"
+          />
+
           <div
             v-if="isEditMode && !isTeacherView"
             class="w-full xl:w-72 xl:border-l border-t xl:border-t-0 border-slate-200 pt-4 xl:pt-0 xl:pl-6 flex flex-col gap-4 transition-all duration-300 flex-shrink-0"
@@ -2335,13 +2398,20 @@ async function followGeneration(
             <button
               type="button"
               class="regenerate-button"
-              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="
+                generating ||
+                regenerating ||
+                !selectedSchoolYearId ||
+                !selectedWeekId ||
+                stagedEvents.length === 0
+              "
               @click="regenerateEdt"
             >
               <span>Placer les cours en attente/absents</span>
             </button>
 
             <div
+              ref="stagingList"
               class="flex-1 bg-slate-50 rounded-xl border-2 border-dashed border-slate-200 p-3 min-h-[300px] flex flex-col gap-3 overflow-y-auto"
             >
               <div
@@ -2355,8 +2425,12 @@ async function followGeneration(
                 v-for="(event, idx) in stagedEvents"
                 :key="idx"
                 :draggable="!isFrozenReference(event)"
+                :data-staged-id="event.id"
                 class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 hover:shadow-md transition-shadow group relative"
-                :class="isFrozenReference(event) ? 'opacity-60' : 'cursor-move'"
+                :class="[
+                  isFrozenReference(event) ? 'opacity-60' : 'cursor-move',
+                  highlightedStagedId === event.id && 'ring-2 ring-brand-ink ring-offset-2',
+                ]"
                 @dragstart="!isFrozenReference(event) && onStagingDragStart($event, event)"
                 @dragend="onStagingDragEnd"
                 @dblclick.stop="!isFrozenReference(event) && openEditPopupForStagedEvent(event)"
@@ -2449,6 +2523,7 @@ async function followGeneration(
                 </div>
                 <select
                   v-else-if="!isReaderOrExtended && postponeTargets.length > 0"
+                  data-postpone-select
                   class="mt-2 w-[calc(100%-2.25rem)] text-xs border border-slate-200 rounded px-1.5 py-1 bg-white"
                   aria-label="Reporter ce cours à une autre semaine"
                   @click.stop
@@ -2639,6 +2714,29 @@ async function followGeneration(
 .export-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.comparison-button--open {
+  border-color: #d97706;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.comparison-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 9999px;
+  background: #d97706;
+  color: white;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.comparison-count--none {
+  background: #166534;
 }
 
 .generate-button {

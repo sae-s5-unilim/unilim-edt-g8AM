@@ -44,6 +44,16 @@ export interface User {
   lastName: string;
   acronym: string;
   role: Role;
+  /**
+   * Souhaite rester dans la même salle entre deux cours : la préférence « Même salle pour un
+   * enseignant » de la génération ne vise que les utilisateurs qui l'ont cochée.
+   */
+  wantsSameRoom: boolean;
+  /**
+   * Vrai s'il a une fiche enseignant (au moins une année). Il n'y a pas de rôle « enseignant » :
+   * un administrateur qui enseigne est à la fois `ADMIN` et enseignant.
+   */
+  isTeacher: boolean;
   /** Vrai si le mot de passe définitif est posé ; faux tant qu'il ne reste que le provisoire. */
   hasPassword: boolean;
 }
@@ -55,6 +65,11 @@ export const createUserSchema = z.object({
   lastName: requiredText(),
   acronym: z.string().trim().min(1).max(3).toUpperCase(),
   role: roleSchema,
+  /**
+   * Absent : la base garde sa valeur (décoché à la création). Pas de `.default()` ici : le schéma
+   * de modification en est dérivé, et un défaut remettrait la case à zéro à chaque modification.
+   */
+  wantsSameRoom: z.boolean().optional(),
 });
 export type CreateUser = z.infer<typeof createUserSchema>;
 export const updateUserSchema = createUserSchema.partial();
@@ -539,7 +554,42 @@ export function validateAvailabilitiesList(
 // Enseignants
 // ---------------------------------------------------------------------------
 
-export type TeacherStatus = 'RESEARCHER' | 'CONTRACTOR' | 'STAFF' | 'OTHER';
+/**
+ * Catégorie de personnel, commune à toutes les années et réglée dans les Configurations : elle
+ * fixe les heures dues (page Service) et les plafonds que le solveur applique à ses enseignants.
+ */
+export interface TeacherCategory {
+  id: number;
+  name: string;
+  /** Heures dues sur l'année, en équivalent TD ; `null` quand la catégorie n'en a pas. */
+  dueHours: number | null;
+  weeklyMaxHours: number;
+  dailyMaxHours: number;
+  /** Cours d'affilée au plus, sans pause. */
+  maxConsecutiveCourses: number;
+  /** Le solveur regroupe les cours sur le moins de jours possible (personne venue de l'extérieur). */
+  groupDays: boolean;
+  /** Enseignants rattachés, toutes années confondues : une catégorie utilisée ne se supprime pas. */
+  teacherCount: number;
+}
+
+/** La catégorie telle qu'elle accompagne un enseignant. */
+export type TeacherCategoryRef = Pick<TeacherCategory, 'id' | 'name' | 'dueHours'>;
+
+export const teacherCategoryInputSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Donnez un nom à la catégorie.').max(60),
+    dueHours: z.number().min(0).max(2000).nullable(),
+    weeklyMaxHours: z.number().int().min(1).max(60),
+    dailyMaxHours: z.number().int().min(1).max(12),
+    maxConsecutiveCourses: z.number().int().min(1).max(12),
+    groupDays: z.boolean(),
+  })
+  .refine((value) => value.dailyMaxHours <= value.weeklyMaxHours, {
+    message: 'Le maximum par jour ne peut pas dépasser celui de la semaine.',
+    path: ['dailyMaxHours'],
+  });
+export type TeacherCategoryInput = z.infer<typeof teacherCategoryInputSchema>;
 
 /** Un utilisateur qui enseigne une année donnée. Nom et trigramme viennent de son compte. */
 export interface Teacher {
@@ -549,19 +599,17 @@ export interface Teacher {
   acronym: string;
   firstName: string;
   lastName: string;
-  status: TeacherStatus | null;
+  category: TeacherCategoryRef | null;
 }
-
-export const teacherStatusSchema = z.enum(['RESEARCHER', 'CONTRACTOR', 'STAFF', 'OTHER']);
 
 export const createTeacherSchema = z.object({
   userId: idSchema,
-  status: teacherStatusSchema.nullable().optional(),
+  categoryId: idSchema.nullable().optional(),
 });
 export type CreateTeacher = z.infer<typeof createTeacherSchema>;
 
 export const updateTeacherSchema = z.object({
-  status: teacherStatusSchema.nullable().optional(),
+  categoryId: idSchema.nullable().optional(),
 });
 export type UpdateTeacher = z.infer<typeof updateTeacherSchema>;
 

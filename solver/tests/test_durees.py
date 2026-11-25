@@ -33,13 +33,20 @@ def test_une_duree_nulle_ou_negative_ne_reserve_rien(heures: float) -> None:
 
 def minutes_entre(debut: str, fin: str) -> int:
     fmt = "%H:%M"
-    return int((datetime.datetime.strptime(fin, fmt) - datetime.datetime.strptime(debut, fmt)).total_seconds() // 60)
+    return int(
+        (
+            datetime.datetime.strptime(fin, fmt) - datetime.datetime.strptime(debut, fmt)
+        ).total_seconds()
+        // 60
+    )
 
 
 def generer(minutes: int):
     groupe = Groupe(1, "BUT1 G1", 20)
     enseignant = Enseignant(1, "ABC", "Nom", "Prénom")
-    cours = Cours(1, Matiere(1, "R101", "Réseaux"), [groupe], TypeCours.TD, [enseignant], minutes / 60)
+    cours = Cours(
+        1, Matiere(1, "R101", "Réseaux"), [groupe], TypeCours.TD, [enseignant], minutes / 60
+    )
     return do_generation(
         [cours],
         [Salle(1, "A101", 30, 0, 30)],

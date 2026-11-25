@@ -63,6 +63,10 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET, PATCH, DELETE | `/teachers/:id`                                   | fait |                                                                                                       |
 | GET, PUT           | `/teachers/:id/teachings`                         | fait | Enseignements rattachés par type et heures                                                            |
 | GET, POST          | `/teachers/:id/availabilities`                    | fait |                                                                                                       |
+| GET, POST          | `/teachers/:id/service-adjustments`               | fait | Ajustements des heures dues (POST : ADMIN, commentaire obligatoire ; un lecteur ne lit que les siens) |
+| DELETE             | `/service-adjustments/:id`                        | fait | ADMIN ; corps `{ comment }` obligatoire ; la ligne reste (date, auteur, raison)                       |
+| GET, POST          | `/teacher-categories`                             | fait | Catégories de personnel (POST : ADMIN) ; 409 si le nom existe déjà                                    |
+| PUT, DELETE        | `/teacher-categories/:id`                         | fait | ADMIN ; 409 à la suppression d'une catégorie encore attribuée                                         |
 | DELETE             | `/teacher-availabilities/:id`                     | fait |                                                                                                       |
 | GET, POST          | `/years/:yearId/teachings`                        | fait | Volumes horaires `{ initial, continued }`                                                             |
 | GET, PATCH, DELETE | `/teachings/:id`                                  | fait |                                                                                                       |
@@ -80,6 +84,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | POST          | `/slots`                                                        | fait | Ajoute un créneau prévisionnel                                                                                                                          |
 | PATCH, DELETE | `/slots/:id`                                                    | fait |                                                                                                                                                         |
 | POST          | `/slots/check-availability`                                     | fait | Vérifie qu'un créneau peut être ajouté                                                                                                                  |
+| POST          | `/years/:yearId/slots/csv`                                      | fait | Importe le prévisionnel d'une année depuis un CSV (champ `file`) : remplace les créneaux des semaines du fichier                                        |
 | GET           | `/weeks/:weekId/available-teachers`                             | fait | Enseignants disponibles une semaine                                                                                                                     |
 | GET           | `/teachers/:id/service`                                         | fait | Service d'un enseignant (heures par type)                                                                                                               |
 | GET           | `/timetable-entries` (`?weekId=` + un public, ou `?teacherId=`) | fait | Cours placés d'une semaine, ou d'un enseignant                                                                                                          |

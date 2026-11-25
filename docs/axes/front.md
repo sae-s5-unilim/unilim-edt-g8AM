@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à 779b708). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -24,14 +24,37 @@ deuxième domaine s'en sert.
 - `services/adapters.ts` traduit la nouvelle API vers les types historiques du front, en attendant que
   les composants utilisent les types de `packages/shared`. Un champ ajouté côté API se répercute dans
   l'adaptateur et son test (`adapters.spec.ts`).
-- Pas de `any` dans le code neuf. Il reste des **avertissements** ESLint hérités (`any` venant des
-  réponses de l'ancienne application), laissés en avertissement pour ne pas bloquer la CI : ils se
-  résorbent écran par écran. `pnpm typecheck:web` a des erreurs héritées connues.
+- **Aucun `any`** : `no-explicit-any` et `no-unsafe-*` sont des erreurs pour le front comme pour
+  l'API (`eslint.config.mjs`), et `pnpm typecheck` vérifie aussi le front (`vue-tsc`). Une réponse
+  de l'API se type par `packages/shared` (`api.get<Type>`) ; le type d'un cours de l'EDT passe en
+  `SlotType` par `toSlotType` (`services/adapters.ts`). Les types partagés des grilles d'EDT
+  (`GroupRow`, `EventDropPayload`, `EventHoverSource`) sont dans `types/models/edt.ts`, et le texte
+  d'une erreur pour l'écran vient de `errorText` (`composables/useErrorMessage.ts`).
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
   prévisionnel (clic, clic droit, glisser) sont décrits dans `docs/axes/calendrier-edt.md`.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
+- **Accessibilité des formulaires** (règles SonarQube `Web:InputWithoutLabelCheck`, `Web:S6853`,
+  `Web:S5256`) : chaque champ a un `<label for>` relié à son `id`, ou un `aria-label` quand il n'y a
+  pas de libellé visible ; dans un composant qui peut s'afficher deux fois, l'`id` vient de `useId()`.
+  Un `<label>` ne sert qu'à nommer un champ : le titre d'un groupe de cases devient un `<span>` relié
+  par `aria-labelledby` (`role="group"` ou `role="radiogroup"`). Un tableau a des `<th scope>`. Un
+  élément cliquable est un `<button>` ou un `<label>` ; un fond de fenêtre qui ferme au clic ferme
+  aussi par Échap. Les sélecteurs de recherche (`TeachingSearchSelect`, `TeacherSearchSelect`)
+  prennent `input-id` pour qu'un libellé les désigne.
+
+## Prévu / EDT (page EDT)
+
+`features/timetable/ComparisonPanel.vue` (panneau à droite de la grille : damier, légende, détail de
+la case choisie) et `ComparisonMatrix.vue` (le damier : ressources en lignes, publics en colonnes
+sous les bandes CM / TD / TP aux couleurs du prévisionnel, totaux « placé/prévu » en heures). Le
+calcul est dans `weekComparison.ts`, les appels dans `getWeekComparisonSources`
+(`services/timetableService.ts`, jamais en cache). Le bouton « Prévu / EDT » porte le nombre de cases
+en écart (vert à 0). Ouvert ou fermé est gardé dans le navigateur (`localStorage`, clé
+`edt_timetable_comparison`, lecture protégée). « Plein écran » fait couvrir la page au panneau
+(cases plus grandes, intitulés complets) ; « Réduire » ou Échap (`useDialogEscape`) le remet à côté
+de la grille. Règles de comparaison : `docs/axes/calendrier-edt.md`.
 
 ## Page Service
 
@@ -53,6 +76,27 @@ enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui inte
 l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
 détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
 `docs/axes/calendrier-edt.md`.
+
+## Catégories de personnel
+
+`pages/TeacherCategoriesPage.vue`, route `/configurations/categories` (administrateur), onglet des
+Configurations entre « Enseignements » et « Jours fériés et vacances » (`config/navigation.ts`).
+Appels par `services/teacherCategoryService.ts` (`useTeacherCategoryService` : liste, création,
+modification, suppression sur `/teacher-categories`, aussi utilisé par les fenêtres d'enseignant) ;
+la liste n'est jamais gardée en cache (le nombre d'enseignants change ailleurs) et une modification
+vide le cache des enseignants et du service, qui affichent la catégorie. La mise en forme des lignes et
+la conversion du formulaire (heures dues vides → `null`, validation par `teacherCategoryInputSchema`
+du paquet partagé) sont dans `features/teacherCategories/teacherCategoryForm.ts`. Une catégorie
+attribuée ne se supprime pas : le refus de l'API (409) s'affiche dans la fenêtre de confirmation.
+
+Fenêtres d'enseignant (`features/teachers/AddTeacherForm.vue`, `EditTeacherForm.vue`) : champ
+« Catégorie » (`useTeacherCategories`, options de `serviceAdjustments.ts`). La fenêtre de
+modification affiche « Heures dues de l'année » (`ServiceAdjustmentsEditor.vue`) : calcul des heures
+dues avec la catégorie choisie, ajustements (heures en plus ou en moins, commentaire obligatoire),
+suppression avec sa raison, ajustements supprimés repliés à part. Un ajustement s'enregistre tout de
+suite (`services/serviceAdjustmentService.ts`), sans attendre « Sauvegarder ». La page Service filtre
+par catégorie (`categoryFilterOptions`) et le récapitulatif (`TeacherServiceDetail.vue`) montre le
+détail des heures dues et les ajustements de l'année avec leurs commentaires.
 
 ## Thème de la maquette (refonte #401)
 
@@ -117,7 +161,8 @@ Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant
 
 - **Bureau (≥ `lg`)** : `ui/navigation/NavRail.vue`, rail fixe de 96 px à gauche (88 px dans la maquette : « Configurations » n'y tenait pas) (liens clavier, `aria-current` sur
   la section ouverte, « Déconnexion » en bas). `MainLayout` lui passe la même liste filtrée par rôle qu'avant.
-- **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`.
+- **Mobile (< `lg`)** : en-tête avec le menu à gauche ; le tiroir garde `ui/navigation/Sidebar.vue`, dont chaque entrée
+  (`MenuItem.vue`) est un bouton qui émet `select`.
 - **En-tête des sections** (`AdminLayout`) : titre de la section (`h1.page-title`, libellé du menu), sélecteur
   d'année et actions (« + », import CSV) à droite, puis les sous-pages en onglets soulignés
   (`ui/navigation/SectionTabs.vue`, liens avec `aria-current`, défilement horizontal sur petit écran). Les pages
@@ -156,6 +201,11 @@ Pour tout retirer : supprimer ces fichiers et ces deux lignes.
 - Juste après un changement de semaine ou de groupe, l'écran peut un instant afficher « Aucun
   créneau disponible » avant d'avoir chargé ; attendre la fin du chargement avant de conclure à un bug.
 - La page d'emploi du temps ne fonctionne qu'avec l'API et la base démarrées (`pnpm dev`).
+- Deux caches se superposent. Le cache mémoire du front (`api/cache.ts`) est vidé par les écritures
+  du front. Sous lui, le navigateur garde les réponses `GET` de l'API, mais l'API lui impose de les
+  revalider à chaque lecture (`private, no-cache`, avec ETag : 304 si rien n'a changé), dans
+  `apps/api/src/common/http/cache-control.interceptor.ts`. Y remettre un `max-age` ferait réafficher
+  une liste périmée après une modification, même en rechargeant la page.
 
 ## Suivi
 

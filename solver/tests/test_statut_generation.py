@@ -1,7 +1,5 @@
 """Tests pour le retour enrichi de do_generation (statut CP-SAT, durée, objectif, scores de préférences)."""
 
-from typing import List
-
 from ortools.sat.python import cp_model
 
 from generation import do_generation

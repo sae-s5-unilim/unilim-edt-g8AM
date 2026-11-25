@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-23 (`main` à 7fb6638). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à cbe92f1). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -22,7 +22,8 @@
 
 - API : `apps/api/src/modules/{calendar,timetable,stats}`. Routes : `docs/api.md`, section
   « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats,service}.ts`.
-- Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
+- Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv-roles.e2e-spec.ts`,
+  `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
 - Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
@@ -83,6 +84,11 @@
   il n'y a plus de bouton « Ajouter ». Pied de la modification comme la maquette : « Supprimer » à gauche,
   « Enregistrer » à droite (vert au prévisionnel, rose à l'EDT, précédé d'« Annuler »).
   « Mettre en attente » n'apparaît que pour un cours posé dans la grille (`isPlaced`).
+- **Import du prévisionnel en CSV** (`POST /years/:yearId/slots/csv`, ADMIN, fichier dans le champ
+  `file`) : remplace les créneaux des semaines présentes dans le fichier, et seulement celles-là ;
+  crée les semaines et les matières manquantes (code Apogée provisoire `XXX_…`, que le front demande
+  aussitôt de corriger). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
+  n'est affiché qu'aux administrateurs.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
@@ -138,10 +144,12 @@
   dans `common/http/cache-control.interceptor.ts`), puisqu'elle dépend de la personne connectée. Calcul
   dans `stats/year-service.ts` (fonction pure, testée). Seuls les cours **placés** comptent (un cours
   en attente n'a pas de jour) ; un cours sans enseignant à lui prend ceux de son créneau et le
-  remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD et service
-  dû par statut : constantes `SERVICE_EQUIVALENCE` et `SERVICE_DUE_BY_STATUS` de
-  `packages/shared/src/service.ts`, règle validée par l'équipe (#383) : CM × 1,5, TD × 1, TP et
-  SAÉ × 2/3 ; dû **par statut** (poste 384 h, chercheur 192 h, intervenant et autre : aucun).
+  remplaçant, comme l'EDT ; un cours partagé compte en entier pour chacun. Équivalence TD :
+  constante `SERVICE_EQUIVALENCE` de `packages/shared/src/service.ts`, règle validée par l'équipe
+  (#383) : CM × 1,5, TD × 1, TP et SAÉ × 2/3. Service dû : celui de la **catégorie de personnel**
+  (table réglable, voir `docs/axes/referentiels.md`) plus les **ajustements** non supprimés de la
+  personne (`dueHoursOf`) ; `null` sans catégorie à heures dues ni ajustement. La réponse porte la
+  catégorie et les ajustements (supprimés compris), affichés dans le récapitulatif.
   L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
@@ -169,6 +177,17 @@
   compte les cours que la zone d'attente montre quand on le choisit (une promotion, tous ses cours ;
   un groupe, les siens et ceux de la promotion ; un sous-groupe, les siens, ceux de son groupe et
   ceux de la promotion). Un CM compte donc sur tous les boutons de sa promotion.
+- **Panneau après une génération** (`features/timetable/GenerationReport.vue`, lignes calculées par
+  `generationReport.ts`, fonction pure testée) : un seul panneau ambre, même quand aucun cours n'est
+  placé (plus de bouton « Réessayer » : on relance par « Générer l'EDT » ou « Placer les cours en
+  attente/absents »). Les erreurs qui ne visent pas un cours (promotion en échec, solveur absent,
+  délai dépassé, sélection) sont en tête ; puis une ligne par cours non placé, reliée à sa carte de la
+  zone d'attente par `slotId` (repris par `toLegacyEdtEvent` en `slot_id`) et nommée comme elle
+  (intitulé, type, public, trigrammes). Le menu « Agir » ne propose que ce qui marche pour cette carte :
+  modifier (pas une référence gelée), la montrer (ouvre le mode édition si besoin, fait défiler et la
+  met en évidence 1,5 s), la reporter (focus sur son sélecteur « Reporter à la semaine… »). Sans carte
+  (autre public affiché, cours déjà placé), le bouton est inactif et une infobulle dit pourquoi. Le
+  bilan du solveur (statut, durée, score par préférence) reste un bloc à part.
 - Lisibilité des grilles de l'EDT : texte des cartes à 12 px (11 px en vue compacte ; l'export PDF garde
   ses tailles), en `#0f172a` pour rester lisible sur toutes les couleurs de cours. Une évaluation prend
   `themeColors.course.evaluation` (rose fluo `#ff10f0`, contraste testé dans `css/theme.spec.ts`) à la place de
@@ -179,6 +198,18 @@
   `gridColumns.ts`). Dans la vue horizontale, la hauteur d'un jour grandit avec le nombre de
   lignes de groupes (`dayRowHeight` : 20 px par ligne en compact, 24 px sinon). Sans choix, l'EDT
   s'ouvre sur la première promotion entière.
+
+- **Prévu / EDT** (comparaison d'une semaine) : bouton de l'en-tête de l'EDT et panneau à droite de
+  la grille, pour l'administrateur et le responsable (pas le lecteur, pas la vue enseignant). Il
+  compare les créneaux de la semaine (`GET /weeks/:weekId/slots`) et les cours de la promotion du
+  public affiché (`GET /timetable-entries?weekId=&promotionId=`), reliés par `slotId`, sans route
+  dédiée ; calcul dans `features/timetable/weekComparison.ts` (fonction pure, testée). Une case
+  (ressource × public) compte les heures placées sur les heures prévues. Manque : créneau sans
+  cours, ou cours en attente. Reporté (référence) : compte comme fait. Modifié : durée, public,
+  enseignants (ceux du créneau et son remplaçant) ou nature différents. En plus : cours sans
+  créneau (ajout à la main, copie, copie reçue d'un report). Un créneau neutralisé et son cours ne
+  comptent pas. **Un écart est un avertissement, jamais un blocage** : rien n'empêche d'enregistrer
+  ni de générer. Recalculé à chaque rechargement des cours de la semaine.
 
 ## Pièges connus
 

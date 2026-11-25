@@ -18,6 +18,7 @@ const viewer = `users-viewer-${tag}`;
 let adminId: number;
 let targetAdminId: number;
 let viewerId: number;
+let yearId = 0;
 let asAdmin: INestApplication<App>;
 let asViewer: INestApplication<App>;
 let anonymous: INestApplication<App>;
@@ -50,6 +51,12 @@ beforeAll(async () => {
   if (adminUser === undefined || targetUser === undefined || viewerUser === undefined) {
     throw new Error('Les comptes de test n’ont pas été créés');
   }
+  // Le second administrateur enseigne aussi : il a une fiche enseignant dans une année
+  const year = await prisma.year.create({
+    data: { name: `Utilisateurs ${tag}`, periodicity: 'SEMESTER' },
+  });
+  yearId = year.id;
+  await prisma.teacher.create({ data: { userId: targetUser.id, yearId: year.id } });
   adminId = adminUser.id;
   targetAdminId = targetUser.id;
   viewerId = viewerUser.id;
@@ -62,6 +69,7 @@ afterAll(async () => {
   await anonymous?.close();
   await asViewer?.close();
   await asAdmin?.close();
+  await prisma.year.deleteMany({ where: { id: yearId } });
   await prisma.user.deleteMany({ where: { username: { in: [admin, targetAdmin, viewer] } } });
   await prisma.$disconnect();
 });
@@ -95,6 +103,44 @@ describe('Administration des utilisateurs', () => {
     expect(after).not.toHaveProperty('passwordHash');
   });
 
+  // Vérifie `isTeacher` : il suit la fiche enseignant, pas le rôle (un administrateur peut enseigner).
+  it('indique si l’utilisateur est enseignant, quel que soit son rôle', async () => {
+    const admins = await request(asAdmin.getHttpServer()).get('/api/users').expect(200);
+    const rows = admins.body as Array<{ id: number; isTeacher: boolean }>;
+
+    expect(rows.find((u) => u.id === targetAdminId)).toMatchObject({ isTeacher: true });
+    expect(rows.find((u) => u.id === adminId)).toMatchObject({ isTeacher: false });
+    expect(rows.find((u) => u.id === viewerId)).toMatchObject({ isTeacher: false });
+  });
+
+  // Vérifie le réglage « souhaite rester dans la même salle » : décoché au départ, modifiable, conservé.
+  it('règle la préférence de rester dans la même salle, décochée par défaut', async () => {
+    const before = await request(asAdmin.getHttpServer()).get(`/api/users/${viewerId}`).expect(200);
+    expect(before.body).toMatchObject({ wantsSameRoom: false });
+
+    const checked = await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${viewerId}`)
+      .send({ wantsSameRoom: true })
+      .expect(200);
+    expect(checked.body).toMatchObject({ wantsSameRoom: true });
+
+    // Modifier un autre champ ne remet pas la case à zéro
+    const renamed = await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${viewerId}`)
+      .send({ firstName: 'Prénom modifié' })
+      .expect(200);
+    expect(renamed.body).toMatchObject({ firstName: 'Prénom modifié', wantsSameRoom: true });
+
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${viewerId}`)
+      .send({ wantsSameRoom: false })
+      .expect(200);
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${viewerId}`)
+      .send({ wantsSameRoom: 'oui' })
+      .expect(400);
+  });
+
   // Vérifie qu’un administrateur peut modifier les informations d’un autre administrateur.
   it('permet à un administrateur de modifier un autre administrateur', async () => {
     const response = await request(asAdmin.getHttpServer())
@@ -108,6 +154,32 @@ describe('Administration des utilisateurs', () => {
       firstName: 'Administrateur modifié',
       role: 'ADMIN',
     });
+  });
+
+  // Vérifie que le navigateur ne ressert pas une liste périmée : il doit revalider sa copie avec
+  // l’ETag, qui répond 304 tant que rien ne change, puis la nouvelle liste après une modification.
+  it('fait revalider la liste des utilisateurs, qui suit tout de suite une modification', async () => {
+    const first = await request(asAdmin.getHttpServer()).get('/api/users').expect(200);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    const etag = first.headers['etag'];
+    expect(etag).toEqual(expect.any(String));
+
+    await request(asAdmin.getHttpServer())
+      .get('/api/users')
+      .set('If-None-Match', etag as string)
+      .expect(304);
+
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${viewerId}`)
+      .send({ firstName: 'Prénom modifié' })
+      .expect(200);
+
+    const after = await request(asAdmin.getHttpServer())
+      .get('/api/users')
+      .set('If-None-Match', etag as string)
+      .expect(200);
+    const rows = after.body as Array<{ id: number; firstName: string }>;
+    expect(rows.find((u) => u.id === viewerId)?.firstName).toBe('Prénom modifié');
   });
 
   // Vérifie qu’un administrateur ne peut pas supprimer un autre administrateur.
