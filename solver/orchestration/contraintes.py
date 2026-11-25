@@ -8,13 +8,16 @@ ou de groupe. Réglable : le volume horaire hebdomadaire des enseignants.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 
 from ortools.sat.python import cp_model
 
+from models.cours import Cours
+from models.enseignant import Enseignant
 from models.jours import Jour
 from orchestration.grille import HORAIRE_TO_INDEX, duree_en_creneaux, jours
-from orchestration.modele import ModeleEdt, Occupation
+from orchestration.modele import CoursFixe, ModeleEdt, Occupation
 from orchestration.options import Options
 
 # Les limites de chaque enseignant (heures par semaine et par jour, cours d'affilée) viennent de sa
@@ -116,81 +119,93 @@ def pause_dejeuner(modele: ModeleEdt, occupation: Occupation) -> None:
         modele.penalites.pause_sacrifiee.append(sacrifiee)
 
 
+def _minutes(c: Cours) -> int:
+    return int(c.duree * 60)
+
+
+def _minutes_fixees(
+    modele: ModeleEdt, teacher_id: int, garder: Callable[[CoursFixe], bool] = lambda _: True
+) -> int:
+    """Minutes des cours déjà placés de l'enseignant, parmi ceux que `garder` retient."""
+    return sum(
+        _minutes(fixed.cours)
+        for fixed in modele.fixed_courses
+        if teacher_id in [te.id for te in fixed.cours.enseignants] and garder(fixed)
+    )
+
+
+def _minutes_a_placer(
+    modele: ModeleEdt,
+    variables_du_cours: Callable[[int], list[cp_model.IntVar]],
+    garder: Callable[[Cours], bool] = lambda _: True,
+) -> list[Any]:
+    """Durée × variables de chaque cours à placer que `garder` retient et qui en a."""
+    fixed_course_ids = modele.fixed_course_ids
+    termes = []
+    for id_cours, c in enumerate(modele.cours):
+        if id_cours in fixed_course_ids or not garder(c):
+            continue
+        variables = variables_du_cours(id_cours)
+        if variables:
+            termes.append(_minutes(c) * sum(variables))
+    return termes
+
+
+def _plafonner(modele: ModeleEdt, minutes_fixees: int, termes: list[Any], limite: int) -> None:
+    if termes:
+        modele.model.Add(minutes_fixees + sum(termes) <= limite)
+
+
 def limite_heures_enseignants(modele: ModeleEdt) -> None:
     """Les heures d'un enseignant dans la semaine (cours déjà placés compris) restent sous sa limite."""
-    fixed_course_ids = modele.fixed_course_ids
     for teacher_id, e in modele.all_teachers.items():
-        limit = e.plafond_semaine
-
-        fixed_duration = 0
-        for fixed in modele.fixed_courses:
-            fc = fixed.cours
-            if teacher_id in [te.id for te in fc.enseignants]:
-                fixed_duration += int(fc.duree * 60)
-
-        var_duration_expr = []
-        for id_cours, c in enumerate(modele.cours):
-            if id_cours in fixed_course_ids:
-                continue
-            vars_for_teacher = modele.teacher_course_vars.get((teacher_id, id_cours), [])
-            if vars_for_teacher:
-                var_duration_expr.append(int(c.duree * 60) * sum(vars_for_teacher))
-
-        if var_duration_expr:
-            modele.model.Add(fixed_duration + sum(var_duration_expr) <= limit)
+        _plafonner(
+            modele,
+            _minutes_fixees(modele, teacher_id),
+            _minutes_a_placer(
+                modele,
+                lambda id_cours, t=teacher_id: modele.teacher_course_vars.get((t, id_cours), []),
+            ),
+            e.plafond_semaine,
+        )
 
     for (
         teacher_id,
         teaching_id,
         course_type,
     ), limit_minutes in modele.teacher_teaching_limits.items():
-        fixed_duration = 0
-        for fixed in modele.fixed_courses:
-            fc = fixed.cours
-            if (
-                teacher_id in [te.id for te in fc.enseignants]
-                and fc.matiere.id == teaching_id
-                and fc.type == course_type
-            ):
-                fixed_duration += int(fc.duree * 60)
 
-        var_duration_expr = []
-        for id_cours, c in enumerate(modele.cours):
-            if id_cours in fixed_course_ids:
-                continue
-            if c.matiere.id == teaching_id and c.type == course_type:
-                vars_for_teacher = modele.teacher_course_vars.get((teacher_id, id_cours), [])
-                if vars_for_teacher:
-                    var_duration_expr.append(int(c.duree * 60) * sum(vars_for_teacher))
+        def meme_ressource(c: Cours, r: int = teaching_id, t: str = course_type) -> bool:
+            return c.matiere.id == r and c.type == t
 
-        if var_duration_expr:
-            modele.model.Add(fixed_duration + sum(var_duration_expr) <= limit_minutes)
+        _plafonner(
+            modele,
+            _minutes_fixees(modele, teacher_id, lambda fixed, m=meme_ressource: m(fixed.cours)),
+            _minutes_a_placer(
+                modele,
+                lambda id_cours, t=teacher_id: modele.teacher_course_vars.get((t, id_cours), []),
+                meme_ressource,
+            ),
+            limit_minutes,
+        )
 
 
 def limite_heures_quotidiennes_enseignants(modele: ModeleEdt) -> None:
     """Les heures d'un enseignant sur une même journée restent sous la limite quotidienne de sa catégorie."""
-    fixed_course_ids = modele.fixed_course_ids
     for teacher_id, e in modele.all_teachers.items():
         daily_limit = e.plafond_jour
-
         for id_jour in range(len(jours)):
-            fixed_duration = 0
-            for fixed in modele.fixed_courses:
-                if fixed.id_jour == id_jour and teacher_id in [
-                    te.id for te in fixed.cours.enseignants
-                ]:
-                    fixed_duration += int(fixed.cours.duree * 60)
-
-            var_duration_expr = []
-            for id_cours, c in enumerate(modele.cours):
-                if id_cours in fixed_course_ids:
-                    continue
-                day_vars = modele.teacher_course_day_vars.get((teacher_id, id_cours, id_jour), [])
-                if day_vars:
-                    var_duration_expr.append(int(c.duree * 60) * sum(day_vars))
-
-            if var_duration_expr:
-                modele.model.Add(fixed_duration + sum(var_duration_expr) <= daily_limit)
+            _plafonner(
+                modele,
+                _minutes_fixees(modele, teacher_id, lambda fixed, j=id_jour: fixed.id_jour == j),
+                _minutes_a_placer(
+                    modele,
+                    lambda id_cours, t=teacher_id, j=id_jour: modele.teacher_course_day_vars.get(
+                        (t, id_cours, j), []
+                    ),
+                ),
+                daily_limit,
+            )
 
 
 Placement = tuple[int, int, Any, bool]
@@ -222,73 +237,75 @@ def _chaines_consecutives(
     return chaines
 
 
-def limite_cours_consecutifs_enseignants(modele: ModeleEdt) -> None:
-    """Un enseignant ne peut pas enchaîner plus que son nombre maximum de cours consécutifs."""
+def _departs_enseignant_jour(
+    modele: ModeleEdt, teacher_id: int, id_jour: int
+) -> defaultdict[tuple[int, int], list[cp_model.IntVar]]:
+    """(cours, créneau de départ) -> variables de départ des cours à placer de l'enseignant ce jour-là."""
     fixed_course_ids = modele.fixed_course_ids
 
+    def concerne(id_cours: int, id_j: int, ens_tuple: tuple[Enseignant, ...]) -> bool:
+        return (
+            id_j == id_jour
+            and id_cours not in fixed_course_ids
+            and any(te.id == teacher_id for te in ens_tuple)
+        )
+
+    departs: defaultdict[tuple[int, int], list[cp_model.IntVar]] = defaultdict(list)
+    # 1. Variables de cours à une salle
+    for (id_cours, id_j, start_idx, _salle, ens_tuple), var in modele.start_vars.items():
+        if concerne(id_cours, id_j, ens_tuple):
+            departs[(id_cours, start_idx)].append(var)
+    # 2. Variables de cours jumelés
+    for (id_cours, id_j, start_idx, ens_tuple), (depart, _) in modele.jumelage_vars.items():
+        if concerne(id_cours, id_j, ens_tuple):
+            departs[(id_cours, start_idx)].append(depart)
+    return departs
+
+
+def _placements_enseignant_jour(
+    modele: ModeleEdt, teacher_id: int, id_jour: int
+) -> defaultdict[int, list[Placement]]:
+    """Créneau de départ -> les cours de l'enseignant ce jour-là, à placer puis déjà placés."""
+    placements: defaultdict[int, list[Placement]] = defaultdict(list)
+    for (id_cours, start_idx), vars_list in _departs_enseignant_jour(
+        modele, teacher_id, id_jour
+    ).items():
+        end_slot = start_idx + duree_en_creneaux(modele.cours[id_cours].duree)
+        placements[start_idx].append((id_cours, end_slot, sum(vars_list), False))
+
+    # 3. Cours fixés
+    for fixed in modele.fixed_courses:
+        if fixed.id_jour != id_jour or not any(
+            te.id == teacher_id for te in fixed.cours.enseignants
+        ):
+            continue
+        start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
+        if start_idx is None:
+            continue
+        end_slot = start_idx + duree_en_creneaux(fixed.cours.duree)
+        placements[start_idx].append((fixed.id_cours, end_slot, modele.model.NewConstant(1), True))
+    return placements
+
+
+def _interdire_chaines(modele: ModeleEdt, chaines: list[list[Placement]], max_consec: int) -> None:
+    """Chaque chaîne qui compte au moins un cours à placer ne peut pas être entièrement placée."""
+    added_chains: set[tuple[tuple[int, int], ...]] = set()
+    for chain in chaines:
+        if all(item[3] for item in chain):
+            continue
+        sig = tuple((item[0], item[1]) for item in chain)
+        if sig in added_chains:
+            continue
+        added_chains.add(sig)
+        modele.model.Add(sum(item[2] for item in chain) <= max_consec)
+
+
+def limite_cours_consecutifs_enseignants(modele: ModeleEdt) -> None:
+    """Un enseignant ne peut pas enchaîner plus que son nombre maximum de cours consécutifs."""
     for teacher_id, e in modele.all_teachers.items():
         max_consec = e.max_consecutifs
-
         for id_jour in range(len(jours)):
-            course_starts: defaultdict[tuple[int, int], list[cp_model.IntVar]] = defaultdict(list)
-
-            # 1. Variables de cours à une salle
-            for (
-                id_cours,
-                id_j,
-                start_idx,
-                _salle_num,
-                ens_tuple,
-            ), var in modele.start_vars.items():
-                if (
-                    id_j == id_jour
-                    and id_cours not in fixed_course_ids
-                    and any(te.id == teacher_id for te in ens_tuple)
-                ):
-                    course_starts[(id_cours, start_idx)].append(var)
-
-            # 2. Variables de cours jumelés
-            for (id_cours, id_j, start_idx, ens_tuple), (depart, _) in modele.jumelage_vars.items():
-                if (
-                    id_j == id_jour
-                    and id_cours not in fixed_course_ids
-                    and any(te.id == teacher_id for te in ens_tuple)
-                ):
-                    course_starts[(id_cours, start_idx)].append(depart)
-
-            placements_by_start: defaultdict[int, list[tuple[int, int, Any, bool]]] = defaultdict(
-                list
-            )
-
-            for (id_cours, start_idx), vars_list in course_starts.items():
-                c = modele.cours[id_cours]
-                duration_slots = duree_en_creneaux(c.duree)
-                end_slot = start_idx + duration_slots
-                expr = sum(vars_list)
-                placements_by_start[start_idx].append((id_cours, end_slot, expr, False))
-
-            # 3. Cours fixés
-            for fixed in modele.fixed_courses:
-                if fixed.id_jour == id_jour and any(
-                    te.id == teacher_id for te in fixed.cours.enseignants
-                ):
-                    start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
-                    if start_idx is not None:
-                        duration_slots = duree_en_creneaux(fixed.cours.duree)
-                        end_slot = start_idx + duration_slots
-                        placements_by_start[start_idx].append(
-                            (fixed.id_cours, end_slot, modele.model.NewConstant(1), True)
-                        )
-
+            placements = _placements_enseignant_jour(modele, teacher_id, id_jour)
             # Recherche des chaînes de longueur max_consec + 1
-            chains = _chaines_consecutives(placements_by_start, max_consec + 1)
-
-            added_chains: set[tuple[tuple[int, int], ...]] = set()
-            for chain in chains:
-                if all(item[3] for item in chain):
-                    continue
-                sig = tuple((item[0], item[1]) for item in chain)
-                if sig in added_chains:
-                    continue
-                added_chains.add(sig)
-                modele.model.Add(sum(item[2] for item in chain) <= max_consec)
+            chaines = _chaines_consecutives(placements, max_consec + 1)
+            _interdire_chaines(modele, chaines, max_consec)

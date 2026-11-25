@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from typing import Any
 
 from ortools.sat.python import cp_model
@@ -116,6 +117,123 @@ def erreur(c: Cours, code: str, reason: str, **champs_vides: None) -> dict[str, 
     }
 
 
+# Statut CP-SAT -> (nom enregistré, libellé affiché)
+_STATUTS: tuple[tuple[Any, str, str], ...] = (
+    (cp_model.OPTIMAL, "OPTIMAL", "optimal"),
+    (cp_model.FEASIBLE, "FEASIBLE", "meilleur trouvé dans le temps imparti"),
+    (cp_model.INFEASIBLE, "INFEASIBLE", "aucune solution"),
+    (cp_model.UNKNOWN, "TIMEOUT", "aucune solution"),
+)
+
+
+def _nom_statut(status: Any) -> tuple[str, str]:
+    for valeur, nom, libelle in _STATUTS:
+        if status == valeur:
+            return nom, libelle
+    return "UNKNOWN", "aucune solution"
+
+
+@dataclass(frozen=True)
+class _Resolution:
+    """Ce qu'il faut pour expliquer un cours non placé après une résolution."""
+
+    modele: ModeleEdt
+    status: Any
+    salles: list[Salle]
+    indispos: Indisponibilites
+    options: Options
+    charges: dict[int, float]
+    duration_seconds: float
+
+    def motif_non_place(self, c: Cours) -> tuple[str, str]:
+        code, reason = diagnostiquer_cours(
+            c,
+            self.salles,
+            self.indispos,
+            self.options,
+            self.charges,
+            self.modele.pause_indices,
+            self.modele.pause_creneaux,
+        )
+        # Éviter de présenter un timeout comme un conflit global
+        if self.status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
+            code = "TIMEOUT"
+            reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({self.duration_seconds}s) sans trouver de solution admissible."
+        elif self.status == cp_model.INFEASIBLE and code == "GLOBAL_CONFLICT":
+            code = "INFEASIBLE"
+            reason = f"{c.id} ({c.nom_groupe}) : Contraintes insolubles (aucune combinaison admissible n'existe)."
+        return code, reason
+
+
+def _analyser_solution(
+    edt_json: list[dict[str, Any]], modele: ModeleEdt, salles: list[Salle], options: Options
+) -> None:
+    """Bilans des préférences actives, écrits dans les journaux du worker."""
+    cours = modele.cours
+    if est_stabilite_active(options):
+        analyser_changements_salles_enseignants(edt_json, cours, salles)
+    if est_stabilite_groupe_active(options):
+        analyser_changements_salles_groupes(edt_json, cours, salles)
+    if options.pref_17_19h:
+        analyser_cours_tardifs(edt_json, cours)
+    if est_eviter_trous_active(options):
+        analyser_trous_groupes(edt_json, cours, modele.pause_indices)
+    if est_eviter_trous_enseignant_active(options):
+        analyser_trous_enseignants(edt_json, cours, modele.pause_indices)
+    if est_ordre_cm_td_tp_active(options):
+        analyser_ordre_cm_td_tp(edt_json, cours)
+    if est_regroupement_actif(options):
+        analyser_jours_presence_enseignants(edt_json, cours)
+
+
+def _objectif(solver: cp_model.CpSolver) -> float | None:
+    try:
+        return float(solver.ObjectiveValue())
+    except Exception:
+        return None
+
+
+def _erreurs_sans_solution(resolution: _Resolution, cours_places: set[int]) -> list[dict[str, Any]]:
+    """Aucune solution : chaque cours à placer reçoit son diagnostic."""
+    modele = resolution.modele
+    fixed_course_ids = modele.fixed_course_ids
+    cours_places.update(fixed_course_ids)
+
+    errors: list[dict[str, Any]] = []
+    for id_cours, c in enumerate(modele.cours):
+        # Ignorer les cours déjà placés (fixés), et ceux déjà expliqués par le jumelage
+        if id_cours in fixed_course_ids or id_cours in modele.jumelage_motifs:
+            continue
+        code, reason = resolution.motif_non_place(c)
+        errors.append(
+            erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None)
+        )
+        cours_places.add(id_cours)
+    return errors
+
+
+def _erreurs_jumelage(modele: ModeleEdt, cours_places: set[int]) -> list[dict[str, Any]]:
+    """Cours jumelés impossibles à placer : motif connu avant même la résolution."""
+    errors: list[dict[str, Any]] = []
+    for id_cours, motif in modele.jumelage_motifs.items():
+        c = modele.cours[id_cours]
+        cours_places.add(id_cours)
+        print(f"Cours non placé (jumelage) : {c.id} - {c.code} ({c.nom_groupe}) : {motif}")
+        errors.append(erreur(c, CODE_JUMELAGE, f"{c.id} ({c.nom_groupe}) : {motif}"))
+    return errors
+
+
+def _erreurs_non_places(resolution: _Resolution, cours_places: set[int]) -> list[dict[str, Any]]:
+    """Les cours que la solution laisse de côté, avec un diagnostic précis."""
+    errors: list[dict[str, Any]] = []
+    for id_cours, c in enumerate(resolution.modele.cours):
+        if id_cours not in cours_places:
+            print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
+            code, reason = resolution.motif_non_place(c)
+            errors.append(erreur(c, code, reason))
+    return errors
+
+
 def lire_resultat(
     modele: ModeleEdt,
     solver: cp_model.CpSolver,
@@ -128,25 +246,16 @@ def lire_resultat(
     edt_json: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
     cours_places: set[int] = set()  # Pour tracker les cours qui ont été placés
-    cours = modele.cours
-    charges = charges_enseignants(cours)
-
-    # Identifier le statut CP-SAT et son libellé explicite
-    if status == cp_model.OPTIMAL:
-        status_name = "OPTIMAL"
-        status_label = "optimal"
-    elif status == cp_model.FEASIBLE:
-        status_name = "FEASIBLE"
-        status_label = "meilleur trouvé dans le temps imparti"
-    elif status == cp_model.INFEASIBLE:
-        status_name = "INFEASIBLE"
-        status_label = "aucune solution"
-    elif status == cp_model.UNKNOWN:
-        status_name = "TIMEOUT"
-        status_label = "aucune solution"
-    else:
-        status_name = "UNKNOWN"
-        status_label = "aucune solution"
+    resolution = _Resolution(
+        modele,
+        status,
+        salles,
+        indispos,
+        options,
+        charges_enseignants(modele.cours),
+        duration_seconds,
+    )
+    status_name, status_label = _nom_statut(status)
 
     objective_value: float | None = None
     preference_scores: dict[str, Any] = {}
@@ -155,76 +264,14 @@ def lire_resultat(
         edt_json.extend(_evenements_une_salle(modele, solver, salles, cours_places))
         edt_json.extend(_evenements_jumeles(modele, solver, cours_places))
         edt_json.extend(_evenements_fixes(modele, cours_places))
-        if est_stabilite_active(options):
-            analyser_changements_salles_enseignants(edt_json, cours, salles)
-        if est_stabilite_groupe_active(options):
-            analyser_changements_salles_groupes(edt_json, cours, salles)
-        if options.pref_17_19h:
-            analyser_cours_tardifs(edt_json, cours)
-        if est_eviter_trous_active(options):
-            analyser_trous_groupes(edt_json, cours, modele.pause_indices)
-        if est_eviter_trous_enseignant_active(options):
-            analyser_trous_enseignants(edt_json, cours, modele.pause_indices)
-        if est_ordre_cm_td_tp_active(options):
-            analyser_ordre_cm_td_tp(edt_json, cours)
-        if est_regroupement_actif(options):
-            analyser_jours_presence_enseignants(edt_json, cours)
-
-        try:
-            objective_value = float(solver.ObjectiveValue())
-        except Exception:
-            objective_value = None
+        _analyser_solution(edt_json, modele, salles, options)
+        objective_value = _objectif(solver)
         preference_scores = calculer_scores_preferences(modele, solver, options)
     else:
-        # Aucune solution : chaque cours à placer reçoit son diagnostic
-        fixed_course_ids = modele.fixed_course_ids
-        cours_places.update(fixed_course_ids)
+        errors.extend(_erreurs_sans_solution(resolution, cours_places))
 
-        for id_cours, c in enumerate(cours):
-            # Ignorer les cours déjà placés (fixés)
-            if id_cours in fixed_course_ids:
-                continue
-            # Déjà expliqués par le jumelage (ajoutés plus bas)
-            if id_cours in modele.jumelage_motifs:
-                continue
-
-            code, reason = diagnostiquer_cours(
-                c, salles, indispos, options, charges, modele.pause_indices, modele.pause_creneaux
-            )
-            # Éviter de présenter un timeout comme un conflit global
-            if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
-                code = "TIMEOUT"
-                reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({duration_seconds}s) sans trouver de solution admissible."
-            elif status == cp_model.INFEASIBLE and code == "GLOBAL_CONFLICT":
-                code = "INFEASIBLE"
-                reason = f"{c.id} ({c.nom_groupe}) : Contraintes insolubles (aucune combinaison admissible n'existe)."
-
-            errors.append(
-                erreur(c, code, reason, roomIds=None, startTime=None, endTime=None, dayIndex=None)
-            )
-            cours_places.add(id_cours)
-
-    # Cours jumelés impossibles à placer : motif connu avant même la résolution
-    for id_cours, motif in modele.jumelage_motifs.items():
-        c = cours[id_cours]
-        cours_places.add(id_cours)
-        print(f"Cours non placé (jumelage) : {c.id} - {c.code} ({c.nom_groupe}) : {motif}")
-        errors.append(erreur(c, CODE_JUMELAGE, f"{c.id} ({c.nom_groupe}) : {motif}"))
-
-    # Ajouter les cours non placés avec diagnostic précis
-    for id_cours, c in enumerate(cours):
-        if id_cours not in cours_places:
-            print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
-            code, reason = diagnostiquer_cours(
-                c, salles, indispos, options, charges, modele.pause_indices, modele.pause_creneaux
-            )
-            if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
-                code = "TIMEOUT"
-                reason = f"{c.id} ({c.nom_groupe}) : Le solveur a dépassé le temps imparti ({duration_seconds}s) sans trouver de solution admissible."
-            elif status == cp_model.INFEASIBLE and code == "GLOBAL_CONFLICT":
-                code = "INFEASIBLE"
-                reason = f"{c.id} ({c.nom_groupe}) : Contraintes insolubles (aucune combinaison admissible n'existe)."
-            errors.append(erreur(c, code, reason))
+    errors.extend(_erreurs_jumelage(modele, cours_places))
+    errors.extend(_erreurs_non_places(resolution, cours_places))
 
     return {
         "events": edt_json,
