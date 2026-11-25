@@ -23,13 +23,14 @@ import {
   eventsOverlap,
   extractResourceCode,
   formatTime,
-  isBlockedSlot,
   parseTimeToMinutes,
+  pointerMinutesAt,
   shadeColor,
-  slotTimeAt,
 } from './gridTime';
+import type { PlacementRefusal } from './placementRefusal';
+import { postponedFromWeek } from './postponement';
 import { useTimetableGrid } from './useTimetableGrid';
-import { Pencil } from 'lucide-vue-next';
+import { History, Pencil } from 'lucide-vue-next';
 import { themeColors } from '@/css/theme';
 
 /** Cours tel que la grille le dessine : une partie par salle. */
@@ -76,7 +77,7 @@ const slotWidth = computed(() => sizes.value.slotWidth);
 const emit = defineEmits<{
   (e: 'event-drop', payload: EventDropPayload): void;
   (e: 'refresh'): void;
-  (e: 'placement-refused', message: string): void;
+  (e: 'placement-refused', refusal: PlacementRefusal): void;
 }>();
 
 const {
@@ -91,9 +92,10 @@ const {
   onDragEnd,
   onDragLeave,
   isSlotAvailable,
-  canDropOnSlot,
   isSlotForceable,
   zonesOf,
+  snappedTime,
+  occupiedMinutes,
   dropAt,
   openEditPopup,
   moveToWaitingZone,
@@ -105,9 +107,9 @@ const onDragOverRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   e.preventDefault();
 
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const time = slotTimeAt(e.clientX - rect.left, slotWidth.value);
+  const time = snappedTime(row.day, pointerMinutesAt(e.clientX - rect.left, slotWidth.value));
 
-  if (isBlockedSlot(row.day, time) || !canDropOnSlot(row.day, time)) {
+  if (time === null) {
     hoveredSlot.value = null;
     return;
   }
@@ -124,16 +126,8 @@ const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   if (!data) return;
 
   const event = JSON.parse(data) as EdtEvent;
-
-  const currentRowId = row.rowId ?? row.day;
-  let time = hoveredSlot.value?.rowId === currentRowId ? hoveredSlot.value.time : null;
-
-  if (!time) {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    time = slotTimeAt(e.clientX - rect.left, slotWidth.value);
-  }
-
-  dropAt(event, row.day, time);
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  dropAt(event, row.day, pointerMinutesAt(e.clientX - rect.left, slotWidth.value));
 };
 
 const gridWidth = computed(() => {
@@ -583,8 +577,7 @@ const ghostStyle = computed(() => {
   if (!hoveredSlot.value || !activeDraggedEvent.value) return null;
 
   const start = parseTimeToMinutes(hoveredSlot.value.time);
-  const duration = activeDraggedEvent.value.duration;
-  const end = start + duration;
+  const end = start + occupiedMinutes(activeDraggedEvent.value);
 
   const boundedStart = Math.max(start, START_MINUTES);
   const boundedEnd = Math.min(end, END_MINUTES);
@@ -602,9 +595,20 @@ const ghostStyle = computed(() => {
     width: `${width}px`,
     ...draggedZoneVerticalStyle.value,
     zIndex: 50,
-    backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-    borderColor: isAvailable ? 'rgba(34, 197, 94, 0.8)' : 'rgba(239, 68, 68, 0.8)',
+    backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.22)' : 'rgba(245, 158, 11, 0.2)',
+    borderColor: isAvailable ? '#15803d' : 'rgba(217, 119, 6, 0.9)',
+    borderStyle: isAvailable ? 'solid' : 'dashed',
+    color: isAvailable ? '#14532d' : '#78350f',
   };
+});
+
+/** Où le cours tiré se poserait : « Mardi 17:30 – 19:30 ». */
+const ghostLabel = computed(() => {
+  if (!hoveredSlot.value || !activeDraggedEvent.value) return '';
+  const start = parseTimeToMinutes(hoveredSlot.value.time);
+  const end = formatTime(start + activeDraggedEvent.value.duration);
+  const code = extractResourceCode(activeDraggedEvent.value.teaching?.title ?? '');
+  return `${code} · ${hoveredSlot.value.day} ${hoveredSlot.value.time} – ${end}`;
 });
 </script>
 
@@ -701,8 +705,8 @@ const ghostStyle = computed(() => {
                 class="horizontal-ghost-event"
                 :style="ghostStyle"
               >
-                <div class="text-xs font-bold opacity-50 p-1 truncate">
-                  {{ activeDraggedEvent.code }}
+                <div class="text-xs font-bold px-1 truncate">
+                  {{ ghostLabel }}
                 </div>
               </div>
 
@@ -752,6 +756,15 @@ const ghostStyle = computed(() => {
                         : undefined
                     "
                   >
+                    <span
+                      v-if="!isExporting && postponedFromWeek(item.event.postponement)"
+                      class="horizontal-event__postponed"
+                      :title="`Reporté depuis ${postponedFromWeek(item.event.postponement)}`"
+                    >
+                      <History :size="11" aria-hidden="true" />
+                      <span class="sr-only">Reporté depuis</span>
+                      {{ postponedFromWeek(item.event.postponement) }}
+                    </span>
                     {{ item.courseSummary
                     }}<span v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
                       · Tiers temps jusqu'à {{ item.tiersTempsEndTime }}</span
@@ -791,6 +804,13 @@ const ghostStyle = computed(() => {
         class="text-xs text-slate-500 italic mt-1"
       >
         {{ hoveredEventInfo.event.cible.join(', ') }}
+      </p>
+      <p
+        v-if="postponedFromWeek(hoveredEventInfo.event.postponement)"
+        class="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2 text-xs font-semibold text-violet-800"
+      >
+        <History :size="14" aria-hidden="true" />
+        Reporté depuis {{ postponedFromWeek(hoveredEventInfo.event.postponement) }}
       </p>
     </div>
   </div>
@@ -1034,10 +1054,26 @@ const ghostStyle = computed(() => {
   background-image: none;
 }
 
+.horizontal-event__postponed {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 3px;
+  padding: 0 4px 0 2px;
+  border: 1px solid #c4b5fd;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #5b21b6;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  vertical-align: 1px;
+}
+
 .horizontal-ghost-event {
   position: absolute;
   background-color: rgba(59, 130, 246, 0.12);
-  border: 1px dashed rgba(59, 130, 246, 0.4);
+  border: 2px dashed rgba(59, 130, 246, 0.4);
   border-radius: 0.25rem;
   pointer-events: none;
   transition: all 0.1s ease;
