@@ -32,6 +32,10 @@
   quelle que soit l'année. Il n'y a pas de rôle « enseignant » : un administrateur qui enseigne est à la
   fois `ADMIN` et enseignant. La page Utilisateurs n'affiche la case `wantsSameRoom` que pour eux ;
   l'API enregistre la valeur sans contrôle pour les autres (sans effet sur la génération).
+- **Supprimer un utilisateur** supprime aussi sa fiche enseignant, que la base refuse tant qu'elle est liée
+  à des cours (`slot_teachers`, `timetable_entry_teachers` : `NO ACTION`, pour ne pas vider un planning
+  sans prévenir). `DELETE /users/:id` répond alors **409** avec le nombre de créneaux du prévisionnel et de
+  cours placés qui le retiennent : il faut d'abord l'en retirer. Un administrateur ne se supprime pas (403).
 - Aucune réponse de `/users` ne contient de mot de passe (`hasPassword` indique seulement s'il est posé).
 - **`DEV_USER`** (variable d'environnement) : tant que personne ne s'est connecté, l'utilisateur
   désigné est considéré comme connecté. Pratique en dev, **refusé en production**. Quand il est

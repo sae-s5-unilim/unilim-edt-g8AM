@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import type { CreateUser, UpdateUser, User } from '@unilim-edt/shared';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -80,7 +80,28 @@ export class UsersService {
     if (user.role === 'ADMIN') {
       throw new ForbiddenException('La suppression d’un compte administrateur est interdite.');
     }
+    await this.assertNotTeachingAnywhere(id);
     await this.prisma.user.delete({ where: { id } });
+  }
+
+  /**
+   * Supprimer un utilisateur supprime sa fiche enseignant, que la base refuse tant qu'elle est liée
+   * à des cours : sans ce contrôle, l'API répondrait un refus générique. On dit ici ce qui bloque.
+   */
+  private async assertNotTeachingAnywhere(userId: number): Promise<void> {
+    const [slots, entries] = await Promise.all([
+      this.prisma.slotTeacher.count({ where: { teacher: { userId } } }),
+      this.prisma.timetableEntryTeacher.count({ where: { teacher: { userId } } }),
+    ]);
+    if (slots === 0 && entries === 0) return;
+
+    const parts = [
+      slots > 0 ? `${slots} créneau${slots > 1 ? 'x' : ''} du prévisionnel` : null,
+      entries > 0 ? `${entries} cours placé${entries > 1 ? 's' : ''}` : null,
+    ].filter((part) => part !== null);
+    throw new ConflictException(
+      `Cet utilisateur enseigne dans ${parts.join(' et ')} : retirez-le de ces cours avant de le supprimer.`,
+    );
   }
 
   /**
