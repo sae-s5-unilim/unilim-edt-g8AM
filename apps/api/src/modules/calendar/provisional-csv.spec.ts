@@ -58,6 +58,22 @@ describe('readCsvRows', () => {
     });
   });
 
+  it('garde les colonnes vides en tête d’une ligne tabulée', () => {
+    expect(readCsvRows('a\tb\n\t\t\t2\t3\tR2.01\t0\t1\t0\t21\n')).toEqual([
+      {
+        lastName: '',
+        firstName: '',
+        year: '2',
+        week: '3',
+        subject: 'R2.01',
+        cmHours: '0',
+        tdHours: '1',
+        tpHours: '0',
+        group: '21',
+      },
+    ]);
+  });
+
   it('refuse un fichier sans ligne après l’en-tête', () => {
     expect(() => readCsvRows('nom;prenom\n  \n')).toThrow(BadRequestException);
   });
