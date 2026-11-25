@@ -153,9 +153,20 @@ def test_analyser_trous_groupes_remonte_le_bilan() -> None:
 
 def test_options_trou_tolere_lit_parametres() -> None:
     assert Options.depuis_demande(None).trou_tolere_creneaux == 0
-    assert Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": 30}).trou_tolere_creneaux == 1
-    assert Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": 60}).trou_tolere_creneaux == 2
-    assert Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": -10}).trou_tolere_creneaux == 0
+    assert (
+        Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": 30}).trou_tolere_creneaux
+        == 1
+    )
+    assert (
+        Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": 60}).trou_tolere_creneaux
+        == 2
+    )
+    assert (
+        Options.depuis_demande(
+            None, parametres={"maxToleratedGapMinutes": -10}
+        ).trou_tolere_creneaux
+        == 0
+    )
 
 
 def test_tolerance_trou_ignore_un_trou_dans_le_seuil() -> None:
@@ -163,11 +174,21 @@ def test_tolerance_trou_ignore_un_trou_dans_le_seuil() -> None:
     # MARTIN : disponible uniquement lundi 10:30-12:00 (trou forcé de 30 min entre 10:00 et 10:30)
     indispos = []
     for jour in (Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI):
-        indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, jour, "08:00", "19:30"))
-        indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, jour, "08:00", "19:30"))
-    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "10:00", "19:30"))
-    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, Jour.LUNDI, "08:00", "10:30"))
-    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30"))
+        indispos.append(
+            IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, jour, "08:00", "19:30")
+        )
+        indispos.append(
+            IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, jour, "08:00", "19:30")
+        )
+    indispos.append(
+        IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "10:00", "19:30")
+    )
+    indispos.append(
+        IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, Jour.LUNDI, "08:00", "10:30")
+    )
+    indispos.append(
+        IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30")
+    )
 
     c1 = cours_groupe(1, ENS_DUPOND, duree=2.0)
     c2 = cours_groupe(2, ENS_MARTIN, duree=1.5)
@@ -202,5 +223,7 @@ def test_tolerance_trou_ignore_un_trou_dans_le_seuil() -> None:
 
     assert res_sans_tol["errors"] == []
     assert res_avec_tol["errors"] == []
-    assert res_sans_tol["objectiveValue"] > 0
-    assert res_avec_tol["objectiveValue"] == 0
+    # L'objectif total compte aussi d'autres pénalités (surplus de places en salle) : seul le score
+    # de la préférence des trous dit si le trou de 30 min est pénalisé.
+    assert res_sans_tol["preferenceScores"]["USE_PREF_EVITER_TROUS"]["count"] == 1
+    assert res_avec_tol["preferenceScores"]["USE_PREF_EVITER_TROUS"]["count"] == 0
