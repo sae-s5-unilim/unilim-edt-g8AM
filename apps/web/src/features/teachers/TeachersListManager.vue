@@ -207,12 +207,7 @@ const confirmAddPendingUser = async () => {
 
     <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetErrorMessage" />
 
-    <Popup
-      v-if="pendingUser"
-      :show="true"
-      title="Nouveau profil créé"
-      @close="dismissPendingUser"
-    >
+    <Popup v-if="pendingUser" :show="true" title="Nouveau profil créé" @close="dismissPendingUser">
       <div class="flex flex-col gap-4">
         <p class="text-sm text-ink">
           Un profil utilisateur a été créé pour
