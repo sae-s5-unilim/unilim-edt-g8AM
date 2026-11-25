@@ -227,8 +227,16 @@ async function saveApogeeCodes() {
                 class="hidden"
                 @change="handleFileUpload"
               />
-              <button type="button" class="btn" :disabled="importing" @click="triggerFileInput">
-                <span v-if="!importing">Importer le prévisionnel en csv</span>
+              <button
+                type="button"
+                class="btn"
+                :disabled="importing"
+                title="Importer le prévisionnel en CSV"
+                aria-label="Importer le prévisionnel en CSV"
+                @click="triggerFileInput"
+              >
+                <Icon name="Upload" :size="16" color="currentColor" />
+                <span v-if="!importing">CSV</span>
                 <span v-else>Importation en cours…</span>
               </button>
             </template>

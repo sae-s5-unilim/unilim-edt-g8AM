@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à bec7db2, import CSV et messages d'erreur revus). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (branche de #234 à 277ccc8, import CSV, messages d'erreur et bande d'import revus). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -87,7 +87,7 @@
 - **Import du prévisionnel en CSV** (`POST /years/:yearId/slots/csv`, ADMIN, fichier dans le champ
   `file`) : remplace les créneaux des semaines présentes dans le fichier, et seulement celles-là ;
   crée les semaines et les matières manquantes (code Apogée provisoire `XXX_…`, que le front demande
-  aussitôt de corriger). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
+  aussitôt de corriger). Le bouton « CSV » avec une icône d'import (infobulle « Importer le prévisionnel en CSV », `layouts/AdminLayout.vue`)
   n'est affiché qu'aux administrateurs. Les cours écartés par la capacité horaire d'une semaine
   (règle plus bas) sont renvoyés dans `skippedSlots` et listés par une bande à la fin de l'import.
   **Public d'une ligne** (`calendar/csv-audience.ts`, fonction pure testée) : `annee` = rang de la
@@ -196,7 +196,9 @@
   qui restent après la purge (enseignements d'une autre année), ajoute ceux du fichier dans son
   ordre et écarte celui qui ferait dépasser un public qui le suit (`selectSlotsWithinCapacity`) ;
   les suivants sont quand même essayés. La réponse liste les écartés dans `skippedSlots`, et le
-  front les affiche dans une bande d'avertissement (`CsvImportReport.vue`). Le message nomme le public, les heures prévues et le maximum
+  front les affiche dans une bande d'avertissement (`CsvImportReport.vue`) : sa liste fait au plus
+  288 px (`max-h-72`) et défile au-delà, le bouton « Réduire » la replie (un nouvel import la
+  rouvre), une croix la ferme. Le message nomme le public, les heures prévues et le maximum
   (« 58 h 30 », « 57 h 30 »). Ne pas confondre avec `WEEKLY_CAPACITY_HOURS` du seed (50 h, sans
   samedi), qui ne sert qu'au bilan du jeu d'essai.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
