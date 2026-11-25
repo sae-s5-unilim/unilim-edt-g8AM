@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   type Generation,
   type GenerationParameters,
@@ -28,8 +29,18 @@ import {
   hasPlacedCourses,
   postponeEntry,
   getWeekComparisonSources,
+  getWeekEntryCounts,
 } from '@/services/timetableService';
+import { useHolidaysService } from '@/services/holidaysService';
 import { previousWeek } from '@/features/timetable/previousWeek';
+import {
+  currentWeekIndex,
+  localIsoDate,
+  openingWeekIndex,
+  weekNumberFromQuery,
+} from '@/features/timetable/currentWeek';
+import type { Vacation } from '@/features/timetable/weekPicker';
+import WeekPicker, { type WeekMarker } from '@/features/timetable/WeekPicker.vue';
 import { postponedPlacementLabel } from '@/features/timetable/postponement';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
@@ -246,7 +257,7 @@ const postponeStagedEvent = async (event: EdtEvent, targetWeekId: number) => {
 /** Va à la semaine de l'autre cours du report (la copie, ou la référence). */
 const goToPostponedWeek = (event: EdtEvent) => {
   const index = weeks.value.findIndex((w) => w.id === event.postponement?.weekId);
-  if (index >= 0) selectedWeekIndex.value = index;
+  if (index >= 0) goToWeek(index);
 };
 
 /** Supprime la copie : la référence, dans l'autre semaine, redevient modifiable. */
@@ -457,17 +468,96 @@ const handleNextYear = () => {
   }
 };
 
-const handlePreviousWeek = () => {
-  if (selectedWeekIndex.value > 0) {
-    selectedWeekIndex.value--;
-  }
-};
+const route = useRoute();
+const router = useRouter();
+/** Date du jour, lue une fois : la semaine en cours ne change pas pendant la consultation. */
+const today = localIsoDate(new Date());
+const currentWeek = computed(() => currentWeekIndex(weeks.value, today));
+/**
+ * Semaine demandée dans l'adresse (`?semaine=12`) : elle sert au chargement des semaines de
+ * l'année affichée et s'oublie quand on change d'année.
+ */
+let requestedWeekNumber = weekNumberFromQuery(route.query.semaine);
 
-const handleNextWeek = () => {
-  if (selectedWeekIndex.value < weeks.value.length - 1) {
-    selectedWeekIndex.value++;
+/** Affiche les semaines d'une année, sur celle de l'adresse, sinon sur la semaine en cours. */
+function applyWeeks(list: Week[]) {
+  weeks.value = list;
+  selectedWeekIndex.value = openingWeekIndex(list, today, requestedWeekNumber);
+}
+
+/** Va à la semaine choisie et la garde dans l'adresse : F5 ou un lien partagé la rouvrent. */
+function goToWeek(index: number) {
+  const week = weeks.value[index];
+  if (!week) return;
+  selectedWeekIndex.value = index;
+  requestedWeekNumber = week.week_number;
+  if (weekNumberFromQuery(route.query.semaine) !== week.week_number) {
+    void router.replace({ query: { ...route.query, semaine: String(week.week_number) } });
   }
-};
+}
+
+// Retour arrière, ou « EDT » dans le menu : l'adresse change sans que la page soit recréée.
+watch(
+  () => route.query.semaine,
+  (value) => {
+    requestedWeekNumber = weekNumberFromQuery(value);
+    if (weeks.value.length === 0) return;
+    const index = openingWeekIndex(weeks.value, today, requestedWeekNumber);
+    if (index !== selectedWeekIndex.value) selectedWeekIndex.value = index;
+  },
+);
+
+const { getHolidays } = useHolidaysService();
+/** Vacances de l'année affichée : intercalaires de la liste des semaines. */
+const vacations = ref<Vacation[]>([]);
+
+async function loadVacations(yearId: number) {
+  try {
+    const holidays = await getHolidays(yearId);
+    vacations.value = holidays
+      .filter((holiday) => holiday.isVacation && holiday.isActive)
+      .map(({ name, startDate, endDate }) => ({ name, startDate, endDate }));
+  } catch (error) {
+    // Sans elles, la liste s'affiche sans intercalaires.
+    console.error('Erreur lors du chargement des vacances :', error);
+    vacations.value = [];
+  }
+}
+
+/** Repères de la liste : semaines où la promotion affichée (ou l'enseignant) a des cours. */
+const weekMarkers = ref<Record<number, WeekMarker> | null>(null);
+let markersRequest = 0;
+
+async function loadWeekMarkers() {
+  const request = ++markersRequest;
+  if (isTeacherView.value) {
+    weekMarkers.value = Object.fromEntries(
+      teacherActiveWeekIds.value.map((id): [number, WeekMarker] => [id, 'placed']),
+    );
+    return;
+  }
+  const yearId = selectedSchoolYearId.value;
+  const promotion = comparisonPromotion.value;
+  weekMarkers.value = null;
+  if (!yearId || !promotion) return;
+  try {
+    const counts = await getWeekEntryCounts(yearId, promotion.id);
+    if (request !== markersRequest) return;
+    weekMarkers.value = Object.fromEntries(
+      counts
+        .filter((count) => count.placed + count.waiting > 0)
+        .map((count): [number, WeekMarker] => [
+          count.weekId,
+          count.waiting > 0 ? 'waiting' : 'placed',
+        ]),
+    );
+  } catch (error) {
+    // Les repères sont un plus : sans réponse, la liste s'affiche sans eux.
+    if (request === markersRequest) {
+      console.error('Erreur lors du chargement des repères des semaines :', error);
+    }
+  }
+}
 
 const checkCurrentTeacher = async (yearId?: number | null) => {
   const targetYearId = yearId ?? selectedSchoolYearId.value;
@@ -506,17 +596,9 @@ const toggleTeacherView = async () => {
           `/years/${selectedSchoolYearId.value}/teachers/${currentTeacher.value.id}/active-weeks`,
           { cache: false, forceRefresh: true },
         );
+        // On reste sur la semaine affichée, même sans cours : le message de semaine vide
+        // donne les semaines où l'enseignant a cours.
         teacherActiveWeekIds.value = Array.isArray(res.data) ? res.data : [];
-        if (
-          teacherActiveWeekIds.value.length > 0 &&
-          !teacherActiveWeekIds.value.includes(selectedWeekId.value ?? -1)
-        ) {
-          const firstActiveWeekId = teacherActiveWeekIds.value[0];
-          const targetIndex = weeks.value.findIndex((w) => w.id === firstActiveWeekId);
-          if (targetIndex !== -1) {
-            selectedWeekIndex.value = targetIndex;
-          }
-        }
       } catch (err) {
         console.error('Erreur lors du chargement des semaines actives de l’enseignant:', err);
       }
@@ -599,7 +681,7 @@ onMounted(async () => {
         yearGroups.value = [];
       }
 
-      weeks.value = Array.isArray(weeksResponse.data) ? weeksResponse.data : [];
+      applyWeeks(Array.isArray(weeksResponse.data) ? weeksResponse.data : []);
     }
   } catch (error) {
     console.error('Erreur lors du chargement des données EDT:', error);
@@ -609,8 +691,11 @@ onMounted(async () => {
   }
 });
 
-watch(selectedSchoolYearId, async (newYearId) => {
+watch(selectedSchoolYearId, async (newYearId, oldYearId) => {
   if (newYearId) {
+    // Changement d'année demandé : la semaine de l'adresse appartenait à l'autre année.
+    if (oldYearId) requestedWeekNumber = null;
+    void loadVacations(newYearId);
     try {
       const [groupsResponse, weeksResponse] = await Promise.all([
         getEdtGroups(newYearId),
@@ -624,8 +709,11 @@ watch(selectedSchoolYearId, async (newYearId) => {
         yearGroups.value = [];
       }
 
-      weeks.value = Array.isArray(weeksResponse.data) ? weeksResponse.data : [];
-      selectedWeekIndex.value = 0;
+      applyWeeks(Array.isArray(weeksResponse.data) ? weeksResponse.data : []);
+      if (oldYearId && route.query.semaine !== undefined) {
+        const { semaine: _semaine, ...query } = route.query;
+        void router.replace({ query });
+      }
     } catch (error) {
       console.error('Erreur lors du chargement des groupes/semaines:', error);
       yearGroups.value = [];
@@ -1842,12 +1930,17 @@ async function followGeneration(
             @previous="handlePreviousYear"
             @next="handleNextYear"
           />
-          <Filter
+          <WeekPicker
             v-if="weeks.length > 0"
-            :selected-item-name="selectedWeekName"
-            :has-border="true"
-            @previous="handlePreviousWeek"
-            @next="handleNextWeek"
+            :model-value="selectedWeekIndex"
+            :weeks="weeks"
+            :label="selectedWeekName"
+            :current-index="currentWeek"
+            :vacations="vacations"
+            :markers="weekMarkers"
+            :teacher-markers="isTeacherView"
+            @update:model-value="goToWeek"
+            @open="loadWeekMarkers"
           />
         </template>
       </GroupSelector>
