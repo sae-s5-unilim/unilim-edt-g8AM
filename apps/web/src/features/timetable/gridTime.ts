@@ -43,6 +43,13 @@ export const slotTimeAt = (offset: number, slotSize: number): string => {
   return formatTime(START_MINUTES + clampedIndex * SLOT_MINUTES);
 };
 
+/**
+ * Heure sous le pointeur, en minutes depuis minuit (avec les fractions de case), à `offset` pixels
+ * du début de la journée pour des cases de `slotSize` pixels.
+ */
+export const pointerMinutesAt = (offset: number, slotSize: number): number =>
+  START_MINUTES + (offset / slotSize) * SLOT_MINUTES;
+
 /** Case où aucun cours ne peut commencer : après la fermeture du jour. */
 export const isBlockedSlot = (day: string, time: string): boolean => {
   const timeInMinutes = parseTimeToMinutes(time);
