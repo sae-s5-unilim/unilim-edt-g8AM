@@ -51,7 +51,9 @@ enseignements, libellés, couleurs des types de cours.
 - `recalculate-weeks` date les semaines de cours à partir de la date de rentrée, en **sautant** les
   semaines dont au moins trois jours ouvrés tombent dans des vacances actives. Le solveur ne place
   rien un jour férié ou en vacances (`solveur.md`).
-- Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` avec une nature,
+- Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` avec une nature, un
+  **motif facultatif** (`reason`, 200 caractères au plus, vide = sans motif ; repris par toute la série et
+  copié au clonage d'une année, affiché quand la plage grise une salle),
   interprétées par `apps/api/src/common/availability.ts` (voir `donnees.md`).
 - Un enseignement peut exiger des salles informatiques (champ ajouté par une migration d'octobre) ;
   le solveur le lit : voir `solveur.md`.

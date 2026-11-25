@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type {
+  Availability,
   AvailabilityConflicts,
   AvailableTeacher,
   Slot,
@@ -364,6 +365,8 @@ describe('Conflits d’enseignants et de salles sur un horaire', () => {
     expect(found.busyRooms).toEqual([`Salle cal ${tag}`]);
     expect(found.allBusyTeacherIds).toContain(teacherId);
     expect(found.allBusyRoomIds).toContain(roomId);
+    // La salle est prise par la promotion du cours en place (un CM) : on dit à qui
+    expect(found.roomStatuses).toEqual([{ roomId, kind: 'OCCUPIED', detail: `BUT1 ${tag}` }]);
   });
 
   it('ne signale rien quand le créneau commence à la fin du cours existant', async () => {
@@ -409,5 +412,245 @@ describe('Conflits d’enseignants et de salles sur un horaire', () => {
       .post('/api/slots/check-availability')
       .send({ weekId, weekday: 'MONDAY', startTime: '09:00', endTime: '11:00' })
       .expect(403);
+  });
+});
+
+describe('Salles indisponibles sur un horaire (#489)', () => {
+  let amphiId = 0;
+  let souhaitId = 0;
+
+  const check = async (body: Record<string, unknown>) =>
+    bodyOf<AvailabilityConflicts>(
+      await request(asAdmin.getHttpServer())
+        .post('/api/slots/check-availability')
+        .send({ weekId, weekday: 'MONDAY', teacherIds: [], roomIds: [amphiId], ...body })
+        .expect(200),
+    );
+
+  beforeAll(async () => {
+    // Un amphi fermé le lundi de 08:00 à 12:00 (strict), et une salle seulement « à éviter » à ce
+    // moment (flexible) : seule la première bloque.
+    const amphi = await prisma.room.create({
+      data: { name: `Amphi cal ${tag}`, seatCapacity: 200, computerCapacity: 0, examCapacity: 100 },
+    });
+    const souhait = await prisma.room.create({
+      data: {
+        name: `Salle souhait ${tag}`,
+        seatCapacity: 30,
+        computerCapacity: 0,
+        examCapacity: 15,
+      },
+    });
+    amphiId = amphi.id;
+    souhaitId = souhait.id;
+    const monday = {
+      yearId,
+      weekday: 'MONDAY' as const,
+      recurrent: true,
+      startTime: new Date('1970-01-01T08:00:00Z'),
+      endTime: new Date('1970-01-01T12:00:00Z'),
+    };
+    await prisma.roomAvailability.create({
+      data: {
+        ...monday,
+        roomId: amphiId,
+        kind: 'UNAVAILABLE',
+        nature: 'STRICT',
+        reason: 'Cours magistral de la licence',
+      },
+    });
+    await prisma.roomAvailability.create({
+      data: { ...monday, roomId: souhaitId, kind: 'UNAVAILABLE', nature: 'FLEXIBLE' },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.room.deleteMany({ where: { id: { in: [amphiId, souhaitId] } } });
+  });
+
+  it('grise et nomme une salle dont l’indisponibilité recouvre le cours, du début à la fin', async () => {
+    // Le cours commence avant la fin de l'indisponibilité : la salle est inutilisable
+    const found = await check({ startTime: '11:00', endTime: '13:00' });
+    expect(found.allBusyRoomIds).toContain(amphiId);
+    expect(found.busyRooms).toEqual([`Amphi cal ${tag}`]);
+    // La cause est dite telle quelle : indisponible, avec le motif saisi
+    expect(found.roomStatuses).toEqual([
+      { roomId: amphiId, kind: 'UNAVAILABLE', detail: 'Cours magistral de la licence' },
+    ]);
+
+    // Un cours entièrement dans la plage l'est aussi, et un cours qui l'englobe
+    expect((await check({ startTime: '09:00', endTime: '10:00' })).allBusyRoomIds).toContain(
+      amphiId,
+    );
+    expect((await check({ startTime: '08:00', endTime: '14:00' })).allBusyRoomIds).toContain(
+      amphiId,
+    );
+  });
+
+  it('laisse la salle disponible juste après la plage, ou un autre jour', async () => {
+    expect((await check({ startTime: '12:00', endTime: '14:00' })).allBusyRoomIds).not.toContain(
+      amphiId,
+    );
+    expect(
+      (await check({ weekday: 'TUESDAY', startTime: '09:00', endTime: '11:00' })).busyRooms,
+    ).toEqual([]);
+  });
+
+  it('ne grise pas une salle dont la plage n’est que souhaitée (flexible)', async () => {
+    const found = await check({ startTime: '09:00', endTime: '11:00', roomIds: [souhaitId] });
+    expect(found.allBusyRoomIds).not.toContain(souhaitId);
+    expect(found.busyRooms).toEqual([]);
+  });
+});
+
+describe('Motif d’une indisponibilité de salle et cause affichée', () => {
+  let motifRoomId = 0;
+  let sansMotifRoomId = 0;
+  let occupeeEtFermeeId = 0;
+  let seriesId = '';
+
+  const status = async (room: number, body: Record<string, unknown> = {}) => {
+    const found = bodyOf<AvailabilityConflicts>(
+      await request(asAdmin.getHttpServer())
+        .post('/api/slots/check-availability')
+        .send({
+          weekId,
+          weekday: 'MONDAY',
+          startTime: '09:00',
+          endTime: '10:00',
+          teacherIds: [],
+          roomIds: [room],
+          ...body,
+        })
+        .expect(200),
+    );
+    return found.roomStatuses.find((entry) => entry.roomId === room);
+  };
+
+  beforeAll(async () => {
+    const make = async (name: string) =>
+      (
+        await prisma.room.create({
+          data: { name: `${name} ${tag}`, seatCapacity: 30, computerCapacity: 0, examCapacity: 15 },
+        })
+      ).id;
+    motifRoomId = await make('Salle motif');
+    sansMotifRoomId = await make('Salle sans motif');
+    occupeeEtFermeeId = await make('Salle prise et fermée');
+  });
+
+  afterAll(async () => {
+    await prisma.timetableEntry.deleteMany({
+      where: { rooms: { some: { roomId: occupeeEtFermeeId } } },
+    });
+    await prisma.room.deleteMany({
+      where: { id: { in: [motifRoomId, sansMotifRoomId, occupeeEtFermeeId] } },
+    });
+  });
+
+  const addAvailability = (room: number, body: Record<string, unknown>) =>
+    request(asAdmin.getHttpServer())
+      .post(`/api/rooms/${room}/availabilities`)
+      .send({
+        yearId,
+        weekday: 'MONDAY',
+        startTime: '08:00',
+        endTime: '12:00',
+        kind: 'UNAVAILABLE',
+        ...body,
+      });
+
+  it('enregistre le motif (espaces retirés), le renvoie, puis le garde ou l’efface sur la série', async () => {
+    const created = bodyOf<Availability[]>(
+      await addAvailability(motifRoomId, { reason: '  Travaux  ' }).expect(201),
+    );
+    expect(created.length).toBeGreaterThan(0);
+    expect(created.every((rule) => rule.reason === 'Travaux')).toBe(true);
+    seriesId = created[0]!.seriesId!;
+
+    // Modifier la série sans parler du motif le garde
+    const kept = bodyOf<Availability[]>(
+      await request(asAdmin.getHttpServer())
+        .patch(`/api/room-availabilities/series/${seriesId}`)
+        .send({ weekday: 'MONDAY', startTime: '08:00', endTime: '11:00', kind: 'UNAVAILABLE' })
+        .expect(200),
+    );
+    expect(kept.every((rule) => rule.reason === 'Travaux')).toBe(true);
+
+    // Un motif vide l'efface : la série n'a plus de motif
+    const cleared = bodyOf<Availability[]>(
+      await request(asAdmin.getHttpServer())
+        .patch(`/api/room-availabilities/series/${seriesId}`)
+        .send({
+          weekday: 'MONDAY',
+          startTime: '08:00',
+          endTime: '11:00',
+          kind: 'UNAVAILABLE',
+          reason: '   ',
+        })
+        .expect(200),
+    );
+    expect(cleared.every((rule) => rule.reason === null)).toBe(true);
+  });
+
+  it('refuse un motif trop long', async () => {
+    await addAvailability(sansMotifRoomId, { reason: 'x'.repeat(201) }).expect(400);
+  });
+
+  it('dit « indisponible » sans motif quand aucun n’est saisi, et avec le motif sinon', async () => {
+    // La série de la salle « motif » n'a plus de motif depuis le test précédent
+    expect(await status(motifRoomId)).toEqual({
+      roomId: motifRoomId,
+      kind: 'UNAVAILABLE',
+      detail: null,
+    });
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/room-availabilities/series/${seriesId}`)
+      .send({
+        weekday: 'MONDAY',
+        startTime: '08:00',
+        endTime: '11:00',
+        kind: 'UNAVAILABLE',
+        reason: 'Travaux',
+      })
+      .expect(200);
+    expect(await status(motifRoomId)).toEqual({
+      roomId: motifRoomId,
+      kind: 'UNAVAILABLE',
+      detail: 'Travaux',
+    });
+  });
+
+  it('ne dit qu’une cause : l’indisponibilité prime sur l’occupation', async () => {
+    await addAvailability(occupeeEtFermeeId, { reason: 'Fermée' }).expect(201);
+    await prisma.timetableEntry.create({
+      data: {
+        weekId,
+        promotionId,
+        teachingId,
+        courseType: 'CM',
+        weekday: 'MONDAY',
+        startTime: new Date('1970-01-01T09:00:00Z'),
+        durationMinutes: 60,
+        rooms: { create: { roomId: occupeeEtFermeeId } },
+      },
+    });
+
+    const found = bodyOf<AvailabilityConflicts>(
+      await request(asAdmin.getHttpServer())
+        .post('/api/slots/check-availability')
+        .send({
+          weekId,
+          weekday: 'MONDAY',
+          startTime: '09:00',
+          endTime: '10:00',
+          teacherIds: [],
+          roomIds: [occupeeEtFermeeId],
+        })
+        .expect(200),
+    );
+    expect(found.roomStatuses.filter(({ roomId }) => roomId === occupeeEtFermeeId)).toEqual([
+      { roomId: occupeeEtFermeeId, kind: 'UNAVAILABLE', detail: 'Fermée' },
+    ]);
   });
 });
