@@ -173,21 +173,6 @@
           </div>
 
           <div>
-            <label for="user-acronym" class="block text-[13px] font-semibold text-ink"
-              >Acronyme (2 à 3 caractères)</label
-            >
-            <input
-              id="user-acronym"
-              v-model="form.acronym"
-              type="text"
-              required
-              minlength="2"
-              maxlength="3"
-              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
-            />
-          </div>
-
-          <div>
             <label for="user-firstname" class="block text-[13px] font-semibold text-ink"
               >Prénom</label
             >
@@ -208,6 +193,23 @@
               type="text"
               required
               class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+            />
+          </div>
+
+          <!-- À la création : masqué jusqu'à ce que prénom et nom soient remplis, puis prérempli (modifiable) -->
+          <div v-if="showAcronym">
+            <label for="user-acronym" class="block text-[13px] font-semibold text-ink"
+              >Acronyme (2 à 3 caractères)</label
+            >
+            <input
+              id="user-acronym"
+              v-model="form.acronym"
+              type="text"
+              required
+              minlength="2"
+              maxlength="3"
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+              @input="acronymEdited = true"
             />
           </div>
 
@@ -319,7 +321,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, watch } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
@@ -332,7 +334,7 @@ import {
   type SortDirection,
   type UserSortKey,
 } from '@/features/users/userFilters';
-import { ROLE_LABELS, type Role, type User } from '@unilim-edt/shared';
+import { ROLE_LABELS, suggestAcronym, type Role, type User } from '@unilim-edt/shared';
 import { usePendingTeacherStore } from '@/stores/pendingTeacherStore';
 import { api, errorMessage } from '@/api/client';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
@@ -456,6 +458,23 @@ const form = ref<UserForm>({
   wants_same_room: false,
 });
 
+// Acronyme proposé à la création : prénom + nom, sans doublon avec ceux qui existent.
+// Dès que l'utilisateur le modifie à la main, on ne le réécrit plus.
+const acronymEdited = ref(false);
+const showAcronym = computed(
+  () =>
+    Boolean(editingUser.value) ||
+    Boolean(form.value.firstname.trim() && form.value.lastname.trim()),
+);
+watch(
+  () => [form.value.firstname, form.value.lastname],
+  ([firstname, lastname]) => {
+    if (editingUser.value || acronymEdited.value) return;
+    const taken = users.value.map((u) => u.acronym);
+    form.value.acronym = suggestAcronym(firstname, lastname, taken) ?? '';
+  },
+);
+
 // Charger les utilisateurs
 const loadUsers = async () => {
   try {
@@ -491,6 +510,7 @@ const getRolesWithUser = (isEditing: UserView | null): RoleOption[] => {
 // Ouvrir le modal de création
 const openCreateModal = () => {
   editingUser.value = null;
+  acronymEdited.value = false;
   form.value = {
     username: '',
     acronym: '',
@@ -507,6 +527,7 @@ const openCreateModal = () => {
 // Ouvrir le modal de modification
 const openEditModal = (user: UserView) => {
   editingUser.value = user;
+  acronymEdited.value = false;
   form.value = {
     username: user.username,
     acronym: user.acronym,
