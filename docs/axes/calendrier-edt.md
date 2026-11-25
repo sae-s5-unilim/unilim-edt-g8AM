@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à cbe92f1). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -22,7 +22,8 @@
 
 - API : `apps/api/src/modules/{calendar,timetable,stats}`. Routes : `docs/api.md`, section
   « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats,service}.ts`.
-- Tests : `apps/api/test/calendar.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
+- Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv-roles.e2e-spec.ts`,
+  `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
 - Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
@@ -83,6 +84,11 @@
   il n'y a plus de bouton « Ajouter ». Pied de la modification comme la maquette : « Supprimer » à gauche,
   « Enregistrer » à droite (vert au prévisionnel, rose à l'EDT, précédé d'« Annuler »).
   « Mettre en attente » n'apparaît que pour un cours posé dans la grille (`isPlaced`).
+- **Import du prévisionnel en CSV** (`POST /years/:yearId/slots/csv`, ADMIN, fichier dans le champ
+  `file`) : remplace les créneaux des semaines présentes dans le fichier, et seulement celles-là ;
+  crée les semaines et les matières manquantes (code Apogée provisoire `XXX_…`, que le front demande
+  aussitôt de corriger). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
+  n'est affiché qu'aux administrateurs.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
