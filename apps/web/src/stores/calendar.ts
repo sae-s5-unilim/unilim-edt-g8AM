@@ -28,7 +28,7 @@ interface DraggedSlot {
   content: CalendarContent;
 }
 
-interface EditCalendarPopupData {
+export interface EditCalendarPopupData {
   slot: CalendarContent;
   groupData: CalendarGroup;
   weekData: CalendarWeek;

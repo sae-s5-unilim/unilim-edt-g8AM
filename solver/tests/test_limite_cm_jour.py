@@ -4,7 +4,9 @@ préfère un autre jour, sans jamais renoncer à placer un cours."""
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, Dict, List
+from typing import Any
+
+from test_generation_baseline import SALLE, cours
 
 from generation import do_generation
 from models.cours import Cours, TypeCours
@@ -13,7 +15,6 @@ from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
 from orchestration.options import Options
 from planning.regularite import CreneauxPrecedents, cle_cours
-from test_generation_baseline import SALLE, cours
 
 
 def _cm(id_cours: int, duree: float) -> Cours:
@@ -22,8 +23,8 @@ def _cm(id_cours: int, duree: float) -> Cours:
     return cours(id_cours, TypeCours.CM, duree, enseignant)
 
 
-def _minutes_de_cm_par_jour(res: Dict) -> Dict[int, int]:
-    total: Dict[int, int] = defaultdict(int)
+def _minutes_de_cm_par_jour(res: dict) -> dict[int, int]:
+    total: dict[int, int] = defaultdict(int)
     for evenement in res["events"]:
         debut = _minutes(evenement["startTime"])
         total[evenement["dayIndex"]] += _minutes(evenement["endTime"]) - debut
@@ -35,11 +36,13 @@ def _minutes(heure: str) -> int:
     return int(heures) * 60 + int(minutes)
 
 
-def _generer_comme_la_semaine_precedente(liste: List[Cours], creneaux: List[tuple], **kwargs: Any) -> Dict:
+def _generer_comme_la_semaine_precedente(
+    liste: list[Cours], creneaux: list[tuple], **kwargs: Any
+) -> dict:
     # La semaine précédente, tous les CM étaient le lundi : « mêmes créneaux » (poids 1 par cours
     # déplacé) les y ramène, seule la limite de CM par jour peut les en écarter
     precedents: CreneauxPrecedents = {}
-    for cours_cm, creneau in zip(liste, creneaux):
+    for cours_cm, creneau in zip(liste, creneaux, strict=True):
         cle = cle_cours(cours_cm)
         assert cle is not None
         precedents[cle] = {creneau}
@@ -67,7 +70,7 @@ def test_le_reglage_en_heures_change_la_limite() -> None:
     assert max(_minutes_de_cm_par_jour(res).values()) <= 3 * 60
 
 
-def _lundi_seulement(enseignant: Enseignant, id_base: int) -> List[IndisponibiliteEnseignant]:
+def _lundi_seulement(enseignant: Enseignant, id_base: int) -> list[IndisponibiliteEnseignant]:
     autres_jours = [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
     return [
         IndisponibiliteEnseignant(id_base + i, enseignant.code, jour, "08:00", "19:30")
@@ -78,7 +81,9 @@ def _lundi_seulement(enseignant: Enseignant, id_base: int) -> List[Indisponibili
 def test_depasse_la_limite_quand_aucun_autre_jour_n_est_possible() -> None:
     # Deux CM de 4 h, enseignants libres le lundi seulement : 8 h de CM ce jour-là, mais placés
     premier, second = _cm(1, 4.0), _cm(2, 4.0)
-    indispos = _lundi_seulement(premier.enseignants[0], 0) + _lundi_seulement(second.enseignants[0], 10)
+    indispos = _lundi_seulement(premier.enseignants[0], 0) + _lundi_seulement(
+        second.enseignants[0], 10
+    )
 
     res = do_generation([premier, second], [SALLE], indispos, [], {})
 
@@ -87,8 +92,13 @@ def test_depasse_la_limite_quand_aucun_autre_jour_n_est_possible() -> None:
 
 
 def test_les_td_ne_comptent_pas_dans_les_heures_de_cm() -> None:
-    td = [cours(i, TypeCours.TD, 3.0, Enseignant(60 + i, f"TD{i}", "Nom", "Prénom")) for i in (1, 2, 3)]
-    indispos = [i for cours_td in td for i in _lundi_seulement(cours_td.enseignants[0], cours_td.id * 10)]
+    td = [
+        cours(i, TypeCours.TD, 3.0, Enseignant(60 + i, f"TD{i}", "Nom", "Prénom"))
+        for i in (1, 2, 3)
+    ]
+    indispos = [
+        i for cours_td in td for i in _lundi_seulement(cours_td.enseignants[0], cours_td.id * 10)
+    ]
 
     res = do_generation(td, [SALLE], indispos, [], {})
 
@@ -98,7 +108,15 @@ def test_les_td_ne_comptent_pas_dans_les_heures_de_cm() -> None:
 
 def test_le_reglage_par_defaut_est_de_six_heures() -> None:
     assert Options.depuis_demande(None).cm_max_creneaux_par_jour == 12
-    assert Options.depuis_demande(None, parametres={"cmMaxHoursPerDay": 4.5}).cm_max_creneaux_par_jour == 9
+    assert (
+        Options.depuis_demande(None, parametres={"cmMaxHoursPerDay": 4.5}).cm_max_creneaux_par_jour
+        == 9
+    )
     # Absent, négatif ou non numérique : la valeur par défaut
     for invalide in (None, 0, -2, "6"):
-        assert Options.depuis_demande(None, parametres={"cmMaxHoursPerDay": invalide}).cm_max_creneaux_par_jour == 12
+        assert (
+            Options.depuis_demande(
+                None, parametres={"cmMaxHoursPerDay": invalide}
+            ).cm_max_creneaux_par_jour
+            == 12
+        )

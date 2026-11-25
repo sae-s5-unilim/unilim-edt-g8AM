@@ -6,7 +6,7 @@ un public trop nombreux pour une salle : ce sont les N salles réunies qui doive
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from generation import do_generation, jours
 from models.cours import Cours, TypeCours
@@ -26,7 +26,7 @@ A103 = Salle(3, "A103", 30, 0, 30)
 def cours_jumele(
     nb_salles: int,
     effectif: int = 50,
-    salles_requises: Optional[List[Salle]] = None,
+    salles_requises: list[Salle] | None = None,
     id_cours: int = 1,
     groupe: str = "BUT1 G1",
     enseignant: str = "ABC",
@@ -44,7 +44,7 @@ def cours_jumele(
     )
 
 
-def generer(cours: List[Cours], salles: List[Salle], indispos_salles=None) -> Dict[str, Any]:
+def generer(cours: list[Cours], salles: list[Salle], indispos_salles=None) -> dict[str, Any]:
     return do_generation(cours, salles, [], indispos_salles or [], constraints={})
 
 
@@ -115,7 +115,13 @@ def test_un_nombre_de_salles_absent_ou_nul_vaut_une_salle() -> None:
 
 
 def test_le_nombre_de_salles_est_lu_selon_le_type_du_creneau() -> None:
-    row = {"course_type": "TD", "cm_rooms_count": 1, "td_rooms_count": 2, "tp_rooms_count": 1, "sae_rooms_count": 1}
+    row = {
+        "course_type": "TD",
+        "cm_rooms_count": 1,
+        "td_rooms_count": 2,
+        "tp_rooms_count": 1,
+        "sae_rooms_count": 1,
+    }
     assert _rooms_count(row) == 2
     assert _rooms_count({**row, "course_type": "CM"}) == 1
     assert _rooms_count({"course_type": "TP"}) == 1
@@ -137,8 +143,12 @@ def test_un_cours_jumele_priorise_une_seule_salle_assez_grande_si_disponible() -
 
 def test_un_cours_jumele_utilise_le_jumelage_si_la_grande_salle_est_indisponible() -> None:
     # La grande salle est indisponible toute la semaine : le solveur bascule sur le jumelage des deux salles A101 et A102.
-    indispo_grande_salle = [IndisponibiliteSalle(0, "B200", jour, "08:00", "19:30") for jour in jours]
-    resultat = generer([cours_jumele(2, effectif=50)], [A101, A102, GRANDE_SALLE], indispo_grande_salle)
+    indispo_grande_salle = [
+        IndisponibiliteSalle(0, "B200", jour, "08:00", "19:30") for jour in jours
+    ]
+    resultat = generer(
+        [cours_jumele(2, effectif=50)], [A101, A102, GRANDE_SALLE], indispo_grande_salle
+    )
 
     assert resultat["errors"] == []
     assert len(resultat["events"]) == 1

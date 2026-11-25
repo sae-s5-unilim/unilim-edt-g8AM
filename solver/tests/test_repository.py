@@ -7,7 +7,9 @@ La base garde la saisie telle quelle : « disponible de 8 h à 12 h » ou « ind
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
+
+from test_writer import _entree, _fixture_year, _slot
 
 from repository import (
     _to_unavailable_ranges,
@@ -16,7 +18,6 @@ from repository import (
     load_replaced_promotions,
     load_room_unavailabilities,
 )
-from test_writer import _entree, _fixture_year, _slot
 
 
 def row(key: str, weekday: str, kind: str, start: str, end: str, nature: str = "STRICT") -> dict:
@@ -115,7 +116,9 @@ def test_un_cours_verrouille_reste_en_place_meme_en_repartant_de_zero(conn: Any,
     assert [salle.id for salle in cours.salles_requises or []] == [data["roomId"]]
 
 
-def test_un_cours_place_non_verrouille_est_replace_en_repartant_de_zero(conn: Any, tag: str) -> None:
+def test_un_cours_place_non_verrouille_est_replace_en_repartant_de_zero(
+    conn: Any, tag: str
+) -> None:
     data = _fixture_year(conn, tag)
     slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
     _entree(conn, data, slot_id, locked=False)
@@ -202,12 +205,19 @@ def test_la_semaine_suivante_lit_les_creneaux_de_la_precedente(conn: Any, tag: s
 def test_les_creneaux_d_une_autre_promotion_sont_ignores(conn: Any, tag: str) -> None:
     data = _fixture_year(conn, tag)
     semaine_2 = _semaine(conn, data["yearId"], 2)
-    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=False)
+    _entree(
+        conn,
+        data,
+        _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]),
+        locked=False,
+    )
 
     assert load_previous_week_slots(conn, semaine_2, data["promotionB"]) == {}
 
 
-def _demande(conn: Any, week_id: int, promotion_id: int, from_scratch: bool, status: str = "pending") -> None:
+def _demande(
+    conn: Any, week_id: int, promotion_id: int, from_scratch: bool, status: str = "pending"
+) -> None:
     with conn.cursor() as cur:
         cur.execute(
             "INSERT INTO generations (week_id, promotion_id, from_scratch, constraints, status)"
@@ -220,7 +230,9 @@ def test_une_promotion_refaite_a_partir_de_zero_est_remplacee(conn: Any, tag: st
     data = _fixture_year(conn, tag)
     _demande(conn, data["weekId"], data["promotionA"], from_scratch=True)
 
-    assert load_replaced_promotions(conn, data["weekId"], data["promotionB"]) == [data["promotionA"]]
+    assert load_replaced_promotions(conn, data["weekId"], data["promotionB"]) == [
+        data["promotionA"]
+    ]
 
 
 def test_une_promotion_completee_ou_deja_traitee_n_est_pas_remplacee(conn: Any, tag: str) -> None:
@@ -240,7 +252,7 @@ def test_la_promotion_generee_n_est_pas_sa_propre_remplacante(conn: Any, tag: st
     assert load_replaced_promotions(conn, data["weekId"], data["promotionA"]) == []
 
 
-def _salle_occupee_le_lundi(conn: Any, data: Dict[str, int], replaced: List[int]) -> bool:
+def _salle_occupee_le_lundi(conn: Any, data: dict[str, int], replaced: list[int]) -> bool:
     """Vrai si la salle du cours de la promotion A est indisponible lundi pour la promotion B."""
     indispos = load_room_unavailabilities(
         conn,
@@ -255,21 +267,37 @@ def _salle_occupee_le_lundi(conn: Any, data: Dict[str, int], replaced: List[int]
 
 def test_les_cours_d_une_autre_promotion_occupent_sa_salle(conn: Any, tag: str) -> None:
     data = {**_fixture_year(conn, tag), "tag": tag}
-    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=False)
+    _entree(
+        conn,
+        data,
+        _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]),
+        locked=False,
+    )
 
     assert _salle_occupee_le_lundi(conn, data, replaced=[])
 
 
-def test_les_anciens_cours_d_une_promotion_remplacee_n_occupent_plus_sa_salle(conn: Any, tag: str) -> None:
+def test_les_anciens_cours_d_une_promotion_remplacee_n_occupent_plus_sa_salle(
+    conn: Any, tag: str
+) -> None:
     data = {**_fixture_year(conn, tag), "tag": tag}
-    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=False)
+    _entree(
+        conn,
+        data,
+        _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]),
+        locked=False,
+    )
 
     assert not _salle_occupee_le_lundi(conn, data, replaced=[data["promotionA"]])
 
 
-def test_un_cours_verrouille_d_une_promotion_remplacee_occupe_toujours_sa_salle(conn: Any, tag: str) -> None:
+def test_un_cours_verrouille_d_une_promotion_remplacee_occupe_toujours_sa_salle(
+    conn: Any, tag: str
+) -> None:
     data = {**_fixture_year(conn, tag), "tag": tag}
     # Repartir de zéro garde les cours verrouillés : ils continuent de bloquer leur salle.
-    _entree(conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=True)
+    _entree(
+        conn, data, _slot(conn, data["weekId"], data["teachingId"], data["promotionA"]), locked=True
+    )
 
     assert _salle_occupee_le_lundi(conn, data, replaced=[data["promotionA"]])

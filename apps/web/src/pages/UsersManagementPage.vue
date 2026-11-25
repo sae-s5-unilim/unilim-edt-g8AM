@@ -1,7 +1,8 @@
 <template>
   <AdminLayout>
-    <div class="flex flex-col gap-4 py-2">
-      <div class="page-head">
+    <!-- La page tient dans la hauteur de l'écran : seul le tableau défile, comme sur Groupes. -->
+    <div class="flex flex-col gap-4 py-2 h-full min-h-0">
+      <div class="page-head flex-shrink-0">
         <h1 class="page-title">Gestion des utilisateurs</h1>
         <button type="button" class="btn btn-primary" @click="openCreateModal">
           <Icon name="UserPlus" :size="16" />
@@ -10,7 +11,7 @@
       </div>
 
       <!-- Filtres (maquette) : ne changent que l'affichage, la liste vient toujours de l'API -->
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
         <input
           v-model="query"
           type="search"
@@ -35,34 +36,24 @@
         </button>
       </div>
 
-      <!-- Table des utilisateurs : l'en-tête reste visible au défilement, comme sur Service. -->
-      <div class="table-scroll card w-full">
+      <!-- Table des utilisateurs : l'en-tête reste visible au défilement, comme sur Service.
+           min-h-0 + max-h-none : elle prend la hauteur restante au lieu des 75vh de .table-scroll. -->
+      <div class="table-scroll card w-full min-h-0 max-h-none">
         <table class="min-w-full divide-y divide-slate-200 text-sm" aria-label="Utilisateurs">
           <thead class="table-head">
             <tr>
               <th
+                v-for="column in sortableColumns"
+                :key="column.key"
                 scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
+                :aria-sort="ariaSort(column.key)"
+                class="px-4 py-3 text-left"
               >
-                Nom d'utilisateur
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Acronyme
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Nom
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 text-left text-xs font-semibold text-ink-muted uppercase tracking-wider"
-              >
-                Email
+                <SortableHeader
+                  :label="column.label"
+                  :direction="sortKey === column.key ? sortDirection : null"
+                  @click="toggleSort(column.key)"
+                />
               </th>
               <th
                 scope="col"
@@ -245,6 +236,17 @@
             </select>
           </div>
 
+          <!-- Réservée aux enseignants (fiche enseignant) : la génération ne vise que les cochés -->
+          <label v-if="editingUser?.is_teacher" class="flex items-center gap-2 text-sm text-ink">
+            <input
+              v-model="form.wants_same_room"
+              type="checkbox"
+              name="wants_same_room"
+              class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            Souhaite rester dans la même salle entre deux cours
+          </label>
+
           <div class="mt-6 flex flex-wrap justify-end gap-2">
             <button type="button" class="btn" @click="closeModal">Annuler</button>
             <button type="submit" class="btn btn-primary">
@@ -323,7 +325,13 @@ import Popup from '@/ui/popup/PopupComponent.vue';
 import IconButton from '@/ui/IconButton.vue';
 import Icon from '@/ui/Icon.vue';
 import { themeColors } from '@/css/theme';
-import { filterUsers } from '@/features/users/userFilters';
+import SortableHeader from '@/features/users/SortableHeader.vue';
+import {
+  filterUsers,
+  sortUsers,
+  type SortDirection,
+  type UserSortKey,
+} from '@/features/users/userFilters';
 import { ROLE_LABELS, type Role, type User } from '@unilim-edt/shared';
 import { api, errorMessage } from '@/api/client';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
@@ -335,6 +343,10 @@ interface UserView extends UserRow {
   role_id: Role;
   is_admin: boolean;
   role: { name: string };
+  /** Souhaite rester dans la même salle entre deux cours. */
+  wants_same_room: boolean;
+  /** A une fiche enseignant : la case « même salle » ne s'affiche que pour lui. */
+  is_teacher: boolean;
 }
 
 /** Saisie du formulaire d'ajout ou de modification. */
@@ -346,6 +358,7 @@ interface UserForm {
   email: string;
   role_id: Role | '';
   is_admin: boolean;
+  wants_same_room: boolean;
 }
 
 /** Rôle proposé dans la liste, tel que le renvoie `GET /roles`. */
@@ -366,6 +379,8 @@ const toRow = (u: User): UserView => ({
   is_admin: u.role === 'ADMIN',
   role: { name: ROLE_LABELS[u.role] },
   has_password: u.hasPassword,
+  wants_same_room: u.wantsSameRoom,
+  is_teacher: u.isTeacher,
 });
 
 // Formulaire de cette page -> corps attendu par l'API.
@@ -376,6 +391,7 @@ const toBody = (f: UserForm) => ({
   lastName: f.lastname,
   email: f.email,
   role: f.role_id,
+  wantsSameRoom: f.wants_same_room,
 });
 
 const users = ref<UserView[]>([]);
@@ -384,13 +400,38 @@ const users = ref<UserView[]>([]);
 const query = ref('');
 const roleFilter = ref('');
 const onlyWithoutPassword = ref(false);
-const visibleUsers = computed(() =>
-  filterUsers(users.value, {
+
+// Tri par colonne (affichage seulement) : aucun tri au départ, l'ordre de l'API est conservé.
+const sortableColumns: { key: UserSortKey; label: string }[] = [
+  { key: 'username', label: "Nom d'utilisateur" },
+  { key: 'acronym', label: 'Acronyme' },
+  { key: 'name', label: 'Nom' },
+  { key: 'email', label: 'Email' },
+];
+const sortKey = ref<UserSortKey | null>(null);
+const sortDirection = ref<SortDirection>('asc');
+// Autre colonne : tri croissant ; même colonne : on inverse le sens.
+const toggleSort = (key: UserSortKey) => {
+  if (sortKey.value === key) {
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortKey.value = key;
+    sortDirection.value = 'asc';
+  }
+};
+const ariaSort = (key: UserSortKey): 'none' | 'ascending' | 'descending' => {
+  if (sortKey.value !== key) return 'none';
+  return sortDirection.value === 'asc' ? 'ascending' : 'descending';
+};
+
+const visibleUsers = computed(() => {
+  const filtered = filterUsers(users.value, {
     query: query.value,
     role: roleFilter.value,
     withoutPassword: onlyWithoutPassword.value,
-  }),
-);
+  });
+  return sortKey.value ? sortUsers(filtered, sortKey.value, sortDirection.value) : filtered;
+});
 const withoutPasswordCount = computed(() => users.value.filter((u) => !u.has_password).length);
 const inputClass =
   'rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500';
@@ -411,6 +452,7 @@ const form = ref<UserForm>({
   email: '',
   role_id: '',
   is_admin: false,
+  wants_same_room: false,
 });
 
 // Charger les utilisateurs
@@ -456,6 +498,7 @@ const openCreateModal = () => {
     email: '',
     role_id: '',
     is_admin: false,
+    wants_same_room: false,
   };
   isModalOpen.value = true;
 };
@@ -471,6 +514,7 @@ const openEditModal = (user: UserView) => {
     email: user.email,
     role_id: user.role_id,
     is_admin: user.is_admin,
+    wants_same_room: user.wants_same_room,
   };
   isModalOpen.value = true;
 };
@@ -487,6 +531,7 @@ const closeModal = () => {
     email: '',
     role_id: '',
     is_admin: false,
+    wants_same_room: false,
   };
 };
 

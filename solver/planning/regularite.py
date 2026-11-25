@@ -10,19 +10,17 @@ d'identifiant chaque semaine.
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Set, Tuple
-
 from models.cours import Cours
 from orchestration.grille import HORAIRE_TO_INDEX
 from orchestration.modele import ModeleEdt
 
 # (enseignement, type de cours, nature du public, identifiant du public)
-CleCours = Tuple[int, str, str, int]
+CleCours = tuple[int, str, str, int]
 # Créneaux occupés la semaine précédente, par cours : {(jour, « HH:MM »)}
-CreneauxPrecedents = Dict[CleCours, Set[Tuple[int, str]]]
+CreneauxPrecedents = dict[CleCours, set[tuple[int, str]]]
 
 
-def cle_cours(cours: Cours) -> Optional[CleCours]:
+def cle_cours(cours: Cours) -> CleCours | None:
     """Ce qui identifie « le même cours » d'une semaine à l'autre ; None sans public connu."""
     if not cours.groupes:
         return None

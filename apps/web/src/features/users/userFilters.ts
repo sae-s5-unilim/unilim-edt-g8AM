@@ -34,3 +34,29 @@ export function filterUsers<T extends UserRow>(users: T[], filters: UserFilters)
         ).includes(query)),
   );
 }
+
+/** Colonne de la table des utilisateurs sur laquelle on peut trier. */
+export type UserSortKey = 'username' | 'acronym' | 'name' | 'email';
+
+export type SortDirection = 'asc' | 'desc';
+
+/** Texte comparé pour une colonne ; « name » = nom de famille puis prénom. */
+const sortText = (user: UserRow, key: UserSortKey): string =>
+  key === 'name' ? `${user.lastname}\u0000${user.firstname}` : user[key];
+
+/**
+ * Trie les utilisateurs sur une colonne, casse et accents ignorés.
+ * Renvoie un nouveau tableau : l'entrée n'est pas modifiée (le tri ne change que l'affichage).
+ */
+export function sortUsers<T extends UserRow>(
+  users: T[],
+  key: UserSortKey,
+  direction: SortDirection,
+): T[] {
+  const sign = direction === 'asc' ? 1 : -1;
+  return [...users].sort((a, b) => {
+    const left = normalize(sortText(a, key));
+    const right = normalize(sortText(b, key));
+    return left < right ? -sign : left > right ? sign : 0;
+  });
+}

@@ -1,21 +1,20 @@
 # Axe Qualité, CI et déploiement
 
-> Dernière vérification : 2026-11-25 (`main` à 75a3cc8). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à be6740d). Mettre à jour cette ligne à chaque relecture.
 
 ## Avant de dire « terminé »
 
 `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test` doivent passer, et `pnpm build` pour
 un changement qui touche la compilation. `pnpm test` demande la base démarrée (`pnpm db:up`). Les
-tests du solveur (pytest) sont à part : voir `solveur.md`.
+tests du solveur (pytest) et son lint (ruff) sont à part : voir `solveur.md`.
 
 ## CI (`.github/workflows/ci.yml`, à chaque pull request)
 
 Quatre jobs : **correction de la mise en forme** (PR uniquement, voir ci-dessous) ; **mise en forme,
 lint et types** ; **tests et build** (audit des dépendances `pnpm audit --audit-level high`,
-migrations sur une base de test, tests de l'API, du front et du paquet partagé, chacun avec sa
-couverture, build) ;
-**tests du solveur** (pytest avec couverture). La couverture est publiée par périmètre dans le
-résumé du run (`.github/scripts/couverture.mjs`).
+migrations sur une base de test, tests de l'API avec couverture, tests des autres paquets, build) ;
+**solveur** (`ruff check` et `ruff format --check`, puis pytest avec couverture). La couverture
+est publiée par périmètre dans le résumé du run (`.github/scripts/couverture.mjs`).
 
 ### Correction automatique de la mise en forme
 

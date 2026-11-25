@@ -1,5 +1,7 @@
 from dataclasses import dataclass
+
 from models.jours import Jour
+
 
 @dataclass
 class IndisponibiliteEnseignant:
@@ -10,6 +12,7 @@ class IndisponibiliteEnseignant:
     creneau_fin: str
     nature: str = "STRICT"
 
+
 @dataclass
 class IndisponibiliteSalle:
     id: int
@@ -18,6 +21,7 @@ class IndisponibiliteSalle:
     creneau_debut: str
     creneau_fin: str
     nature: str = "STRICT"
+
 
 @dataclass
 class PreferenceEnseignant:

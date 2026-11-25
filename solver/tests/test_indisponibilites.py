@@ -7,19 +7,14 @@ Ces tests n'ont pas besoin de base de données.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
 
 from generation import CRANEAUX_COUNT, _build_unavailability_map, do_generation, jours
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
 from models.groupe import Groupe
-from models.cours import Cours, TypeCours
-from models.enseignant import Enseignant
-from models.groupe import Groupe
 from models.indispo import IndisponibiliteEnseignant, PreferenceEnseignant
 from models.jours import Jour
-from models.matiere import Matiere
-from models.salle import Salle
 from models.matiere import Matiere
 from models.salle import Salle
 from repository import _to_unavailable_ranges
@@ -39,16 +34,18 @@ def indispo(jour: Jour, debut: str, fin: str) -> IndisponibiliteEnseignant:
     return IndisponibiliteEnseignant(0, "ABC", jour, debut, fin)
 
 
-def carte(plages: List[IndisponibiliteEnseignant]):
-    return _build_unavailability_map(plages, lambda p: p.enseignant_code, "enseignant", JOUR_TO_INDEX)
+def carte(plages: list[IndisponibiliteEnseignant]):
+    return _build_unavailability_map(
+        plages, lambda p: p.enseignant_code, "enseignant", JOUR_TO_INDEX
+    )
 
 
-def creneaux_bloques(plages: List[IndisponibiliteEnseignant]) -> List[int]:
+def creneaux_bloques(plages: list[IndisponibiliteEnseignant]) -> list[int]:
     slots = carte(plages)[("ABC", JOUR_TO_INDEX[plages[0].jour])]
     return [index for index, bloque in enumerate(slots) if bloque]
 
 
-def generer(duree: float, plages: List[IndisponibiliteEnseignant]):
+def generer(duree: float, plages: list[IndisponibiliteEnseignant]):
     groupe = Groupe(1, "BUT1 G1", 20)
     enseignant = Enseignant(1, "ABC", "Nom", "Prénom")
     cours = Cours(1, Matiere(1, "R101", "Réseaux"), [groupe], TypeCours.TD, [enseignant], duree)
@@ -107,7 +104,7 @@ def test_une_heure_hors_grille_est_arrondie_du_cote_prudent():
 # --- plage « disponible » transformée en indisponibilités (repository) ------------------
 
 
-def regle(kind: str, debut: str, fin: str) -> Dict[str, Any]:
+def regle(kind: str, debut: str, fin: str) -> dict[str, Any]:
     return {"key": "ABC", "weekday": "monday", "kind": kind, "start_time": debut, "end_time": fin}
 
 
@@ -124,7 +121,7 @@ def test_disponible_jusqu_a_19h_bloque_le_dernier_creneau():
 def test_exceptionnel_prioritaire_sur_recurrent_deplacement_creneau_disponible():
     # Cas d'usage : prof dispo toute la semaine de 17h30 à 19h30 (récurrent),
     # mais exceptionnellement indispo de 17h30 à 19h30 et dispo de 15h30 à 17h30 ce jour-là.
-    lignes: List[Dict[str, Any]] = [
+    lignes: list[dict[str, Any]] = [
         {**regle("available", "17:30", "19:30"), "recurrent": True, "week_id": 1},
         {**regle("available", "15:30", "17:30"), "recurrent": False, "week_id": 1},
         {**regle("unavailable", "17:30", "19:30"), "recurrent": False, "week_id": 1},
@@ -137,7 +134,7 @@ def test_exceptionnel_prioritaire_sur_recurrent_deplacement_creneau_disponible()
 
 
 def test_disponibilite_exceptionnelle_debloque_indisponibilite_recurrente():
-    lignes: List[Dict[str, Any]] = [
+    lignes: list[dict[str, Any]] = [
         {**regle("unavailable", "08:00", "18:00"), "recurrent": True, "week_id": 1},
         {**regle("available", "10:00", "12:00"), "recurrent": False, "week_id": 1},
     ]
@@ -170,11 +167,11 @@ def test_indisponibilite_flexible_est_evitee_quand_une_alternative_existe():
 
 def test_indisponibilite_flexible_accepte_le_placement_si_aucun_autre_choix():
     # Tout est bloqué strictement sauf lundi 08:00-10:00 qui est souhaitée (flexible)
-    plages = [indispo_flexible(Jour.LUNDI, "08:00", "10:00")] + [
-        indispo(Jour.LUNDI, "10:00", "19:30")
-    ] + [
-        indispo(jour, "08:00", "19:30") for jour in SEMAINE[1:]
-    ]
+    plages = (
+        [indispo_flexible(Jour.LUNDI, "08:00", "10:00")]
+        + [indispo(Jour.LUNDI, "10:00", "19:30")]
+        + [indispo(jour, "08:00", "19:30") for jour in SEMAINE[1:]]
+    )
     # Si la plage était stricte, generer échouerait avec NOT_SCHEDULED.
     # Comme elle est flexible, le cours est quand même placé dessus !
     resultat = generer(2.0, plages)
@@ -189,7 +186,15 @@ def test_indisponibilite_flexible_accepte_le_placement_si_aucun_autre_choix():
 
 def test_to_unavailable_ranges_ignore_les_creneaux_preferes():
     rows = [
-        {"key": "ABC", "weekday": "tuesday", "kind": "preferred", "nature": "FLEXIBLE", "start_time": "14:00", "end_time": "16:00", "recurrent": True},
+        {
+            "key": "ABC",
+            "weekday": "tuesday",
+            "kind": "preferred",
+            "nature": "FLEXIBLE",
+            "start_time": "14:00",
+            "end_time": "16:00",
+            "recurrent": True,
+        },
     ]
     assert _to_unavailable_ranges(rows) == {}
 
