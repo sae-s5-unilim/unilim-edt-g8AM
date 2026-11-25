@@ -4,8 +4,10 @@ import type {
   AvailableTeacher,
   CheckAvailability,
   CreateSlot,
+  CsvImportResult,
   PlanningAudience,
   PlanningContent,
+  SkippedSlot,
   Slot,
   TeachingPlanning,
   UpdateSlot,
@@ -20,6 +22,7 @@ import {
   countedMinutes,
   findWeeklyOverload,
   overloadMessage,
+  selectSlotsWithinCapacity,
   type CapacityAudience,
   type CapacityPromotion,
   type CapacitySlot,
@@ -506,7 +509,7 @@ export class CalendarService {
    * Importe les créneaux prévisionnels depuis un fichier CSV pour une année universitaire donnée.
    * Remplace intégralement les créneaux existants sur les semaines concernées du fichier.
    */
-  async importProvisionalFromCsv(yearId: number, csvContent: string) {
+  async importProvisionalFromCsv(yearId: number, csvContent: string): Promise<CsvImportResult> {
     const lines = csvContent
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -911,9 +914,84 @@ export class CalendarService {
 
     const weekIdsArray = Array.from(weeksInBatch);
 
-    // 3. Exécution de la transaction : purge ciblée puis insertion
+    // Infos lisibles pour la liste des créneaux non importés
+    const teachingInfo = new Map<number, { code: string; title: string }>();
+    teachings.forEach((t) => teachingInfo.set(t.id, { code: t.apogeeCode, title: t.title }));
+    createdTeachingsForFront.forEach((t) =>
+      teachingInfo.set(t.id, { code: t.apogeeCode, title: t.title }),
+    );
+    const audienceNames = new Map<string, string>();
+    promotions.forEach((p) => {
+      audienceNames.set(`P${p.id}`, p.name);
+      p.groups.forEach((g) => {
+        audienceNames.set(`G${g.id}`, g.name);
+        g.subgroups.forEach((sg) => audienceNames.set(`S${sg.id}`, sg.name));
+      });
+    });
+    const audienceName = (slot: {
+      promotionId?: number | null;
+      groupId?: number | null;
+      subgroupId?: number | null;
+    }): string =>
+      audienceNames.get(
+        slot.subgroupId != null
+          ? `S${slot.subgroupId}`
+          : slot.groupId != null
+            ? `G${slot.groupId}`
+            : `P${slot.promotionId}`,
+      ) ?? '';
+    const userNames = new Map<number, string>();
+    users.forEach((u) =>
+      userNames.set(u.id, `${u.firstName ?? ''} ${u.lastName ?? ''}`.replace(/\s+/g, ' ').trim()),
+    );
+    const teacherNames = new Map<number, string>();
+    teachers.forEach((t) => {
+      const name = t.userId == null ? undefined : userNames.get(t.userId);
+      if (name) teacherNames.set(t.id, name);
+    });
+
+    // 3. Exécution de la transaction : choix des créneaux qui tiennent, purge ciblée, insertion
     return this.prisma.$transaction(
       async (tx) => {
+        // Chaque semaine du fichier est reprise dans son état après la purge : seuls restent les
+        // créneaux d'un enseignement d'une autre année. Les créneaux du fichier s'y ajoutent dans
+        // l'ordre du fichier, et celui qui ferait dépasser la capacité est écarté, pas l'import.
+        const capacity = await this.capacityContext(tx, yearId);
+        const importedWeeks = await tx.week.findMany({
+          where: { id: { in: weekIdsArray } },
+          select: { id: true, name: true },
+          orderBy: { number: 'asc' },
+        });
+        const keptSlots = await tx.slot.findMany({
+          where: { weekId: { in: weekIdsArray }, teaching: { yearId: { not: yearId } } },
+          select: { ...CAPACITY_SELECT, weekId: true },
+        });
+        const accepted: typeof slotsToCreate = [];
+        const skippedSlots: SkippedSlot[] = [];
+        for (const week of importedWeeks) {
+          const choice = selectSlotsWithinCapacity(
+            capacity.promotions,
+            keptSlots.filter((slot) => slot.weekId === week.id),
+            slotsToCreate.filter((slot) => slot.weekId === week.id),
+            capacity.capacityMinutes,
+          );
+          accepted.push(...choice.accepted);
+          for (const { slot, overload } of choice.skipped) {
+            const teaching = teachingInfo.get(slot.teachingId);
+            skippedSlots.push({
+              weekName: week.name,
+              teachingCode: teaching?.code ?? '',
+              teachingTitle: teaching?.title ?? '',
+              courseType: slot.courseType,
+              audience: audienceName(slot),
+              durationMinutes: slot.durationMinutes,
+              teacherName:
+                slot.teacherId == null ? null : (teacherNames.get(slot.teacherId) ?? null),
+              reason: overloadMessage(overload),
+            });
+          }
+        }
+
         // Supprime les liaisons slots_teachers pour les semaines et matières concernées
         await tx.slotTeacher.deleteMany({
           where: {
@@ -935,7 +1013,7 @@ export class CalendarService {
         /*** Crétaion du slot ***/
         //Créer les nouveaux slots et leurs liaisons enseignants
         let insertedSlotsCount = 0;
-        for (const slotData of slotsToCreate) {
+        for (const slotData of accepted) {
           try {
             const slot = await tx.slot.create({
               data: {
@@ -971,12 +1049,14 @@ export class CalendarService {
           }
         }
 
-        return {
+        const result: CsvImportResult = {
           success: true,
           importedCount: insertedSlotsCount,
           weeksImpacted: weekIdsArray.length,
           createdTeachings: createdTeachingsForFront,
+          skippedSlots,
         };
+        return result;
       },
       {
         timeout: 30000,

@@ -133,6 +133,53 @@ export function findWeeklyOverload(
   return null;
 }
 
+/**
+ * Choix des créneaux d'un import pour une semaine : en partant des créneaux qui restent (`kept`),
+ * ajoute ceux de `candidates` dans leur ordre. Un créneau qui ferait dépasser la capacité à l'un
+ * des publics qui le suivent est écarté (avec le dépassement) ; les suivants sont quand même
+ * essayés, un créneau plus court peut tenir.
+ */
+export function selectSlotsWithinCapacity<
+  T extends {
+    durationMinutes: number;
+    promotionId?: number | null;
+    groupId?: number | null;
+    subgroupId?: number | null;
+  },
+>(
+  promotions: CapacityPromotion[],
+  kept: CapacitySlot[],
+  candidates: T[],
+  capacityMinutes: number,
+): { accepted: T[]; skipped: { slot: T; overload: CapacityOverload }[] } {
+  const counted = [...kept];
+  const accepted: T[] = [];
+  const skipped: { slot: T; overload: CapacityOverload }[] = [];
+  for (const candidate of candidates) {
+    const asCapacitySlot: CapacitySlot = {
+      durationMinutes: candidate.durationMinutes,
+      isNeutralized: false,
+      isEvaluation: false,
+      promotionId: candidate.promotionId ?? null,
+      groupId: candidate.groupId ?? null,
+      subgroupId: candidate.subgroupId ?? null,
+    };
+    const overload = findWeeklyOverload(
+      promotions,
+      [...counted, asCapacitySlot],
+      capacityMinutes,
+      asCapacitySlot,
+    );
+    if (overload) {
+      skipped.push({ slot: candidate, overload });
+    } else {
+      counted.push(asCapacitySlot);
+      accepted.push(candidate);
+    }
+  }
+  return { accepted, skipped };
+}
+
 /** « 57 h 30 », « 58 h », « 45 min ». */
 export function formatHours(minutes: number): string {
   const hours = Math.floor(minutes / 60);

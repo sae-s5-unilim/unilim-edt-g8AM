@@ -17,6 +17,33 @@ import {
 } from './common.js';
 import type { TimetableTeacher } from './timetable.js';
 
+/** Un créneau du fichier CSV que l'import n'a pas pu écrire (capacité horaire de la semaine). */
+export interface SkippedSlot {
+  /** Nom de la semaine, ex. « S5 ». */
+  weekName: string;
+  teachingCode: string;
+  teachingTitle: string;
+  courseType: CourseType;
+  /** Nom lisible du public : promotion, groupe ou sous-groupe. */
+  audience: string;
+  durationMinutes: number;
+  teacherName: string | null;
+  /** Message en français : quel public aurait dépassé quel maximum. */
+  reason: string;
+}
+
+/** Réponse de `POST /years/:yearId/slots/csv`. */
+export interface CsvImportResult {
+  success: boolean;
+  /** Créneaux réellement écrits. */
+  importedCount: number;
+  weeksImpacted: number;
+  /** Enseignements absents de l'année, créés avec un code Apogée temporaire. */
+  createdTeachings: { id: number; title: string; apogeeCode: string }[];
+  /** Créneaux écartés, dans l'ordre des semaines puis du fichier. */
+  skippedSlots: SkippedSlot[];
+}
+
 export interface Slot {
   id: number;
   weekId: number;

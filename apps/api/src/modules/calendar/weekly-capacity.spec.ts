@@ -4,6 +4,7 @@ import {
   findWeeklyOverload,
   formatHours,
   overloadMessage,
+  selectSlotsWithinCapacity,
   type CapacityPromotion,
   type CapacitySlot,
 } from './weekly-capacity';
@@ -146,5 +147,74 @@ describe('messages', () => {
       'Le sous-groupe G1A du groupe G1 (BUT1) aurait 58 h 30 de cours prévus cette semaine, ' +
         'au-delà du maximum de 57 h 30.',
     );
+  });
+});
+
+describe('selectSlotsWithinCapacity', () => {
+  const tp = (subgroupId: number, durationMinutes: number) => ({
+    durationMinutes,
+    promotionId: null,
+    groupId: null,
+    subgroupId,
+  });
+
+  it('prend les créneaux dans l’ordre du fichier jusqu’au plafond', () => {
+    const first = tp(100, 3000);
+    const second = tp(100, 600);
+    const { accepted, skipped } = selectSlotsWithinCapacity(
+      [promotion],
+      [],
+      [first, second],
+      CAPACITY,
+    );
+    expect(accepted).toEqual([first]);
+    expect(skipped.map((item) => item.slot)).toEqual([second]);
+    expect(skipped[0]?.overload.plannedMinutes).toBe(3600);
+  });
+
+  it('accepte un créneau pile au plafond', () => {
+    const { accepted, skipped } = selectSlotsWithinCapacity(
+      [promotion],
+      [],
+      [tp(100, CAPACITY)],
+      CAPACITY,
+    );
+    expect(accepted).toHaveLength(1);
+    expect(skipped).toEqual([]);
+  });
+
+  it('essaie quand même les créneaux suivants : un plus court peut tenir', () => {
+    const long = tp(100, 600);
+    const short = tp(100, 300);
+    const { accepted, skipped } = selectSlotsWithinCapacity(
+      [promotion],
+      [slot({ subgroupId: 100, durationMinutes: 3000 })],
+      [long, short],
+      CAPACITY,
+    );
+    expect(accepted).toEqual([short]);
+    expect(skipped.map((item) => item.slot)).toEqual([long]);
+  });
+
+  it('ne tient pas compte d’un autre public déjà trop chargé', () => {
+    const { accepted } = selectSlotsWithinCapacity(
+      [promotion],
+      [slot({ subgroupId: 101, durationMinutes: CAPACITY + 60 })],
+      [tp(100, 60)],
+      CAPACITY,
+    );
+    expect(accepted).toHaveLength(1);
+  });
+
+  it('écarte un CM de promotion si un seul de ses sous-groupes dépasserait', () => {
+    const cm = { durationMinutes: 600, promotionId: 1, groupId: null, subgroupId: null };
+    const { accepted, skipped } = selectSlotsWithinCapacity(
+      [promotion],
+      [slot({ subgroupId: 101, durationMinutes: 3000 })],
+      [cm],
+      CAPACITY,
+    );
+    expect(accepted).toEqual([]);
+    expect(skipped[0]?.overload.label).toBe('le sous-groupe G1B du groupe G1 (BUT1)');
   });
 });

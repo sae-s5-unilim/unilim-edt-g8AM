@@ -88,7 +88,8 @@
   `file`) : remplace les créneaux des semaines présentes dans le fichier, et seulement celles-là ;
   crée les semaines et les matières manquantes (code Apogée provisoire `XXX_…`, que le front demande
   aussitôt de corriger). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
-  n'est affiché qu'aux administrateurs.
+  n'est affiché qu'aux administrateurs. Les cours écartés par la capacité horaire d'une semaine
+  (règle plus bas) sont renvoyés dans `skippedSlots` et listés par une bande à la fin de l'import.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
@@ -177,7 +178,11 @@
   `calendar/weekly-capacity.ts` (testé). `POST /slots` et `PATCH /slots/:id` contrôlent et
   écrivent sous `withWeekLock` ; `PATCH` ne contrôle que si la durée comptée du créneau augmente
   (durée, neutralisation retirée, évaluation cochée), et seuls les publics qui suivent le créneau
-  sont contrôlés. Le message nomme le public, les heures prévues et le maximum
+  sont contrôlés. L'import CSV ne refuse rien : semaine par semaine, il part des créneaux
+  qui restent après la purge (enseignements d'une autre année), ajoute ceux du fichier dans son
+  ordre et écarte celui qui ferait dépasser un public qui le suit (`selectSlotsWithinCapacity`) ;
+  les suivants sont quand même essayés. La réponse liste les écartés dans `skippedSlots`, et le
+  front les affiche dans une bande d'avertissement (`CsvImportReport.vue`). Le message nomme le public, les heures prévues et le maximum
   (« 58 h 30 », « 57 h 30 »). Ne pas confondre avec `WEEKLY_CAPACITY_HOURS` du seed (50 h, sans
   samedi), qui ne sert qu'au bilan du jeu d'essai.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :

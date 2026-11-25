@@ -5,6 +5,8 @@ import SectionTabs from '@/ui/navigation/SectionTabs.vue';
 import { sidebarMenuItems } from '@/config/navigation';
 import MainLayout from '@/layouts/MainLayout.vue';
 import AddYearPopup from '@/features/years/AddYearPopup.vue';
+import CsvImportReport from '@/features/calendar/CsvImportReport.vue';
+import type { CsvImportResult } from '@unilim-edt/shared';
 import Icon from '@/ui/Icon.vue';
 import { isAxiosError } from 'axios';
 import { api, errorMessage } from '@/api/client';
@@ -19,15 +21,11 @@ interface CreatedTeaching {
   apogeeCode: string;
 }
 
-/** Réponse de `POST /years/:yearId/slots/csv`. */
-interface CsvImportResult {
-  importedCount: number;
-  createdTeachings?: CreatedTeaching[];
-}
-
 const totalFileLines = ref(0);
 const createdTeachings = ref<CreatedTeaching[]>([]);
 const showCodeModal = ref(false);
+// Dernier import terminé : la bande des cours non importés s'affiche tant qu'on ne la ferme pas
+const importReport = ref<CsvImportResult | null>(null);
 
 const auth = useAuthStore();
 const labelsStore = useLabelsStore();
@@ -127,17 +125,23 @@ async function handleFileUpload(event: Event) {
 
     const result = response.data;
 
-    // 3. Gestion du résultat et ouverture de la modale si nécessaire
-    if (result.createdTeachings?.length) {
+    // 3. Gestion du résultat : la bande liste les cours non importés (capacité d'une semaine),
+    // elle remplace l'alert de fin ; sans cours écarté, l'alert reste.
+    const hasSkipped = result.skippedSlots.length > 0;
+    importReport.value = hasSkipped ? result : null;
+
+    if (result.createdTeachings.length) {
       createdTeachings.value = result.createdTeachings;
 
-      alert(
-        ` Importation terminée : ${result.importedCount} / ${totalFileLines.value} créneaux importés.\n\n⚠️ ${createdTeachings.value.length} nouvelle(s) matière(s) créée(s) !`,
-      );
+      if (!hasSkipped) {
+        alert(
+          ` Importation terminée : ${result.importedCount} / ${totalFileLines.value} créneaux importés.\n\n⚠️ ${createdTeachings.value.length} nouvelle(s) matière(s) créée(s) !`,
+        );
+      }
 
       // Affiche la modale
       showCodeModal.value = true;
-    } else {
+    } else if (!hasSkipped) {
       alert(
         ` Importation réussie : ${result.importedCount} / ${totalFileLines.value} créneaux importés.`,
       );
@@ -235,6 +239,12 @@ async function saveApogeeCodes() {
           :items="getCurrentSubmenu()!"
         />
       </header>
+      <CsvImportReport
+        v-if="importReport"
+        :result="importReport"
+        class="flex-shrink-0"
+        @close="importReport = null"
+      />
       <div class="content w-full flex-1 min-h-0 overflow-y-auto pb-6">
         <slot />
       </div>

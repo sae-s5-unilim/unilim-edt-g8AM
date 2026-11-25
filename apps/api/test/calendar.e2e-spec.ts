@@ -534,4 +534,59 @@ describe('Capacité horaire d’une semaine', () => {
       .send({ isNeutralized: false })
       .expect(400);
   });
+
+  describe('import CSV', () => {
+    const header = 'nom;prenom;statut;annee;semaine;matiere;hcours;htd;htp;groupe';
+    const importer = (rows: string[]) =>
+      request(asAdmin.getHttpServer())
+        .post(`/api/years/${capYearId}/slots/csv`)
+        .attach('file', Buffer.from([header, ...rows].join('\n'), 'utf-8'), 'previsionnel.csv');
+
+    interface ImportBody {
+      importedCount: number;
+      skippedSlots: { weekName: string; teachingCode: string; reason: string; audience: string }[];
+    }
+
+    it('écrit les créneaux qui tiennent et liste les autres', async () => {
+      await createSlot(tp(5, 60));
+
+      // 50 h de TP puis 8 h de TP pour le même sous-groupe : le second dépasse 57 h 30
+      const res = await importer([
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;50;11`,
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;8;11`,
+      ]).expect(201);
+      const body = bodyOf<ImportBody>(res);
+      expect(body.importedCount).toBe(1);
+      expect(body.skippedSlots).toHaveLength(1);
+      expect(body.skippedSlots[0]).toMatchObject({ weekName: 'S05', audience: 'G1A' });
+      expect(body.skippedSlots[0]?.reason).toContain('58 h');
+      expect(body.skippedSlots[0]?.reason).toContain('57 h 30');
+      // L'ancien créneau de la semaine est remplacé par le premier du fichier
+      const slots = await prisma.slot.findMany({ where: { weekId: weekIds.get(5) } });
+      expect(slots.map((slot) => slot.durationMinutes)).toEqual([3000]);
+    });
+
+    it('accepte un import pile au plafond, sans créneau écarté', async () => {
+      const res = await importer([`Dupont;Jean;;1;5;R2.01 Capacité;57,5;0;0;0`]).expect(201);
+      expect(bodyOf<ImportBody>(res).skippedSlots).toEqual([]);
+      const slots = await prisma.slot.findMany({ where: { weekId: weekIds.get(5) } });
+      expect(slots.map((slot) => slot.durationMinutes)).toEqual([CAPACITY]);
+    });
+
+    it('importe un créneau plus court placé après un créneau écarté', async () => {
+      const res = await importer([
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;50;11`,
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;8;11`,
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;7;11`,
+      ]).expect(201);
+      const body = bodyOf<ImportBody>(res);
+      expect(body.importedCount).toBe(2);
+      expect(body.skippedSlots).toHaveLength(1);
+      const slots = await prisma.slot.findMany({
+        where: { weekId: weekIds.get(5) },
+        orderBy: { id: 'asc' },
+      });
+      expect(slots.map((slot) => slot.durationMinutes)).toEqual([3000, 420]);
+    });
+  });
 });
