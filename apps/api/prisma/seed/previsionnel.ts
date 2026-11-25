@@ -362,7 +362,7 @@ export function convert(input: Input): Output {
 
   // --- Enseignements ---------------------------------------------------------------------
   const refByCode = new Map(input.teachings.map((t) => [codeOfTeaching(t), t]));
-  const codes = [...new Set(rows.map((r) => r.matiere))].sort();
+  const codes = [...new Set(rows.map((r) => r.matiere))].sort((a, b) => a.localeCompare(b, 'fr'));
 
   // Volume « par étudiant » d'un enseignement absent du référentiel : tous les CM, et pour les
   // TD et les TP, le total du public le plus chargé.
@@ -450,7 +450,7 @@ export function convert(input: Input): Output {
   report.push(...diagnose(slots, promotions, categoryByAcronym));
   report.push(
     `Enseignants : ${teacherUsers.length} comptes (${teacherUsers.filter((u) => knownByName.has(personKey(u.lastName, u.firstName))).length} déjà connus, trigrammes conservés).`,
-    `Cours sans enseignant : ${[...placeholders].sort().join(', ')} (${rows.filter(isPlaceholderTeacher).length} lignes).`,
+    `Cours sans enseignant : ${[...placeholders].sort((a, b) => a.localeCompare(b, 'fr')).join(', ')} (${rows.filter(isPlaceholderTeacher).length} lignes).`,
     `Créneaux : ${slots.length}.`,
   );
 

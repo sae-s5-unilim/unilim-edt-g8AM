@@ -158,6 +158,7 @@ function handleSelectGroup(group: string) {
         >
           <span>{{ isExpanded ? 'Masquer' : 'Changer' }}</span>
           <svg
+            aria-hidden="true"
             class="w-4 h-4 transition-transform duration-200"
             :class="{ 'rotate-180': isExpanded }"
             fill="none"
@@ -179,6 +180,7 @@ function handleSelectGroup(group: string) {
     <div v-show="isExpanded" class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-3">
       <div class="relative">
         <svg
+          aria-hidden="true"
           class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"
           fill="none"
           stroke="currentColor"
@@ -203,9 +205,16 @@ function handleSelectGroup(group: string) {
           type="button"
           class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none"
           title="Effacer la recherche"
+          aria-label="Effacer la recherche"
           @click="search = ''"
         >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg
+            aria-hidden="true"
+            class="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
             <path
               stroke-linecap="round"
               stroke-linejoin="round"
@@ -337,6 +346,7 @@ function handleSelectGroup(group: string) {
         <div v-else class="flex flex-col items-center justify-center py-16 px-4">
           <div class="rounded-full bg-gradient-to-br from-indigo-50 to-purple-50 p-4 mb-4">
             <svg
+              aria-hidden="true"
               class="w-12 h-12 text-indigo-400"
               fill="none"
               stroke="currentColor"
