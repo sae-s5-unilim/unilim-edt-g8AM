@@ -39,7 +39,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | ------------------ | ------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
 | GET, POST          | `/years`                                          | fait | Création : périodes et semaines comprises                                                             |
 | GET                | `/years/:yearId`                                  | fait | Avec ses périodes                                                                                     |
-| POST               | `/years/:yearId/clone`                            | fait | Copie tout sauf les cours placés                                                                      |
+| POST               | `/years/:yearId/clone`                            | fait | Copie tout sauf les cours placés et les ajustements d'heures                                          |
 | PATCH              | `/years/:yearId`                                  | fait | Nom, date de rentrée, zone scolaire, pause déjeuner (`ADMIN`)                                         |
 | GET, POST          | `/years/:yearId/holidays`                         | fait | Jours fériés et vacances (création : `ADMIN`)                                                         |
 | PATCH, DELETE      | `/holidays/:id`                                   | fait | `ADMIN` ; une vacance modifiée recalcule les semaines                                                 |
