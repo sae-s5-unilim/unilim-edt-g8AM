@@ -156,6 +156,32 @@ describe('Administration des utilisateurs', () => {
     });
   });
 
+  // Vérifie que le navigateur ne ressert pas une liste périmée : il doit revalider sa copie avec
+  // l’ETag, qui répond 304 tant que rien ne change, puis la nouvelle liste après une modification.
+  it('fait revalider la liste des utilisateurs, qui suit tout de suite une modification', async () => {
+    const first = await request(asAdmin.getHttpServer()).get('/api/users').expect(200);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    const etag = first.headers['etag'];
+    expect(etag).toEqual(expect.any(String));
+
+    await request(asAdmin.getHttpServer())
+      .get('/api/users')
+      .set('If-None-Match', etag as string)
+      .expect(304);
+
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/users/${viewerId}`)
+      .send({ firstName: 'Prénom modifié' })
+      .expect(200);
+
+    const after = await request(asAdmin.getHttpServer())
+      .get('/api/users')
+      .set('If-None-Match', etag as string)
+      .expect(200);
+    const rows = after.body as Array<{ id: number; firstName: string }>;
+    expect(rows.find((u) => u.id === viewerId)?.firstName).toBe('Prénom modifié');
+  });
+
   // Vérifie qu’un administrateur ne peut pas supprimer un autre administrateur.
   it('refuse la suppression d’un compte administrateur', async () => {
     await request(asAdmin.getHttpServer()).delete(`/api/users/${targetAdminId}`).expect(403);
