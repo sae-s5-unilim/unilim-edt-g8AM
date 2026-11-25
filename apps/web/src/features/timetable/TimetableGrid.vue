@@ -107,15 +107,7 @@ const dayColumns = computed(() => {
     const dayIndex = jours.indexOf(day);
     const dayEvents = props.events
       .filter((event) => event.day_id === dayIndex)
-      .sort((a, b) => {
-        const startA = a.start_time
-          ? parseInt(a.start_time.split(':')[0]) * 60 + parseInt(a.start_time.split(':')[1])
-          : 0;
-        const startB = b.start_time
-          ? parseInt(b.start_time.split(':')[0]) * 60 + parseInt(b.start_time.split(':')[1])
-          : 0;
-        return startA - startB;
-      });
+      .sort((a, b) => parseTimeToMinutes(a.start_time) - parseTimeToMinutes(b.start_time));
 
     const eventsWithColumns = calculateEventColumns(dayEvents);
     // Le plus grand nombre de cours en parallèle ce jour-là : c'est lui qui dicte la largeur.
@@ -130,11 +122,7 @@ const dayColumns = computed(() => {
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
         const endTime = eventData.event.start_time
-          ? formatTime(
-              parseInt(eventData.event.start_time.split(':')[0]) * 60 +
-                parseInt(eventData.event.start_time.split(':')[1]) +
-                eventData.event.duration,
-            )
+          ? formatTime(parseTimeToMinutes(eventData.event.start_time) + eventData.event.duration)
           : 'N/A';
         const professorNames = eventData.event.is_autonomous
           ? '/'

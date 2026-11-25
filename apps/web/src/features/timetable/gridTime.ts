@@ -84,7 +84,7 @@ export const extractResourceCode = (teachingTitle: string): string => {
 
 /** Couleur « #RRGGBB » éclaircie (pourcentage positif) ou assombrie (négatif). */
 export function shadeColor(color: string, percent: number) {
-  const num = parseInt(color.replace('#', ''), 16);
+  const num = Number.parseInt(color.replace('#', ''), 16);
   const amt = Math.round(2.55 * percent);
   const r = (num >> 16) + amt;
   const g = ((num >> 8) & 0x00ff) + amt;

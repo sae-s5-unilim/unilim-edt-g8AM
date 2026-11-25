@@ -156,12 +156,12 @@ const gridBackgroundStyle = computed(() => {
   const halfWidth = slotWidth.value;
 
   const svg = `
-<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+<svg aria-hidden="true" width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
     <rect x="0" y="0" width="1" height="${height}" fill="#cbd5e1" />
     <rect x="${halfWidth}" y="0" width="1" height="4" fill="#cbd5e1" />
 </svg>
     `
-    .replace(/\n/g, '')
+    .replaceAll('\n', '')
     .trim();
 
   return {
@@ -281,11 +281,7 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
       const event = eventData.event;
       const startTimeStr = event.start_time ? event.start_time.substring(0, 5) : 'N/A';
       const endTime = event.start_time
-        ? formatTime(
-            parseInt(event.start_time.split(':')[0]) * 60 +
-              parseInt(event.start_time.split(':')[1]) +
-              event.duration,
-          )
+        ? formatTime(parseTimeToMinutes(event.start_time) + event.duration)
         : 'N/A';
       const professorNames = event.is_autonomous
         ? '/'
@@ -370,11 +366,7 @@ const dayRows = computed(() => {
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
         const endTime = eventData.event.start_time
-          ? formatTime(
-              parseInt(eventData.event.start_time.split(':')[0]) * 60 +
-                parseInt(eventData.event.start_time.split(':')[1]) +
-                eventData.event.duration,
-            )
+          ? formatTime(parseTimeToMinutes(eventData.event.start_time) + eventData.event.duration)
           : 'N/A';
         const professorNames = eventData.event.is_autonomous
           ? '/'

@@ -335,6 +335,7 @@ import {
   type UserSortKey,
 } from '@/features/users/userFilters';
 import { ROLE_LABELS, suggestAcronym, type Role, type User } from '@unilim-edt/shared';
+import { usePendingTeacherStore } from '@/stores/pendingTeacherStore';
 import { api, errorMessage } from '@/api/client';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
 import type { UserRow } from '@/features/users/userFilters';
@@ -578,13 +579,22 @@ const confirmAdminCreation = async () => {
   await saveUser();
 };
 
+const pendingTeacherStore = usePendingTeacherStore();
+
 // Enregistrer l'utilisateur (création ou modification)
 const saveUser = async () => {
   try {
     if (editingUser.value) {
       await api.patch(`/users/${editingUser.value.id}`, toBody(form.value));
     } else {
-      await api.post('/users', toBody(form.value));
+      const { data: createdUser } = await api.post<User>('/users', toBody(form.value));
+      pendingTeacherStore.enqueuePendingUser({
+        id: createdUser.id,
+        username: createdUser.username,
+        firstname: createdUser.firstName,
+        lastname: createdUser.lastName,
+        acronym: createdUser.acronym,
+      });
     }
     await loadUsers();
     closeModal();
