@@ -63,7 +63,7 @@ const isGapPreferenceSelected = computed(
     selectedConstraints.value.has(AVOID_TEACHER_GAPS),
 );
 const gapToleranceOptions = [
-  { value: 0, label: '0 min (aucun trous tolérés)' },
+  { value: 0, label: '0 min (aucun trou toléré)' },
   { value: 30, label: '30 min' },
   { value: 60, label: '1 h' },
   { value: 90, label: '1 h 30' },
