@@ -11,7 +11,7 @@ import { createTestApp, unique } from './helpers';
 const bodyOf = <T>(res: { body: unknown }): T => res.body as T;
 
 /**
- * Semaine réalisée (#547) : tant qu'elle l'est, son emploi du temps ne se modifie plus et ne se
+ * Semaine réalisée : tant qu'elle l'est, son emploi du temps ne se modifie plus et ne se
  * génère plus, et seul l'export des heures dues la compte. Elle se rouvre à volonté (ADMIN).
  */
 const prisma = new PrismaClient({
@@ -34,6 +34,10 @@ let teachingId = 0;
 let teacherId = 0;
 /** Cours en attente de la semaine (modifiable tant qu'elle n'est pas réalisée). */
 let entryId = 0;
+/** Créneau prévisionnel de la semaine, avec son cours placé, et créneau de l'autre semaine. */
+let slotId = 0;
+let slotEntryId = 0;
+let otherSlotId = 0;
 
 beforeAll(async () => {
   for (const [username, role, acronym] of [
@@ -99,6 +103,26 @@ beforeAll(async () => {
     });
   entryId = (await entry(weekId)).id;
   await entry(otherWeekId);
+
+  // Un créneau prévisionnel par semaine ; celui de la semaine réalisée a son cours placé
+  const slot = (week: number) =>
+    prisma.slot.create({
+      data: { weekId: week, teachingId, courseType: 'CM', durationMinutes: 60, promotionId },
+    });
+  slotId = (await slot(weekId)).id;
+  otherSlotId = (await slot(otherWeekId)).id;
+  slotEntryId = (
+    await prisma.timetableEntry.create({
+      data: {
+        weekId,
+        slotId,
+        teachingId,
+        courseType: 'CM',
+        promotionId,
+        durationMinutes: 60,
+      },
+    })
+  ).id;
 
   asAdmin = await createTestApp(admin);
   asViewer = await createTestApp(viewer);
@@ -209,6 +233,62 @@ describe('Une semaine réalisée ne se modifie plus', () => {
       .expect(200);
 
     await setCompleted(asAdmin, weekId, true).expect(200);
+  });
+});
+
+describe('Le prévisionnel d’une semaine réalisée ne se modifie plus', () => {
+  const conflict = async (res: Promise<request.Response>, message: string) => {
+    const response = await res;
+    expect(response.status).toBe(409);
+    expect(bodyOf<{ message: string }>(response).message).toBe(message);
+  };
+
+  it('refuse de modifier ou de supprimer un créneau, qui emporterait son cours placé', async () => {
+    const http = asAdmin.getHttpServer();
+    await conflict(
+      request(http).patch(`/api/slots/${slotId}`).send({ durationMinutes: 90 }),
+      WEEK_COMPLETED_MESSAGE,
+    );
+    await conflict(request(http).delete(`/api/slots/${slotId}`), WEEK_COMPLETED_MESSAGE);
+    await request(http).delete('/api/slots/999999999').expect(404);
+
+    const slot = await prisma.slot.findUniqueOrThrow({ where: { id: slotId } });
+    expect(slot.durationMinutes).toBe(60);
+    await prisma.timetableEntry.findUniqueOrThrow({ where: { id: slotEntryId } });
+  });
+
+  it('laisse modifier un créneau d’une semaine qui n’est pas réalisée', async () => {
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/slots/${otherSlotId}`)
+      .send({ durationMinutes: 90 })
+      .expect(200);
+  });
+
+  it('refuse l’import CSV qui remplacerait les créneaux d’une semaine réalisée, sans rien écrire', async () => {
+    const csv = [
+      'nom;prenom;x;annee;semaine;matiere;cm;td;tp;groupe',
+      ';;;1;1;Matière inconnue;0;1;0;0',
+      ';;;1;2;Matière inconnue;0;1;0;0',
+    ].join('\n');
+    const upload = () =>
+      request(asAdmin.getHttpServer())
+        .post(`/api/years/${yearId}/slots/csv`)
+        .attach('file', Buffer.from(csv, 'utf-8'), 'previsionnel.csv');
+    await conflict(
+      upload(),
+      'Import refusé : la semaine S01 est marquée réalisée. Rouvrez-la ou retirez-la du fichier.',
+    );
+    await setCompleted(asAdmin, otherWeekId, true).expect(200);
+    await conflict(
+      upload(),
+      'Import refusé : les semaines S01, S02 sont marquées réalisées. Rouvrez-les ou retirez-les du fichier.',
+    );
+    await setCompleted(asAdmin, otherWeekId, false).expect(200);
+
+    // Ni matière créée, ni créneau remplacé, ni cours placé supprimé
+    expect(await prisma.teaching.count({ where: { yearId } })).toBe(1);
+    expect(await prisma.slot.count({ where: { id: { in: [slotId, otherSlotId] } } })).toBe(2);
+    await prisma.timetableEntry.findUniqueOrThrow({ where: { id: slotEntryId } });
   });
 });
 
