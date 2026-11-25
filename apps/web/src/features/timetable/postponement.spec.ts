@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimetablePostponement } from '@unilim-edt/shared';
-import { postponedPlacementLabel } from './postponement';
+import { postponedFromWeek, postponedPlacementLabel } from './postponement';
 
 const base: TimetablePostponement = {
   role: 'REFERENCE',
@@ -32,5 +32,17 @@ describe('postponedPlacementLabel', () => {
 
   it('ne dit rien tant que l’autre cours est en attente', () => {
     expect(postponedPlacementLabel(base)).toBeNull();
+  });
+});
+
+describe('postponedFromWeek', () => {
+  it('donne la semaine d’origine d’une copie reportée', () => {
+    expect(postponedFromWeek({ ...base, role: 'COPY', weekName: 'S2' })).toBe('S2');
+  });
+
+  it('ne donne rien pour la référence ni pour un cours sans report', () => {
+    expect(postponedFromWeek(base)).toBeNull();
+    expect(postponedFromWeek(null)).toBeNull();
+    expect(postponedFromWeek(undefined)).toBeNull();
   });
 });

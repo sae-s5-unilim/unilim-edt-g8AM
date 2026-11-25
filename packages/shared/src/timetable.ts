@@ -229,16 +229,16 @@ export type PlacementOptionsQuery = z.infer<typeof placementOptionsQuerySchema>;
  * Matrice des créneaux où un cours peut être posé dans la semaine.
  * Indexé par jour (0 = Lundi à 5 = Samedi), puis heure « HH:MM » -> booléen.
  *
- * `reasons` explique, avec le même index, pourquoi un créneau est refusé : une phrase qui nomme
- * la première règle enfreinte (enseignant occupé, salle prise, pause déjeuner...). Un créneau
- * disponible n'y figure pas.
+ * `reasons` explique, avec le même index, pourquoi un créneau est refusé : une phrase par règle
+ * enfreinte (public, enseignant ou salle déjà pris, avec le cours qui gêne ; pause déjeuner...).
+ * Un créneau disponible n'y figure pas.
  *
  * `forceable` marque, avec le même index, les créneaux refusés seulement pour des règles qu'on
  * peut passer outre après confirmation (un enseignant indisponible). Les autres n'y figurent pas.
  */
 export const placementOptionsResponseSchema = z.object({
   availability: z.record(z.coerce.number(), z.record(z.string(), z.boolean())),
-  reasons: z.record(z.coerce.number(), z.record(z.string(), z.string())),
+  reasons: z.record(z.coerce.number(), z.record(z.string(), z.array(z.string()))),
   forceable: z.record(z.coerce.number(), z.record(z.string(), z.literal(true))),
   duration: z.number().int().positive(),
 });

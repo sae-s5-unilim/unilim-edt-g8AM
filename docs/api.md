@@ -93,16 +93,16 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille, change le public (`groupId` / `subgroupId`, selon le type du cours) ou retire un cours ; un refus liste ses raisons dans `details` |
 | POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée                                                                                   |
 | POST          | `/timetable-entries/:id/postpone`                               | fait | Reporte un cours en attente à une autre semaine (ADMIN, `{ weekId }`) : copie en attente dans la semaine cible, original gelé (`postponement`)          |
-| GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                                                                                        |
+| GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons` : une phrase par règle enfreinte)                                                       |
 | GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                                                                                            |
 | GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                                                                                             |
 | GET           | `/years/:yearId/service` (`?teachingId=`)                       | fait | Service par ressource et par semaine ; un lecteur enseignant n'a que le sien                                                                            |
 | GET           | `/weeks/:weekId/waiting-counts`                                 | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                                                                                           |
 
 Le public de `/timetable-entries` est obligatoire et unique : `promotionId`, `groupId` ou
-`subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion ; demander un
-sous-groupe renvoie en plus ceux de son groupe — un étudiant suit bien les CM de sa promotion
-et les TD de son groupe.
+`subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion et ceux de ses
+sous-groupes ; demander un sous-groupe renvoie en plus ceux de son groupe — un étudiant suit bien
+les CM de sa promotion, les TD de son groupe et les TP de son sous-groupe.
 
 À la place d'un public, `teacherId` renvoie tous les cours d'un enseignant, toutes promotions
 confondues ; `weekId` devient alors facultatif (sans lui, toute l'année). Un cours placé sans
@@ -122,8 +122,8 @@ autre règle enfreinte répond 400, même avec `force`. `placement-options` marq
 Un cours en attente (sans jour ni heure) que la génération n'a pas pu placer porte le motif du
 refus (`unplacedReason`), effacé dès qu'il est posé. `waiting-counts` donne, pour chaque public,
 le nombre de cours que la zone d'attente affiche quand on le choisit : une promotion compte tous
-ses cours, un groupe les siens et ceux de sa promotion, un sous-groupe les siens, ceux de son
-groupe et ceux de sa promotion.
+ses cours, un groupe les siens, ceux de ses sous-groupes et ceux de sa promotion, un sous-groupe
+les siens, ceux de son groupe et ceux de sa promotion.
 
 ## Axe « Solveur »
 

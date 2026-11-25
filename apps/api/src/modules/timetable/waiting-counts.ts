@@ -25,8 +25,8 @@ const put = (target: Record<string, number>, id: number, count: number) => {
 
 /**
  * Nombre de cours en attente que chaque public voit : une promotion, tous ses cours ; un groupe,
- * les siens et ceux de sa promotion ; un sous-groupe, les siens, ceux de son groupe et ceux de sa
- * promotion. Un même cours compte donc pour plusieurs publics.
+ * les siens, ceux de ses sous-groupes et ceux de sa promotion ; un sous-groupe, les siens, ceux de
+ * son groupe et ceux de sa promotion. Un même cours compte donc pour plusieurs publics.
  */
 export function countWaitingEntries(
   rows: WaitingAudienceCount[],
@@ -35,12 +35,10 @@ export function countWaitingEntries(
   // Cours de toute la promotion, d'un groupe (hors sous-groupes) et d'un sous-groupe
   const byPromotion = new Map<number, number>();
   const promotionWide = new Map<number, number>();
-  const byGroup = new Map<number, number>();
   const groupOnly = new Map<number, number>();
   const bySubgroup = new Map<number, number>();
   for (const { promotionId, groupId, subgroupId, count } of rows) {
     add(byPromotion, promotionId, count);
-    if (groupId !== null) add(byGroup, groupId, count);
     if (subgroupId !== null) add(bySubgroup, subgroupId, count);
     if (groupId !== null && subgroupId === null) add(groupOnly, groupId, count);
     if (groupId === null && subgroupId === null) add(promotionWide, promotionId, count);
@@ -50,8 +48,12 @@ export function countWaitingEntries(
   for (const [promotionId, count] of byPromotion) put(counts.promotions, promotionId, count);
   for (const group of groups) {
     const promotion = promotionWide.get(group.promotionId) ?? 0;
-    put(counts.groups, group.id, (byGroup.get(group.id) ?? 0) + promotion);
     const parent = groupOnly.get(group.id) ?? 0;
+    const ofSubgroups = group.subgroups.reduce(
+      (sum, subgroup) => sum + (bySubgroup.get(subgroup.id) ?? 0),
+      0,
+    );
+    put(counts.groups, group.id, parent + ofSubgroups + promotion);
     for (const subgroup of group.subgroups) {
       put(counts.subgroups, subgroup.id, (bySubgroup.get(subgroup.id) ?? 0) + parent + promotion);
     }
