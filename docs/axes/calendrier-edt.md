@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à cbe92f1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à 2cb7f72). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -22,8 +22,20 @@
 
 - API : `apps/api/src/modules/{calendar,timetable,stats}`. Routes : `docs/api.md`, section
   « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats,service}.ts`.
-- Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv-roles.e2e-spec.ts`,
-  `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
+  Un fournisseur par responsabilité (#526) :
+  - `calendar/` : `calendar.service.ts` (créneaux prévisionnels et prévisionnel d'un enseignement),
+    `calendar-availability.service.ts` (enseignants d'une semaine, `checkAvailability`),
+    `provisional-csv-import.service.ts` (import CSV, écritures) et `provisional-csv.ts` (lecture du
+    fichier et correspondances semaines, matières, publics, enseignants, fonctions pures).
+  - `timetable/` : `timetable.service.ts` (lecture, ajout, copie, report, modification,
+    suppression), `placement-rules.ts` (règles de placement, `findViolations`, fonctions pures),
+    `placement-context.service.ts` (charge ce que les règles jugent : autres cours de la semaine,
+    indisponibilités, jours fériés, pause déjeuner), `timetable-audience.service.ts` (publics :
+    filtre de lecture, `resolveAudience`), `entry-update.ts` (règles d'une modification : report,
+    verrou, colonnes à écrire), `waiting-counts.ts`, `timetable-entry.mapper.ts` (`toEntry`).
+- Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv.e2e-spec.ts` (import CSV),
+  `calendar-csv-roles.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts` ; unitaires à
+  côté du code (`*.spec.ts`).
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
 - Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
@@ -99,7 +111,8 @@
   plus bas, tiers temps) : seule une modification qui ne touche à rien de tout ça n'est pas revérifiée.
   Un refus répond 400 avec une phrase
   par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
-  viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
+  viennent de `findViolations` (`timetable/placement-rules.ts`) : une règle s'ajoute à la liste `RULES`,
+  à sa place dans l'ordre.
 - `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
   quand le cours est créé directement dans la grille, avec les enseignants et salles envoyés ; un
   cours créé en attente n'est pas vérifié. Le corps d'un ajout n'a pas de `force` : une règle qu'on
@@ -159,12 +172,12 @@
   de 30 (donc de 3), le résultat est donc toujours un nombre entier de minutes. **L'EDT placé**
   refuse un placement qui ne laisse pas la place pour le tiers temps (`dureeReservee`, arrondie au
   multiple de 30 supérieur, utilisée dans `findViolations` et dans les autres cours de la semaine
-  côté `timetable.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
+  côté `placement-context.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
   le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
   durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
   résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
   dans les deux vues). **Le calendrier prévisionnel**
-  (`checkAvailability`, `calendar.service.ts`) n'est pas concerné : il reste un avertissement, pas un
+  (`checkAvailability`, `calendar-availability.service.ts`) n'est pas concerné : il reste un avertissement, pas un
   refus, comme pour le reste de ses règles.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
