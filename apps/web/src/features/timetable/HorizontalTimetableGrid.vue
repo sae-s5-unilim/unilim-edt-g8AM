@@ -155,14 +155,22 @@ const hourLinesOverlayStyle = computed(() => {
   return hourLinesStyle(slotWidth.value, 'horizontal');
 });
 
+/**
+ * Heures au-dessus de la grille, centrées sur leur trait ; la première commence après le bord
+ * gauche de la grille et la dernière finit avant le bord droit, pour qu'aucun trait ne les coupe.
+ */
 const hourLabels = computed(() => {
   const hours = [];
   for (let h = START_HOUR; h <= END_HOUR; h++) {
     const slotIndex = (h * 60 - START_MINUTES) / SLOT_MINUTES;
+    let edge: 'start' | 'end' | null = null;
+    if (h === START_HOUR) edge = 'start';
+    else if (h === END_HOUR) edge = 'end';
     hours.push({
       hour: h,
       label: `${h}h`,
       position: slotIndex * slotWidth.value,
+      edge,
     });
   }
   return hours;
@@ -597,6 +605,7 @@ const ghostStyle = computed(() => {
               v-for="hour in hourLabels"
               :key="hour.hour"
               class="horizontal-hour-label"
+              :class="hour.edge && `horizontal-hour-label--${hour.edge}`"
               :style="{ left: `${hour.position}px` }"
             >
               {{ hour.label }}
@@ -865,6 +874,14 @@ const ghostStyle = computed(() => {
   padding: 2px 6px;
   border-radius: 4px;
   white-space: nowrap;
+}
+
+.horizontal-hour-label--start {
+  transform: translate(2px, -50%);
+}
+
+.horizontal-hour-label--end {
+  transform: translate(calc(-100% - 2px), -50%);
 }
 
 .horizontal-day-section {
