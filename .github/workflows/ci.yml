@@ -17,7 +17,7 @@ concurrency:
 #   le commit sur la branche de la PR.
 # - statique : mise en forme, lint, types. Pas de base de données, donc pas les ~15 s de
 #   démarrage du conteneur PostgreSQL : il rend son verdict pendant que les tests tournent.
-# - tests : tests de l'API (avec couverture), du front et du paquet partagé, puis build.
+# - tests : tests de l'API, du front et du paquet partagé (avec couverture), puis build.
 # - solveur : tests Python, sur une base au schéma à jour.
 
 jobs:
@@ -157,17 +157,24 @@ jobs:
       - name: Appliquer les migrations sur la base de test
         run: pnpm --filter @unilim-edt/api prisma:deploy
 
-      # L'API est testée avec la mesure de couverture ; les autres paquets sans, ils n'en ont
-      # pas encore de configurée.
+      # Chaque paquet est testé avec la mesure de couverture, publiée à part (couverture.mjs).
       - name: Tests de l'API, avec couverture
         run: pnpm --filter @unilim-edt/api test:coverage
 
-      - name: Tests des autres paquets
-        run: pnpm --filter "!@unilim-edt/api" -r test
-
-      - name: Publier la couverture de l'API
+      - name: Tests du front, avec couverture
         if: always()
-        run: node .github/scripts/couverture.mjs "API" apps/api/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+        run: pnpm --filter @unilim-edt/web test:coverage
+
+      - name: Tests du paquet partagé, avec couverture
+        if: always()
+        run: pnpm --filter @unilim-edt/shared test:coverage
+
+      - name: Publier la couverture
+        if: always()
+        run: |
+          node .github/scripts/couverture.mjs "API" apps/api/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+          node .github/scripts/couverture.mjs "Front" apps/web/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+          node .github/scripts/couverture.mjs "Paquet partagé" packages/shared/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build
         run: pnpm build

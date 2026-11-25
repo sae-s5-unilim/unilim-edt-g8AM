@@ -88,7 +88,7 @@ export function buildTeacherHoursCsv(
 
   const rows = Object.values(summary).map((item) => {
     const baseRow = [
-      `"${item.teacher.replace(/"/g, '""')}"`,
+      `"${item.teacher.replaceAll('"', '""')}"`,
       `"${item.week}"`,
       item.cm.toFixed(2).replace('.', ','),
       item.td.toFixed(2).replace('.', ','),
@@ -96,7 +96,7 @@ export function buildTeacherHoursCsv(
       item.total.toFixed(2).replace('.', ','),
     ];
     if (isMultiYear) {
-      return [`"${item.yearName.replace(/"/g, '""')}"`, ...baseRow];
+      return [`"${item.yearName.replaceAll('"', '""')}"`, ...baseRow];
     }
     return baseRow;
   });
@@ -110,7 +110,7 @@ export function buildTeacherHoursCsv(
   if (isMultiYear) {
     filename += '_multi_annees';
   } else if (dataByYear.length === 1) {
-    const cleanYearName = dataByYear[0].yearName.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cleanYearName = dataByYear[0].yearName.replaceAll(/[^a-zA-Z0-9_-]/g, '_');
     if (cleanYearName) {
       filename += `_${cleanYearName}`;
     }

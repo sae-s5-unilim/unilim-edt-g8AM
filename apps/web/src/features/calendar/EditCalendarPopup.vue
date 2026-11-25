@@ -493,8 +493,8 @@ const checkConflicts = async () => {
 
   if (!start || day === undefined || day === null) return;
 
-  const duration = parseFloat(slotDuration.value);
-  if (isNaN(duration) || duration <= 0) return;
+  const duration = Number.parseFloat(slotDuration.value);
+  if (Number.isNaN(duration) || duration <= 0) return;
 
   // La durée du formulaire est en heures : voir endTimeFor
   const endTime = endTimeFor(start, duration);
@@ -573,7 +573,7 @@ const updateSlot = async () => {
   timeErrorDetails.value = [];
   timeError.value = hoursError(slotDuration.value, MAX_SLOT_HOURS);
   if (timeError.value) return;
-  const parsedDuration = parseFloat(slotDuration.value);
+  const parsedDuration = Number.parseFloat(slotDuration.value);
 
   teachersError.value = null;
   roomsError.value = null;

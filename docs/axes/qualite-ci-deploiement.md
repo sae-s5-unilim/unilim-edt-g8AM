@@ -1,6 +1,6 @@
 # Axe Qualité, CI et déploiement
 
-> Dernière vérification : 2026-11-24 (`main` à 8734a88). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à 75a3cc8). Mettre à jour cette ligne à chaque relecture.
 
 ## Avant de dire « terminé »
 
@@ -12,7 +12,8 @@ tests du solveur (pytest) sont à part : voir `solveur.md`.
 
 Quatre jobs : **correction de la mise en forme** (PR uniquement, voir ci-dessous) ; **mise en forme,
 lint et types** ; **tests et build** (audit des dépendances `pnpm audit --audit-level high`,
-migrations sur une base de test, tests de l'API avec couverture, tests des autres paquets, build) ;
+migrations sur une base de test, tests de l'API, du front et du paquet partagé, chacun avec sa
+couverture, build) ;
 **tests du solveur** (pytest avec couverture). La couverture est publiée par périmètre dans le
 résumé du run (`.github/scripts/couverture.mjs`).
 
@@ -40,8 +41,10 @@ workflow, la relance est donc nécessaire pour tester le commit de correction.
 
 Objectif du groupe : **80 % par périmètre** (API, front, solveur), jamais en moyenne globale : un bon
 score d'un côté ne doit pas masquer un périmètre non testé. Aucun seuil bloquant pour l'instant.
-Chaque fonctionnalité arrive avec ses tests. Mesure de l'API : `pnpm --filter @unilim-edt/api
-test:coverage` ; solveur : `pytest-cov` (`solver/.coveragerc`). Les chiffres changent : les lire
+Chaque fonctionnalité arrive avec ses tests. Mesure de l'API, du front et du paquet partagé :
+`pnpm --filter <paquet> test:coverage` (Vitest, fournisseur v8 ; réglages dans
+`apps/api/vitest.config.ts`, `apps/web/vite.config.ts`, `packages/shared/vitest.config.ts`) ;
+solveur : `pytest-cov` (`solver/.coveragerc`). Les chiffres changent : les lire
 dans la CI, pas ici.
 
 ## Règles de dépendances

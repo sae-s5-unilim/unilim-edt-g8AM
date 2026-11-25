@@ -18,7 +18,8 @@ export interface UserFilters {
   withoutPassword: boolean;
 }
 
-const normalize = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const normalize = (text: string): string =>
+  text.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Filtres de la page Utilisateurs (maquette) : ils ne changent que l'affichage. */
 export function filterUsers<T extends UserRow>(users: T[], filters: UserFilters): T[] {

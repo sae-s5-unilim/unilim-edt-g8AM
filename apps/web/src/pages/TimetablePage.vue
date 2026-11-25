@@ -701,7 +701,7 @@ const findSelectedEntity = (selection: string | null) => {
 
   const groupMatch = selection.match(GROUP_VALUE_REGEX);
   if (groupMatch) {
-    const groupId = parseInt(groupMatch[1], 10);
+    const groupId = Number.parseInt(groupMatch[1], 10);
     for (const year of yearGroups.value) {
       const group = year.groups.find((g) => g.id === groupId && g.type === 'group');
       if (group) {
@@ -712,7 +712,7 @@ const findSelectedEntity = (selection: string | null) => {
 
   const subgroupMatch = selection.match(SUBGROUP_VALUE_REGEX);
   if (subgroupMatch) {
-    const subgroupId = parseInt(subgroupMatch[1], 10);
+    const subgroupId = Number.parseInt(subgroupMatch[1], 10);
     for (const year of yearGroups.value) {
       const subgroup = year.groups.find((g) => g.id === subgroupId && g.type === 'subgroup');
       if (subgroup) {
@@ -898,7 +898,7 @@ const selectedGroupId = computed(() => {
 
   const groupMatch = selectedGroup.value.match(GROUP_VALUE_REGEX);
   if (groupMatch) {
-    return parseInt(groupMatch[1], 10);
+    return Number.parseInt(groupMatch[1], 10);
   }
 
   return null;
@@ -911,7 +911,7 @@ const selectedSubgroupId = computed(() => {
 
   const subgroupMatch = selectedGroup.value.match(SUBGROUP_VALUE_REGEX);
   if (subgroupMatch) {
-    return parseInt(subgroupMatch[1], 10);
+    return Number.parseInt(subgroupMatch[1], 10);
   }
 
   return null;
