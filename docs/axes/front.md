@@ -1,6 +1,5 @@
 # Axe Front (Vue 3)
 
-
 > Dernière vérification : 2026-11-25 (`main` à 779b708). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
