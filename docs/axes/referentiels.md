@@ -1,16 +1,26 @@
 # Axe Référentiels
 
-> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
 
 Années, périodes et semaines, promotions → groupes → sous-groupes, salles, enseignants,
 enseignements, libellés, couleurs des types de cours.
 
 ## Où est le code
 
-- API : `apps/api/src/modules/{years,groups,rooms,teachers,teachings,display}` (un contrôleur, un
-  service, un module chacun). Routes : `docs/api.md`, section « Référentiels ».
+- API : `apps/api/src/modules/{years,groups,rooms,teachers,teachings,display,holidays}` (un
+  contrôleur et un module chacun). Routes : `docs/api.md`, section « Référentiels ». Les modules
+  les plus chargés ont un fournisseur par responsabilité (#526) :
+  - `teachings/` : `teachings.service.ts` (enseignements), `teaching-volumes.ts` (volumes horaires
+    déduits du prévisionnel, fonctions pures), `teaching-links.service.ts` (salles possibles et
+    enseignants rattachés) et `teacher-assignments.ts` (leur mise en forme et leurs tris).
+  - `holidays/` : `holidays.service.ts` (saisie à la main), `holidays-sync.service.ts`
+    (synchronisation), `official-calendar.client.ts` (sources officielles et repli),
+    `jours-feries-vacances.ts` (jours fériés et vacances calculés, utilisés aussi par le jeu de
+    démo), `week-dating.service.ts` et `week-dating.ts` (`recalculate-weeks`).
 - Schémas partagés : `packages/shared/src/referentials.ts`.
-- Tests : `apps/api/test/referentials.e2e-spec.ts`.
+- Tests : `apps/api/test/referentials.e2e-spec.ts`, `teachings.e2e-spec.ts`, `holidays.e2e-spec.ts`
+  (sources officielles coupées : la synchronisation y retombe sur les jours fériés et vacances
+  calculés) ; unitaires à côté du code (`*.spec.ts`).
 - Front : `apps/web/src/features/{groups,rooms,teachers,teachings,years}`, pages `GroupsPage`,
   `TeachersTeachingsPage`, `TeachingsAssignmentsPage`, services `*Service.ts` dans `src/services`.
 
@@ -37,7 +47,11 @@ enseignements, libellés, couleurs des types de cours.
   et le solveur (`load_promotion_tree`) excluent les archivés par défaut, sauf avec
   `?includeArchived=true` (utilisé dans `GroupsPage`). Le calendrier prévisionnel n'affiche pas
   leurs lignes et la vérification avant génération ne compare pas leur volume horaire.
-- `POST /years/:yearId/clone` copie tout sauf les cours placés, pause déjeuner comprise.
+- `POST /years/:yearId/clone` copie tout sauf les cours placés et les ajustements d'heures dues
+  (propres à une année), pause déjeuner comprise. Les champs sont recopiés un par un dans
+  `years.service.ts` : un champ ajouté à un modèle copié doit y être ajouté aussi, et vérifié par le
+  test « Duplication d'une année » (`referentials.e2e-spec.ts`), sinon la copie reprend sa valeur
+  par défaut sans erreur.
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.
 - Une année peut avoir une **date de rentrée** et une **zone scolaire** (`schoolZone` : Zone A, B, C ou
