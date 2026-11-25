@@ -173,6 +173,7 @@ watch(
         class="min-h-[500px] h-[70vh]"
         :year-id="yearId"
         :selected-teacher-ids="selectedTeacherIds"
+        :is-active="activeTab === 'teachers'"
         @update="handleTeacherUpdate"
         @delete="handleTeacherDelete"
       />
