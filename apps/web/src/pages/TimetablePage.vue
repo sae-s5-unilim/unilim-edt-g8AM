@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import {
   type Generation,
   type GenerationParameters,
@@ -14,6 +15,7 @@ import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
 import GenerationReport from '@/features/timetable/GenerationReport.vue';
 import type {
   GenerationError,
@@ -374,6 +376,44 @@ const SUBGROUP_VALUE_REGEX = /^SUBGROUP::(\d+)$/;
 const isExportingPdf = ref(false);
 const generating = ref(false);
 const regenerating = ref(false);
+const isGenerationLeaveWarningOpen = ref(false);
+let resolveLeaveGuard: ((allow: boolean) => void) | null = null;
+
+const confirmLeaveDuringGeneration = () => {
+  isGenerationLeaveWarningOpen.value = false;
+  resolveLeaveGuard?.(true);
+  resolveLeaveGuard = null;
+};
+
+const cancelLeaveDuringGeneration = () => {
+  isGenerationLeaveWarningOpen.value = false;
+  resolveLeaveGuard?.(false);
+  resolveLeaveGuard = null;
+};
+
+onBeforeRouteLeave(() => {
+  if (!(generating.value || regenerating.value)) return true;
+  isGenerationLeaveWarningOpen.value = true;
+  return new Promise<boolean>((resolve) => {
+    resolveLeaveGuard = resolve;
+  });
+});
+
+const handleBeforeUnloadDuringGeneration = (event: BeforeUnloadEvent) => {
+  if (!(generating.value || regenerating.value)) return;
+  event.preventDefault();
+  event.returnValue = '';
+};
+
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
+  resolveLeaveGuard?.(false);
+  resolveLeaveGuard = null;
+});
 const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
 const showConstraintsModal = ref(false);
@@ -2521,6 +2561,28 @@ async function followGeneration(
       v-if="!isReaderOrExtended && calendarStore.showingAddSlotPopup"
       @slot-created="loadEventsForSelection"
     />
+    <Popup
+      v-if="isGenerationLeaveWarningOpen"
+      :show="true"
+      title="Génération en cours"
+      @close="cancelLeaveDuringGeneration"
+    >
+      <div class="flex flex-col gap-4">
+        <p class="text-sm text-ink">
+          Une génération d'emploi du temps est actuellement en cours. Si vous quittez cette page
+          maintenant, vous perdrez le suivi en direct de la génération (celle-ci continuera
+          toutefois en arrière-plan). Voulez-vous vraiment quitter cette page ?
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn" @click="cancelLeaveDuringGeneration">
+            Rester sur la page
+          </button>
+          <button type="button" class="btn btn-danger" @click="confirmLeaveDuringGeneration">
+            Quitter la page
+          </button>
+        </div>
+      </div>
+    </Popup>
   </MainLayout>
 </template>
 
