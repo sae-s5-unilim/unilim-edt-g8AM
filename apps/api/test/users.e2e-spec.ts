@@ -214,3 +214,109 @@ describe('Administration des utilisateurs', () => {
     expect(stored.temporaryPasswordHash).toBeNull();
   });
 });
+
+describe('Supprimer un utilisateur qui enseigne', () => {
+  const adminName = `users-del-admin-${tag}`;
+  const teacherName = `users-del-teacher-${tag}`;
+  let delAdmin: INestApplication<App>;
+  let teacherUserId = 0;
+  let teacherId = 0;
+  let delYearId = 0;
+  let slotId = 0;
+  let entryId = 0;
+
+  beforeAll(async () => {
+    await prisma.user.create({
+      data: {
+        username: adminName,
+        email: `${adminName}@example.com`,
+        firstName: 'Test',
+        lastName: tag,
+        acronym: 'D1',
+        role: 'ADMIN',
+      },
+    });
+    teacherUserId = (
+      await prisma.user.create({
+        data: {
+          username: teacherName,
+          email: `${teacherName}@example.com`,
+          firstName: 'Test',
+          lastName: tag,
+          acronym: 'D2',
+          role: 'VIEWER',
+        },
+      })
+    ).id;
+
+    const year = await prisma.year.create({
+      data: {
+        name: `Suppression ${tag}`,
+        periodicity: 'SEMESTER',
+        weeks: { create: { name: 'S01', number: 1 } },
+        promotions: { create: { name: `BUT1 ${tag}` } },
+        teachings: {
+          create: {
+            title: 'Test suppression',
+            apogeeCode: `S${tag.slice(0, 8)}`,
+            cmHoursInitial: 10,
+            tdHoursInitial: 10,
+            tpHoursInitial: 10,
+          },
+        },
+      },
+      include: { weeks: true, promotions: true, teachings: true },
+    });
+    delYearId = year.id;
+    const [week, promotion, teaching] = [year.weeks[0]!, year.promotions[0]!, year.teachings[0]!];
+    teacherId = (await prisma.teacher.create({ data: { userId: teacherUserId, yearId: year.id } }))
+      .id;
+    slotId = (
+      await prisma.slot.create({
+        data: {
+          weekId: week.id,
+          teachingId: teaching.id,
+          courseType: 'CM',
+          durationMinutes: 90,
+          promotionId: promotion.id,
+          teachers: { create: { teacherId } },
+        },
+      })
+    ).id;
+    entryId = (
+      await prisma.timetableEntry.create({
+        data: {
+          weekId: week.id,
+          teachingId: teaching.id,
+          courseType: 'CM',
+          promotionId: promotion.id,
+          durationMinutes: 90,
+          teachers: { create: { teacherId } },
+        },
+      })
+    ).id;
+    delAdmin = await createTestApp(adminName);
+  });
+
+  afterAll(async () => {
+    await delAdmin?.close();
+    await prisma.year.deleteMany({ where: { id: delYearId } });
+    await prisma.user.deleteMany({ where: { username: { in: [adminName, teacherName] } } });
+  });
+
+  it('refuse en disant ce qui bloque, puis accepte une fois l’enseignant retiré des cours', async () => {
+    const refused = await request(delAdmin.getHttpServer())
+      .delete(`/api/users/${teacherUserId}`)
+      .expect(409);
+    expect((refused.body as { message: string }).message).toBe(
+      'Cet utilisateur enseigne dans 1 créneau du prévisionnel et 1 cours placé : retirez-le de ces cours avant de le supprimer.',
+    );
+    // Rien n'a été supprimé
+    await request(delAdmin.getHttpServer()).get(`/api/users/${teacherUserId}`).expect(200);
+
+    await prisma.slotTeacher.deleteMany({ where: { slotId } });
+    await prisma.timetableEntryTeacher.deleteMany({ where: { timetableEntryId: entryId } });
+
+    await request(delAdmin.getHttpServer()).delete(`/api/users/${teacherUserId}`).expect(204);
+  });
+});

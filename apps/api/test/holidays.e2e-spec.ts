@@ -12,7 +12,7 @@ const bodyOf = <T>(res: { body: unknown }): T => res.body as T;
 
 /**
  * Jours fériés, vacances et datation des semaines de cours. Les sources officielles sont coupées
- * (`fetch` échoue) : la synchronisation retombe sur le calendrier calculé, ce qui rend les dates
+ * (`fetch` échoue) : la synchronisation retombe sur les jours fériés et vacances calculés, ce qui rend les dates
  * attendues stables, sans réseau.
  */
 const prisma = new PrismaClient({
@@ -77,7 +77,7 @@ afterAll(async () => {
 });
 
 describe('Synchroniser les jours fériés et les vacances', () => {
-  it('retombe sur le calendrier calculé sans réseau, et date les semaines', async () => {
+  it('retombe sur les jours fériés et vacances calculés sans réseau, et date les semaines', async () => {
     const res = await request(asAdmin.getHttpServer())
       .post(`/api/years/${yearId}/holidays/sync`)
       .send({ zone: 'Zone B' })

@@ -15,12 +15,12 @@ enseignements, libellés, couleurs des types de cours.
     enseignants rattachés) et `teacher-assignments.ts` (leur mise en forme et leurs tris).
   - `holidays/` : `holidays.service.ts` (saisie à la main), `holidays-sync.service.ts`
     (synchronisation), `official-calendar.client.ts` (sources officielles et repli),
-    `french-calendar.ts` (jours fériés et vacances calculés, utilisés aussi par le jeu de démo),
-    `week-dating.service.ts` et `week-dating.ts` (`recalculate-weeks`).
+    `jours-feries-vacances.ts` (jours fériés et vacances calculés, utilisés aussi par le jeu de
+    démo), `week-dating.service.ts` et `week-dating.ts` (`recalculate-weeks`).
 - Schémas partagés : `packages/shared/src/referentials.ts`.
 - Tests : `apps/api/test/referentials.e2e-spec.ts`, `teachings.e2e-spec.ts`, `holidays.e2e-spec.ts`
-  (sources officielles coupées : la synchronisation y retombe sur le calendrier calculé) ;
-  unitaires à côté du code (`*.spec.ts`).
+  (sources officielles coupées : la synchronisation y retombe sur les jours fériés et vacances
+  calculés) ; unitaires à côté du code (`*.spec.ts`).
 - Front : `apps/web/src/features/{groups,rooms,teachers,teachings,years}`, pages `GroupsPage`,
   `TeachersTeachingsPage`, `TeachingsAssignmentsPage`, services `*Service.ts` dans `src/services`.
 
