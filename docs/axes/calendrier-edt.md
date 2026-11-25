@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à cbe92f1). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -10,8 +10,10 @@
   Un cours placé est lié à son créneau prévisionnel par `TimetableEntry.slotId` (unique : un créneau
   a au plus un cours placé).
 - Un public est toujours unique : `promotionId` | `groupId` | `subgroupId`. Demander un groupe renvoie
-  aussi les cours de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe (un
-  étudiant suit les CM de sa promotion et les TD de son groupe).
+  aussi les cours de sa promotion et ceux de ses sous-groupes ; demander un sous-groupe renvoie en
+  plus ceux de son groupe (un étudiant suit les CM de sa promotion, les TD de son groupe et les TP
+  de son sous-groupe : la vue d'un groupe montre donc les TP de chacun de ses sous-groupes, côte à
+  côte quand ils ont lieu en même temps).
 - **Vue enseignant** : `GET /timetable-entries?teacherId=` (sans public) renvoie les cours d'un
   enseignant, toutes promotions confondues ; `weekId` y est facultatif. Un cours placé sans
   enseignant propre prend ceux de son créneau prévisionnel (et son remplaçant) : l'API l'affiche et
@@ -22,8 +24,20 @@
 
 - API : `apps/api/src/modules/{calendar,timetable,stats}`. Routes : `docs/api.md`, section
   « Calendrier et EDT ». Schémas : `packages/shared/src/{calendar,timetable,stats,service}.ts`.
-- Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv-roles.e2e-spec.ts`,
-  `timetable.e2e-spec.ts`, `service.e2e-spec.ts`.
+  Un fournisseur par responsabilité (#526) :
+  - `calendar/` : `calendar.service.ts` (créneaux prévisionnels et prévisionnel d'un enseignement),
+    `calendar-availability.service.ts` (enseignants d'une semaine, `checkAvailability`),
+    `provisional-csv-import.service.ts` (import CSV, écritures) et `provisional-csv.ts` (lecture du
+    fichier et correspondances semaines, matières, publics, enseignants, fonctions pures).
+  - `timetable/` : `timetable.service.ts` (lecture, ajout, copie, report, modification,
+    suppression), `placement-rules.ts` (règles de placement, `findViolations`, fonctions pures),
+    `placement-context.service.ts` (charge ce que les règles jugent : autres cours de la semaine,
+    indisponibilités, jours fériés, pause déjeuner), `timetable-audience.service.ts` (publics :
+    filtre de lecture, `resolveAudience`), `entry-update.ts` (règles d'une modification : report,
+    verrou, colonnes à écrire), `waiting-counts.ts`, `timetable-entry.mapper.ts` (`toEntry`).
+- Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv.e2e-spec.ts` (import CSV),
+  `calendar-csv-roles.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts` ; unitaires à
+  côté du code (`*.spec.ts`).
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
 - Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
@@ -98,8 +112,12 @@
   son type (voir plus bas). Cocher « évaluation » revérifie aussi le placement depuis #279 (voir
   plus bas, tiers temps) : seule une modification qui ne touche à rien de tout ça n'est pas revérifiée.
   Un refus répond 400 avec une phrase
-  par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
-  viennent de `findViolations` (`timetable.service.ts`) : une règle s'ajoute là, à sa place dans l'ordre.
+  par règle enfreinte dans `details` ; `placement-options` donne la même liste dans `reasons`. Les deux
+  viennent de `findViolations` (`timetable/placement-rules.ts`) : une règle s'ajoute à la liste `RULES`,
+  à sa place dans l'ordre. Un public, un enseignant ou une salle déjà pris nomme le cours qui gêne
+  (« G1A a déjà R1.10 Anglais (TP, JP) de 08:00 à 10:00. », `overlapViolations`), une phrase par
+  cours, et un cours n'est nommé qu'une fois. Les cours de la semaine portent pour cela leur intitulé,
+  leur type, leur public et leurs enseignants (`label`, chargé par `placement-context.service.ts`).
 - `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
   quand le cours est créé directement dans la grille, avec les enseignants et salles envoyés ; un
   cours créé en attente n'est pas vérifié. Le corps d'un ajout n'a pas de `force` : une règle qu'on
@@ -159,12 +177,12 @@
   de 30 (donc de 3), le résultat est donc toujours un nombre entier de minutes. **L'EDT placé**
   refuse un placement qui ne laisse pas la place pour le tiers temps (`dureeReservee`, arrondie au
   multiple de 30 supérieur, utilisée dans `findViolations` et dans les autres cours de la semaine
-  côté `timetable.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
+  côté `placement-context.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
   le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
   durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
   résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
   dans les deux vues). **Le calendrier prévisionnel**
-  (`checkAvailability`, `calendar.service.ts`) n'est pas concerné : il reste un avertissement, pas un
+  (`checkAvailability`, `calendar-availability.service.ts`) n'est pas concerné : il reste un avertissement, pas un
   refus, comme pour le reste de ses règles.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
@@ -175,8 +193,23 @@
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`) : chaque bouton
   compte les cours que la zone d'attente montre quand on le choisit (une promotion, tous ses cours ;
-  un groupe, les siens et ceux de la promotion ; un sous-groupe, les siens, ceux de son groupe et
-  ceux de la promotion). Un CM compte donc sur tous les boutons de sa promotion.
+  un groupe, les siens, ceux de ses sous-groupes et ceux de la promotion ; un sous-groupe, les siens,
+  ceux de son groupe et ceux de la promotion ; `waiting-counts.ts`). Un CM compte donc sur tous les
+  boutons de sa promotion. Chaque carte de la zone d'attente donne la durée du cours
+  (`courseDuration.ts`), et pour une évaluation la durée avec tiers temps : « 2 h (2 h 40 avec tiers
+  temps) ».
+- **Glisser un cours dans la grille** (`useTimetableGrid.ts`, commun aux deux grilles) : les zones
+  vertes (et orange, après confirmation) montrent toute la place que le cours peut prendre, du
+  premier début possible à la fin du cours posé au dernier (`footprintRanges`, `slotZones.ts`). Le
+  cours est tenu par son milieu et se cale sur le début possible le plus proche, jusqu'à 1 h hors de
+  sa place (`snapStart`, `dropSnap.ts`) ; le fantôme dit où il tombera (« Mardi 17:30 – 19:30 »).
+  Lâché là où il ne peut pas aller, il ne bouge pas (un cours de la grille revient à sa place, un
+  cours en attente y reste) et un message monte en bas de l'écran avec chaque règle enfreinte
+  (`placementRefusal.ts`, `PlacementRefusalToast.vue`, 10 s, croix ou Échap). Un refus de l'API au
+  dépôt passe par le même message.
+- **Copie reportée dans la grille** : une étiquette violette avec la semaine d'origine (« S2 »,
+  `postponedFromWeek`, icône seule en vue compacte et sur une carte courte) et « Reporté depuis S2 »
+  dans l'infobulle. L'export PDF ne l'imprime pas.
 - **Panneau après une génération** (`features/timetable/GenerationReport.vue`, lignes calculées par
   `generationReport.ts`, fonction pure testée) : un seul panneau ambre, même quand aucun cours n'est
   placé (plus de bouton « Réessayer » : on relance par « Générer l'EDT » ou « Placer les cours en
