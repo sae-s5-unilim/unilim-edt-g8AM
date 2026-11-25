@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getDefaultVacationsForZone, getFrenchPublicHolidays } from './french-calendar';
+import { getDefaultVacationsForZone, getFrenchPublicHolidays } from './jours-feries-vacances';
 import { OfficialCalendarClient, vacationsFromRecords } from './official-calendar.client';
 
 const record = (overrides: Record<string, string | undefined> = {}) => ({

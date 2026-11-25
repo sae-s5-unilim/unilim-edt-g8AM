@@ -4,7 +4,7 @@ import {
   getDefaultVacationsForZone,
   getDefaultZoneAVacations,
   getFrenchPublicHolidays,
-} from './french-calendar';
+} from './jours-feries-vacances';
 
 describe('computeEasterDate', () => {
   it.each([

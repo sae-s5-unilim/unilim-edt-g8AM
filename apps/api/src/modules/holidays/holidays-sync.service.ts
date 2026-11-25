@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Holiday } from '@unilim-edt/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { VacationPeriod } from './french-calendar';
+import type { VacationPeriod } from './jours-feries-vacances';
 import { HolidaysService, toDateColumn } from './holidays.service';
 import { OfficialCalendarClient } from './official-calendar.client';
 import { WeekDatingService } from './week-dating.service';

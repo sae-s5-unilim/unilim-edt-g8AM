@@ -1,6 +1,6 @@
 /**
- * Calendrier français calculé sans réseau : jours fériés et vacances scolaires par zone. Sert de
- * repli quand les sources officielles ne répondent pas, et au jeu de démo.
+ * Jours fériés et vacances scolaires par zone, calculés sans réseau. Sert de repli quand les
+ * sources officielles ne répondent pas, et au jeu de démo.
  */
 
 export interface VacationPeriod {
@@ -10,65 +10,65 @@ export interface VacationPeriod {
 }
 
 /** Période donnée en « MM-JJ », placée ensuite dans une année civile. */
-type MonthDayRange = readonly [start: string, end: string];
+type PlageMoisJour = readonly [start: string, end: string];
 
-interface ZoneVacations {
-  hiver: MonthDayRange;
-  printemps: MonthDayRange;
+interface VacancesDeZone {
+  hiver: PlageMoisJour;
+  printemps: PlageMoisJour;
 }
 
-interface ZoneCalendar {
+interface CalendrierDeZone {
   /** Dates publiées, par année scolaire (« 2024-2025 »). */
-  known: Record<string, ZoneVacations>;
-  /** Dates habituelles, pour une année scolaire absente de `known`. */
-  usual: ZoneVacations;
+  publiees: Record<string, VacancesDeZone>;
+  /** Dates habituelles, pour une année scolaire absente de `publiees`. */
+  habituelles: VacancesDeZone;
 }
 
-type ZoneKey = 'A' | 'B' | 'C' | 'CORSE';
+type CleZone = 'A' | 'B' | 'C' | 'CORSE';
 
-const ZONE_CALENDARS: Record<ZoneKey, ZoneCalendar> = {
+const VACANCES_PAR_ZONE: Record<CleZone, CalendrierDeZone> = {
   // Zone A par défaut (Limoges, Lyon, Bordeaux, Clermont-Ferrand, Grenoble, etc.)
   A: {
-    known: {
+    publiees: {
       '2024-2025': { hiver: ['02-22', '03-09'], printemps: ['04-19', '05-04'] },
       '2025-2026': { hiver: ['02-07', '02-22'], printemps: ['04-04', '04-19'] },
     },
-    usual: { hiver: ['02-22', '03-09'], printemps: ['04-19', '05-04'] },
+    habituelles: { hiver: ['02-22', '03-09'], printemps: ['04-19', '05-04'] },
   },
   B: {
-    known: {
+    publiees: {
       '2024-2025': { hiver: ['02-08', '02-23'], printemps: ['04-05', '04-21'] },
       '2025-2026': { hiver: ['02-14', '03-01'], printemps: ['04-11', '04-26'] },
     },
-    usual: { hiver: ['02-08', '02-23'], printemps: ['04-05', '04-21'] },
+    habituelles: { hiver: ['02-08', '02-23'], printemps: ['04-05', '04-21'] },
   },
   C: {
-    known: {
+    publiees: {
       '2024-2025': { hiver: ['02-15', '03-02'], printemps: ['04-12', '04-27'] },
       '2025-2026': { hiver: ['02-21', '03-08'], printemps: ['04-18', '05-03'] },
     },
-    usual: { hiver: ['02-15', '03-02'], printemps: ['04-12', '04-27'] },
+    habituelles: { hiver: ['02-15', '03-02'], printemps: ['04-12', '04-27'] },
   },
   CORSE: {
-    known: {
+    publiees: {
       '2024-2025': { hiver: ['02-15', '03-02'], printemps: ['04-12', '04-27'] },
     },
-    usual: { hiver: ['02-14', '03-01'], printemps: ['04-11', '04-26'] },
+    habituelles: { hiver: ['02-14', '03-01'], printemps: ['04-11', '04-26'] },
   },
 };
 
 /** Toussaint et Noël, communes à toute la France métropolitaine. */
-interface AutumnAndChristmas {
-  toussaint: MonthDayRange;
+interface ToussaintEtNoel {
+  toussaint: PlageMoisJour;
   /** Commence en décembre et finit en janvier de l'année suivante. */
-  noel: MonthDayRange;
+  noel: PlageMoisJour;
 }
 
-const AUTUMN_AND_CHRISTMAS_KNOWN: Record<string, AutumnAndChristmas> = {
+const TOUSSAINT_ET_NOEL_PUBLIEES: Record<string, ToussaintEtNoel> = {
   '2024-2025': { toussaint: ['10-19', '11-03'], noel: ['12-21', '01-05'] },
 };
 
-const AUTUMN_AND_CHRISTMAS_USUAL: AutumnAndChristmas = {
+const TOUSSAINT_ET_NOEL_HABITUELLES: ToussaintEtNoel = {
   toussaint: ['10-18', '11-02'],
   noel: ['12-20', '01-04'],
 };
@@ -94,13 +94,13 @@ export function computeEasterDate(year: number): { month: number; day: number } 
   return { month, day };
 }
 
-/** Date « AAAA-MM-JJ » située `days` jours après Pâques de l'année civile `year`. */
-function daysAfterEaster(year: number, days: number): string {
-  const easter = computeEasterDate(year);
-  const date = new Date(Date.UTC(year, easter.month - 1, easter.day));
-  date.setUTCDate(date.getUTCDate() + days);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+/** Date « AAAA-MM-JJ » située `jours` jours après Pâques de l'année civile `annee`. */
+function joursApresPaques(annee: number, jours: number): string {
+  const paques = computeEasterDate(annee);
+  const date = new Date(Date.UTC(annee, paques.month - 1, paques.day));
+  date.setUTCDate(date.getUTCDate() + jours);
+  const deuxChiffres = (n: number) => String(n).padStart(2, '0');
+  return `${date.getUTCFullYear()}-${deuxChiffres(date.getUTCMonth() + 1)}-${deuxChiffres(date.getUTCDate())}`;
 }
 
 /**
@@ -116,29 +116,29 @@ export function getFrenchPublicHolidays(year: number): Record<string, string> {
     [`${year}-11-01`]: '1er novembre (Toussaint)',
     [`${year}-11-11`]: '11 novembre (Armistice 1918)',
     [`${year}-12-25`]: '25 décembre (Noël)',
-    [daysAfterEaster(year, 1)]: 'Lundi de Pâques',
-    [daysAfterEaster(year, 39)]: 'Ascension',
-    [daysAfterEaster(year, 50)]: 'Lundi de Pentecôte',
+    [joursApresPaques(year, 1)]: 'Lundi de Pâques',
+    [joursApresPaques(year, 39)]: 'Ascension',
+    [joursApresPaques(year, 50)]: 'Lundi de Pentecôte',
   };
 }
 
 /** « Zone B », « zone b », « B » donnent `B` ; une zone vide ou inconnue vaut la Zone A. */
-function zoneKey(zone: string): ZoneKey {
-  const normalized = (zone || 'Zone A').toUpperCase().replace(/\s+/g, '');
-  if (normalized.includes('ZONEB') || normalized === 'B') return 'B';
-  if (normalized.includes('ZONEC') || normalized === 'C') return 'C';
-  if (normalized.includes('CORSE')) return 'CORSE';
+function cleDeZone(zone: string): CleZone {
+  const ecriture = (zone || 'Zone A').toUpperCase().replace(/\s+/g, '');
+  if (ecriture.includes('ZONEB') || ecriture === 'B') return 'B';
+  if (ecriture.includes('ZONEC') || ecriture === 'C') return 'C';
+  if (ecriture.includes('CORSE')) return 'CORSE';
   return 'A';
 }
 
 /** Période « MM-JJ » dont le début et la fin tombent dans les années civiles indiquées. */
-function period(
-  name: string,
-  [start, end]: MonthDayRange,
-  startYear: number,
-  endYear = startYear,
+function periode(
+  nom: string,
+  [debut, fin]: PlageMoisJour,
+  anneeDebut: number,
+  anneeFin = anneeDebut,
 ): VacationPeriod {
-  return { name, startDate: `${startYear}-${start}`, endDate: `${endYear}-${end}` };
+  return { name: nom, startDate: `${anneeDebut}-${debut}`, endDate: `${anneeFin}-${fin}` };
 }
 
 /**
@@ -149,22 +149,23 @@ export function getDefaultVacationsForZone(
   startYear: number,
   endYear: number,
 ): VacationPeriod[] {
-  const schoolYear = `${startYear}-${endYear}`;
-  const common = AUTUMN_AND_CHRISTMAS_KNOWN[schoolYear] ?? AUTUMN_AND_CHRISTMAS_USUAL;
-  const calendar = ZONE_CALENDARS[zoneKey(zone)];
-  const zoneDates = calendar.known[schoolYear] ?? calendar.usual;
-  const zoneLabel = zone || 'Zone A';
+  const anneeScolaire = `${startYear}-${endYear}`;
+  const toussaintEtNoel =
+    TOUSSAINT_ET_NOEL_PUBLIEES[anneeScolaire] ?? TOUSSAINT_ET_NOEL_HABITUELLES;
+  const calendrierZone = VACANCES_PAR_ZONE[cleDeZone(zone)];
+  const datesZone = calendrierZone.publiees[anneeScolaire] ?? calendrierZone.habituelles;
+  const libelleZone = zone || 'Zone A';
 
   return [
-    period('Vacances de la Toussaint', common.toussaint, startYear),
-    period('Vacances de Noël', common.noel, startYear, endYear),
-    period(`Vacances d'Hiver (${zoneLabel})`, zoneDates.hiver, endYear),
-    period(`Vacances de Printemps (${zoneLabel})`, zoneDates.printemps, endYear),
+    periode('Vacances de la Toussaint', toussaintEtNoel.toussaint, startYear),
+    periode('Vacances de Noël', toussaintEtNoel.noel, startYear, endYear),
+    periode(`Vacances d'Hiver (${libelleZone})`, datesZone.hiver, endYear),
+    periode(`Vacances de Printemps (${libelleZone})`, datesZone.printemps, endYear),
     // Pont de l'Ascension : du mercredi au dimanche
     {
       name: "Pont de l'Ascension",
-      startDate: daysAfterEaster(endYear, 38),
-      endDate: daysAfterEaster(endYear, 42),
+      startDate: joursApresPaques(endYear, 38),
+      endDate: joursApresPaques(endYear, 42),
     },
   ];
 }

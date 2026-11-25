@@ -3,7 +3,7 @@ import {
   getDefaultVacationsForZone,
   getFrenchPublicHolidays,
   type VacationPeriod,
-} from './french-calendar';
+} from './jours-feries-vacances';
 
 const PUBLIC_HOLIDAYS_URL = 'https://calendrier.api.gouv.fr/jours-feries/metropole';
 const SCHOOL_CALENDAR_URL =
@@ -56,8 +56,9 @@ export function vacationsFromRecords(
 
 /**
  * Sources officielles du calendrier : calendrier.api.gouv.fr pour les jours fériés,
- * data.education.gouv.fr pour les vacances. Quand une source ne répond pas, le calendrier calculé
- * (`french-calendar.ts`) prend le relais : la synchronisation ne dépend jamais du réseau.
+ * data.education.gouv.fr pour les vacances. Quand une source ne répond pas, les jours fériés et
+ * vacances calculés (`jours-feries-vacances.ts`) prennent le relais : la synchronisation ne dépend
+ * jamais du réseau.
  */
 @Injectable()
 export class OfficialCalendarClient {
