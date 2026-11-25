@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-24 (`main` à 476d0d4). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à 779b708). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -66,7 +66,8 @@ gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
 `features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
 par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
 le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
-des semaines (`ServiceYearOverview.vue`) ; la page ouvre sur la première semaine qui a des cours.
+des semaines (`ServiceYearOverview.vue`) ; en vue « Par enseignant », la page tient dans la hauteur
+de l'écran et seul le tableau défile (`fitsScreen`), les autres vues gardent le défilement de page ; la page ouvre sur la première semaine qui a des cours.
 Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les deux vues ; le détail
 d'un enseignant garde toujours tout son service (réponse sans filtre).
 Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
@@ -140,7 +141,10 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
 - Lot 2 (#404), Affectations : compteur de résultats, « Réessayer » en cas d'erreur, pastilles
   `.badge-course-*`, bascules PC et autonomie avec `aria-pressed` (elles enregistrent tout de suite).
 - Lot 2 (#404), Utilisateurs : recherche, filtre de rôle et « Sans mot de passe (n) »
-  (`features/users/userFilters.ts`, affichage seulement) ; pastille « Mot de passe à définir » ;
+  (`features/users/userFilters.ts`, affichage seulement) ; tri par clic sur l'en-tête (nom
+  d'utilisateur, acronyme, nom, e-mail ; `sortUsers` dans `userFilters.ts`, `SortableHeader.vue`,
+  `aria-sort`, affichage seulement) ; la page tient dans la hauteur de l'écran (`h-full min-h-0`,
+  le tableau prend la place restante au lieu des 75vh de `.table-scroll`) ; pastille « Mot de passe à définir » ;
   actions en icônes pastel avec un nom accessible (cadenas pour le mot de passe).
 - **Code neuf** : utiliser ces noms plutôt que des couleurs écrites en dur. Les couleurs des types de
   cours viennent d'abord de l'API (`/course-type-styles`) ; celles du thème sont des valeurs par défaut.
