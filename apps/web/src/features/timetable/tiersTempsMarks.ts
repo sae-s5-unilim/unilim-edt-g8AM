@@ -15,7 +15,7 @@ type EventTiersTemps = Pick<
 export function coursTiersTemps(event: EventTiersTemps): CoursTiersTemps {
   return {
     isEvaluation: Boolean(event.is_evaluation),
-    isExtraTimeIncluded: event.is_extra_time_included ?? false,
+    isExtraTimeIncluded: event.is_extra_time_included ?? true,
     extraTimeMinutes: event.extra_time_minutes ?? null,
   };
 }

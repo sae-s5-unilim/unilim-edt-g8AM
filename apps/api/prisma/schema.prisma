@@ -592,39 +592,39 @@ model SlotTeacher {
 /// CHECK : num_nonnulls(group_id, subgroup_id) <= 1
 /// CHECK : extra_time_minutes IS NULL OR extra_time_minutes > 0
 model TimetableEntry {
-  id              Int        @id @default(autoincrement())
-  weekId          Int        @map("week_id")
+  id                  Int        @id @default(autoincrement())
+  weekId              Int        @map("week_id")
   /// Créneau prévisionnel d'origine (facultatif pour un cours ajouté à la main).
-  slotId          Int?       @unique @map("slot_id")
-  teachingId      Int        @map("teaching_id")
-  courseType      CourseType @map("course_type")
-  promotionId     Int        @map("promotion_id")
-  groupId         Int?       @map("group_id")
-  subgroupId      Int?       @map("subgroup_id")
-  weekday         Weekday?
+  slotId              Int?       @unique @map("slot_id")
+  teachingId          Int        @map("teaching_id")
+  courseType          CourseType @map("course_type")
+  promotionId         Int        @map("promotion_id")
+  groupId             Int?       @map("group_id")
+  subgroupId          Int?       @map("subgroup_id")
+  weekday             Weekday?
   /// Heure de début, ex. 08:00.
-  startTime       DateTime?  @map("start_time") @db.Time(0)
+  startTime           DateTime?  @map("start_time") @db.Time(0)
   /// Durée en minutes : 120 = 2 h.
-  durationMinutes Int        @map("duration_minutes")
-  isNeutralized   Boolean    @default(false) @map("is_neutralized")
-  isEvaluation    Boolean    @default(false) @map("is_evaluation")
+  durationMinutes     Int        @map("duration_minutes")
+  isNeutralized       Boolean    @default(false) @map("is_neutralized")
+  isEvaluation        Boolean    @default(false) @map("is_evaluation")
   /// Mêmes règles que `Slot.isExtraTimeIncluded` et `Slot.extraTimeMinutes`.
-  isExtraTimeIncluded Boolean @default(true) @map("is_extra_time_included")
-  extraTimeMinutes    Int?    @map("extra_time_minutes")
-  isReplaced      Boolean    @default(false) @map("is_replaced")
-  isAutonomous    Boolean    @default(false) @map("is_autonomous")
+  isExtraTimeIncluded Boolean    @default(true) @map("is_extra_time_included")
+  extraTimeMinutes    Int?       @map("extra_time_minutes")
+  isReplaced          Boolean    @default(false) @map("is_replaced")
+  isAutonomous        Boolean    @default(false) @map("is_autonomous")
   /// Verrouillé : la génération automatique ne le déplace pas et ne l'efface pas.
   /// Réservé aux cours posés dans la grille (jour et heure renseignés).
-  isLocked        Boolean    @default(false) @map("is_locked")
+  isLocked            Boolean    @default(false) @map("is_locked")
   /// Pourquoi la génération n'a pas pu placer ce cours (il est alors en attente, sans jour ni
   /// heure). Effacé dès que le cours est posé dans la grille.
-  unplacedReason  String?    @map("unplaced_reason")
+  unplacedReason      String?    @map("unplaced_reason")
   /// Report vers une autre semaine : cette ligne est la « référence » (reste en place, gelée) et
   /// pointe vers sa copie, dans la semaine cible. Supprimer la copie remet le champ à vide et
   /// dégèle la référence. Une copie est pointée par sa référence et ne peut pas être reportée.
-  postponedToId   Int?       @unique @map("postponed_to_id")
-  createdAt       DateTime   @default(now()) @map("created_at")
-  updatedAt       DateTime   @updatedAt @map("updated_at")
+  postponedToId       Int?       @unique @map("postponed_to_id")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
 
   postponedTo   TimetableEntry?         @relation("Postponement", fields: [postponedToId], references: [id], onDelete: SetNull)
   postponedFrom TimetableEntry?         @relation("Postponement")
