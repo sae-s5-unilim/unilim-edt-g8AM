@@ -14,11 +14,15 @@ import type { z } from 'zod';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { TeachingLinksService } from './teaching-links.service';
 import { TeachingsService } from './teachings.service';
 
 @Controller()
 export class TeachingsController {
-  constructor(private readonly teachings: TeachingsService) {}
+  constructor(
+    private readonly teachings: TeachingsService,
+    private readonly links: TeachingLinksService,
+  ) {}
 
   @Get('years/:yearId/teachings')
   list(@Param('yearId', IdPipe) yearId: number): Promise<Teaching[]> {
@@ -27,7 +31,7 @@ export class TeachingsController {
 
   @Get('years/:yearId/teacher-teachings')
   allAssignments(@Param('yearId', IdPipe) yearId: number): Promise<TeacherTeachingAssignment[]> {
-    return this.teachings.allYearAssignments(yearId);
+    return this.links.allYearAssignments(yearId);
   }
 
   @Post('years/:yearId/teachings')
@@ -63,7 +67,7 @@ export class TeachingsController {
   /** Salles possibles par type de cours. */
   @Get('teachings/:id/rooms')
   rooms(@Param('id', IdPipe) id: number): Promise<TeachingRoom[]> {
-    return this.teachings.rooms(id);
+    return this.links.rooms(id);
   }
 
   @Put('teachings/:id/rooms')
@@ -72,12 +76,12 @@ export class TeachingsController {
     @Param('id', IdPipe) id: number,
     @Body(new ZodValidationPipe(setTeachingRoomsSchema)) body: SetTeachingRooms,
   ): Promise<TeachingRoom[]> {
-    return this.teachings.setRooms(id, body);
+    return this.links.setRooms(id, body);
   }
 
   @Get('teachings/:id/teachers')
   teachers(@Param('id', IdPipe) id: number): Promise<TeacherTeachingAssignment[]> {
-    return this.teachings.teachers(id);
+    return this.links.teachers(id);
   }
 
   @Put('teachings/:id/teachers')
@@ -86,6 +90,6 @@ export class TeachingsController {
     @Param('id', IdPipe) id: number,
     @Body(new ZodValidationPipe(setTeachingTeachersSchema)) body: SetTeachingTeachers,
   ): Promise<TeacherTeachingAssignment[]> {
-    return this.teachings.setTeachers(id, body);
+    return this.links.setTeachers(id, body);
   }
 }

@@ -18,7 +18,7 @@ import { PrismaClient } from '../../src/generated/prisma/client';
 import {
   getDefaultZoneAVacations,
   getFrenchPublicHolidays,
-} from '../../src/modules/holidays/holidays.service';
+} from '../../src/modules/holidays/french-calendar';
 import { CourseType, Periodicity, Role, Weekday } from '../../src/generated/prisma/enums';
 
 /**
