@@ -43,3 +43,28 @@ export function repeatTargets(
     }),
   );
 }
+
+/** Nom affiché d'un public. */
+export const groupName = (group: Pick<CalendarGroup, 'id' | 'name' | 'label' | 'code'>): string =>
+  group.name ?? group.label ?? group.code ?? `${group.id}`;
+
+/**
+ * Phrase qui résume les cases visées. Un seul créneau ailleurs que dans la case de départ (public de
+ * départ décoché) nomme son public et sa semaine.
+ */
+export function repeatSummary(
+  targets: readonly RepeatTarget[],
+  start: { weekId: number; groupId: number },
+): string {
+  if (targets.length === 0) return 'Aucun public choisi : rien ne sera ajouté.';
+  if (targets.length === 1) {
+    const [{ weekData, groupData }] = targets;
+    if (weekData.id === start.weekId && groupData.id === start.groupId) {
+      return 'Un seul créneau, dans la case choisie.';
+    }
+    return `Un seul créneau, pour ${groupName(groupData)} en S ${weekData.week}.`;
+  }
+  const groupCount = new Set(targets.map((target) => target.groupData.id)).size;
+  const weekCount = new Set(targets.map((target) => target.weekData.id)).size;
+  return `${targets.length} créneaux : ${groupCount} public(s) × ${weekCount} semaine(s).`;
+}

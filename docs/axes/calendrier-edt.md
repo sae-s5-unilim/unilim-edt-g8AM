@@ -65,7 +65,9 @@
     ne vise que sa promotion). Les cases visées viennent de `repeatTargets.ts` ; une semaine qui ne
     contient pas le public est sautée. L'écran envoie un `POST /slots` par créneau, dans l'ordre, sans
     route groupée : si l'un échoue, ceux déjà créés restent et le message le dit. Le message propose
-    « Annuler » (un `DELETE /slots/:id` par créneau créé) dès que plusieurs créneaux ont été ajoutés.
+    « Annuler » (un `DELETE /slots/:id` par créneau créé) dès que plusieurs créneaux ont été ajoutés,
+    ou dès qu'un seul l'a été avant un échec. Pendant l'envoi, le bouton est désactivé et affiche
+    « Ajout… n/N » : un second clic ou Entrée ne relance pas le lot.
   - **Dupliquer** : glisser un créneau sur une case du même type (la sienne comprise), ou clic droit
     sur le créneau puis « Dupliquer dans cette case ». C'est un `POST /slots` avec les mêmes heures,
     enseignants et indicateurs (`copySlotPayload`), pas la route `/timetable-entries/:id/duplicate`,

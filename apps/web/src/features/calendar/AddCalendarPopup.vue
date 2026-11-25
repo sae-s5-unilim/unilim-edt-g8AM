@@ -12,7 +12,12 @@ import { hoursError } from '@/features/calendar/durationError';
 import { useTeacherService } from '@/services/teacherService';
 import { Teaching } from '@/types/models/teachings';
 import { buildSlotPayload } from '@/features/calendar/slotPayload';
-import { repeatSiblings, repeatTargets } from '@/features/calendar/repeatTargets';
+import {
+  groupName,
+  repeatSiblings,
+  repeatSummary as summarizeTargets,
+  repeatTargets,
+} from '@/features/calendar/repeatTargets';
 import type { Calendar } from '@/types/models/calendars';
 
 const calendarStore = useCalendarStore();
@@ -66,20 +71,24 @@ const targets = computed(() => {
   return repeatTargets(props.weeks, data.weekData.id, until, data.type, repeatGroupIds.value);
 });
 
-const groupName = (group: { id: number; name?: string; label?: string; code?: string }) =>
-  group.name ?? group.label ?? group.code ?? `${group.id}`;
-
 const repeatSummary = computed(() => {
-  const count = targets.value.length;
-  if (count === 0) return 'Aucun public choisi : rien ne sera ajouté.';
-  if (count === 1) return 'Un seul créneau, dans la case choisie.';
-  const weekCount = new Set(targets.value.map((target) => target.weekData.id)).size;
-  return `${count} créneaux : ${repeatGroupIds.value.length} public(s) × ${weekCount} semaine(s).`;
+  const data = popupData.value;
+  if (!data) return '';
+  return summarizeTargets(targets.value, { weekId: data.weekData.id, groupId: data.groupData.id });
 });
 
-const submitLabel = computed(() =>
-  targets.value.length > 1 ? `Ajouter ${targets.value.length} créneaux` : 'Ajouter',
-);
+// Envoi en cours : le bouton est désactivé et un second envoi est ignoré, sinon le lot repart et
+// crée des créneaux en double.
+const submitting = ref(false);
+const sentCount = ref(0);
+const sendingTotal = ref(0);
+
+const submitLabel = computed(() => {
+  if (submitting.value) {
+    return sendingTotal.value > 1 ? `Ajout… ${sentCount.value}/${sendingTotal.value}` : 'Ajout…';
+  }
+  return targets.value.length > 1 ? `Ajouter ${targets.value.length} créneaux` : 'Ajouter';
+});
 
 const initialState = {
   replacementProfessor: '',
@@ -301,7 +310,7 @@ const closePopup = () => {
 };
 
 const modifyCalendar = async () => {
-  if (!popupData.value) return;
+  if (!popupData.value || submitting.value) return;
   teachersError.value = '';
   try {
     timeError.value = hoursError(slotDuration.value);
@@ -324,6 +333,9 @@ const modifyCalendar = async () => {
 
     // Un appel par créneau, dans l'ordre : si l'un échoue, ceux déjà créés restent et le message
     // le dit, avec « Annuler » pour les retirer.
+    submitting.value = true;
+    sentCount.value = 0;
+    sendingTotal.value = planned.length;
     const createdIds: number[] = [];
     let failure: string | null = null;
     for (const target of planned) {
@@ -344,6 +356,7 @@ const modifyCalendar = async () => {
           }),
         );
         createdIds.push(created.id);
+        sentCount.value = createdIds.length;
       } catch (error) {
         if (createdIds.length === 0) throw error;
         failure = `${groupName(target.groupData)}, S ${target.weekData.week} : ${errorMessage(error)}`;
@@ -357,6 +370,8 @@ const modifyCalendar = async () => {
   } catch (error) {
     console.error('Erreur lors de la sauvegarde:', error);
     teachersError.value = "Une erreur est survenue lors de l'enregistrement";
+  } finally {
+    submitting.value = false;
   }
 };
 </script>
@@ -526,7 +541,8 @@ const modifyCalendar = async () => {
       <button
         type="submit"
         :form="formId"
-        :disabled="!slotDuration || targets.length === 0"
+        :disabled="submitting || !slotDuration || targets.length === 0"
+        :aria-busy="submitting ? 'true' : undefined"
         class="btn btn-success w-full"
       >
         {{ submitLabel }}

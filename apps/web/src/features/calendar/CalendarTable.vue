@@ -236,7 +236,8 @@ const runToastUndo = async () => {
   if (undo) await undo();
 };
 
-// Ajout d'un ou de plusieurs créneaux (« Répéter ») : « Annuler » les retire tous.
+// Ajout d'un ou de plusieurs créneaux (« Répéter ») : « Annuler » les retire tous. Il est proposé
+// dès que plusieurs créneaux ont été ajoutés, ou dès qu'un seul l'a été avant un échec.
 const slotsAdded = async (result: {
   createdIds: number[];
   planned: number;
@@ -246,7 +247,7 @@ const slotsAdded = async (result: {
   const current = teaching.value;
   const { createdIds, planned, error } = result;
   const undo =
-    createdIds.length > 1 && current
+    (createdIds.length > 1 || (error !== null && createdIds.length > 0)) && current
       ? async () => {
           try {
             for (const id of createdIds) await api.delete(`/slots/${id}`);

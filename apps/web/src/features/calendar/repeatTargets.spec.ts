@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SlotType, type CalendarGroup, type CalendarWeek } from '@/types/models/calendars';
-import { repeatSiblings, repeatTargets } from './repeatTargets';
+import { repeatSiblings, repeatSummary, repeatTargets } from './repeatTargets';
 
 const group = (
   type: SlotType,
@@ -62,5 +62,32 @@ describe('repeatTargets', () => {
 
   it('ne vise rien si la semaine de fin précède celle de départ', () => {
     expect(repeatTargets(weeks, 3, 1, SlotType.TD, [10])).toEqual([]);
+  });
+});
+
+describe('repeatSummary', () => {
+  const weeks = [week(1), week(2, false), week(3)];
+  const start = { weekId: 1, groupId: 10 };
+
+  it('dit que rien ne sera ajouté sans public', () => {
+    expect(repeatSummary([], start)).toBe('Aucun public choisi : rien ne sera ajouté.');
+  });
+
+  it('parle de la case choisie quand le seul créneau y va', () => {
+    expect(repeatSummary(repeatTargets(weeks, 1, 1, SlotType.TD, [10]), start)).toBe(
+      'Un seul créneau, dans la case choisie.',
+    );
+  });
+
+  it("nomme l'autre public quand celui de départ est décoché", () => {
+    expect(repeatSummary(repeatTargets(weeks, 1, 1, SlotType.TD, [11]), start)).toBe(
+      'Un seul créneau, pour G2 en S 11.',
+    );
+  });
+
+  it('compte les publics et les semaines réellement visés', () => {
+    expect(repeatSummary(repeatTargets(weeks, 1, 3, SlotType.TD, [10, 11]), start)).toBe(
+      '5 créneaux : 2 public(s) × 3 semaine(s).',
+    );
   });
 });
