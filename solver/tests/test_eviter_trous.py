@@ -21,6 +21,7 @@ from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
 from optimisation.eviter_trous import analyser_trous_groupes
+from orchestration.options import Options
 
 ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean")
 ENS_MARTIN = Enseignant(2, "MAR", "Martin", "Paul")
@@ -148,3 +149,58 @@ def test_analyser_trous_groupes_remonte_le_bilan() -> None:
     # Il y a 2 créneaux libres (10:00 et 10:30) entre c1 et c2
     assert any("Bilan best-effort" in m for m in messages)
     assert any("2 créneau(x) de 30 min de trou" in m for m in messages)
+
+
+def test_options_trou_tolere_lit_parametres() -> None:
+    assert Options.depuis_demande(None).trou_tolere_creneaux == 0
+    assert Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": 30}).trou_tolere_creneaux == 1
+    assert Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": 60}).trou_tolere_creneaux == 2
+    assert Options.depuis_demande(None, parametres={"maxToleratedGapMinutes": -10}).trou_tolere_creneaux == 0
+
+
+def test_tolerance_trou_ignore_un_trou_dans_le_seuil() -> None:
+    # DUPOND : disponible uniquement lundi 08:00-10:00
+    # MARTIN : disponible uniquement lundi 10:30-12:00 (trou forcé de 30 min entre 10:00 et 10:30)
+    indispos = []
+    for jour in (Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI):
+        indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, jour, "08:00", "19:30"))
+        indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, jour, "08:00", "19:30"))
+    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "10:00", "19:30"))
+    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, Jour.LUNDI, "08:00", "10:30"))
+    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_MARTIN.code, Jour.LUNDI, "12:00", "19:30"))
+
+    c1 = cours_groupe(1, ENS_DUPOND, duree=2.0)
+    c2 = cours_groupe(2, ENS_MARTIN, duree=1.5)
+
+    constraints = {
+        "USE_CONSTRAINT_SATURDAY": True,
+        "USE_CONSTRAINT_INDISPO_TEACHERS": True,
+        "USE_PREF_EVITER_TROUS": True,
+        "USE_PREF_EVITER_TROUS_ENSEIGNANT": False,
+        "USE_PREF_CM_BEFORE_TD_TP": False,
+        "USE_PREF_TEACHER_FEW_DAYS": False,
+        "USE_PREF_17_19H": False,
+        "USE_PREF_THURSDAY_AFTERNOON": False,
+    }
+
+    res_sans_tol = do_generation(
+        [c1, c2],
+        [SALLE_A, SALLE_B],
+        indispos,
+        [],
+        constraints=constraints,
+        parametres={"maxToleratedGapMinutes": 0},
+    )
+    res_avec_tol = do_generation(
+        [c1, c2],
+        [SALLE_A, SALLE_B],
+        indispos,
+        [],
+        constraints=constraints,
+        parametres={"maxToleratedGapMinutes": 30},
+    )
+
+    assert res_sans_tol["errors"] == []
+    assert res_avec_tol["errors"] == []
+    assert res_sans_tol["objectiveValue"] > 0
+    assert res_avec_tol["objectiveValue"] == 0
