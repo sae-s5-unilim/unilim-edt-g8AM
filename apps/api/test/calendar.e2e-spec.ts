@@ -588,5 +588,57 @@ describe('Capacité horaire d’une semaine', () => {
       });
       expect(slots.map((slot) => slot.durationMinutes)).toEqual([3000, 420]);
     });
+
+    describe('rangement par promotion', () => {
+      let secondGroupId = 0;
+      let secondSubgroupId = 0;
+
+      beforeAll(async () => {
+        // Le tri par nom place « BUT3 » après « BUT2 » : c'est la 2e promotion de l'année
+        const promotion = await prisma.promotion.create({
+          data: { name: `BUT3 ${tag}`, yearId: capYearId },
+        });
+        const group = await prisma.group.create({
+          data: {
+            promotionId: promotion.id,
+            name: 'G4',
+            subgroups: { create: [{ name: 'G4A' }, { name: 'G4B' }] },
+          },
+          include: { subgroups: { orderBy: { name: 'asc' } } },
+        });
+        secondGroupId = group.id;
+        secondSubgroupId = group.subgroups[0]!.id;
+      });
+
+      it('range chaque ligne dans la promotion de son année et écarte les codes introuvables', async () => {
+        const res = await importer([
+          `Dupont;Jean;;2;5;R2.01 Capacité;0;0;1;211`,
+          `Dupont;Jean;;2;5;R2.01 Capacité;0;1;0;21`,
+          `Dupont;Jean;;2;5;R2.01 Capacité;0;1;0;29`,
+        ]).expect(201);
+        const body = bodyOf<ImportBody>(res);
+        expect(body.importedCount).toBe(2);
+        expect(body.skippedSlots).toHaveLength(1);
+        expect(body.skippedSlots[0]).toMatchObject({ weekName: 'S05', audience: '29' });
+        expect(body.skippedSlots[0]?.reason).toContain('Groupe introuvable');
+        expect(body.skippedSlots[0]?.reason).toContain(`BUT3 ${tag}`);
+
+        const slots = await prisma.slot.findMany({
+          where: { weekId: weekIds.get(5) },
+          orderBy: { id: 'asc' },
+        });
+        expect(slots).toHaveLength(2);
+        expect(slots[0]).toMatchObject({
+          promotionId: null,
+          groupId: null,
+          subgroupId: secondSubgroupId,
+        });
+        expect(slots[1]).toMatchObject({
+          promotionId: null,
+          groupId: secondGroupId,
+          subgroupId: null,
+        });
+      });
+    });
   });
 });

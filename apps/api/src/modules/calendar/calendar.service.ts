@@ -18,6 +18,7 @@ import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { applyRecurringRulesToWeek } from '../years/years.service';
+import { resolveCsvAudience } from './csv-audience';
 import {
   countedMinutes,
   findWeeklyOverload,
@@ -558,58 +559,6 @@ export class CalendarService {
       }),
     ]);
 
-    // Dictionnaires de lookup rapide
-    const promoMap = new Map<number, number>();
-    const groupMap = new Map<string, number>();
-    const subgroupMap = new Map<string, number>();
-
-    promotions.forEach((p, idx) => {
-      promoMap.set(idx + 1, p.id);
-      promoMap.set(p.id, p.id);
-
-      if (Array.isArray(p.groups)) {
-        p.groups.forEach((g) => {
-          const gName = String(g.name ?? '')
-            .trim()
-            .toUpperCase();
-          if (!gName) return;
-
-          // Clés complètes (ex: "G1")
-          groupMap.set(gName, g.id);
-          groupMap.set(`${idx + 1}_${gName}`, g.id);
-
-          // Extraction du numéro seul si le nom est "G1", "GROUPE 1", etc. -> Clé: "1"
-          const groupDigits = gName.replace(/\D/g, '');
-          if (groupDigits) {
-            groupMap.set(groupDigits, g.id);
-            groupMap.set(`${idx + 1}_${groupDigits}`, g.id);
-          }
-
-          // Traitement des sous-groupes rattachés
-          if (Array.isArray(g.subgroups)) {
-            g.subgroups.forEach((sg) => {
-              const rawSgName = String(sg.name ?? '')
-                .trim()
-                .toUpperCase();
-              if (!rawSgName) return;
-
-              // Clés complètes (ex: "G1A", "1A")
-              subgroupMap.set(rawSgName, sg.id);
-
-              // Clé sans le préfixe 'G' (ex: si rawSgName = "G1A", indexer aussi "1A")
-              const withoutPrefix = rawSgName.replace(/^G/, '');
-              subgroupMap.set(withoutPrefix, sg.id);
-
-              // Si le sous-groupe est juste "A" ou "B", créer la combinaison avec le parent
-              const combined = rawSgName.startsWith(gName) ? rawSgName : `${gName}${rawSgName}`;
-              subgroupMap.set(combined, sg.id);
-              subgroupMap.set(combined.replace(/^G/, ''), sg.id);
-            });
-          }
-        });
-      }
-    });
-
     // Dictionnaire : numéro de semaine -> weekId
     const weekMap = new Map<number | string, number>();
 
@@ -766,7 +715,16 @@ export class CalendarService {
       teacherId?: number;
     }> = [];
 
-    const matieresInconnues = new Set<string>();
+    // Lignes dont la promotion, le groupe ou le sous-groupe n'existe pas : jamais écrites
+    const unresolvedSlots: Array<{
+      weekId: number;
+      teachingId: number;
+      courseType: 'CM' | 'TD' | 'TP';
+      durationMinutes: number;
+      teacherId?: number;
+      audience: string;
+      reason: string;
+    }> = [];
 
     const weeksInBatch = new Set<number>();
 
@@ -783,7 +741,6 @@ export class CalendarService {
       if (!groupeStr) continue;
       const annee = parseInt(anneeStr, 10);
       const semaine = parseInt(semaineStr, 10);
-      const groupe = parseInt(groupeStr, 10);
 
       const hcours = parseHours(hcoursStr);
       const htd = parseHours(htdStr);
@@ -821,12 +778,6 @@ export class CalendarService {
       const teachingId = teachingMap.get(csvMatiereCode) ?? teachingMap.get(codeWithoutSuffix);
 
       if (!teachingId) {
-        matieresInconnues.add(matiere);
-        continue;
-      }
-
-      if (!teachingId) {
-        matieresInconnues.add(matiere);
         continue;
       }
 
@@ -847,67 +798,35 @@ export class CalendarService {
       const durationMinutes = Math.round(hours * 60);
       if (durationMinutes <= 0) continue;
 
-      // Déduction promo / group / subgroup
-      let promotionId: number | undefined;
-      let groupId: number | undefined;
-      let subgroupId: number | undefined;
-
-      const gStr = groupe.toString();
-
-      // 1. CM ou groupe 0 -> Promotion entière
-      if (groupe === 0 || courseType === 'CM') {
-        promotionId = promoMap.get(annee);
-      }
-      // 2. TP ou code sur 3 chiffres (ex: "121" -> Promo 1, Groupe 2, Partie A ou B)
-      else if (gStr.length >= 3 || courseType === 'TP') {
-        const tdDigit = gStr.length >= 2 ? gStr.charAt(1) : gStr.charAt(0);
-        const tpDigit = gStr.length >= 3 ? gStr.charAt(2) : '1';
-        const tpLetter = tpDigit === '1' ? 'A' : tpDigit === '2' ? 'B' : tpDigit;
-
-        subgroupId = subgroupMap.get(`G${tdDigit}${tpLetter}`);
-
-        // Si sous-groupe non trouvé, on remonte au groupe TD
-        if (!subgroupId) {
-          groupId =
-            groupMap.get(`G${tdDigit}`) ??
-            groupMap.get(tdDigit) ??
-            groupMap.get(`${annee}_${tdDigit}`);
-        }
-      }
-
-      // 3. TD / code sur 2 chiffres (ex: "12" -> Promo 1, Groupe 2)
-      else if (gStr.length === 2) {
-        const tdDigit = gStr.charAt(1); // ex: "12" -> on veut le "2"
-        groupId =
-          groupMap.get(`G${tdDigit}`) ??
-          groupMap.get(tdDigit) ??
-          groupMap.get(`${annee}_${tdDigit}`) ??
-          groupMap.get(gStr);
-      }
-      // 4. Code sur 1 chiffre (ex: "2" -> Promo 2)
-      else if (gStr.length === 1 && gStr !== '0') {
-        groupId =
-          groupMap.get(`G${gStr}`) ?? groupMap.get(gStr) ?? groupMap.get(`${annee}_${gStr}`);
-      }
-
-      // 5. FILET DE SÉCURITÉ ANTI-CRASH :
-      // Si la recherche a échoué, on assigne au moins à la promotion pour ne pas violer la contrainte SQL
-      if (!subgroupId && !groupId && !promotionId) {
-        promotionId = promoMap.get(annee);
-      }
+      // Déduction promo / group / subgroup (voir csv-audience.ts)
+      const audience = resolveCsvAudience(promotions, annee, groupeStr, courseType);
 
       // Déduction de l'enseignant
       const teacherKey = `${nom?.toLowerCase()}_${prenom?.toLowerCase()}`;
       const teacherId = teacherMap.get(teacherKey);
+
+      if (!audience.ok) {
+        unresolvedSlots.push({
+          weekId,
+          teachingId,
+          courseType,
+          durationMinutes,
+          teacherId,
+          audience: audience.audience,
+          reason: audience.reason,
+        });
+        continue;
+      }
 
       slotsToCreate.push({
         weekId,
         teachingId,
         courseType,
         durationMinutes,
-        promotionId,
-        groupId,
-        subgroupId,
+        // Un créneau n'a qu'un public (contrainte slots_single_audience) : le plus précis
+        promotionId: audience.groupId == null ? audience.promotionId : undefined,
+        groupId: audience.subgroupId == null ? audience.groupId : undefined,
+        subgroupId: audience.subgroupId,
         teacherId,
       });
     }
@@ -988,6 +907,22 @@ export class CalendarService {
               teacherName:
                 slot.teacherId == null ? null : (teacherNames.get(slot.teacherId) ?? null),
               reason: overloadMessage(overload),
+            });
+          }
+          for (const unresolved of unresolvedSlots.filter((u) => u.weekId === week.id)) {
+            const teaching = teachingInfo.get(unresolved.teachingId);
+            skippedSlots.push({
+              weekName: week.name,
+              teachingCode: teaching?.code ?? '',
+              teachingTitle: teaching?.title ?? '',
+              courseType: unresolved.courseType,
+              audience: unresolved.audience,
+              durationMinutes: unresolved.durationMinutes,
+              teacherName:
+                unresolved.teacherId == null
+                  ? null
+                  : (teacherNames.get(unresolved.teacherId) ?? null),
+              reason: unresolved.reason,
             });
           }
         }

@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à bec7db2). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à bec7db2, import CSV et messages d'erreur revus). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -90,6 +90,20 @@
   aussitôt de corriger). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
   n'est affiché qu'aux administrateurs. Les cours écartés par la capacité horaire d'une semaine
   (règle plus bas) sont renvoyés dans `skippedSlots` et listés par une bande à la fin de l'import.
+  **Public d'une ligne** (`calendar/csv-audience.ts`, fonction pure testée) : `annee` = rang de la
+  promotion parmi celles de l'année triées par nom (tri naturel, BUT2 avant BUT10). Le code `groupe` :
+  `0` = promotion entière ; 2 chiffres `AG` = groupe n°G ; 3 chiffres `AGS` = groupe n°G, sous-groupe
+  n°S (1 = A, 2 = B). Un CM vise toujours la promotion ; un TP à 2 chiffres vise le 1er sous-groupe du
+  groupe. Le groupe est cherché par son nom dans cette promotion (`G<G>` ou `<G>`, hors archivés),
+  sinon par sa position (G-ième groupe non archivé, tri naturel) ; le sous-groupe de même
+  (`<groupe><lettre>` ou `<lettre>`, sinon position). Promotion, groupe ou sous-groupe introuvable,
+  ou code invalide : la ligne **n'est pas importée** (jamais rabattue sur la promotion), elle est
+  dans `skippedSlots` avec sa raison. Dans une semaine, `skippedSlots` liste d'abord les écartés pour
+  capacité, puis ceux au public introuvable, chacun dans l'ordre du fichier.
+- **Erreurs de l'API dans les fenêtres** : l'ajout d'un créneau (`AddCalendarPopup.vue`) affiche
+  `errorMessage(error)` dans une zone `role="alert"` au-dessus du bouton, pas près des enseignants ;
+  la duplication (`EditCalendarPopup.vue`) affiche le message de l'API, ou un message générique si le
+  serveur n'a pas répondu.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,

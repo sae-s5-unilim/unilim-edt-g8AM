@@ -40,7 +40,7 @@ export interface CsvImportResult {
   weeksImpacted: number;
   /** Enseignements absents de l'année, créés avec un code Apogée temporaire. */
   createdTeachings: { id: number; title: string; apogeeCode: string }[];
-  /** Créneaux écartés, dans l'ordre des semaines puis du fichier. */
+  /** Créneaux écartés, par semaine : d'abord ceux refusés par la capacité, puis ceux dont le public est introuvable, chacun dans l'ordre du fichier. */
   skippedSlots: SkippedSlot[];
 }
 
