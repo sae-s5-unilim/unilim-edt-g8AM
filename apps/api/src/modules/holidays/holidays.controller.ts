@@ -11,11 +11,17 @@ import type { z } from 'zod';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { HolidaysSyncService } from './holidays-sync.service';
 import { HolidaysService } from './holidays.service';
+import { WeekDatingService } from './week-dating.service';
 
 @Controller()
 export class HolidaysController {
-  constructor(private readonly holidays: HolidaysService) {}
+  constructor(
+    private readonly holidays: HolidaysService,
+    private readonly holidaysSync: HolidaysSyncService,
+    private readonly weekDating: WeekDatingService,
+  ) {}
 
   @Get('years/:yearId/holidays')
   list(@Param('yearId', IdPipe) yearId: number): Promise<Holiday[]> {
@@ -52,12 +58,12 @@ export class HolidaysController {
     @Param('yearId', IdPipe) yearId: number,
     @Body(new ZodValidationPipe(syncHolidaysSchema)) body: SyncHolidays,
   ): Promise<{ message: string; count: number; holidays: Holiday[] }> {
-    return this.holidays.syncOfficialHolidays(yearId, body.zone);
+    return this.holidaysSync.syncOfficialHolidays(yearId, body.zone);
   }
 
   @Post('years/:yearId/recalculate-weeks')
   @Roles('ADMIN')
   recalculateWeeks(@Param('yearId', IdPipe) yearId: number): Promise<Week[]> {
-    return this.holidays.recalculateWeeks(yearId);
+    return this.weekDating.recalculateWeeks(yearId);
   }
 }
