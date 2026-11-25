@@ -3,8 +3,10 @@ import type { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 
 /**
- * Optimise la durée de vie du cache HTTP (en-tête Cache-Control) :
- * - Requêtes GET sur les ressources : cache privé avec durée de vie de 120s et revalidation en arrière-plan
+ * Règle le cache HTTP du navigateur (en-tête Cache-Control) :
+ * - Requêtes GET sur les ressources : le navigateur garde la réponse mais la redemande à chaque
+ *   lecture avec son ETag ; l'API répond 304 sans corps si rien n'a changé. Sans durée de vie, une
+ *   écriture se voit dès la lecture suivante, même après rechargement de la page.
  * - Requêtes sensibles (/auth/me, /health) : pas de cache
  * - Service des enseignants : pas de cache, la réponse dépend de la personne connectée
  * - Requêtes de mutation (POST, PUT, PATCH, DELETE) : no-store
@@ -36,7 +38,7 @@ export class CacheControlInterceptor implements NestInterceptor {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
       } else {
-        res.setHeader('Cache-Control', 'private, max-age=120, stale-while-revalidate=300');
+        res.setHeader('Cache-Control', 'private, no-cache');
       }
     } else {
       res.setHeader('Cache-Control', 'no-store');

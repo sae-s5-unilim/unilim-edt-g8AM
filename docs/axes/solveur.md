@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-24 (`main` à 476d0d4). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -163,6 +163,12 @@ défaut, par tranches de 30 min entre 0,5 et 11,5), saisi dans la fenêtre de g�
 voyagent à côté des cases à cocher : colonne `generations.parameters`, schéma
 `generationParametersSchema` (shared), `do_generation(parametres=...)`, `Options.cm_max_creneaux_par_jour`.
 
+**Même salle pour un enseignant** (`USE_PREF_TEACHER_SAME_ROOM`, `salles/stabilite_enseignant.py`) :
+pénalise (**20**) un changement de salle entre deux créneaux consécutifs d'un enseignant. Elle ne vise
+que les enseignants qui ont coché « Souhaite rester dans la même salle entre deux cours »
+(`users.wants_same_room`, lu dans `Enseignant.veut_meme_salle` par `repository.py`) : sans personne de
+coché, la préférence n'a aucun effet. Le rapport de stabilité des salles ne parle lui aussi que d'eux.
+
 **Cours en autonomie** (`planning/autonomie.py`) : si l'enseignement l'autorise (`allows_autonomy`),
 un cours sans enseignant indiqué est placé sans enseignant, et un cours avec enseignant passe en
 autonomie seulement si l'enseignant ne peut pas le faire (quota hebdomadaire de sa catégorie, ou heures
@@ -216,6 +222,11 @@ Pour travailler hors conteneur (PostgreSQL démarré, migrations appliquées), v
 `pip install -r requirements-dev.txt`, puis `python worker.py` avec `DATABASE_URL`, et
 `python -m pytest` dans `solver/`. Les tests du solveur ne font **pas** partie de `pnpm test` ; la CI
 les exécute dans un job séparé.
+
+Lint et mise en forme, dans `solver/` (`ruff`, installé par `requirements-dev.txt`, configuré dans
+`solver/ruff.toml`) : `ruff check .` et `ruff format --check .`, vérifiés par la CI avant les tests ;
+`ruff check --fix .` et `ruff format .` corrigent. `pnpm format` et `pnpm lint` ne touchent pas au
+Python.
 
 ## Vérification avant une génération
 

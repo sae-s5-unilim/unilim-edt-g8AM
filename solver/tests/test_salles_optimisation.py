@@ -8,7 +8,7 @@ Tests de l'optimisation des salles (salles/optimisation.py) :
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
 
 from generation import do_generation
 from models.cours import Cours, TypeCours
@@ -38,7 +38,7 @@ def cours_td(effectif: int = 25, id_cours: int = 1) -> Cours:
 
 
 def cours_tp(effectif: int = 14, id_cours: int = 2) -> Cours:
-    groupe = Groupe(id_cours, f"BUT1 G1A", effectif, type=TypeGroupe.SOUS_GROUPE)
+    groupe = Groupe(id_cours, "BUT1 G1A", effectif, type=TypeGroupe.SOUS_GROUPE)
     return Cours(
         id_cours,
         Matiere(id_cours, f"R10{id_cours}", "Système"),
@@ -61,7 +61,7 @@ def cours_promo_cm(effectif: int = 110, id_cours: int = 3) -> Cours:
     )
 
 
-def generer(cours: List[Cours], salles: List[Salle]) -> Dict[str, Any]:
+def generer(cours: list[Cours], salles: list[Salle]) -> dict[str, Any]:
     return do_generation(cours, salles, [], [], constraints={})
 
 

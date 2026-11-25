@@ -14,7 +14,6 @@ autre groupe, mais répartit les éventuelles pertes de manière équitable.
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, List, Set
 
 from models.groupe import Groupe
 from orchestration.modele import ModeleEdt
@@ -25,7 +24,7 @@ POIDS_EQUILIBRE_ECART_MAX = 4
 POIDS_EQUILIBRE_ECART_INDIVIDUEL = 1
 
 
-def _collecter_groupes_feuilles(groupes: List[Groupe], feuilles: Set[str]) -> None:
+def _collecter_groupes_feuilles(groupes: list[Groupe], feuilles: set[str]) -> None:
     """Recense récursivement les noms des groupes terminaux (sans sous-groupes)."""
     for g in groupes:
         if g.sous_groupes:
@@ -39,7 +38,7 @@ def ajouter_penalites_equilibre_groupes(modele: ModeleEdt) -> None:
     Ajoute à ``modele.penalites.equilibre_groupes`` des termes pénalisant les écarts de durée
     placée entre les sous-groupes d'une même promotion.
     """
-    feuilles_set: Set[str] = set()
+    feuilles_set: set[str] = set()
     for c in modele.cours:
         _collecter_groupes_feuilles(c.groupes, feuilles_set)
 
@@ -48,14 +47,14 @@ def ajouter_penalites_equilibre_groupes(modele: ModeleEdt) -> None:
         return
 
     fixed_ids = modele.fixed_course_ids
-    fixed_minutes: Dict[str, int] = defaultdict(int)
-    max_minutes_par_groupe: Dict[str, int] = defaultdict(int)
-    termes_variables: Dict[str, List[tuple[int, object]]] = defaultdict(list)
+    fixed_minutes: dict[str, int] = defaultdict(int)
+    max_minutes_par_groupe: dict[str, int] = defaultdict(int)
+    termes_variables: dict[str, list[tuple[int, object]]] = defaultdict(list)
 
     # Réutiliser une variable booléenne « est_place » par cours non fixé pour garder le modèle compact
-    est_place_par_cours: Dict[int, object] = {}
+    est_place_par_cours: dict[int, object] = {}
     for id_cours, c in enumerate(modele.cours):
-        duree_min = int(round(c.duree * 60))
+        duree_min = round(c.duree * 60)
         if duree_min <= 0:
             continue
 
@@ -106,6 +105,10 @@ def ajouter_penalites_equilibre_groupes(modele: ModeleEdt) -> None:
     modele.model.AddMinEquality(min_minutes, minutes_vars)
     modele.model.AddMaxEquality(max_minutes, minutes_vars)
 
-    modele.penalites.equilibre_groupes.append(POIDS_EQUILIBRE_ECART_MAX * (max_minutes - min_minutes))
+    modele.penalites.equilibre_groupes.append(
+        POIDS_EQUILIBRE_ECART_MAX * (max_minutes - min_minutes)
+    )
     for var_g in minutes_vars:
-        modele.penalites.equilibre_groupes.append(POIDS_EQUILIBRE_ECART_INDIVIDUEL * (max_minutes - var_g))
+        modele.penalites.equilibre_groupes.append(
+            POIDS_EQUILIBRE_ECART_INDIVIDUEL * (max_minutes - var_g)
+        )

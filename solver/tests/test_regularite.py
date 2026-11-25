@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import contextlib
 import io
-from typing import Any, Dict, List, Optional
+from typing import Any
+
+from test_generation_baseline import ENSEIGNANT, SALLE, cours
 
 from generation import do_generation
 from models.cours import Cours
@@ -20,7 +22,6 @@ from orchestration.modele import ModeleEdt
 from orchestration.options import Options
 from orchestration.variables import creer_variables
 from planning.regularite import CreneauxPrecedents, ajouter_penalites_regularite, cle_cours
-from test_generation_baseline import ENSEIGNANT, SALLE, cours
 
 MARDI, JEUDI = 1, 3
 
@@ -32,11 +33,11 @@ def precedents_de(c: Cours, *creneaux: tuple[int, str]) -> CreneauxPrecedents:
 
 
 def generer(
-    liste: List[Cours],
-    precedents: Optional[CreneauxPrecedents],
-    indispos: Optional[List[IndisponibiliteEnseignant]] = None,
+    liste: list[Cours],
+    precedents: CreneauxPrecedents | None,
+    indispos: list[IndisponibiliteEnseignant] | None = None,
     **options: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     with contextlib.redirect_stdout(io.StringIO()):
         return do_generation(
             liste, [SALLE], indispos or [], [], options or None, creneaux_precedents=precedents

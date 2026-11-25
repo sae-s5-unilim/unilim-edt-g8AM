@@ -10,7 +10,8 @@ Optimisation de l'attribution des salles :
 
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
+
 from models.cours import Cours
 from models.groupe import TypeGroupe
 from models.salle import Salle
@@ -43,9 +44,7 @@ def est_un_amphi(salle: Salle) -> bool:
     nom = (salle.numero or "").strip().lower()
     if nom.startswith("amp") or "amphi" in nom or nom == "ac":
         return True
-    if salle.capacite >= CAPACITE_SEUIL_AMPHI:
-        return True
-    return False
+    return salle.capacite >= CAPACITE_SEUIL_AMPHI
 
 
 def est_promotion_complete(cours: Cours) -> bool:
@@ -75,7 +74,9 @@ def est_promotion_complete(cours: Cours) -> bool:
 
     # Vérification par le nom : toute subdivision (g1, g2, g3, g4, g5, g6, g7, g8, td, tp...) est exclue
     nom_groupe = (cours.nom_groupe or "").lower() if hasattr(cours, "nom_groupe") else ""
-    if any(pattern in nom_groupe for pattern in ("td", "tp", "sous-groupe")) or any(f"g{i}" in nom_groupe for i in range(1, 20)):
+    if any(pattern in nom_groupe for pattern in ("td", "tp", "sous-groupe")) or any(
+        f"g{i}" in nom_groupe for i in range(1, 20)
+    ):
         return False
 
     # 3. Le cours doit explicitement cibler la PROMOTION entière
@@ -84,10 +85,7 @@ def est_promotion_complete(cours: Cours) -> bool:
             return True
 
     # 4. CM visant la promo
-    if type_str == "CM" and len(cours.groupes) == 1:
-        return True
-
-    return False
+    return type_str == "CM" and len(cours.groupes) == 1
 
 
 def salle_autorisee_pour_cours(cours: Cours, salle: Salle) -> bool:
@@ -96,9 +94,7 @@ def salle_autorisee_pour_cours(cours: Cours, salle: Salle) -> bool:
     - Un amphi est STRICTEMENT réservé aux promotions complètes.
     - Les groupes de TP et TD ne peuvent JAMAIS aller en amphi.
     """
-    if est_un_amphi(salle) and not est_promotion_complete(cours):
-        return False
-    return True
+    return not est_un_amphi(salle) or est_promotion_complete(cours)
 
 
 def surplus_capacite_salle(cours: Cours, salle: Salle, pour_examen: bool = False) -> int:
@@ -121,7 +117,9 @@ def manque_capacite_examen(cours: Cours, salle: Salle) -> int:
     return max(0, cours.effectif - salle.capacite_examen)
 
 
-def surplus_capacite_jumelage(cours: Cours, salles: Sequence[Salle], pour_examen: bool = False) -> int:
+def surplus_capacite_jumelage(
+    cours: Cours, salles: Sequence[Salle], pour_examen: bool = False
+) -> int:
     """
     Surplus de capacité cumulée pour un jumelage de salles.
     """

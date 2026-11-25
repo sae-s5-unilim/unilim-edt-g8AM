@@ -13,8 +13,6 @@ Une évaluation n'est jamais mise en autonomie : un cours ne peut pas être les 
 
 from __future__ import annotations
 
-from typing import List
-
 from models.cours import Cours
 from models.enseignant import Enseignant
 
@@ -24,7 +22,7 @@ def peut_etre_en_autonomie(cours: Cours) -> bool:
     return cours.autonomie_possible and not cours.est_evaluation
 
 
-def est_autonomie_de_secours(cours: Cours, enseignants: List[Enseignant]) -> bool:
+def est_autonomie_de_secours(cours: Cours, enseignants: list[Enseignant]) -> bool:
     """
     Le cours est placé sans enseignant alors qu'il en avait un : c'est un repli, pénalisé pour que
     l'enseignant reste prioritaire.

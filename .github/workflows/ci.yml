@@ -18,7 +18,7 @@ concurrency:
 # - statique : mise en forme, lint, types. Pas de base de données, donc pas les ~15 s de
 #   démarrage du conteneur PostgreSQL : il rend son verdict pendant que les tests tournent.
 # - tests : tests de l'API (avec couverture), du front et du paquet partagé, puis build.
-# - solveur : tests Python, sur une base au schéma à jour.
+# - solveur : lint et mise en forme Python (ruff), puis tests sur une base au schéma à jour.
 
 jobs:
   # Ne vise jamais main : sur un push direct vers main, seul « statique » vérifie la mise en
@@ -231,6 +231,15 @@ jobs:
         run: |
           python -m venv solver/.venv
           solver/.venv/bin/pip install -r solver/requirements-dev.txt
+
+      # Configuration dans solver/ruff.toml.
+      - name: Lint du solveur
+        working-directory: solver
+        run: .venv/bin/ruff check .
+
+      - name: Mise en forme du solveur
+        working-directory: solver
+        run: .venv/bin/ruff format --check .
 
       - name: Tests, avec couverture
         working-directory: solver

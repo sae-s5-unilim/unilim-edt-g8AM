@@ -1,5 +1,6 @@
 from enum import Enum
 
+
 class Jour(Enum):
     LUNDI = "Lundi"
     MARDI = "Mardi"

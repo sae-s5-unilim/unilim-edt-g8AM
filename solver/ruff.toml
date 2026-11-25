@@ -1,0 +1,28 @@
+# Lint et mise en forme du solveur, lancés depuis solver/ :
+#   ruff check .            (ruff check --fix . corrige ce qui peut l'être sans risque)
+#   ruff format .           (ruff format --check . en CI)
+target-version = "py313"
+line-length = 100
+
+[lint]
+select = [
+    "E",   # pycodestyle : erreurs
+    "W",   # pycodestyle : avertissements
+    "F",   # pyflakes : noms inconnus, imports inutilisés
+    "I",   # ordre des imports
+    "N",   # nommage PEP 8
+    "B",   # bugbear : pièges courants
+    "UP",  # syntaxe de la version de Python visée
+    "SIM", # simplifications
+    "C4",  # compréhensions
+    "PIE", # instructions inutiles
+    "RET", # retours de fonction
+    "PT",  # style pytest
+    "RUF", # règles propres à ruff
+]
+# Le formateur fixe la longueur des lignes de code ; les commentaires et chaînes longs restent
+# à la main de l'auteur.
+ignore = ["E501"]
+
+# « × » est le signe de multiplication des commentaires sur les poids, pas un « x » déguisé.
+allowed-confusables = ["×"]

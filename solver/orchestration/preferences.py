@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Set
+import contextlib
+from typing import Any
+
+from ortools.sat.python import cp_model
 
 from models.cours import Cours
+from optimisation.equilibre_groupes import ajouter_penalites_equilibre_groupes
+from optimisation.eviter_trous import (
+    POIDS_TROUS_GROUPE,
+    ajouter_penalites_eviter_trous,
+    ajouter_penalites_eviter_trous_enseignant,
+    est_eviter_trous_active,
+)
+from optimisation.limite_cm_jour import (
+    POIDS_CM_JOUR_EXCEDENT,
+    ajouter_penalites_limite_cm_jour,
+    est_limite_cm_jour_active,
+)
+from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
+from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
 from orchestration.grille import (
     CRANEAUX_COUNT,
     ID_JEUDI,
@@ -20,14 +37,6 @@ from salles.optimisation import (
     POIDS_PREFERENCE_NON_AMPHI,
     POIDS_REPARTITION_EVALUATION,
 )
-from optimisation.equilibre_groupes import ajouter_penalites_equilibre_groupes
-from optimisation.limite_cm_jour import (
-    POIDS_CM_JOUR_EXCEDENT,
-    ajouter_penalites_limite_cm_jour,
-    est_limite_cm_jour_active,
-)
-from optimisation.ordre_cm_td_tp import POIDS_ORDRE_CM_TD_TP, ajouter_penalites_ordre_cm_td_tp
-from optimisation.regrouper_jours_enseignant import ajouter_penalites_jours_presence
 from salles.stabilite_enseignant import (
     POIDS_CHANGEMENT_SALLE_ENSEIGNANT,
     ajouter_penalites_stabilite_enseignant,
@@ -38,12 +47,7 @@ from salles.stabilite_groupe import (
     ajouter_penalites_stabilite_groupe,
     est_stabilite_groupe_active,
 )
-from optimisation.eviter_trous import (
-    POIDS_TROUS_GROUPE,
-    ajouter_penalites_eviter_trous,
-    ajouter_penalites_eviter_trous_enseignant,
-    est_eviter_trous_active,
-)
+
 ########################
 # Poids de chaque pénalité dans l'objectif. Négatif : la situation est récompensée.
 ########################
@@ -106,10 +110,14 @@ def ajouter_penalites_trous(modele: ModeleEdt, options: Options) -> None:
     if not options.pref_group_courses:
         return
     for (course_id, day_idx, start_idx), vars_list in modele.course_day_start_map.items():
-        if start_idx + 1 < CRANEAUX_COUNT and (course_id, day_idx, start_idx + 1) not in modele.course_day_start_map:
+        if (
+            start_idx + 1 < CRANEAUX_COUNT
+            and (course_id, day_idx, start_idx + 1) not in modele.course_day_start_map
+        ):
             modele.penalites.trous.extend(vars_list)
 
-def cours_non_places(modele: ModeleEdt) -> List[Any]:
+
+def cours_non_places(modele: ModeleEdt) -> list[Any]:
     """Pour chaque cours à placer : 1 - (somme de ses départs), qui vaut 1 s'il n'est pas placé."""
     fixed_course_ids = modele.fixed_course_ids
     return [
@@ -118,10 +126,11 @@ def cours_non_places(modele: ModeleEdt) -> List[Any]:
         if id_cours not in fixed_course_ids and vars_list
     ]
 
+
 def construire_objectif(
     modele: ModeleEdt,
     options: Options,
-    cm_futurs: Optional[Set[int]] = None,
+    cm_futurs: set[int] | None = None,
 ) -> None:
     print("Ajout des préférences...")
     if options.pref_courses_morning:
@@ -149,7 +158,9 @@ def construire_objectif(
     if options.pref_teacher_few_days:
         print("- Regrouper les cours des enseignants sur peu de jours")
     if est_limite_cm_jour_active(options):
-        print(f"- Répartir les CM sur la semaine (au plus {options.cm_max_creneaux_par_jour / 2:g} h par jour)")
+        print(
+            f"- Répartir les CM sur la semaine (au plus {options.cm_max_creneaux_par_jour / 2:g} h par jour)"
+        )
 
     ajouter_penalites_stabilite_enseignant(modele, options)
     ajouter_penalites_stabilite_groupe(modele, options)
@@ -199,20 +210,18 @@ def calculer_scores_preferences(
     modele: ModeleEdt,
     solver: cp_model.CpSolver,
     options: Options,
-) -> Dict[str, Dict[str, Any]]:
+) -> dict[str, dict[str, Any]]:
     """Calcule pour chaque préférence active le score de pénalité et le nombre d'occurrences."""
     p = modele.penalites
-    scores: Dict[str, Dict[str, Any]] = {}
+    scores: dict[str, dict[str, Any]] = {}
 
-    def val_sum(var_list: List[Any]) -> int:
+    def val_sum(var_list: list[Any]) -> int:
         if not var_list:
             return 0
         total = 0
         for v in var_list:
-            try:
+            with contextlib.suppress(Exception):
                 total += int(solver.Value(v))
-            except Exception:
-                pass
         return total
 
     if options.pref_17_19h:

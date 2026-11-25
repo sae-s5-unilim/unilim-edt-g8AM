@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, List, Optional
 
 from models.enseignant import Enseignant
 from models.groupe import Groupe
@@ -15,23 +14,24 @@ class TypeCours(Enum):
     SAE = "SAE"
     EXAMEN = "EXAMEN"
 
+
 # TODO : AJOUTER LA POSSIBILITE DE PLUSIEURS ENSEIGNANTS ET DE PLUSIEURS SALLES PAR COURS
 @dataclass
 class Cours:
     id: int
-    matiere: Matiere              
-    groupes: List[Groupe]
+    matiere: Matiere
+    groupes: list[Groupe]
     type_cours: TypeCours
-    enseignants: List[Enseignant]
+    enseignants: list[Enseignant]
     duree: float
-    salles_requises: Optional[List[Salle]] = None
+    salles_requises: list[Salle] | None = None
     ordinateurs_requis: bool = False
     nb_salles: int = 1
-    id_jour: Optional[int] = None
-    heure_debut: Optional[str] = None
+    id_jour: int | None = None
+    heure_debut: str | None = None
     is_autonomous: bool = False
-    enseignants_possibles: Optional[List[Enseignant]] = None
-    heures_max_par_enseignant: Optional[Dict[int, float]] = None
+    enseignants_possibles: list[Enseignant] | None = None
+    heures_max_par_enseignant: dict[int, float] | None = None
     # L'enseignement autorise un cours sans enseignant (SAÉ, Portfolio) : voir planning.autonomie
     autonomie_possible: bool = False
     est_evaluation: bool = False
@@ -45,38 +45,38 @@ class Cours:
     def code(self) -> str:
         """Code unique du cours"""
         return self.matiere.code
-    
+
     @property
     def nom_matiere(self) -> str:
         """Nom de la matière"""
         return self.matiere.nom
-    
+
     @property
     def nom_groupe(self) -> str:
         """Nom du groupe"""
         return ", ".join([g.nom for g in self.groupes])
-    
+
     @property
     def effectif(self) -> int:
         """Effectif du groupe"""
         return sum([g.effectif for g in self.groupes])
-    
+
     @property
     def type(self) -> str:
         """Type de cours"""
         return self.type_cours.value
-    
+
     @property
-    def nom_enseignants(self) -> List[str]:
+    def nom_enseignants(self) -> list[str]:
         """Noms complets des enseignants"""
         return [enseignant.nom_complet() for enseignant in self.enseignants]
 
     @property
-    def code_enseignants(self) -> List[str]:
+    def code_enseignants(self) -> list[str]:
         """Codes des enseignants"""
         return [enseignant.code for enseignant in self.enseignants]
 
     @property
-    def salles_requises_str(self) -> List[str]:
+    def salles_requises_str(self) -> list[str]:
         """Liste des numéros des salles requises"""
         return [salle.numero for salle in self.salles_requises] if self.salles_requises else []
