@@ -9,6 +9,8 @@ import { z } from 'zod';
 import {
   courseTypeSchema,
   durationMinutesSchema,
+  extraTimeCreateFields,
+  extraTimeUpdateFields,
   idSchema,
   queryIdSchema,
   timeOfDaySchema,
@@ -67,6 +69,10 @@ export interface TimetableEntry {
   durationMinutes: number;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  /** Évaluation : tiers temps compris dans la durée (vrai) ou ajouté (faux), voir `tiersTemps.ts`. */
+  isExtraTimeIncluded: boolean;
+  /** Tiers temps saisi à la main, en minutes ; `null` : calculé. */
+  extraTimeMinutes: number | null;
   isAutonomous: boolean;
   /** La génération automatique ne déplace pas ce cours et ne l'efface pas. */
   isLocked: boolean;
@@ -154,6 +160,7 @@ export const createTimetableEntrySchema = z
     durationMinutes: durationMinutesSchema,
     isNeutralized: z.boolean().default(false),
     isEvaluation: z.boolean().default(false),
+    ...extraTimeCreateFields,
     isAutonomous: z.boolean().default(false),
     isLocked: z.boolean().default(false),
     isReplaced: z.boolean().default(false),
@@ -182,6 +189,7 @@ export const updateTimetableEntrySchema = z
     durationMinutes: durationMinutesSchema.optional(),
     isNeutralized: z.boolean().optional(),
     isEvaluation: z.boolean().optional(),
+    ...extraTimeUpdateFields,
     isAutonomous: z.boolean().optional(),
     isLocked: z.boolean().optional(),
     isReplaced: z.boolean().optional(),

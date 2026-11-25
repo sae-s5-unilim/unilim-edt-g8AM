@@ -285,7 +285,21 @@ provide(calendarActionsKey, { copySlot });
       @dismiss="toast = null"
     />
     <!-- Top Bar -->
-    <CalendarTopBar class="mb-4 ml-12" @teaching-selected="handleTeachingSelected" />
+    <CalendarTopBar class="mb-2 ml-12" @teaching-selected="handleTeachingSelected" />
+    <p class="mb-3 ml-12 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-3.5 w-3.5 rounded-sm bg-course-evaluation" aria-hidden="true"></span>
+        Évaluation
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span
+          class="rounded-full border border-slate-300 bg-white px-1 text-[10px] font-bold leading-[14px] text-ink"
+          aria-hidden="true"
+          >+⅓</span
+        >
+        Tiers temps ajouté à la durée
+      </span>
+    </p>
 
     <!-- Contenu défilant -->
     <!-- Défilement vertical seulement : le tableau a sa propre barre horizontale (CalendarContent),

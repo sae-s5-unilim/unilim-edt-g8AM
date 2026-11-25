@@ -7,6 +7,7 @@ import type {
   TeachingPlanning,
   UpdateSlot,
 } from '@unilim-edt/shared';
+import { assertTiersTemps, tiersTempsApres, touchesTiersTemps } from '../../common/tiers-temps';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -53,6 +54,8 @@ function toSlot(row: SlotRow, possibleRoomIds: number[]): Slot {
     substituteTeacherId: row.substituteTeacherId,
     isNeutralized: row.isNeutralized,
     isEvaluation: row.isEvaluation,
+    isExtraTimeIncluded: row.isExtraTimeIncluded,
+    extraTimeMinutes: row.extraTimeMinutes,
     isAutonomous: row.isAutonomous,
     isReplaced: row.isReplaced,
     possibleRoomIds,
@@ -73,6 +76,8 @@ function toContent(slot: Slot): PlanningContent {
     substituteId: slot.substituteTeacherId,
     isNeutralized: slot.isNeutralized,
     isEvaluation: slot.isEvaluation,
+    isExtraTimeIncluded: slot.isExtraTimeIncluded,
+    extraTimeMinutes: slot.extraTimeMinutes,
     isAutonomous: slot.isAutonomous,
     isReplaced: slot.isReplaced,
     weekId: slot.weekId,
@@ -244,6 +249,7 @@ export class CalendarService {
     if (input.durationMinutes % 30) {
       throw new BadRequestException("La durée du cours n'est pas un multiple de 30.");
     }
+    assertTiersTemps(input.durationMinutes, input);
 
     const row = await this.prisma.slot.create({
       data: {
@@ -257,6 +263,8 @@ export class CalendarService {
         substituteTeacherId: input.substituteTeacherId ?? null,
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
+        isExtraTimeIncluded: input.isExtraTimeIncluded,
+        extraTimeMinutes: input.extraTimeMinutes,
         isAutonomous: input.isAutonomous,
         isReplaced: input.isReplaced,
         teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
@@ -286,6 +294,12 @@ export class CalendarService {
     if (input.isEvaluation !== undefined) {
       data.isEvaluation = input.isEvaluation;
     }
+    if (input.isExtraTimeIncluded !== undefined) {
+      data.isExtraTimeIncluded = input.isExtraTimeIncluded;
+    }
+    if (input.extraTimeMinutes !== undefined) {
+      data.extraTimeMinutes = input.extraTimeMinutes;
+    }
     if (input.isAutonomous !== undefined) {
       data.isAutonomous = input.isAutonomous;
     }
@@ -297,6 +311,19 @@ export class CalendarService {
         deleteMany: {},
         create: input.teacherIds.map((teacherId) => ({ teacherId })),
       };
+    }
+    if (touchesTiersTemps(input)) {
+      const current = await this.prisma.slot.findUniqueOrThrow({
+        where: { id },
+        select: {
+          durationMinutes: true,
+          isEvaluation: true,
+          isExtraTimeIncluded: true,
+          extraTimeMinutes: true,
+        },
+      });
+      const after = tiersTempsApres(current, input);
+      assertTiersTemps(after.durationMinutes, after.cours);
     }
 
     const row = await this.prisma.slot.update({ where: { id }, data, include: SLOT_INCLUDE });

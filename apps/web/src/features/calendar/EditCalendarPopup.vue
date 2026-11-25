@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { AvailabilityConflicts, TeachingPlanning } from '@unilim-edt/shared';
+import {
+  erreurTiersTemps,
+  type AvailabilityConflicts,
+  type TeachingPlanning,
+} from '@unilim-edt/shared';
+import ExtraTimeField from '@/features/calendar/ExtraTimeField.vue';
+import { minutesFromHours } from '@/features/calendar/extraTime';
 import { computed, ref, watch, useId } from 'vue';
 import { api, errorMessage, errorDetails } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
@@ -81,6 +87,11 @@ const loadAudienceOptions = (promotionId: number | undefined) => {
     });
 };
 const isEvaluation = ref(false);
+const extraTimeIncluded = ref(true);
+const extraTimeMinutes = ref<number | null>(null);
+const initialExtraTimeIncluded = ref(true);
+const initialExtraTimeMinutes = ref<number | null>(null);
+const durationMinutes = computed(() => minutesFromHours(slotDuration.value));
 const isAutonomous = ref(false);
 const initialIsAutonomous = ref(false);
 const isLocked = ref(false);
@@ -174,6 +185,8 @@ const hasChanges = computed(() => {
     teachersSelectionChanged.value ||
     roomsSelectionChanged.value ||
     isEvaluation.value !== initialIsEvaluation ||
+    extraTimeIncluded.value !== initialExtraTimeIncluded.value ||
+    extraTimeMinutes.value !== initialExtraTimeMinutes.value ||
     isAutonomous.value !== initialIsAutonomous.value ||
     isLocked.value !== initialIsLocked.value ||
     audience.value !== initialAudience.value
@@ -414,6 +427,10 @@ watch(
   (data) => {
     if (data?.slot) {
       isEvaluation.value = !!(data.slot.isEvaluation ?? false);
+      initialExtraTimeIncluded.value = data.slot.isExtraTimeIncluded ?? true;
+      extraTimeIncluded.value = initialExtraTimeIncluded.value;
+      initialExtraTimeMinutes.value = data.slot.extraTimeMinutes ?? null;
+      extraTimeMinutes.value = initialExtraTimeMinutes.value;
       initialIsAutonomous.value = Boolean(data.slot.isAutonomous);
       isAutonomous.value = initialIsAutonomous.value;
       previousTeacherIdsBeforeAutonomous.value = [];
@@ -443,6 +460,10 @@ watch(
       }
     } else {
       isEvaluation.value = false;
+      initialExtraTimeIncluded.value = true;
+      extraTimeIncluded.value = true;
+      initialExtraTimeMinutes.value = null;
+      extraTimeMinutes.value = null;
       initialIsAutonomous.value = false;
       isAutonomous.value = false;
       previousTeacherIdsBeforeAutonomous.value = [];
@@ -574,6 +595,12 @@ const updateSlot = async () => {
   timeError.value = hoursError(slotDuration.value, MAX_SLOT_HOURS);
   if (timeError.value) return;
   const parsedDuration = Number.parseFloat(slotDuration.value);
+  const extraTime = {
+    isEvaluation: isEvaluation.value,
+    isExtraTimeIncluded: extraTimeIncluded.value,
+    extraTimeMinutes: extraTimeMinutes.value,
+  };
+  if (erreurTiersTemps(durationMinutes.value, extraTime)) return;
 
   teachersError.value = null;
   roomsError.value = null;
@@ -611,7 +638,7 @@ const updateSlot = async () => {
       const url = `/timetable-entries/${popupData.value.slot.timetableId}`;
       const body = {
         durationMinutes: Math.round(parsedDuration * 60),
-        isEvaluation: isEvaluation.value,
+        ...extraTime,
         isAutonomous: isAutonomous.value,
         isLocked: isLocked.value,
         teacherIds: selectedTeacherIds.value,
@@ -629,7 +656,7 @@ const updateSlot = async () => {
       // elles découlent de l'enseignement et du type de cours (voir #126).
       await api.patch(`/slots/${popupData.value.slot.id}`, {
         durationMinutes: Math.round(parsedDuration * 60),
-        isEvaluation: isEvaluation.value,
+        ...extraTime,
         isAutonomous: isAutonomous.value,
         teacherIds: selectedTeacherIds.value,
       });
@@ -951,6 +978,14 @@ const slotTypeLabel = computed(() => {
             >Est une évaluation</label
           >
         </div>
+        <ExtraTimeField
+          v-if="isEvaluation"
+          v-model:included="extraTimeIncluded"
+          v-model:minutes="extraTimeMinutes"
+          :duration-minutes="durationMinutes"
+          :disabled="isPostponedCopy"
+          class="ml-6"
+        />
 
         <div class="flex items-center gap-2">
           <input

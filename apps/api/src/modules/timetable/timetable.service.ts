@@ -14,6 +14,7 @@ import {
   type WaitingCounts,
 } from '@unilim-edt/shared';
 import { fromTimeOfDay } from '../../common/mappers';
+import { assertTiersTemps, tiersTempsApres, touchesTiersTemps } from '../../common/tiers-temps';
 import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -135,6 +136,7 @@ export class TimetableService {
     await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
 
     assertDurationOnGrid(input.durationMinutes);
+    assertTiersTemps(input.durationMinutes, input);
 
     assertAudienceMatchesType(input.courseType, input.groupId, input.subgroupId);
     const { audience } = await this.audiences.resolveAudience(
@@ -160,6 +162,8 @@ export class TimetableService {
           startTime: startTime,
           isNeutralized: input.isNeutralized,
           isEvaluation: input.isEvaluation,
+          isExtraTimeIncluded: input.isExtraTimeIncluded,
+          extraTimeMinutes: input.extraTimeMinutes,
           isAutonomous: input.isAutonomous,
           isLocked: input.isLocked,
           isReplaced: input.isReplaced,
@@ -220,6 +224,8 @@ export class TimetableService {
         startTime: null,
         isNeutralized: source.isNeutralized,
         isEvaluation: source.isEvaluation,
+        isExtraTimeIncluded: source.isExtraTimeIncluded,
+        extraTimeMinutes: source.extraTimeMinutes,
         isAutonomous: source.isAutonomous,
         isLocked: false,
         isReplaced: source.isReplaced,
@@ -292,6 +298,10 @@ export class TimetableService {
     // Vérifiée avant le placement : une durée invalide n'a pas à être évaluée
     if (input.durationMinutes !== undefined) {
       assertDurationOnGrid(input.durationMinutes);
+    }
+    if (touchesTiersTemps(input)) {
+      const after = tiersTempsApres(existing, input);
+      assertTiersTemps(after.durationMinutes, after.cours);
     }
 
     const target = targetPlacement(existing, input);

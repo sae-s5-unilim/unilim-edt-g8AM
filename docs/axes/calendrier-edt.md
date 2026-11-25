@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à 2cb7f72). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -166,19 +166,38 @@
   L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
-- **Tiers temps d'une évaluation** (#279) : un tiers de temps en plus que la durée normale
-  (`dureeTiersTemps`, `packages/shared/src/tiersTemps.ts`), jamais stocké en base, recalculé à
-  chaque fois depuis `durationMinutes` et `isEvaluation`. `durationMinutes` est toujours un multiple
-  de 30 (donc de 3), le résultat est donc toujours un nombre entier de minutes. **L'EDT placé**
-  refuse un placement qui ne laisse pas la place pour le tiers temps (`dureeReservee`, arrondie au
-  multiple de 30 supérieur, utilisée dans `findViolations` et dans les autres cours de la semaine
-  côté `placement-context.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
-  le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
-  durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
-  résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
-  dans les deux vues). **Le calendrier prévisionnel**
-  (`checkAvailability`, `calendar-availability.service.ts`) n'est pas concerné : il reste un avertissement, pas un
-  refus, comme pour le reste de ses règles.
+- **Tiers temps d'une évaluation** (#279, #477) : un tiers de temps en plus que la durée normale.
+  Chaque créneau et chaque cours portent `isExtraTimeIncluded` : **compris** (vrai, valeur par
+  défaut d'une nouvelle évaluation, bouton « Inclus ») si `durationMinutes` est la durée des
+  étudiants qui ont le tiers temps, les autres finissant aux trois quarts (à la minute inférieure :
+  1 h 30 donne 1 h 07) ; **ajouté** (faux, « Exclu ») si `durationMinutes` est la durée normale et
+  le tiers temps s'y ajoute. La migration a passé les évaluations déjà saisies à « ajouté », le
+  comportement d'avant : leur réservation n'a pas changé. `extraTimeMinutes` garde le tiers temps
+  (le temps en plus) saisi à la main, `null` s'il est calculé. Tous les calculs sont dans
+  `packages/shared/src/tiersTemps.ts` (`dureeReservee`, `dureeSansTiersTemps`,
+  `dureeAvecTiersTemps`, `erreurTiersTemps`), utilisés par l'API et le front. L'API refuse (400) un
+  tiers temps compris aussi long que l'évaluation, ou ajouté plus long qu'elle, et revérifie la
+  saisie quand la durée change (`common/tiers-temps.ts`). **L'EDT placé** réserve la durée saisie
+  pour un tiers temps compris, et la durée avec tiers temps arrondie au multiple de 30 supérieur pour
+  un tiers temps ajouté (`findViolations` dans `placement-rules.ts`, et les autres cours de la semaine dans
+  `placement-context.service.ts`) ;
+  changer le tiers temps d'un cours posé revérifie son placement. Dans les grilles
+  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`, repères calculés par
+  `features/timetable/tiersTempsMarks.ts`), un repère en pointillés marque la fin pour les étudiants
+  sans tiers temps et le texte donne l'heure de fin du tiers temps (sur la même ligne que le résumé
+  dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px dans
+  les deux vues). La génération recopie les deux champs du créneau sur le cours
+  (`solver/writer.py`) ; le solveur, lui, ne tient pas compte du tiers temps (non vérifié en
+  détail). **Le calendrier prévisionnel** (`checkAvailability`, `calendar-availability.service.ts`) n'est pas
+  concerné : il reste un avertissement, pas un refus, comme pour le reste de ses règles. Le choix
+  se fait dans les trois fenêtres d'ajout et de modification (`features/calendar/ExtraTimeField.vue` :
+  deux boutons, puis la durée sans ou avec tiers temps, proposée par le calcul et modifiable, avec
+  « Revenir au calcul »).
+- **Évaluations dans le prévisionnel** (#476) : une carte d'évaluation prend le rose de l'EDT
+  (`bg-course-evaluation`) à la place de la couleur de son type, avec une pastille « +⅓ » quand
+  le tiers temps s'ajoute à la durée (l'EDT réserve alors plus que les heures écrites) ; son
+  infobulle donne les durées (`extraTimeSummary`, `features/calendar/extraTime.ts`). Une légende
+  au-dessus du tableau (`CalendarTable.vue`) explique le rose et la pastille.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en une partie par salle,

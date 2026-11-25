@@ -110,6 +110,12 @@ enseignant propre est rattaché aux enseignants, et au remplaçant, de son crén
 `GET /years/:yearId/teachers/:teacherId/active-weeks` donne les semaines où l'enseignant a des
 cours posés. Tout utilisateur connecté peut les lire.
 
+Tiers temps d'une évaluation, sur `/slots` et `/timetable-entries` (ajout, modification et
+lecture) : `isExtraTimeIncluded` (vrai, valeur par défaut : compris dans `durationMinutes` ; faux :
+ajouté) et `extraTimeMinutes` (le temps en plus saisi à la main, `null` s'il est calculé). Un tiers
+temps compris aussi long que l'évaluation, ou ajouté plus long qu'elle, répond 400. Règles :
+`docs/axes/calendrier-edt.md`.
+
 Un cours verrouillé (`isLocked`) n'est ni déplacé ni effacé par la génération automatique.
 Seul un cours posé dans la grille peut l'être (400 sinon) ; le remettre en attente le
 déverrouille.

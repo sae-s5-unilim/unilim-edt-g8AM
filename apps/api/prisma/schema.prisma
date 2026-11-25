@@ -532,6 +532,7 @@ model TeacherAvailability {
 /// Le public est exactement l'un des trois : une promotion, un groupe ou un sous-groupe.
 /// CHECK : num_nonnulls(promotion_id, group_id, subgroup_id) = 1
 /// CHECK : duration_minutes > 0
+/// CHECK : extra_time_minutes IS NULL OR extra_time_minutes > 0
 model Slot {
   id                  Int        @id @default(autoincrement())
   weekId              Int        @map("week_id")
@@ -545,6 +546,11 @@ model Slot {
   substituteTeacherId Int?       @map("substitute_teacher_id")
   isNeutralized       Boolean    @default(false) @map("is_neutralized")
   isEvaluation        Boolean    @default(false) @map("is_evaluation")
+  /// Évaluation : le tiers temps est compris dans `durationMinutes` (vrai) ou s'y ajoute (faux).
+  /// Les évaluations saisies avant ce champ sont passées à faux : leur réservation ne change pas.
+  isExtraTimeIncluded Boolean    @default(true) @map("is_extra_time_included")
+  /// Durée du tiers temps (le temps en plus) saisie à la main, en minutes ; vide = calculée.
+  extraTimeMinutes    Int?       @map("extra_time_minutes")
   isReplaced          Boolean    @default(false) @map("is_replaced")
   isAutonomous        Boolean    @default(false) @map("is_autonomous")
   createdAt           DateTime   @default(now()) @map("created_at")
@@ -584,6 +590,7 @@ model SlotTeacher {
 /// CHECK : duration_minutes > 0
 /// Public : la promotion, et au plus un groupe OU un sous-groupe de cette promotion.
 /// CHECK : num_nonnulls(group_id, subgroup_id) <= 1
+/// CHECK : extra_time_minutes IS NULL OR extra_time_minutes > 0
 model TimetableEntry {
   id              Int        @id @default(autoincrement())
   weekId          Int        @map("week_id")
@@ -601,6 +608,9 @@ model TimetableEntry {
   durationMinutes Int        @map("duration_minutes")
   isNeutralized   Boolean    @default(false) @map("is_neutralized")
   isEvaluation    Boolean    @default(false) @map("is_evaluation")
+  /// Mêmes règles que `Slot.isExtraTimeIncluded` et `Slot.extraTimeMinutes`.
+  isExtraTimeIncluded Boolean @default(true) @map("is_extra_time_included")
+  extraTimeMinutes    Int?    @map("extra_time_minutes")
   isReplaced      Boolean    @default(false) @map("is_replaced")
   isAutonomous    Boolean    @default(false) @map("is_autonomous")
   /// Verrouillé : la génération automatique ne le déplace pas et ne l'efface pas.

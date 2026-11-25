@@ -187,7 +187,9 @@ describe('adapters - availabilities', () => {
       startTime: '08:00' as const,
       durationMinutes: 90,
       isNeutralized: false,
-      isEvaluation: false,
+      isEvaluation: true,
+      isExtraTimeIncluded: false,
+      extraTimeMinutes: 20,
       isAutonomous: false,
       isReplaced: false,
       isLocked: false,
@@ -199,6 +201,11 @@ describe('adapters - availabilities', () => {
 
     const legacy = toLegacyEdtEvent(entry);
     expect(legacy.promotion).toEqual({ id: 2, name: 'BUT1' });
+    expect(legacy).toMatchObject({
+      is_evaluation: true,
+      is_extra_time_included: false,
+      extra_time_minutes: 20,
+    });
     expect(legacy.group).toEqual({ id: 3, name: 'G1' });
   });
 });
@@ -221,6 +228,8 @@ describe('adapters - cours de l’emploi du temps', () => {
     durationMinutes: 90,
     isNeutralized: false,
     isEvaluation: false,
+    isExtraTimeIncluded: true,
+    extraTimeMinutes: null,
     isAutonomous: false,
     isLocked: false,
     unplacedReason: 'Aucune salle assez grande.',

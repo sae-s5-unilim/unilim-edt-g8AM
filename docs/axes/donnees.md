@@ -1,6 +1,6 @@
 # Axe Données (Prisma, PostgreSQL, jeu de démo)
 
-> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -39,6 +39,10 @@
   (`prisma migrate dev --create-only`) et à rappeler en commentaire sur le modèle.
 - Le calendrier prévisionnel (`Slot`) est la base de la génération : un créneau vise exactement une
   promotion, un groupe ou un sous-groupe.
+- Tiers temps d'une évaluation (`Slot` et `TimetableEntry`) : `isExtraTimeIncluded` (compris dans
+  la durée, vrai par défaut) et `extraTimeMinutes` (saisi à la main, `null` = calculé ; CHECK
+  `> 0`). La migration `20261125150000_add_evaluation_extra_time` a passé les évaluations déjà
+  saisies à faux pour que leur réservation ne change pas. Règles : `docs/axes/calendrier-edt.md`.
 
 ## Commandes (préfixe `pnpm --filter @unilim-edt/api`)
 

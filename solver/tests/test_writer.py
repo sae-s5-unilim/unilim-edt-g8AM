@@ -503,3 +503,64 @@ def test_un_cours_place_en_autonomie_est_enregistre_comme_tel(conn: Any, tag: st
 
     assert entree["is_autonomous"] is True
     assert enseignants == 0
+
+
+def _evaluation(conn: Any, slot_id: int, compris: bool, minutes: int | None) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE slots SET is_evaluation = true, is_extra_time_included = %s,"
+            " extra_time_minutes = %s WHERE id = %s",
+            (compris, minutes, slot_id),
+        )
+
+
+def _tiers_temps(conn: Any, slot_id: int) -> tuple[bool, int | None]:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT is_extra_time_included, extra_time_minutes FROM timetable_entries"
+            " WHERE slot_id = %s",
+            (slot_id,),
+        )
+        ligne = cur.fetchone()
+    return ligne["is_extra_time_included"], ligne["extra_time_minutes"]
+
+
+def test_un_cours_place_garde_le_tiers_temps_de_son_creneau(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    _evaluation(conn, slot_id, compris=False, minutes=20)
+
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [
+            {
+                "slotId": slot_id,
+                "dayIndex": 0,
+                "startTime": "08:00",
+                "roomIds": [data["roomId"]],
+                "teacherIds": [],
+            }
+        ],
+        replace=True,
+    )
+
+    assert _tiers_temps(conn, slot_id) == (False, 20)
+
+
+def test_un_cours_refuse_garde_le_tiers_temps_de_son_creneau(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    slot_id = _slot(conn, data["weekId"], data["teachingId"], data["promotionA"])
+    _evaluation(conn, slot_id, compris=False, minutes=None)
+
+    write_timetable(
+        conn,
+        data["weekId"],
+        data["promotionA"],
+        [],
+        replace=True,
+        unplaced=[_refus(slot_id, "Bloqué par TAILLE SALLES.")],
+    )
+
+    assert _tiers_temps(conn, slot_id) == (False, None)

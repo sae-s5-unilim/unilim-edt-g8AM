@@ -22,6 +22,24 @@ export type TimeOfDay = z.infer<typeof timeOfDaySchema>;
 /** Durée en minutes, ex. 90 pour 1 h 30. */
 export const durationMinutesSchema = z.number().int().positive();
 
+/** Tiers temps d'une évaluation saisi à la main (le temps en plus), en minutes. */
+export const extraTimeMinutesSchema = z.number().int().positive();
+
+/**
+ * Champs du tiers temps d'une évaluation, à l'ajout : compris dans la durée par défaut, durée
+ * calculée tant que rien n'est saisi (voir `tiersTemps.ts`).
+ */
+export const extraTimeCreateFields = {
+  isExtraTimeIncluded: z.boolean().default(true),
+  extraTimeMinutes: extraTimeMinutesSchema.nullable().default(null),
+};
+
+/** Champs du tiers temps à la modification : seuls les champs envoyés changent. */
+export const extraTimeUpdateFields = {
+  isExtraTimeIncluded: z.boolean().optional(),
+  extraTimeMinutes: extraTimeMinutesSchema.nullable().optional(),
+};
+
 /**
  * Horaires de l'établissement, communs à l'API et au front (#232) : journées de 08:00 à 19:30,
  * le samedi de 08:00 à 13:00, créneaux de 30 min. Le solveur reprend les mêmes valeurs

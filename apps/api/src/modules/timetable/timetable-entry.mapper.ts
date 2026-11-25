@@ -108,6 +108,8 @@ export function toEntry(row: EntryRow): TimetableEntry {
     durationMinutes: row.durationMinutes,
     isNeutralized: row.isNeutralized,
     isEvaluation: row.isEvaluation,
+    isExtraTimeIncluded: row.isExtraTimeIncluded,
+    extraTimeMinutes: row.extraTimeMinutes,
     isAutonomous: row.isAutonomous,
     isLocked: row.isLocked,
     unplacedReason: row.unplacedReason,

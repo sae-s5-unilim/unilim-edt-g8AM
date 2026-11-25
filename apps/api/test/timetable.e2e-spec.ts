@@ -442,6 +442,42 @@ describe('Ajouter un cours à la main', () => {
       .expect(204);
   });
 
+  it('réserve le tiers temps ajouté d’une évaluation, pas celui compris dans la durée', async () => {
+    // Le TD du groupe A commence le mardi à 10:00. Une évaluation de 2 h à 08:00 tient avec le
+    // tiers temps compris ; ajouté (2 h 40, 3 h réservées), il déborde sur le TD.
+    const evaluation = {
+      promotionId,
+      teachingId,
+      courseType: 'CM',
+      durationMinutes: 120,
+      isEvaluation: true,
+      weekday: 'TUESDAY',
+      startTime: '08:00',
+    };
+    const res = await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({ ...evaluation, isExtraTimeIncluded: true })
+      .expect(201);
+    const created = bodyOf<TimetableEntry>(res);
+    expect(created.isExtraTimeIncluded).toBe(true);
+    expect(created.extraTimeMinutes).toBeNull();
+
+    // Passer le tiers temps en « ajouté » sur le cours posé revérifie son placement.
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/timetable-entries/${created.id}`)
+      .send({ isExtraTimeIncluded: false })
+      .expect(400);
+
+    await request(asAdmin.getHttpServer())
+      .delete(`/api/timetable-entries/${created.id}`)
+      .expect(204);
+
+    await request(asAdmin.getHttpServer())
+      .post(`/api/weeks/${weekId}/timetable-entries`)
+      .send({ ...evaluation, isExtraTimeIncluded: false })
+      .expect(400);
+  });
+
   it('refuse un cours à la fois évaluation et en autonomie', async () => {
     await request(asAdmin.getHttpServer())
       .post(`/api/weeks/${weekId}/timetable-entries`)
