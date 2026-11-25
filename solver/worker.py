@@ -11,6 +11,7 @@ Lancement : `python worker.py` (voir README.md).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -18,7 +19,7 @@ import signal
 import sys
 import time
 from types import FrameType
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
@@ -47,7 +48,7 @@ CLAIM_DELAY_SECONDS = 1
 _stopping = False
 
 
-def _request_stop(signum: int, _frame: Optional[FrameType]) -> None:
+def _request_stop(signum: int, _frame: FrameType | None) -> None:
     """Arrêt propre : la demande en cours va jusqu'au bout, puis le worker sort."""
     global _stopping
     _stopping = True
@@ -73,7 +74,7 @@ def release_stale(conn: psycopg.Connection) -> int:
     return released
 
 
-def claim_next(conn: psycopg.Connection) -> Optional[Dict[str, Any]]:
+def claim_next(conn: psycopg.Connection) -> dict[str, Any] | None:
     """
     Prend la plus ancienne demande en attente et la marque « en cours ».
 
@@ -103,10 +104,10 @@ def claim_next(conn: psycopg.Connection) -> Optional[Dict[str, Any]]:
 
 
 def normalize_errors(
-    raw_errors: List[Dict[str, Any]], course_types: Dict[int, str]
-) -> List[Dict[str, Any]]:
+    raw_errors: list[dict[str, Any]], course_types: dict[int, str]
+) -> list[dict[str, Any]]:
     """Met les refus du solveur au format que l'API sait relire (`GenerationError`)."""
-    normalized: List[Dict[str, Any]] = []
+    normalized: list[dict[str, Any]] = []
     for error in raw_errors:
         slot_id = error.get("slotId")
         normalized.append(
@@ -127,14 +128,14 @@ def finish(
     conn: psycopg.Connection,
     generation_id: int,
     status: str,
-    placed_count: Optional[int] = None,
-    errors: Optional[List[Dict[str, Any]]] = None,
-    failure_reason: Optional[str] = None,
-    solver_status: Optional[str] = None,
-    solver_status_label: Optional[str] = None,
-    duration_seconds: Optional[float] = None,
-    objective_value: Optional[float] = None,
-    preference_scores: Optional[Dict[str, Any]] = None,
+    placed_count: int | None = None,
+    errors: list[dict[str, Any]] | None = None,
+    failure_reason: str | None = None,
+    solver_status: str | None = None,
+    solver_status_label: str | None = None,
+    duration_seconds: float | None = None,
+    objective_value: float | None = None,
+    preference_scores: dict[str, Any] | None = None,
 ) -> None:
     with conn.cursor() as cur:
         cur.execute(
@@ -160,7 +161,7 @@ def finish(
     conn.commit()
 
 
-def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
+def process(conn: psycopg.Connection, ticket: dict[str, Any]) -> None:
     generation_id = ticket["id"]
     week_id = ticket["week_id"]
     promotion_id = ticket["promotion_id"]
@@ -201,11 +202,19 @@ def process(conn: psycopg.Connection, ticket: Dict[str, Any]) -> None:
             replaced_promotions,
         )
     teacher_unavailabilities = repository.load_teacher_unavailabilities(
-        conn, year_id, week_id, exclude_promotion_id=promotion_id, replaced_promotion_ids=replaced_promotions
+        conn,
+        year_id,
+        week_id,
+        exclude_promotion_id=promotion_id,
+        replaced_promotion_ids=replaced_promotions,
     )
     teacher_preferences = repository.load_teacher_preferences(conn, year_id, week_id)
     room_unavailabilities = repository.load_room_unavailabilities(
-        conn, year_id, week_id, exclude_promotion_id=promotion_id, replaced_promotion_ids=replaced_promotions
+        conn,
+        year_id,
+        week_id,
+        exclude_promotion_id=promotion_id,
+        replaced_promotion_ids=replaced_promotions,
     )
 
     # Pour reproduire, si possible, les créneaux de la semaine précédente
@@ -269,8 +278,8 @@ def writer_write(
     conn: psycopg.Connection,
     week_id: int,
     promotion_id: int,
-    events: List[Dict[str, Any]],
-    unplaced: List[Dict[str, Any]],
+    events: list[dict[str, Any]],
+    unplaced: list[dict[str, Any]],
     replace: bool,
 ) -> int:
     """Écrit l'emploi du temps et les cours restés en attente dans une transaction : tout ou rien."""
@@ -291,15 +300,11 @@ def run_once(conn: psycopg.Connection) -> bool:
     try:
         process(conn, ticket)
     except Exception as error:  # le worker ne doit jamais mourir sur une demande
-        try:
+        with contextlib.suppress(Exception):
             conn.rollback()
-        except Exception:
-            pass
         logger.exception("Demande %s en échec.", ticket["id"])
-        try:
+        with contextlib.suppress(Exception):
             finish(conn, ticket["id"], "failed", failure_reason=str(error)[:500])
-        except Exception:
-            pass
         if isinstance(error, psycopg.Error):
             raise
     return True

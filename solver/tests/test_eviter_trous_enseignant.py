@@ -15,12 +15,9 @@ vacataire par exemple) coûte plus cher qu'un permanent.
 
 from __future__ import annotations
 
-from typing import List
-
 from generation import do_generation
 from models.cours import Cours, TypeCours
 from models.enseignant import Enseignant
-from tests.categories import ENSEIGNANT, ENSEIGNANT_CHERCHEUR, VACATAIRE
 from models.groupe import Groupe, TypeGroupe
 from models.indispo import IndisponibiliteEnseignant
 from models.jours import Jour
@@ -32,6 +29,7 @@ from optimisation.eviter_trous import (
     analyser_trous_enseignants,
     poids_trous,
 )
+from tests.categories import ENSEIGNANT, ENSEIGNANT_CHERCHEUR, VACATAIRE
 
 ENS_DUPOND = Enseignant(1, "DUP", "Dupond", "Jean")
 GROUPE_G1 = Groupe(1, "BUT1 G1", 20, type=TypeGroupe.GROUPE)
@@ -58,11 +56,15 @@ def test_eviter_trous_enseignant_place_les_cours_consecutifs() -> None:
     # Un intervalle à cheval sur la pause déjeuner ne compterait pas comme un trou (PAUSE_INDICES)
     # et serait donc une solution tout aussi optimale : l'exclure évite un résultat ambigu.
     # La préférence « groupes » est désactivée pour isoler celle des enseignants.
-    indispos: List[IndisponibiliteEnseignant] = [
+    indispos: list[IndisponibiliteEnseignant] = [
         IndisponibiliteEnseignant(i, ENS_DUPOND.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
-    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30"))
+    indispos.append(
+        IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "12:00", "19:30")
+    )
 
     c1 = cours_enseignant(1, GROUPE_G1, duree=2.0)
     c2 = cours_enseignant(2, GROUPE_G2, duree=2.0)
@@ -87,13 +89,19 @@ def test_eviter_trous_enseignant_est_flexible_et_place_avec_trou_si_force() -> N
     # Deux groupes, chacun disponible sur une plage distincte le lundi (sans recouvrement) ; les
     # autres jours sont bloqués pour l'enseignant. Un trou est donc inévitable, mais les deux cours
     # doivent quand même être placés (« fait sans »).
-    indispos: List[IndisponibiliteEnseignant] = [
+    indispos: list[IndisponibiliteEnseignant] = [
         IndisponibiliteEnseignant(i, ENS_DUPOND.code, jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
     # Lundi : seulement 08:00-10:00 et 15:30-17:30 sont libres pour l'enseignant
-    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "10:00", "15:30"))
-    indispos.append(IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "17:30", "19:30"))
+    indispos.append(
+        IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "10:00", "15:30")
+    )
+    indispos.append(
+        IndisponibiliteEnseignant(len(indispos), ENS_DUPOND.code, Jour.LUNDI, "17:30", "19:30")
+    )
 
     c1 = cours_enseignant(1, GROUPE_G1, duree=2.0)
     c2 = cours_enseignant(2, GROUPE_G2, duree=2.0)
@@ -126,8 +134,24 @@ def test_analyser_trous_enseignants_remonte_le_bilan() -> None:
     c2 = cours_enseignant(2, GROUPE_G2, duree=2.0)
 
     events = [
-        {"slotId": 1, "dayIndex": 0, "startIndex": 0, "duration": 4, "startTime": "08:00", "endTime": "10:00", "teacherIds": [1]},
-        {"slotId": 2, "dayIndex": 0, "startIndex": 6, "duration": 4, "startTime": "11:00", "endTime": "13:00", "teacherIds": [1]},
+        {
+            "slotId": 1,
+            "dayIndex": 0,
+            "startIndex": 0,
+            "duration": 4,
+            "startTime": "08:00",
+            "endTime": "10:00",
+            "teacherIds": [1],
+        },
+        {
+            "slotId": 2,
+            "dayIndex": 0,
+            "startIndex": 6,
+            "duration": 4,
+            "startTime": "11:00",
+            "endTime": "13:00",
+            "teacherIds": [1],
+        },
     ]
 
     messages = analyser_trous_enseignants(events, [c1, c2])

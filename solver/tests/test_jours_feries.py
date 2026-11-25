@@ -7,19 +7,19 @@ from __future__ import annotations
 
 import contextlib
 import io
-from typing import Any, Dict, List, Optional, Set
+from typing import Any
+
+from test_generation_baseline import SALLE, cours
 
 from generation import do_generation
 from models.cours import Cours
-from models.jours import Jour
-from test_generation_baseline import SALLE, cours
 
 
 def generer_avec_feries(
-    liste: List[Cours],
-    jours_feries: Optional[Set[int]] = None,
+    liste: list[Cours],
+    jours_feries: set[int] | None = None,
     **options: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     with contextlib.redirect_stdout(io.StringIO()):
         return do_generation(
             liste,

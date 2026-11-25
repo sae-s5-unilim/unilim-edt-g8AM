@@ -13,7 +13,7 @@ Cette règle est une préférence flexible (soft constraint / best-effort) :
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, DefaultDict, Dict, List, Set, Tuple
+from typing import Any
 
 from ortools.sat.python import cp_model
 
@@ -41,10 +41,10 @@ def ajouter_penalites_stabilite_groupe(modele: ModeleEdt, options: Options) -> N
         return
 
     # Indexation de la présence : (groupe_nom, id_jour, slot, salle_numero) -> liste des variables de départ
-    presence: DefaultDict[Tuple[str, int, int, str], List[Any]] = defaultdict(list)
+    presence: defaultdict[tuple[str, int, int, str], list[Any]] = defaultdict(list)
 
     # 1. Variables de cours à une salle
-    for (id_cours, id_jour, start_idx, salle_numero, ens_tuple), var in modele.start_vars.items():
+    for (id_cours, id_jour, start_idx, salle_numero, _ens), var in modele.start_vars.items():
         c = modele.cours[id_cours]
         duree = duree_en_creneaux(c.duree)
         for g in c.groupes:
@@ -52,7 +52,10 @@ def ajouter_penalites_stabilite_groupe(modele: ModeleEdt, options: Options) -> N
                 presence[(g.nom, id_jour, s, salle_numero)].append(var)
 
     # 2. Variables de cours jumelés
-    for (id_cours, id_jour, start_idx, ens_tuple), (depart, salles_choisies) in modele.jumelage_vars.items():
+    for (id_cours, id_jour, start_idx, _ens), (
+        _depart,
+        salles_choisies,
+    ) in modele.jumelage_vars.items():
         c = modele.cours[id_cours]
         duree = duree_en_creneaux(c.duree)
         for salle, var_salle in salles_choisies:
@@ -67,12 +70,14 @@ def ajouter_penalites_stabilite_groupe(modele: ModeleEdt, options: Options) -> N
             continue
         duree = duree_en_creneaux(fixed.cours.duree)
         for g in fixed.cours.groupes:
-            for salle in (fixed.cours.salles_requises or []):
+            for salle in fixed.cours.salles_requises or []:
                 for s in range(start_idx, start_idx + duree):
-                    presence[(g.nom, fixed.id_jour, s, salle.numero)].append(modele.model.NewConstant(1))
+                    presence[(g.nom, fixed.id_jour, s, salle.numero)].append(
+                        modele.model.NewConstant(1)
+                    )
 
     # Regrouper les salles possibles par (groupe_nom, id_jour, slot)
-    grp_day_slots: DefaultDict[Tuple[str, int, int], Set[str]] = defaultdict(set)
+    grp_day_slots: defaultdict[tuple[str, int, int], set[str]] = defaultdict(set)
     for (grp_nom, id_jour, s, salle_numero), vars_list in presence.items():
         if vars_list:
             grp_day_slots[(grp_nom, id_jour, s)].add(salle_numero)
@@ -99,7 +104,7 @@ def ajouter_penalites_stabilite_groupe(modele: ModeleEdt, options: Options) -> N
 
         common_rooms = rooms_s.intersection(rooms_s1)
         if common_rooms:
-            same_room_vars: List[cp_model.IntVar] = []
+            same_room_vars: list[cp_model.IntVar] = []
             for r in common_rooms:
                 in_r_s = modele.model.NewBoolVar(f"grp_in_{grp_nom}_{id_jour}_{s}_{r}")
                 modele.model.AddMaxEquality(in_r_s, presence[(grp_nom, id_jour, s, r)])
@@ -124,20 +129,20 @@ def ajouter_penalites_stabilite_groupe(modele: ModeleEdt, options: Options) -> N
 
 
 def analyser_changements_salles_groupes(
-    events: List[Dict[str, Any]],
-    cours: List[Cours],
-    salles: List[Salle],
-) -> List[str]:
+    events: list[dict[str, Any]],
+    cours: list[Cours],
+    salles: list[Salle],
+) -> list[str]:
     """
     Parcourt les cours placés et produit un rapport textuel des continuités
     et des changements de salle pour chaque groupe ayant des cours consécutifs.
     """
-    messages: List[str] = []
+    messages: list[str] = []
     cours_by_id = {c.id: c for c in cours}
     salles_by_id = {s.id: s.numero for s in salles}
 
     # Grouper les événements par groupe et par jour
-    events_by_group_day: DefaultDict[Tuple[str, int], List[Dict[str, Any]]] = defaultdict(list)
+    events_by_group_day: defaultdict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for evt in events:
         day_idx = evt.get("dayIndex")
         if day_idx is None:
@@ -171,8 +176,12 @@ def analyser_changements_salles_groupes(
 
                 r1_ids = e1.get("roomIds", [])
                 r2_ids = e2.get("roomIds", [])
-                r1_noms = ", ".join(salles_by_id.get(rid, f"#{rid}") for rid in r1_ids) or "sans salle"
-                r2_noms = ", ".join(salles_by_id.get(rid, f"#{rid}") for rid in r2_ids) or "sans salle"
+                r1_noms = (
+                    ", ".join(salles_by_id.get(rid, f"#{rid}") for rid in r1_ids) or "sans salle"
+                )
+                r2_noms = (
+                    ", ".join(salles_by_id.get(rid, f"#{rid}") for rid in r2_ids) or "sans salle"
+                )
 
                 if set(r1_ids) == set(r2_ids) and r1_ids:
                     nb_conserves += 1

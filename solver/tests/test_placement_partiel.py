@@ -21,7 +21,14 @@ ENSEIGNANT = Enseignant(1, "ABC", "Nom", "Prénom")
 
 def cours_de_2h(id_cours: int) -> Cours:
     groupe = Groupe(id_cours, f"BUT1 G{id_cours}", 20, type=TypeGroupe.GROUPE)
-    return Cours(id_cours, Matiere(id_cours, f"R10{id_cours}", "Dev"), [groupe], TypeCours.TD, [ENSEIGNANT], 2.0)
+    return Cours(
+        id_cours,
+        Matiere(id_cours, f"R10{id_cours}", "Dev"),
+        [groupe],
+        TypeCours.TD,
+        [ENSEIGNANT],
+        2.0,
+    )
 
 
 def test_un_cours_impossible_n_empeche_pas_de_placer_l_autre() -> None:
@@ -29,13 +36,19 @@ def test_un_cours_impossible_n_empeche_pas_de_placer_l_autre() -> None:
     # Avant #220, le modèle était infaisable et aucun des deux n'était placé.
     indispos = [IndisponibiliteEnseignant(1, "ABC", Jour.LUNDI, "10:00", "19:30")] + [
         IndisponibiliteEnseignant(2 + i, "ABC", jour, "08:00", "19:30")
-        for i, jour in enumerate([Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI])
+        for i, jour in enumerate(
+            [Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI]
+        )
     ]
 
     resultat = do_generation([cours_de_2h(1), cours_de_2h(2)], [SALLE], indispos, [], None)
 
     [evenement] = resultat["events"]
-    assert (evenement["dayIndex"], evenement["startTime"], evenement["endTime"]) == (0, "08:00", "10:00")
+    assert (evenement["dayIndex"], evenement["startTime"], evenement["endTime"]) == (
+        0,
+        "08:00",
+        "10:00",
+    )
     [erreur] = resultat["errors"]
     assert erreur["code"] == "GLOBAL_CONFLICT"
     assert erreur["slotId"] != evenement["slotId"]

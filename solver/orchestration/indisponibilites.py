@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Sequence, Tuple
+from collections.abc import Callable, Sequence
+from typing import Any
 
 from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, PreferenceEnseignant
 from orchestration.grille import CRANEAUX_COUNT, JOUR_TO_INDEX, index_debut, index_fin
@@ -10,17 +11,17 @@ from orchestration.options import Options
 
 
 def build_unavailability_map(
-    indispos: List[Any],
+    indispos: list[Any],
     key_getter: Callable[[Any], str],
     label: str,
-    jour_to_index: Dict[Any, int],
-) -> Dict[Tuple[str, int], List[bool]]:
+    jour_to_index: dict[Any, int],
+) -> dict[tuple[str, int], list[bool]]:
     """
     Return a map (entity_code, day_index) -> boolean slots marking unavailable times.
 
     Une plage « de 14:00 à 16:00 » bloque [14:00, 16:00[ : un cours peut commencer à 16:00.
     """
-    unavailability: Dict[Tuple[str, int], List[bool]] = {}
+    unavailability: dict[tuple[str, int], list[bool]] = {}
     for indispo in indispos:
         jour_idx = jour_to_index.get(indispo.jour)
         if jour_idx is None:
@@ -49,7 +50,7 @@ def plage_touche(start: int, end: int, debut: str, fin: str) -> bool:
     return start < f_idx and d_idx < end
 
 
-def has_overlap(slots: List[bool], start: int, end: int) -> bool:
+def has_overlap(slots: list[bool], start: int, end: int) -> bool:
     return any(slots[idx] for idx in range(start, end))
 
 
@@ -81,14 +82,14 @@ class Indisponibilites:
         souhaitees_salles = [i for i in salles if _est_souhaitee(i)]
         self._salles_actives = options.constraint_indispo_rooms
 
-        def par_enseignant(indispos: List[Any]) -> Dict[Tuple[str, int], List[bool]]:
+        def par_enseignant(indispos: list[Any]) -> dict[tuple[str, int], list[bool]]:
             if not options.constraint_indispo_teachers:
                 return {}
             return build_unavailability_map(
                 indispos, lambda indispo: indispo.enseignant_code, "enseignant", JOUR_TO_INDEX
             )
 
-        def par_salle(indispos: List[Any]) -> Dict[Tuple[str, int], List[bool]]:
+        def par_salle(indispos: list[Any]) -> dict[tuple[str, int], list[bool]]:
             if not self._salles_actives:
                 return {}
             return build_unavailability_map(
@@ -106,7 +107,9 @@ class Indisponibilites:
             JOUR_TO_INDEX,
         )
 
-    def enseignant_bloque(self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int) -> bool:
+    def enseignant_bloque(
+        self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int
+    ) -> bool:
         """Un des enseignants est-il indisponible sur [start_idx, end_idx[ ce jour-là ?"""
         for teacher_code in teacher_codes:
             slots = self._par_enseignant.get((teacher_code, id_jour))
@@ -114,7 +117,9 @@ class Indisponibilites:
                 return True
         return False
 
-    def enseignant_evite(self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int) -> bool:
+    def enseignant_evite(
+        self, teacher_codes: Sequence[str], id_jour: int, start_idx: int, end_idx: int
+    ) -> bool:
         """Un des enseignants a-t-il une plage souhaitée sur [start_idx, end_idx[ ce jour-là ?"""
         for teacher_code in teacher_codes:
             slots = self._souhaitees_par_enseignant.get((teacher_code, id_jour))
