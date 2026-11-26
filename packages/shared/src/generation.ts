@@ -251,14 +251,25 @@ export const generationParametersSchema = z.object({
     .refine((hours) => Number.isInteger(hours * 2), {
       message: 'Un nombre d’heures par tranches de 30 min.',
     }),
+  /** Durée de trou tolérée entre deux cours (0, 30, 60… min) pour éviter les trous. */
+  maxToleratedGapMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(360)
+    .refine((minutes) => minutes % 30 === 0, {
+      message: 'Une durée en minutes par tranches de 30 min.',
+    }),
 });
 export type GenerationParameters = z.infer<typeof generationParametersSchema>;
 
 export const DEFAULT_CM_MAX_HOURS_PER_DAY = 6;
+export const DEFAULT_MAX_TOLERATED_GAP_MINUTES = 0;
 
 /** Valeurs proposées par défaut, quand la demande n'en précise aucune. */
 export const defaultGenerationParameters = (): GenerationParameters => ({
   cmMaxHoursPerDay: DEFAULT_CM_MAX_HOURS_PER_DAY,
+  maxToleratedGapMinutes: DEFAULT_MAX_TOLERATED_GAP_MINUTES,
 });
 
 // ---------------------------------------------------------------------------

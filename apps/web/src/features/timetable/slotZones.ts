@@ -49,3 +49,21 @@ export function matchingRanges(
 
   return ranges;
 }
+
+/**
+ * Place que le cours peut prendre, à partir des plages de débuts possibles : chaque plage va du
+ * premier début à la fin du cours posé au dernier. Deux places qui se touchent n'en font qu'une.
+ */
+export function footprintRanges(starts: MinuteRange[], duration: number): MinuteRange[] {
+  const footprints: MinuteRange[] = [];
+  for (const range of starts) {
+    const end = range.end - SLOT_MINUTES + duration;
+    const last = footprints.at(-1);
+    if (last && range.start <= last.end) {
+      last.end = Math.max(last.end, end);
+    } else {
+      footprints.push({ start: range.start, end });
+    }
+  }
+  return footprints;
+}

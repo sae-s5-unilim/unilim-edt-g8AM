@@ -93,16 +93,17 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille, change le public (`groupId` / `subgroupId`, selon le type du cours) ou retire un cours ; un refus liste ses raisons dans `details` |
 | POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée                                                                                   |
 | POST          | `/timetable-entries/:id/postpone`                               | fait | Reporte un cours en attente à une autre semaine (ADMIN, `{ weekId }`) : copie en attente dans la semaine cible, original gelé (`postponement`)          |
-| GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons`)                                                                                        |
+| GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons` : une phrase par règle enfreinte)                                                       |
 | GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                                                                                            |
 | GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues (ADMIN, SUPERVISOR)                                                                                             |
 | GET           | `/years/:yearId/service` (`?teachingId=`)                       | fait | Service par ressource et par semaine ; un lecteur enseignant n'a que le sien                                                                            |
 | GET           | `/weeks/:weekId/waiting-counts`                                 | fait | Nombre de cours en attente par promotion, groupe, sous-groupe                                                                                           |
+| GET           | `/years/:yearId/week-entry-counts` (`?promotionId=`)            | fait | Cours posés et en attente d'une promotion, une ligne par semaine de l'année (repères du sélecteur de semaine)                                           |
 
 Le public de `/timetable-entries` est obligatoire et unique : `promotionId`, `groupId` ou
-`subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion ; demander un
-sous-groupe renvoie en plus ceux de son groupe — un étudiant suit bien les CM de sa promotion
-et les TD de son groupe.
+`subgroupId`. Demander un groupe renvoie aussi les cours de sa promotion et ceux de ses
+sous-groupes ; demander un sous-groupe renvoie en plus ceux de son groupe — un étudiant suit bien
+les CM de sa promotion, les TD de son groupe et les TP de son sous-groupe.
 
 À la place d'un public, `teacherId` renvoie tous les cours d'un enseignant, toutes promotions
 confondues ; `weekId` devient alors facultatif (sans lui, toute l'année). Un cours placé sans
@@ -122,8 +123,8 @@ autre règle enfreinte répond 400, même avec `force`. `placement-options` marq
 Un cours en attente (sans jour ni heure) que la génération n'a pas pu placer porte le motif du
 refus (`unplacedReason`), effacé dès qu'il est posé. `waiting-counts` donne, pour chaque public,
 le nombre de cours que la zone d'attente affiche quand on le choisit : une promotion compte tous
-ses cours, un groupe les siens et ceux de sa promotion, un sous-groupe les siens, ceux de son
-groupe et ceux de sa promotion.
+ses cours, un groupe les siens, ceux de ses sous-groupes et ceux de sa promotion, un sous-groupe
+les siens, ceux de son groupe et ceux de sa promotion.
 
 ## Axe « Solveur »
 
@@ -131,17 +132,26 @@ Ces routes sont **faites**. L'API ne résout rien elle-même : elle dépose une 
 worker `solver/` traite (voir [`solver/README.md`](../solver/README.md)). Sans worker en
 marche, une demande reste « en attente ».
 
-| Méthode | Adresse                           | Rôle     | État | Rôle de la route                                                                                                                        |
-| ------- | --------------------------------- | -------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/generation/constraints`         | connecté | fait | Contraintes et préférences proposées                                                                                                    |
-| POST    | `/generations`                    | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) ; `parameters` : réglages numériques (`cmMaxHoursPerDay`)                        |
-| GET     | `/generations/:id`                | connecté | fait | État : en attente, en cours, terminée, échouée                                                                                          |
-| GET     | `/generations?weekId=`            | connecté | fait | Historique d'une semaine, le plus récent en premier                                                                                     |
-| GET     | `/weeks/:weekId/generation-check` | connecté | fait | À consulter avant de générer (`?promotionIds=1,2`) : cours des semaines passées sans cours placé ni reporté, volume horaire des groupes |
+| Méthode | Adresse                           | Rôle     | État | Rôle de la route                                                                                                                           |
+| ------- | --------------------------------- | -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET     | `/generation/constraints`         | connecté | fait | Contraintes et préférences proposées                                                                                                       |
+| POST    | `/generations`                    | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) ; `parameters` : réglages numériques (`cmMaxHoursPerDay`, `maxToleratedGapMinutes`) |
+| GET     | `/generations/:id`                | connecté | fait | État : en attente, en cours, terminée, échouée                                                                                             |
+| GET     | `/generations?weekId=`            | connecté | fait | Historique d'une semaine, le plus récent en premier                                                                                        |
+| GET     | `/weeks/:weekId/generation-check` | connecté | fait | À consulter avant de générer (`?promotionIds=1,2`) : cours des semaines passées sans cours placé ni reporté, volume horaire des groupes    |
 
 Une demande porte sur **une semaine et une promotion** : la génération ne touche qu'aux cours
 de cette promotion. Une deuxième demande sur le même couple, alors qu'une première est en
 attente ou en cours, est refusée (409).
+
+Réglages numériques (`parameters`, schéma `generationParametersSchema`) ; un réglage absent prend
+sa valeur par défaut, et la demande enregistrée les contient tous :
+
+- `cmMaxHoursPerDay` : heures de CM par jour avant pénalité, par tranches de 30 min entre 0,5 et
+  11,5 (6 par défaut).
+- `maxToleratedGapMinutes` : durée de trou tolérée, en minutes, de 0 à 360 par pas de 30 (0 par
+  défaut). Seul l'excédent au-delà de cette durée est pénalisé, pour les trous des groupes comme
+  pour ceux des enseignants.
 
 ## Implémenter une route « 501 »
 
