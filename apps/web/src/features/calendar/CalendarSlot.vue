@@ -3,9 +3,14 @@ import { computed } from 'vue';
 import { CalendarContent, CalendarGroup, CalendarWeek, SlotType } from '@/types/models/calendars';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
+import { courseBackground, useCourseTypeColors } from '@/composables/useCourseTypeColors';
+import { shadeColor } from '@/features/timetable/gridTime';
 import { extraTimeSummary } from './extraTime';
 
 const calendarStore = useCalendarStore();
+
+// Couleurs des types de cours, les mêmes que dans l'emploi du temps.
+const { colors } = useCourseTypeColors();
 
 const props = defineProps<{
   content: CalendarContent;
@@ -84,6 +89,22 @@ const slotTitle = computed(() => {
   return [evaluationSummary.value, hint].filter(Boolean).join('\n') || undefined;
 });
 
+const isColored = computed(() => props.contentType !== null || tiersTemps.value.isEvaluation);
+
+/**
+ * Fond du créneau à la couleur de son type, ou au rose des évaluations qui la remplace, un peu plus
+ * foncé au survol.
+ */
+const slotColors = computed(() => {
+  if (!isColored.value) return {};
+  const background = courseBackground(
+    colors.value,
+    props.contentType ?? '',
+    tiersTemps.value.isEvaluation,
+  );
+  return { '--slot-bg': background, '--slot-bg-hover': shadeColor(background, -8) };
+});
+
 const teacherCodeDisplay = computed(() => {
   if (props.content.isAutonomous) {
     return '/';
@@ -103,14 +124,11 @@ const teacherCodeDisplay = computed(() => {
     :class="[
       'calendar-slot relative h-full px-2 flex items-center justify-center border-r-2 border-r-gray-200 cursor-pointer transition-colors duration-150 group',
       {
-        'bg-course-evaluation hover:brightness-95': content.isEvaluation,
-        'bg-yellow-200 hover:bg-yellow-300': !content.isEvaluation && contentType === SlotType.CM,
-        'bg-red-200 hover:bg-red-300': !content.isEvaluation && contentType === SlotType.TD,
-        'bg-blue-200 hover:bg-blue-300': !content.isEvaluation && contentType === SlotType.TP,
+        'calendar-slot--typed': isColored,
         neutralized: content.isNeutralized,
       },
     ]"
-    style="width: 96px"
+    :style="{ width: '96px', ...slotColors }"
     @dblclick.stop="openEditPopup"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
@@ -146,6 +164,14 @@ const teacherCodeDisplay = computed(() => {
 </template>
 
 <style scoped>
+.calendar-slot--typed {
+  background-color: var(--slot-bg);
+}
+
+.calendar-slot--typed:hover {
+  background-color: var(--slot-bg-hover);
+}
+
 .neutralized {
   filter: brightness(0.8);
   background-image: repeating-linear-gradient(

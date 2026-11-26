@@ -28,19 +28,34 @@ function teachersOf<Teacher>(entry: {
   ];
 }
 
-/** Identifiants des enseignants d'un cours déjà posé, même règle que `teachersOf`. */
-function teacherIdsOf(row: {
-  teachers: Array<{ teacherId: number }>;
-  slot: { teachers: Array<{ teacherId: number }>; substituteTeacherId: number | null } | null;
-}): number[] {
+/** Un enseignant d'un cours déjà posé, avec ses initiales pour nommer le cours dans un refus. */
+interface TeacherLink {
+  teacherId: number;
+  teacher?: { user: { acronym: string | null } } | null;
+}
+
+/** Enseignants d'un cours déjà posé, même règle que `teachersOf`. */
+function placedTeachersOf(row: {
+  teachers: TeacherLink[];
+  slot: {
+    teachers: TeacherLink[];
+    substituteTeacherId: number | null;
+    substituteTeacher?: { user: { acronym: string | null } } | null;
+  } | null;
+}): TeacherLink[] {
   if (row.teachers.length > 0) {
-    return row.teachers.map((link) => link.teacherId);
+    return row.teachers;
   }
   return [
-    ...(row.slot?.teachers.map((link) => link.teacherId) ?? []),
-    ...(row.slot?.substituteTeacherId ? [row.slot.substituteTeacherId] : []),
+    ...(row.slot?.teachers ?? []),
+    ...(row.slot?.substituteTeacherId
+      ? [{ teacherId: row.slot.substituteTeacherId, teacher: row.slot.substituteTeacher }]
+      : []),
   ];
 }
+
+/** Initiales d'un enseignant, pour nommer un cours dans un refus de placement. */
+const ACRONYM_SELECT = { user: { select: { acronym: true } } } as const;
 
 const toContextTeacher = (teacher: { id: number; user: { acronym: string } }): ContextTeacher => ({
   id: teacher.id,
@@ -234,13 +249,17 @@ export class PlacementContextService {
         startTime: { not: null },
       },
       include: {
-        teachers: { select: { teacherId: true } },
+        teachers: { select: { teacherId: true, teacher: { select: ACRONYM_SELECT } } },
         rooms: { select: { roomId: true } },
-        subgroup: { select: { groupId: true } },
+        teaching: { select: { title: true } },
+        promotion: { select: { name: true } },
+        group: { select: { name: true } },
+        subgroup: { select: { groupId: true, name: true } },
         slot: {
           select: {
-            teachers: { select: { teacherId: true } },
+            teachers: { select: { teacherId: true, teacher: { select: ACRONYM_SELECT } } },
             substituteTeacherId: true,
+            substituteTeacher: { select: ACRONYM_SELECT },
           },
         },
       },
@@ -252,6 +271,7 @@ export class PlacementContextService {
         return [];
       }
       const start = toMinutes(row.startTime);
+      const teachers = placedTeachersOf(row);
       return [
         {
           weekday: row.weekday,
@@ -261,8 +281,16 @@ export class PlacementContextService {
           // commencer avant.
           end: start + dureeReservee(row.durationMinutes, row),
           audience: audienceOf(row),
-          teacherIds: teacherIdsOf(row),
+          teacherIds: teachers.map((link) => link.teacherId),
           roomIds: row.rooms.map((link) => link.roomId),
+          // Les tests unitaires simulent des cours sans tous ces champs : valeurs par défaut.
+          label: {
+            title: row.teaching?.title ?? 'un cours',
+            courseType: row.courseType,
+            audienceName: row.subgroup?.name ?? row.group?.name ?? row.promotion?.name ?? '',
+            teachers: teachers.flatMap((link) => link.teacher?.user.acronym ?? []),
+            end: start + row.durationMinutes,
+          },
         },
       ];
     });

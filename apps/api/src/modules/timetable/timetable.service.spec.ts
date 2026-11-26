@@ -40,7 +40,10 @@ const target = {
 const promotionCourse = {
   id: 2,
   weekId: 10,
+  teaching: { title: 'R1.06 Mathématiques discrètes' },
+  courseType: 'CM',
   promotionId: 1,
+  promotion: { name: 'BUT1' },
   groupId: null,
   subgroupId: null,
   subgroup: null,
@@ -73,8 +76,12 @@ const newEntry = (overrides: Partial<CreateTimetableEntry> = {}): CreateTimetabl
   ...overrides,
 });
 
-const STUDENTS_BUSY =
-  'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.';
+/** Refus nommant le cours qui gêne : par défaut, le CM de la promotion (lundi 13:00-15:00). */
+const busy = (who = 'La promotion BUT1', from = '13:00', to = '15:00', type = 'CM'): string =>
+  `${who} a déjà R1.06 Mathématiques discrètes (${type}) de ${from} à ${to}.`;
+
+/** Même cours, dans une autre promotion (BUT2), qui gêne un enseignant ou une salle. */
+const OTHER_PROMOTION_COURSE = 'R1.06 Mathématiques discrètes (CM, BUT2) de 10:00 à 11:00';
 
 /** Raisons renvoyées dans `details` quand le placement est refusé. */
 async function rejectionReasons(promise: Promise<unknown>): Promise<string[]> {
@@ -205,18 +212,17 @@ describe('TimetableService', () => {
       expect(options.availability[5]?.['13:00']).toBeUndefined();
     });
 
-    it('explique chaque créneau refusé par la première règle enfreinte, et seulement eux', async () => {
+    it('explique chaque créneau refusé, une phrase par règle enfreinte, et seulement eux', async () => {
       const options = await service.placementOptions(10, 1);
 
-      expect(options.reasons[0]?.['12:30']).toBe(
+      expect(options.reasons[0]?.['12:30']).toEqual([
         'Les étudiants n’auraient plus 1 h de pause déjeuner entre 12:00 et 14:00.',
-      );
-      expect(options.reasons[0]?.['14:00']).toBe(
-        'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
-      );
-      expect(options.reasons[5]?.['12:30']).toBe(
+        busy(),
+      ]);
+      expect(options.reasons[0]?.['14:00']).toEqual([busy()]);
+      expect(options.reasons[5]?.['12:30']).toEqual([
         'Le cours finirait après la fermeture de l’établissement le samedi (13:00).',
-      );
+      ]);
       expect(options.reasons[0]?.['10:00']).toBeUndefined();
     });
 
@@ -240,7 +246,7 @@ describe('TimetableService', () => {
 
       const options = await service.placementOptions(10, 1);
 
-      expect(options.reasons[1]?.['08:00']).toBe('JDU est indisponible à ce moment.');
+      expect(options.reasons[1]?.['08:00']).toEqual(['JDU est indisponible à ce moment.']);
       // Une plage flexible est un souhait : le placement manuel reste possible
       expect(options.availability[1]?.['14:00']).toBe(true);
     });
@@ -287,6 +293,7 @@ describe('TimetableService', () => {
           ...promotionCourse,
           id: 3,
           promotionId: 9,
+          promotion: { name: 'BUT2' },
           startTime: time('10:00'),
           durationMinutes: 60,
           teachers: [{ teacherId: 7 }],
@@ -294,7 +301,7 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { durationMinutes: 60 }))).toEqual([
-        'JDU a déjà un cours à ce moment.',
+        `JDU a déjà ${OTHER_PROMOTION_COURSE}.`,
       ]);
     });
 
@@ -306,6 +313,7 @@ describe('TimetableService', () => {
           ...promotionCourse,
           id: 3,
           promotionId: 9,
+          promotion: { name: 'BUT2' },
           startTime: time('10:00'),
           durationMinutes: 60,
           teachers: [{ teacherId: 8 }],
@@ -313,7 +321,7 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { teacherIds: [8] }))).toEqual([
-        'XYZ a déjà un cours à ce moment.',
+        `XYZ a déjà ${OTHER_PROMOTION_COURSE}.`,
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -326,6 +334,7 @@ describe('TimetableService', () => {
           ...promotionCourse,
           id: 3,
           promotionId: 9,
+          promotion: { name: 'BUT2' },
           startTime: time('10:00'),
           durationMinutes: 60,
           rooms: [{ roomId: 4 }],
@@ -333,7 +342,7 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { roomIds: [4] }))).toEqual([
-        'La salle B101 est déjà occupée à ce moment.',
+        `La salle B101 est déjà occupée par ${OTHER_PROMOTION_COURSE}.`,
       ]);
     });
 
@@ -358,6 +367,7 @@ describe('TimetableService', () => {
           ...promotionCourse,
           id: 3,
           promotionId: 9,
+          promotion: { name: 'BUT2' },
           startTime: time('10:00'),
           durationMinutes: 60,
           teachers: [{ teacherId: 7 }],
@@ -414,9 +424,7 @@ describe('TimetableService', () => {
         await rejectionReasons(
           service.update(1, { weekday: 'MONDAY', startTime: '12:30', force: true }),
         ),
-      ).toContain(
-        'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
-      );
+      ).toContain(busy());
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
 
@@ -436,7 +444,7 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { isEvaluation: true }))).toEqual([
-        STUDENTS_BUSY,
+        busy('La promotion BUT1', '11:00', '12:00'),
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -458,7 +466,8 @@ describe('TimetableService', () => {
 
       // Pile à la fin de la durée normale (10:00) : refusé, le tiers temps continue jusqu'à 11:00.
       expect(await rejectionReasons(service.update(1, { startTime: '10:00' }))).toEqual([
-        STUDENTS_BUSY,
+        'La promotion BUT1 a déjà R1.06 Mathématiques discrètes (CM) de 08:00 à 10:00, ' +
+          'réservé jusqu’à 11:00 pour le tiers temps.',
       ]);
     });
 
@@ -505,7 +514,7 @@ describe('TimetableService', () => {
             extraTimeMinutes: 50,
           }),
         ),
-      ).toEqual([STUDENTS_BUSY]);
+      ).toEqual([busy('La promotion BUT1', '11:30', '12:30')]);
     });
 
     it('refuse un tiers temps compris aussi long que l’évaluation', async () => {
@@ -642,11 +651,19 @@ describe('TimetableService', () => {
       // gêné, mais le cours ne peut pas aller chez le groupe 3 à cette heure-là
       prisma.timetableEntry.findMany.mockResolvedValue([
         promotionCourse,
-        { ...promotionCourse, id: 4, groupId: 3, startTime: time('10:00'), durationMinutes: 60 },
+        {
+          ...promotionCourse,
+          id: 4,
+          courseType: 'TD',
+          groupId: 3,
+          group: { name: 'B' },
+          startTime: time('10:00'),
+          durationMinutes: 60,
+        },
       ]);
 
       expect(await rejectionReasons(service.update(1, { groupId: 3, subgroupId: null }))).toEqual([
-        'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
+        busy('B', '10:00', '11:00', 'TD'),
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -752,14 +769,22 @@ describe('TimetableService', () => {
         await rejectionReasons(
           service.create(10, newEntry({ weekday: 'MONDAY', startTime: '14:00' })),
         ),
-      ).toEqual([STUDENTS_BUSY]);
+      ).toEqual([busy()]);
       expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
     });
 
     it('rattache un sous-groupe à son groupe pour détecter les conflits', async () => {
       // TD du groupe A (2) lundi de 10:00 à 11:00 ; on ajoute un TP de son sous-groupe en même temps
       prisma.timetableEntry.findMany.mockResolvedValue([
-        { ...promotionCourse, id: 3, groupId: 2, startTime: time('10:00'), durationMinutes: 60 },
+        {
+          ...promotionCourse,
+          id: 3,
+          courseType: 'TD',
+          groupId: 2,
+          group: { name: 'A' },
+          startTime: time('10:00'),
+          durationMinutes: 60,
+        },
       ]);
       expect(
         await rejectionReasons(
@@ -774,7 +799,7 @@ describe('TimetableService', () => {
             }),
           ),
         ),
-      ).toEqual([STUDENTS_BUSY]);
+      ).toEqual([busy('A', '10:00', '11:00', 'TD')]);
     });
 
     it('vérifie les enseignants envoyés', async () => {
@@ -785,6 +810,7 @@ describe('TimetableService', () => {
           ...promotionCourse,
           id: 3,
           promotionId: 9,
+          promotion: { name: 'BUT2' },
           startTime: time('10:00'),
           durationMinutes: 60,
           teachers: [{ teacherId: 8 }],
@@ -794,7 +820,7 @@ describe('TimetableService', () => {
         await rejectionReasons(
           service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:00', teacherIds: [8] })),
         ),
-      ).toEqual(['XYZ a déjà un cours à ce moment.']);
+      ).toEqual([`XYZ a déjà ${OTHER_PROMOTION_COURSE}.`]);
     });
 
     it('refuse un enseignant indisponible sans demander confirmation, le corps n’ayant pas de force', async () => {
@@ -825,6 +851,7 @@ describe('TimetableService', () => {
           ...promotionCourse,
           id: 3,
           promotionId: 9,
+          promotion: { name: 'BUT2' },
           startTime: time('10:00'),
           durationMinutes: 60,
           rooms: [{ roomId: 4 }],
@@ -834,7 +861,7 @@ describe('TimetableService', () => {
         await rejectionReasons(
           service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:00', roomIds: [4] })),
         ),
-      ).toEqual(['La salle B101 est déjà occupée à ce moment.']);
+      ).toEqual([`La salle B101 est déjà occupée par ${OTHER_PROMOTION_COURSE}.`]);
     });
 
     it('refuse une heure de début hors de la grille', async () => {
@@ -932,5 +959,57 @@ describe('TimetableService', () => {
         );
       });
     });
+  });
+});
+
+describe('TimetableService.weekEntryCounts', () => {
+  const setup = (promotionYearId: number | null) => {
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce([{ weekId: 12, _count: { _all: 3 } }])
+      .mockResolvedValueOnce([{ weekId: 11, _count: { _all: 2 } }]);
+    const prisma = {
+      week: { findMany: vi.fn().mockResolvedValue([{ id: 11 }, { id: 12 }, { id: 13 }]) },
+      promotion: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue(promotionYearId === null ? null : { yearId: promotionYearId }),
+      },
+      year: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 3 }) },
+      timetableEntry: { groupBy },
+    };
+    const db = prisma as unknown as PrismaService;
+    const service = new TimetableService(
+      db,
+      new PlacementContextService(db),
+      new TimetableAudienceService(db),
+    );
+    return { groupBy, service };
+  };
+
+  it('donne une ligne par semaine, à zéro quand la semaine n’a aucun cours', async () => {
+    const { service } = setup(3);
+    await expect(service.weekEntryCounts(3, 1)).resolves.toEqual([
+      { weekId: 11, placed: 0, waiting: 2 },
+      { weekId: 12, placed: 3, waiting: 0 },
+      { weekId: 13, placed: 0, waiting: 0 },
+    ]);
+  });
+
+  it('ne compte pas en attente une référence reportée', async () => {
+    const { groupBy, service } = setup(3);
+    await service.weekEntryCounts(3, 1);
+    expect(groupBy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ weekday: null, postponedToId: null }) as unknown,
+      }),
+    );
+  });
+
+  it('refuse une promotion inconnue ou d’une autre année', async () => {
+    await expect(setup(null).service.weekEntryCounts(3, 1)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(setup(4).service.weekEntryCounts(3, 1)).rejects.toBeInstanceOf(NotFoundException);
   });
 });

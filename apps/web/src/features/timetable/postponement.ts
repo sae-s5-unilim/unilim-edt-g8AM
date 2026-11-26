@@ -18,3 +18,10 @@ export function postponedPlacementLabel(postponement: TimetablePostponement): st
   const end = addMinutes(postponement.startTime, postponement.durationMinutes);
   return `Cours le ${day} de ${postponement.startTime} à ${end}`;
 }
+
+/** Semaine d'où vient un cours reporté (« S2 »), pour son étiquette ; `null` pour les autres. */
+export function postponedFromWeek(
+  postponement: TimetablePostponement | null | undefined,
+): string | null {
+  return postponement?.role === 'COPY' ? postponement.weekName : null;
+}

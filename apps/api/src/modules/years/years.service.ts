@@ -148,10 +148,11 @@ export class YearsService {
 
   /**
    * Duplique une année : périodes, semaines, promotions (groupes, sous-groupes, périodes suivies),
-   * enseignants et leurs indisponibilités, indisponibilités des salles, enseignements (enseignants,
-   * salles), créneaux prévisionnels et alertes. Les cours placés dans l'emploi du temps ne sont pas
-   * copiés : l'emploi du temps se regénère à partir des créneaux. Tout est fait dans une seule
-   * transaction : en cas d'erreur, aucune année n'est créée.
+   * enseignants (catégorie comprise) et leurs indisponibilités, indisponibilités des salles,
+   * enseignements (enseignants, salles), créneaux prévisionnels et alertes. Les cours placés dans
+   * l'emploi du temps ne sont pas copiés (il se regénère à partir des créneaux), ni les ajustements
+   * d'heures dues, propres à une année. Tout est fait dans une seule transaction : en cas d'erreur,
+   * aucune année n'est créée.
    */
   async clone(
     sourceId: number,
@@ -308,6 +309,7 @@ export class YearsService {
             data: {
               userId: teacher.userId,
               yearId: year.id,
+              categoryId: teacher.categoryId,
               availabilities: {
                 create: teacher.availabilities.map((a) => ({
                   weekId: mapWeek(a.weekId),
@@ -361,6 +363,7 @@ export class YearsService {
               cmRequiresComputers: teaching.cmRequiresComputers,
               tdRequiresComputers: teaching.tdRequiresComputers,
               tpRequiresComputers: teaching.tpRequiresComputers,
+              allowsAutonomy: teaching.allowsAutonomy,
               teachers: {
                 create: teaching.teachers.map((t) => ({
                   teacherId: newId(teacherMap, t.teacherId),
@@ -392,6 +395,7 @@ export class YearsService {
               isExtraTimeIncluded: slot.isExtraTimeIncluded,
               extraTimeMinutes: slot.extraTimeMinutes,
               isReplaced: slot.isReplaced,
+              isAutonomous: slot.isAutonomous,
               teachers: {
                 create: slot.teachers.map((t) => ({ teacherId: newId(teacherMap, t.teacherId) })),
               },

@@ -60,6 +60,18 @@ export interface PlacedEntry extends MinuteRange {
   audience: EntryAudience;
   teacherIds: number[];
   roomIds: number[];
+  /** De quoi nommer ce cours quand il empêche un placement. */
+  label: PlacedEntryLabel;
+}
+
+export interface PlacedEntryLabel {
+  title: string;
+  courseType: string;
+  /** Nom du public : « G1A », « G1 » ou « BUT1 ». */
+  audienceName: string;
+  teachers: string[];
+  /** Fin de la durée normale ; `end` va jusqu'au bout du tiers temps d'une évaluation. */
+  end: number;
 }
 
 /** Tout ce qu'il faut pour juger un créneau, chargé une seule fois par requête. */
@@ -312,33 +324,66 @@ function lunchBreakViolations(candidate: Candidate): Violation[] {
   return violations;
 }
 
-/** 3. Étudiants déjà en cours (pas de CM en même temps qu'un TD ou un TP, etc.). */
-function studentOverlapViolations({ target, studentEntries }: Candidate): Violation[] {
-  return studentEntries.some((entry) => overlaps(target, entry))
-    ? [
-        refusal(
-          'Les étudiants concernés (promotion, groupe ou sous-groupe) ont déjà cours à ce moment.',
-        ),
-      ]
-    : [];
+/**
+ * « R1.10 Anglais (TP, JP) de 08:00 à 10:00 » : le cours qui empêche un placement. `detail` choisit
+ * ce qui suit le type : ses enseignants (on dit déjà quel public est pris) ou son public (on dit
+ * déjà quel enseignant ou quelle salle est pris). Une évaluation dit jusqu'où son créneau est
+ * réservé pour le tiers temps.
+ */
+function describeEntry(entry: PlacedEntry, detail: 'teachers' | 'audience'): string {
+  const { label } = entry;
+  const extra = detail === 'teachers' ? label.teachers.join(', ') : label.audienceName;
+  const kind = extra ? `${label.courseType}, ${extra}` : label.courseType;
+  const thirdTime =
+    entry.end > label.end
+      ? `, réservé jusqu’à ${formatMinutes(entry.end)} pour le tiers temps`
+      : '';
+  return `${label.title} (${kind}) de ${formatMinutes(entry.start)} à ${formatMinutes(label.end)}${thirdTime}`;
 }
 
-/** 4. Enseignants déjà en cours. */
-function teacherOverlapViolations(candidate: Candidate): Violation[] {
-  return candidate.context.teachers
-    .filter((teacher) =>
-      teacherEntries(candidate, teacher.id).some((entry) => overlaps(candidate.target, entry)),
-    )
-    .map((teacher) => refusal(`${teacher.acronym} a déjà un cours à ce moment.`));
-}
+/**
+ * 3 à 5. Étudiants, enseignants et salles déjà pris, cours par cours : l'écran dit lequel gêne,
+ * même s'il n'est pas affiché (TP d'un autre sous-groupe). Un cours déjà nommé pour ses
+ * étudiants ne l'est pas une deuxième fois pour son enseignant ou sa salle.
+ */
+function overlapViolations(candidate: Candidate): Violation[] {
+  const { context, target, dayEntries, studentEntries } = candidate;
+  const named = new Set<PlacedEntry>();
+  const violations: Violation[] = [];
+  const name = (entry: PlacedEntry, message: string) => {
+    if (named.has(entry)) return;
+    named.add(entry);
+    violations.push(refusal(message));
+  };
 
-/** 5. Salles déjà occupées. */
-function roomOverlapViolations({ context, target, dayEntries }: Candidate): Violation[] {
-  return context.rooms
-    .filter((room) =>
-      dayEntries.some((entry) => entry.roomIds.includes(room.id) && overlaps(target, entry)),
-    )
-    .map((room) => refusal(`La salle ${room.name} est déjà occupée à ce moment.`));
+  // 3. Étudiants déjà en cours (pas de CM en même temps qu'un TD ou un TP, etc.)
+  for (const entry of studentEntries.filter((other) => overlaps(target, other))) {
+    const who =
+      entry.audience.level === 'promotion'
+        ? `La promotion ${entry.label.audienceName}`
+        : entry.label.audienceName;
+    name(entry, `${who} a déjà ${describeEntry(entry, 'teachers')}.`);
+  }
+  // 4. Enseignants déjà en cours
+  for (const teacher of context.teachers) {
+    for (const entry of teacherEntries(candidate, teacher.id)) {
+      if (overlaps(target, entry)) {
+        name(entry, `${teacher.acronym} a déjà ${describeEntry(entry, 'audience')}.`);
+      }
+    }
+  }
+  // 5. Salles déjà occupées
+  for (const room of context.rooms) {
+    for (const entry of dayEntries) {
+      if (entry.roomIds.includes(room.id) && overlaps(target, entry)) {
+        name(
+          entry,
+          `La salle ${room.name} est déjà occupée par ${describeEntry(entry, 'audience')}.`,
+        );
+      }
+    }
+  }
+  return violations;
 }
 
 /** 6. Indisponibilités des enseignants : la seule règle qu'on peut forcer. */
@@ -373,9 +418,7 @@ const RULES: Array<(candidate: Candidate) => Violation[]> = [
   holidayViolations,
   openingHoursViolations,
   lunchBreakViolations,
-  studentOverlapViolations,
-  teacherOverlapViolations,
-  roomOverlapViolations,
+  overlapViolations,
   teacherAvailabilityViolations,
   roomAvailabilityViolations,
 ];
@@ -387,7 +430,7 @@ const RULES: Array<(candidate: Candidate) => Violation[]> = [
  * Seule l'indisponibilité d'un enseignant peut être forcée : le responsable a pu s'arranger avec
  * lui. Un chevauchement, une salle indisponible ou une pause déjeuner supprimée restent refusés.
  *
- * L'ordre des règles est fixe : la grille (`reasons`) n'explique un refus que par la première.
+ * L'ordre des règles est fixe : la grille (`reasons`) les donne dans cet ordre.
  */
 export function findViolations(
   context: PlacementContext,
@@ -413,18 +456,18 @@ export function findViolations(
 
 /**
  * Pour chaque jour évalué et chaque début possible (par demi-heure), si le cours peut y être
- * placé ; sinon la première règle enfreinte, et si toutes peuvent être forcées.
+ * placé ; sinon chaque règle enfreinte, et si toutes peuvent être forcées.
  */
 export function placementGrid(
   context: PlacementContext,
 ): Omit<PlacementOptionsResponse, 'duration'> {
   const availability: Record<number, Record<string, boolean>> = {};
-  const reasons: Record<number, Record<string, string>> = {};
+  const reasons: Record<number, Record<string, string[]>> = {};
   const forceable: Record<number, Record<string, true>> = {};
 
   EVALUATED_WEEKDAYS.forEach((weekday, dayIndex) => {
     const dayAvailability: Record<string, boolean> = {};
-    const dayReasons: Record<string, string> = {};
+    const dayReasons: Record<string, string[]> = {};
     const dayForceable: Record<string, true> = {};
     availability[dayIndex] = dayAvailability;
     reasons[dayIndex] = dayReasons;
@@ -435,10 +478,9 @@ export function placementGrid(
     for (let start = OPENING_MINUTES; start < closingMinutes; start += SLOT_MINUTES) {
       const time = formatMinutes(start);
       const violations = findViolations(context, weekday, start);
-      const [firstViolation] = violations;
-      dayAvailability[time] = firstViolation === undefined;
-      if (firstViolation !== undefined) {
-        dayReasons[time] = firstViolation.message;
+      dayAvailability[time] = violations.length === 0;
+      if (violations.length > 0) {
+        dayReasons[time] = violations.map((violation) => violation.message);
         if (violations.every((violation) => violation.forceable)) {
           dayForceable[time] = true;
         }

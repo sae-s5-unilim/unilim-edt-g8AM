@@ -193,9 +193,9 @@ describe('placementGrid', () => {
     expect(Object.keys(grid.availability[5]!)).toHaveLength(10);
     expect(grid.availability[0]!['18:30']).toBe(true);
     expect(grid.availability[0]!['19:00']).toBe(false);
-    expect(grid.reasons[0]!['19:00']).toBe(
+    expect(grid.reasons[0]!['19:00']).toEqual([
       'Le cours finirait après la fermeture de l’établissement (19:30).',
-    );
+    ]);
     expect(grid.forceable[0]).toEqual({});
   });
 });

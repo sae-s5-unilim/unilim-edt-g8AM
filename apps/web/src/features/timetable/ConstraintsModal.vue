@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, watch } from 'vue';
 import { api } from '@/api/client';
-import { DEFAULT_CM_MAX_HOURS_PER_DAY, type GenerationParameters } from '@unilim-edt/shared';
 import {
+  DEFAULT_CM_MAX_HOURS_PER_DAY,
+  DEFAULT_MAX_TOLERATED_GAP_MINUTES,
+  type GenerationParameters,
+} from '@unilim-edt/shared';
+import {
+  AVOID_GROUP_GAPS,
+  AVOID_TEACHER_GAPS,
   CM_DAILY_LIMIT,
   buildGenerationParameters,
   incompatibleConstraints,
@@ -50,6 +56,21 @@ const cmMaxHours = ref<number>(DEFAULT_CM_MAX_HOURS_PER_DAY);
 const cmHoursInvalid = computed(
   () => selectedConstraints.value.has(CM_DAILY_LIMIT) && !isValidCmMaxHours(cmMaxHours.value),
 );
+const maxToleratedGapMinutes = ref<number>(DEFAULT_MAX_TOLERATED_GAP_MINUTES);
+const isGapPreferenceSelected = computed(
+  () =>
+    selectedConstraints.value.has(AVOID_GROUP_GAPS) ||
+    selectedConstraints.value.has(AVOID_TEACHER_GAPS),
+);
+const gapToleranceOptions = [
+  { value: 0, label: '0 min (aucun trou toléré)' },
+  { value: 30, label: '30 min' },
+  { value: 60, label: '1 h' },
+  { value: 90, label: '1 h 30' },
+  { value: 120, label: '2 h' },
+  { value: 150, label: '2 h 30' },
+  { value: 180, label: '3 h' },
+];
 const selectedConstraints = ref<Set<string>>(new Set());
 const selectedPromotions = ref<Set<number>>(new Set());
 const loading = ref(false);
@@ -135,7 +156,11 @@ const handleGenerate = () => {
     'generate',
     Array.from(selectedConstraints.value),
     Array.from(selectedPromotions.value),
-    buildGenerationParameters(selectedConstraints.value, cmMaxHours.value),
+    buildGenerationParameters(
+      selectedConstraints.value,
+      cmMaxHours.value,
+      maxToleratedGapMinutes.value,
+    ),
   );
   emit('close');
 };
@@ -255,6 +280,23 @@ const deselectAll = () => {
                 <span v-if="disabledReason(constraint.id)" class="constraint-disabled-reason block">
                   {{ disabledReason(constraint.id) }}
                 </span>
+              </label>
+              <!-- Tolérance de trou pour groupes et enseignants -->
+              <label
+                v-if="constraint.id === AVOID_GROUP_GAPS"
+                class="constraint-description flex items-center gap-2"
+              >
+                <span>Durée de trou tolérée (groupes et enseignants)</span>
+                <select
+                  v-model.number="maxToleratedGapMinutes"
+                  name="max_tolerated_gap_minutes"
+                  :disabled="!isGapPreferenceSelected"
+                  class="px-2 py-1 border border-slate-300 rounded text-slate-800 bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option v-for="opt in gapToleranceOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </option>
+                </select>
               </label>
               <!-- Heures de CM maximum par jour, réglées à chaque génération -->
               <label
