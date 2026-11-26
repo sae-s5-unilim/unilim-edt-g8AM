@@ -177,6 +177,16 @@ def process(conn: psycopg.Connection, ticket: dict[str, Any]) -> None:
         "à partir des créneaux prévisionnels" if from_scratch else "en complétant l'existant",
     )
 
+    # La semaine a pu être marquée réalisée après le dépôt de la demande : on n'y touche plus
+    if repository.week_is_completed(conn, week_id):
+        finish(
+            conn,
+            generation_id,
+            "failed",
+            failure_reason="Cette semaine est marquée réalisée : rouvrez-la pour la générer.",
+        )
+        return
+
     year_id = repository.week_year_id(conn, week_id)
     courses = repository.load_courses(conn, week_id, promotion_id, keep_placed=not from_scratch)
     rooms = repository.load_rooms(conn)

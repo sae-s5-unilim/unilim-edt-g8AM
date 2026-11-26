@@ -29,6 +29,7 @@ import {
   getWaitingCounts,
   hasPlacedCourses,
   postponeEntry,
+  setWeekCompleted,
   getWeekComparisonSources,
   getWeekGenerations,
   getWeekEntryCounts,
@@ -168,7 +169,7 @@ const showPlacementRefusal = (refusal: PlacementRefusal) => {
 };
 
 const toggleEditMode = () => {
-  if (isReaderOrExtended.value) return;
+  if (isReaderOrExtended.value || isWeekCompleted.value) return;
   isEditMode.value = !isEditMode.value;
 };
 
@@ -430,6 +431,8 @@ interface Week {
   week_number: number;
   startDate?: string | null;
   endDate?: string | null;
+  /** Semaine réalisée : son emploi du temps ne se modifie plus. */
+  isCompleted: boolean;
 }
 
 const loading = ref(false);
@@ -559,6 +562,30 @@ const selectedSchoolYearName = computed(() => {
 const selectedWeekId = computed(() => {
   return weeks.value[selectedWeekIndex.value]?.id ?? null;
 });
+
+// Semaine réalisée : son emploi du temps ne se modifie plus (édition et génération désactivées).
+// Seul un administrateur la marque ou la rouvre, à volonté.
+const isWeekCompleted = computed(() => weeks.value[selectedWeekIndex.value]?.isCompleted ?? false);
+const togglingCompletion = ref(false);
+
+watch(isWeekCompleted, (completed) => {
+  if (completed) isEditMode.value = false;
+});
+
+async function toggleWeekCompleted() {
+  const week = weeks.value[selectedWeekIndex.value];
+  if (!week || togglingCompletion.value) return;
+  togglingCompletion.value = true;
+  placementError.value = null;
+  try {
+    const updated = await setWeekCompleted(week.id, !week.isCompleted);
+    week.isCompleted = updated.isCompleted;
+  } catch (error) {
+    placementError.value = errorMessage(error);
+  } finally {
+    togglingCompletion.value = false;
+  }
+}
 
 watch(
   [selectedWeekId, canGenerate],
@@ -1612,7 +1639,7 @@ const groupRows = computed<GroupRow[]>(() => {
 });
 
 function generateEdt() {
-  if (isGenerationBusy.value) return;
+  if (isGenerationBusy.value || isWeekCompleted.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -1645,7 +1672,7 @@ function generateEdt() {
 }
 
 function regenerateEdt() {
-  if (isGenerationBusy.value) return;
+  if (isGenerationBusy.value || isWeekCompleted.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -2126,8 +2153,13 @@ async function followGeneration(
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span
+              v-if="isWeekCompleted"
+              class="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900"
+              >Semaine réalisée</span
+            >
             <button
-              v-if="!isReaderOrExtended && !isTeacherView"
+              v-if="!isReaderOrExtended && !isTeacherView && !isWeekCompleted"
               class="edit-mode-button"
               :class="{ 'edit-mode-button--active': isEditMode }"
               @click="toggleEditMode"
@@ -2136,6 +2168,16 @@ async function followGeneration(
                 <span v-if="isEditMode">Mode Édition Actif</span>
                 <span v-else>Activer Édition</span>
               </div>
+            </button>
+            <button
+              v-if="auth.isAdmin && weeks.length > 0"
+              type="button"
+              class="edit-mode-button"
+              :disabled="togglingCompletion"
+              :aria-pressed="isWeekCompleted"
+              @click="toggleWeekCompleted"
+            >
+              {{ isWeekCompleted ? 'Rouvrir la semaine' : 'Marquer la semaine réalisée' }}
             </button>
             <div
               v-if="!isTeacherView && availableOrientations.length > 1"
@@ -2221,7 +2263,7 @@ async function followGeneration(
               + Ajouter un cours
             </button>
             <button
-              v-if="!isReaderOrExtended && !isTeacherView"
+              v-if="!isReaderOrExtended && !isTeacherView && !isWeekCompleted"
               type="button"
               class="generate-button text-xs sm:text-sm px-3 py-2"
               :disabled="isGenerationBusy || !selectedSchoolYearId || !selectedWeekId"
@@ -2527,7 +2569,11 @@ async function followGeneration(
             </div>
           </div>
 
-          <div v-else class="flex-1 min-w-0 overflow-x-auto">
+          <div
+            v-else
+            class="flex-1 min-w-0 overflow-x-auto"
+            :class="{ 'week-frozen': isWeekCompleted }"
+          >
             <TimetableGrid
               v-if="orientation === 'vertical'"
               :events="filteredEvents"
@@ -2535,6 +2581,7 @@ async function followGeneration(
               :title="selectedGroupYearLabel ?? 'Emploi du temps'"
               :is-edit-mode="isEditMode && !isTeacherView"
               :compact="isCompact && !isExportingPdf"
+              :frozen="isWeekCompleted"
               :is-exporting="isExportingPdf"
               :external-dragged-event="externalDraggedEvent"
               :group-rows="groupRows"
@@ -2551,6 +2598,7 @@ async function followGeneration(
               :group-rows="groupRows"
               :is-exporting="isExportingPdf"
               :compact="isCompact"
+              :frozen="isWeekCompleted"
               :is-edit-mode="isEditMode && !isTeacherView"
               :external-dragged-event="externalDraggedEvent"
               :empty-message="emptyTimetableMessage"
@@ -2590,6 +2638,7 @@ async function followGeneration(
                 isGenerationBusy ||
                 !selectedSchoolYearId ||
                 !selectedWeekId ||
+                isWeekCompleted ||
                 stagedEvents.length === 0
               "
               @click="regenerateEdt"
@@ -2793,6 +2842,12 @@ async function followGeneration(
 </template>
 
 <style scoped>
+/* Semaine réalisée : fond légèrement bleuté, comme gelé, pour la distinguer d'une semaine modifiable */
+.week-frozen {
+  background-color: #eaf1fb;
+  box-shadow: inset 0 0 0 1px #c7d8f0;
+}
+
 .edit-mode-button {
   display: inline-flex;
   align-items: center;

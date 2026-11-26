@@ -17,6 +17,7 @@ from repository import (
     load_previous_week_slots,
     load_replaced_promotions,
     load_room_unavailabilities,
+    week_is_completed,
 )
 
 
@@ -301,3 +302,15 @@ def test_un_cours_verrouille_d_une_promotion_remplacee_occupe_toujours_sa_salle(
     )
 
     assert _salle_occupee_le_lundi(conn, data, replaced=[data["promotionA"]])
+
+
+def test_une_semaine_est_realisee_quand_elle_est_marquee_comme_telle(conn: Any, tag: str) -> None:
+    data = _fixture_year(conn, tag)
+    assert week_is_completed(conn, data["weekId"]) is False
+
+    with conn.cursor() as cur:
+        cur.execute("UPDATE weeks SET is_completed = true WHERE id = %s", (data["weekId"],))
+
+    assert week_is_completed(conn, data["weekId"]) is True
+    # Une semaine inconnue n'est pas « réalisée » : le worker échoue plus loin, sur la semaine introuvable
+    assert week_is_completed(conn, -1) is False
