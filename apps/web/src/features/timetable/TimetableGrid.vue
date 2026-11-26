@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import Icon from '@/ui/Icon.vue';
 import { dureeReservee, dureeTiersTemps } from '@unilim-edt/shared';
 import type { EdtEvent, EventDropPayload, GroupRow } from '@/types/models/edt';
 import { teacherFullNames } from './teacherNames';
@@ -37,6 +38,8 @@ const props = defineProps<{
   emptyMessage?: string | null;
   /** Vue compacte : créneaux plus serrés pour voir la semaine d'un coup d'œil. */
   compact?: boolean;
+  /** Semaine réalisée : un flocon rappelle que l'emploi du temps est gelé. */
+  frozen?: boolean;
   /** Export PDF en cours : les repères de travail (report) ne sont pas imprimés. */
   isExporting?: boolean;
 }>();
@@ -431,7 +434,17 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   <div>
     <div v-if="hasEvents" class="timetable-wrapper" :style="gridLineVars">
       <div class="timetable-header" :style="{ gridTemplateColumns }">
-        <div class="timetable-header__time-cell" />
+        <div class="timetable-header__time-cell">
+          <span
+            v-if="frozen"
+            class="inline-flex"
+            title="Semaine réalisée : l'emploi du temps est gelé"
+            role="img"
+            aria-label="Semaine réalisée : l'emploi du temps est gelé"
+          >
+            <Icon name="Snowflake" :size="18" color="#3b82f6" />
+          </span>
+        </div>
         <div v-for="day in DAYS" :key="day" class="timetable-header__day-cell">
           {{ day }}
         </div>
@@ -720,6 +733,9 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-header__time-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-bottom: 1px solid var(--grid-line-subgroup);
   border-top: 2px solid var(--grid-line-day);
   border-left: 2px solid var(--grid-line-day);

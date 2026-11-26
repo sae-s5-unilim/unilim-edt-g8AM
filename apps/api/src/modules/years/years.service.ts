@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
-import type { Alert, UpdateYear, Week, Year } from '@unilim-edt/shared';
+import type { Alert, UpdateWeek, UpdateYear, Week, Year } from '@unilim-edt/shared';
 import type { createYearSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
@@ -432,20 +432,20 @@ export class YearsService {
       where: { yearId },
       orderBy: { number: 'asc' },
     });
-    return weeks.map(({ id, number, name, startDate, endDate }) => ({
+    return weeks.map(({ id, number, name, startDate, endDate, isCompleted }) => ({
       id,
       yearId,
       number,
       name,
       startDate: startDate ? startDate.toISOString().slice(0, 10) : null,
       endDate: endDate ? endDate.toISOString().slice(0, 10) : null,
+      isCompleted,
     }));
   }
 
   async week(id: number): Promise<Week> {
-    const { yearId, number, name, startDate, endDate } = await this.prisma.week.findUniqueOrThrow({
-      where: { id },
-    });
+    const { yearId, number, name, startDate, endDate, isCompleted } =
+      await this.prisma.week.findUniqueOrThrow({ where: { id } });
     return {
       id,
       yearId,
@@ -453,7 +453,14 @@ export class YearsService {
       name,
       startDate: startDate ? startDate.toISOString().slice(0, 10) : null,
       endDate: endDate ? endDate.toISOString().slice(0, 10) : null,
+      isCompleted,
     };
+  }
+
+  /** Marque une semaine comme réalisée, ou la rouvre : se bascule à volonté. */
+  async setWeekCompleted(id: number, input: UpdateWeek): Promise<Week> {
+    await this.prisma.week.update({ where: { id }, data: { isCompleted: input.isCompleted } });
+    return this.week(id);
   }
 
   async alerts(yearId: number): Promise<Alert[]> {

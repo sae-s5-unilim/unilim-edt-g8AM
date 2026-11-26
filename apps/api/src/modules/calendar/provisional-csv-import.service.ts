@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import type { CsvImportResult, SkippedSlot } from '@unilim-edt/shared';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -57,6 +57,7 @@ export class ProvisionalCsvImportService {
    */
   async importProvisionalFromCsv(yearId: number, csvContent: string): Promise<CsvImportResult> {
     const rows = readCsvRows(csvContent);
+    await this.assertNoCompletedWeek(yearId, rows);
     const { lookups, apogeeCodes } = await this.loadYear(yearId);
 
     const createdTeachings = await this.createMissingTeachings(yearId, rows, lookups, apogeeCodes);
@@ -90,6 +91,32 @@ export class ProvisionalCsvImportService {
       createdTeachings,
       skippedSlots,
     };
+  }
+
+  /**
+   * L'import remplace tous les créneaux des semaines du fichier, et leurs cours placés suivent
+   * (suppression en cascade) : il est refusé, avant toute écriture, si l'une d'elles est réalisée.
+   */
+  private async assertNoCompletedWeek(yearId: number, rows: CsvRow[]): Promise<void> {
+    const numbers = new Set<number>();
+    for (const row of rows) {
+      if (!row.year || !row.week || !row.group) continue;
+      const number = Number.parseInt(row.week, 10);
+      if (Number.isInteger(number)) numbers.add(number);
+    }
+    const completed = await this.prisma.week.findMany({
+      where: { yearId, number: { in: [...numbers] }, isCompleted: true },
+      select: { name: true },
+      orderBy: { number: 'asc' },
+    });
+    if (completed.length === 0) return;
+
+    const names = completed.map((week) => week.name).join(', ');
+    throw new ConflictException(
+      completed.length === 1
+        ? `Import refusé : la semaine ${names} est marquée réalisée. Rouvrez-la ou retirez-la du fichier.`
+        : `Import refusé : les semaines ${names} sont marquées réalisées. Rouvrez-les ou retirez-les du fichier.`,
+    );
   }
 
   /** Préchargement en mémoire des entités de l'année, pour éviter une requête par ligne. */

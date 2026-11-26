@@ -15,6 +15,7 @@ import {
   type WeekEntryCount,
 } from '@unilim-edt/shared';
 import { fromTimeOfDay } from '../../common/mappers';
+import { assertWeekNotCompleted } from '../../common/week-completion';
 import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -133,7 +134,7 @@ export class TimetableService {
 
   /** Ajoute un cours à la main, posé dans la grille ou non. */
   async create(weekId: number, input: CreateTimetableEntry): Promise<TimetableEntry> {
-    await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
+    await assertWeekNotCompleted(this.prisma, weekId);
 
     assertDurationOnGrid(input.durationMinutes);
 
@@ -197,6 +198,8 @@ export class TimetableService {
         slot: { select: { teachers: { select: { teacherId: true } }, substituteTeacherId: true } },
       },
     });
+    await assertWeekNotCompleted(this.prisma, source.weekId);
+    if (targetWeekId !== undefined) await assertWeekNotCompleted(this.prisma, targetWeekId);
 
     // La copie n'est rattachée à aucun créneau : sans enseignant direct, elle reprend ceux du
     // créneau de l'original (et son remplaçant), comme le fait l'affichage depuis #335
@@ -247,6 +250,8 @@ export class TimetableService {
         postponedFrom: { select: { id: true } },
       },
     });
+    // Reporter touche la semaine d'origine (référence gelée) comme la semaine cible (copie)
+    await assertWeekNotCompleted(this.prisma, source.weekId);
 
     assertPostponable(source, targetWeekId);
     const target = await this.prisma.week.findUnique({
@@ -271,6 +276,7 @@ export class TimetableService {
       where: { id },
       select: { weekId: true },
     });
+    await assertWeekNotCompleted(this.prisma, weekId);
     return withWeekLock(this.prisma, weekId, (tx) => this.updateWithinLock(tx, id, input));
   }
 
@@ -334,8 +340,9 @@ export class TimetableService {
   async remove(id: number): Promise<void> {
     const existing = await this.prisma.timetableEntry.findUniqueOrThrow({
       where: { id },
-      select: { postponedToId: true },
+      select: { weekId: true, postponedToId: true },
     });
+    await assertWeekNotCompleted(this.prisma, existing.weekId);
     if (existing.postponedToId) {
       throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
     }

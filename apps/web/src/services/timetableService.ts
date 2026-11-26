@@ -45,6 +45,7 @@ export async function getEdtWeeks(yearId: number): Promise<{
     week_number: number;
     startDate?: string | null;
     endDate?: string | null;
+    isCompleted: boolean;
   }[];
 }> {
   const weeks = (await api.get<Week[]>(`/years/${yearId}/weeks`)).data;
@@ -55,6 +56,7 @@ export async function getEdtWeeks(yearId: number): Promise<{
       week_number: w.number,
       startDate: w.startDate,
       endDate: w.endDate,
+      isCompleted: w.isCompleted,
     })),
   };
 }
@@ -170,4 +172,12 @@ export async function getWeekComparisonSources(
     }),
   ]);
   return { slots: slots.data, entries: entries.data };
+}
+
+/**
+ * Marque une semaine comme réalisée, ou la rouvre (ADMIN). Réalisée, son emploi du temps ne se
+ * modifie plus et seul l'export des heures dues la compte.
+ */
+export async function setWeekCompleted(weekId: number, isCompleted: boolean): Promise<Week> {
+  return (await api.patch<Week>(`/weeks/${weekId}`, { isCompleted })).data;
 }

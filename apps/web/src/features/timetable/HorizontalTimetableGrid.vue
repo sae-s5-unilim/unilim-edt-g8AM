@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import Icon from '@/ui/Icon.vue';
 import { dureeReservee, dureeTiersTemps } from '@unilim-edt/shared';
 import type {
   EdtEvent,
@@ -69,6 +70,8 @@ const props = defineProps<{
   emptyMessage?: string | null;
   /** Vue compacte : créneaux plus serrés pour que toute la promotion tienne à l'écran. */
   compact?: boolean;
+  /** Semaine réalisée : un flocon rappelle que l'emploi du temps est gelé. */
+  frozen?: boolean;
 }>();
 
 // L'export PDF garde toujours les tailles habituelles.
@@ -599,7 +602,17 @@ const ghostLabel = computed(() => {
     >
       <div class="horizontal-grid">
         <div class="horizontal-header">
-          <div class="horizontal-header__day-label"></div>
+          <div class="horizontal-header__day-label">
+            <span
+              v-if="frozen && !isExporting"
+              class="horizontal-header__frozen"
+              title="Semaine réalisée : l'emploi du temps est gelé"
+              role="img"
+              aria-label="Semaine réalisée : l'emploi du temps est gelé"
+            >
+              <Icon name="Snowflake" :size="18" color="#3b82f6" />
+            </span>
+          </div>
           <div
             v-if="groupRows && groupRows.length > 0"
             class="horizontal-header__groups-sidebar"
@@ -870,6 +883,13 @@ const ghostLabel = computed(() => {
   width: 85px;
   flex-shrink: 0;
   border-right: 2px solid var(--grid-line-day);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.horizontal-header__frozen {
+  display: inline-flex;
 }
 
 .horizontal-header__groups-sidebar {
