@@ -451,6 +451,7 @@ const submitAvailability = (isRecurring: boolean) => {
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Jour</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Semaine</th>
             <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Horaire</th>
+            <th class="border-b border-gray-300 px-3 py-2 text-left text-xs">Motif</th>
             <th class="border-b border-gray-300 px-3 py-2 text-center text-xs">Actions</th>
           </tr>
         </thead>
@@ -525,6 +526,9 @@ const submitAvailability = (isRecurring: boolean) => {
               :class="{ 'font-medium': withKinds }"
             >
               {{ availability.available_from }} - {{ availability.available_to }}
+            </td>
+            <td class="border-b border-gray-200 px-3 py-2 text-xs text-gray-700">
+              {{ availability.reason || '—' }}
             </td>
             <td class="border-b border-gray-200 px-3 py-2 text-center">
               <div class="flex gap-1.5 justify-center items-center">
@@ -702,6 +706,19 @@ const submitAvailability = (isRecurring: boolean) => {
             :type="FormInputType.SELECT"
             :options="natureOptions"
             :required="true"
+          />
+
+          <!-- Motif facultatif : dit pourquoi la salle ou l'enseignant est grisé -->
+          <FormField
+            v-if="!withKinds || localAvailabilities[editingIndex].kind === 'UNAVAILABLE'"
+            id="reason"
+            v-model="localAvailabilities[editingIndex].reason"
+            name="reason"
+            label="Motif (facultatif)"
+            :type="FormInputType.TEXT"
+            placeholder="Ex. travaux, réunion, cours de la licence…"
+            maxlength="200"
+            :required="false"
           />
 
           <!-- Sélection des jours de la semaine -->

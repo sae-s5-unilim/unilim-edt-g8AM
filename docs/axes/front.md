@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à eedd135). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -86,6 +86,19 @@ en écart (vert à 0). Ouvert ou fermé est gardé dans le navigateur (`localSto
 `edt_timetable_comparison`, lecture protégée). « Plein écran » fait couvrir la page au panneau
 (cases plus grandes, intitulés complets) ; « Réduire » ou Échap (`useDialogEscape`) le remet à côté
 de la grille. Règles de comparaison : `docs/axes/calendrier-edt.md`.
+
+## Génération en cours (page EDT)
+
+Pour l'administrateur seulement (`!isReaderOrExtended`, comme le bouton « Générer l'EDT ») : tant
+qu'une génération est suivie depuis la page, ou qu'une génération de la semaine affichée a le statut
+`RUNNING` sur le serveur, « Générer l'EDT » et « Placer les cours en attente/absents » sont
+bloqués, et quitter la page demande confirmation (fenêtre « Génération en cours » pour un
+changement de route, alerte du navigateur pour un rechargement ou une fermeture d'onglet). La
+génération continue sur le serveur si l'on quitte. Une demande `PENDING` ne bloque rien : sans solveur, elle peut attendre sans fin, et
+l'API la remplace à la demande suivante. La page relit les générations de la semaine
+(`getWeekGenerations`, `services/timetableService.ts`, jamais en cache) toutes les 2 s tant que l'une
+tourne, puis recharge la grille quand elle se termine ; la relecture s'arrête au changement de
+semaine et au départ de la page. Règle de blocage : `features/timetable/activeGeneration.ts`.
 
 ## Page Service
 

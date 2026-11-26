@@ -490,6 +490,8 @@ model RoomAvailability {
   startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 12:30.
   endTime   DateTime           @map("end_time") @db.Time(0)
+  /// Motif de l'indisponibilité, facultatif : affiché quand elle grise une salle ou un enseignant.
+  reason    String?
 
   room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
   year Year  @relation(fields: [yearId], references: [id], onDelete: Cascade)
@@ -514,6 +516,8 @@ model TeacherAvailability {
   startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 19:30.
   endTime   DateTime           @map("end_time") @db.Time(0)
+  /// Motif de l'indisponibilité, facultatif : affiché quand elle grise une salle ou un enseignant.
+  reason    String?
 
   teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   week    Week?   @relation(fields: [weekId], references: [id], onDelete: Cascade)
