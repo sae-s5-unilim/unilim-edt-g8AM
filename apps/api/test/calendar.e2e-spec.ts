@@ -415,7 +415,7 @@ describe('Conflits d’enseignants et de salles sur un horaire', () => {
   });
 });
 
-describe('Salles indisponibles sur un horaire (#489)', () => {
+describe('Salles indisponibles sur un horaire', () => {
   let amphiId = 0;
   let souhaitId = 0;
 

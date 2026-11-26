@@ -73,7 +73,7 @@ export class CalendarAvailabilityService {
    *
    * Une salle est « occupée » quand un autre cours la prend, mais aussi quand une de ses
    * indisponibilités strictes (ex. un amphi fermé le lundi matin) recouvre l'horaire demandé : elle
-   * est alors grisée comme une salle prise, et l'enregistrement la refuse (#489).
+   * est alors grisée comme une salle prise, et l'enregistrement la refuse.
    *
    * Pour un cours, c'est un avertissement, pas un refus : la base accepte volontairement deux cours
    * au même moment, et l'enregistrement reste possible.
