@@ -1338,3 +1338,83 @@ describe('Écritures simultanées sur une même semaine', () => {
     await Promise.all([remove(rivalId), remove(waiting.id)]);
   });
 });
+
+describe('Cours par semaine d’une promotion', () => {
+  /** Une année à part, pour que les autres tests n'ajoutent pas de cours dans les comptes. */
+  let countYearId = 0;
+  let firstWeekId = 0;
+  let secondWeekId = 0;
+  let countPromotionId = 0;
+
+  beforeAll(async () => {
+    const year = await prisma.year.create({
+      data: {
+        name: `EDT comptes ${tag}`,
+        periodicity: 'SEMESTER',
+        // Créées dans le désordre : la réponse suit les numéros, pas l'ordre de création
+        weeks: {
+          create: [
+            { name: 'S02', number: 2 },
+            { name: 'S01', number: 1 },
+          ],
+        },
+        promotions: { create: { name: `BUT2 ${tag}` } },
+      },
+      include: { weeks: true, promotions: true },
+    });
+    countYearId = year.id;
+    firstWeekId = year.weeks.find((week) => week.number === 1)!.id;
+    secondWeekId = year.weeks.find((week) => week.number === 2)!.id;
+    countPromotionId = year.promotions[0]!.id;
+
+    const entry = (weekOfEntry: number, placed: boolean) =>
+      prisma.timetableEntry.create({
+        data: {
+          weekId: weekOfEntry,
+          promotionId: countPromotionId,
+          teachingId,
+          courseType: 'CM',
+          durationMinutes: 60,
+          ...(placed
+            ? { weekday: 'MONDAY' as const, startTime: new Date('1970-01-01T08:00:00Z') }
+            : {}),
+        },
+      });
+    await entry(firstWeekId, true);
+    await entry(firstWeekId, true);
+    const copy = await entry(firstWeekId, false);
+    await entry(secondWeekId, false);
+    // Référence reportée en S01 : ni posée ni en attente, sa copie est le cours à placer
+    const reference = await entry(secondWeekId, false);
+    await prisma.timetableEntry.update({
+      where: { id: reference.id },
+      data: { postponedToId: copy.id },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.year.deleteMany({ where: { id: countYearId } });
+  });
+
+  const url = (year: number, query: string) => `/api/years/${year}/week-entry-counts${query}`;
+
+  it('compte les cours posés et en attente de chaque semaine, dans l’ordre des numéros', async () => {
+    const res = await request(asViewer.getHttpServer())
+      .get(url(countYearId, `?promotionId=${countPromotionId}`))
+      .expect(200);
+    expect(res.body).toEqual([
+      { weekId: firstWeekId, placed: 2, waiting: 1 },
+      { weekId: secondWeekId, placed: 0, waiting: 1 },
+    ]);
+  });
+
+  it('refuse une promotion d’une autre année, une année inconnue et une requête sans promotion', async () => {
+    await request(asViewer.getHttpServer())
+      .get(url(countYearId, `?promotionId=${promotionId}`))
+      .expect(404);
+    await request(asViewer.getHttpServer())
+      .get(url(999_999_999, `?promotionId=${countPromotionId}`))
+      .expect(404);
+    await request(asViewer.getHttpServer()).get(url(countYearId, '')).expect(400);
+  });
+});

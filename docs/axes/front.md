@@ -183,8 +183,10 @@ Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant
   (`ui/navigation/SectionTabs.vue`, liens avec `aria-current`, défilement horizontal sur petit écran). Les pages
   des Configurations ont leur propre titre : pas de titre de section pour elles. Les lecteurs n'ont ni onglets ni
   actions, comme avant.
-- `ui/Filter.vue` (année, période, semaine de l'EDT) est un sélecteur discret : bordure grise, chevrons neutres,
+- `ui/Filter.vue` (année, période) est un sélecteur discret : bordure grise, chevrons neutres,
   36 px de haut, `label` facultatif pour nommer le groupe.
+- La semaine de l'EDT a son propre sélecteur, `features/timetable/WeekPicker.vue` (même allure que
+  `Filter`, et le libellé ouvre la liste des semaines) : règles dans `docs/axes/calendrier-edt.md`.
 
 ## Lancer
 

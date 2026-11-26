@@ -243,6 +243,22 @@
   créneau (ajout à la main, copie, copie reçue d'un report). Un créneau neutralisé et son cours ne
   comptent pas. **Un écart est un avertissement, jamais un blocage** : rien n'empêche d'enregistrer
   ni de générer. Recalculé à chaque rechargement des cours de la semaine.
+- **Semaine affichée** (`features/timetable/currentWeek.ts`, fonctions pures testées) : l'EDT
+  s'ouvre sur la semaine de `?semaine=N` dans l'adresse si elle existe, sinon sur la semaine en
+  cours : celle qui contient la date du jour, ou la suivante pendant des vacances ou un dimanche
+  (une semaine va du lundi au samedi). Avant la rentrée, après la dernière semaine ou sans dates
+  (année sans date de rentrée), c'est S1. Changer de semaine écrit `?semaine=N` (sans entrée
+  d'historique) ; changer d'année applique la même règle et retire le paramètre. La vue
+  « Mon emploi du temps » reste sur la semaine affichée, même si l'enseignant n'y a pas cours.
+- **Sélecteur de semaine** (`features/timetable/WeekPicker.vue`, recherche et lignes dans
+  `weekPicker.ts`) : chevrons, et le libellé ouvre la liste des semaines (mois en intertitres,
+  vacances actives de `GET /years/:yearId/holidays` entre deux semaines sautées). Recherche par nom
+  (« S12 », « 12 »), date (« 12/03 », « 12 mars », avec ou sans année : une date de vacances donne
+  la semaine de reprise) ou mois. « Cette semaine » n'existe que dans ce panneau. Repères :
+  `GET /years/:yearId/week-entry-counts?promotionId=` (promotion du public affiché, relu à chaque
+  ouverture) ; vert si des cours sont posés, orange s'il en reste en attente. Une référence
+  reportée ne compte ni posée ni en attente. En vue enseignant, les repères viennent de
+  `active-weeks`.
 
 ## Pièges connus
 

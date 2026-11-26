@@ -12,6 +12,7 @@ import {
   type TimetableEntry,
   type UpdateTimetableEntry,
   type WaitingCounts,
+  type WeekEntryCount,
 } from '@unilim-edt/shared';
 import { fromTimeOfDay } from '../../common/mappers';
 import { withWeekLock } from '../../common/week-lock';
@@ -375,6 +376,50 @@ export class TimetableService {
       })),
       groups,
     );
+  }
+
+  /**
+   * Cours posés et en attente d'une promotion, semaine par semaine, pour toute l'année : alimente
+   * les repères du sélecteur de semaine. Comptés en base, deux requêtes quelle que soit l'année.
+   */
+  async weekEntryCounts(yearId: number, promotionId: number): Promise<WeekEntryCount[]> {
+    const [weeks, promotion] = await Promise.all([
+      this.prisma.week.findMany({
+        where: { yearId },
+        orderBy: { number: 'asc' },
+        select: { id: true },
+      }),
+      this.prisma.promotion.findUnique({ where: { id: promotionId }, select: { yearId: true } }),
+      // Année inconnue : 404, plutôt qu'une liste vide
+      this.prisma.year.findUniqueOrThrow({ where: { id: yearId }, select: { id: true } }),
+    ]);
+    if (promotion?.yearId !== yearId) {
+      throw new NotFoundException('Promotion introuvable dans cette année.');
+    }
+
+    const weekIds = weeks.map((week) => week.id);
+    const [placed, waiting] = await Promise.all([
+      this.prisma.timetableEntry.groupBy({
+        by: ['weekId'],
+        where: { promotionId, weekId: { in: weekIds }, weekday: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.timetableEntry.groupBy({
+        by: ['weekId'],
+        // Une référence reportée ne compte plus : seule sa copie est à placer
+        where: { promotionId, weekId: { in: weekIds }, weekday: null, postponedToId: null },
+        _count: { _all: true },
+      }),
+    ]);
+    const countsOf = (rows: Array<{ weekId: number; _count: { _all: number } }>) =>
+      new Map(rows.map((row) => [row.weekId, row._count._all]));
+    const placedByWeek = countsOf(placed);
+    const waitingByWeek = countsOf(waiting);
+    return weekIds.map((weekId) => ({
+      weekId,
+      placed: placedByWeek.get(weekId) ?? 0,
+      waiting: waitingByWeek.get(weekId) ?? 0,
+    }));
   }
 
   /**
