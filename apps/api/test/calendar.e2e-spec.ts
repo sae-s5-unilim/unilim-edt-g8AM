@@ -415,6 +415,237 @@ describe('Conflits d’enseignants et de salles sur un horaire', () => {
   });
 });
 
+/**
+ * Capacité horaire d'une semaine : un sous-groupe ne peut pas avoir plus de 57 h 30 de cours
+ * prévus (horaires par défaut, 1 h de pause déjeuner), en comptant ceux de son groupe et de sa
+ * promotion. Une année à part, pour que ses semaines ne changent pas les tests précédents.
+ */
+describe('Capacité horaire d’une semaine', () => {
+  const CAPACITY = 3450;
+  let capYearId = 0;
+  let capPromotionId = 0;
+  let capTeachingId = 0;
+  let capSubgroupId = 0;
+  const weekIds = new Map<number, number>();
+
+  beforeAll(async () => {
+    const year = await prisma.year.create({
+      data: {
+        name: `Capacité ${tag}`,
+        periodicity: 'SEMESTER',
+        weeks: { create: [1, 2, 3, 4, 5].map((number) => ({ name: `S0${number}`, number })) },
+        promotions: { create: { name: `BUT2 ${tag}` } },
+        teachings: {
+          create: {
+            title: 'R2.01 Capacité',
+            apogeeCode: `K${tag.slice(0, 8)}`,
+            cmHoursInitial: 100,
+            tdHoursInitial: 100,
+            tpHoursInitial: 100,
+          },
+        },
+      },
+      include: { weeks: true, promotions: true, teachings: true },
+    });
+    capYearId = year.id;
+    capPromotionId = year.promotions[0]!.id;
+    capTeachingId = year.teachings[0]!.id;
+    for (const week of year.weeks) {
+      weekIds.set(week.number, week.id);
+    }
+    const group = await prisma.group.create({
+      data: {
+        promotionId: capPromotionId,
+        name: 'G1',
+        subgroups: { create: [{ name: 'G1A' }, { name: 'G1B' }] },
+      },
+      include: { subgroups: { orderBy: { name: 'asc' } } },
+    });
+    capSubgroupId = group.subgroups[0]!.id;
+  });
+
+  afterAll(async () => {
+    await prisma.slot.deleteMany({ where: { week: { yearId: capYearId } } });
+    await prisma.year.deleteMany({ where: { id: capYearId } });
+  });
+
+  const tp = (week: number, durationMinutes: number, extra: Record<string, unknown> = {}) => ({
+    weekId: weekIds.get(week),
+    teachingId: capTeachingId,
+    courseType: 'TP',
+    durationMinutes,
+    subgroupId: capSubgroupId,
+    ...extra,
+  });
+
+  const messageOf = (res: { body: unknown }): string => bodyOf<{ message: string }>(res).message;
+
+  it('accepte une semaine pile au plafond, et refuse le créneau de trop', async () => {
+    await createSlot(tp(1, CAPACITY));
+
+    const res = await request(asAdmin.getHttpServer())
+      .post('/api/slots')
+      .send(tp(1, 60))
+      .expect(400);
+    expect(messageOf(res)).toContain('sous-groupe G1A');
+    expect(messageOf(res)).toContain('58 h 30');
+    expect(messageOf(res)).toContain('57 h 30');
+    expect(await prisma.slot.count({ where: { weekId: weekIds.get(1) } })).toBe(1);
+  });
+
+  it('refuse d’allonger un créneau au-delà du plafond', async () => {
+    const slot = await createSlot(tp(2, CAPACITY - 60));
+
+    const res = await request(asAdmin.getHttpServer())
+      .patch(`/api/slots/${slot.id}`)
+      .send({ durationMinutes: CAPACITY + 30 })
+      .expect(400);
+    expect(messageOf(res)).toContain('58 h');
+    // Pile au plafond, la modification passe
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/slots/${slot.id}`)
+      .send({ durationMinutes: CAPACITY })
+      .expect(200);
+  });
+
+  it('compte un CM de la promotion pour chacun de ses sous-groupes', async () => {
+    await createSlot(tp(3, 3000));
+
+    const cm = {
+      weekId: weekIds.get(3),
+      teachingId: capTeachingId,
+      courseType: 'CM',
+      promotionId: capPromotionId,
+    };
+    // 50 h de TP pour G1A + 8 h de CM : 58 h
+    const res = await request(asAdmin.getHttpServer())
+      .post('/api/slots')
+      .send({ ...cm, durationMinutes: 480 })
+      .expect(400);
+    expect(messageOf(res)).toContain('sous-groupe G1A');
+    // 7 h 30 de CM : 57 h 30, pile au plafond
+    await createSlot({ ...cm, durationMinutes: 450 });
+  });
+
+  it('ne compte pas un créneau neutralisé', async () => {
+    await createSlot(tp(4, CAPACITY));
+    const neutralized = await createSlot(tp(4, 120, { isNeutralized: true }));
+
+    // Le remettre en cours ordinaire ferait dépasser la semaine
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/slots/${neutralized.id}`)
+      .send({ isNeutralized: false })
+      .expect(400);
+  });
+
+  describe('import CSV', () => {
+    const header = 'nom;prenom;statut;annee;semaine;matiere;hcours;htd;htp;groupe';
+    const importer = (rows: string[]) =>
+      request(asAdmin.getHttpServer())
+        .post(`/api/years/${capYearId}/slots/csv`)
+        .attach('file', Buffer.from([header, ...rows].join('\n'), 'utf-8'), 'previsionnel.csv');
+
+    interface ImportBody {
+      importedCount: number;
+      skippedSlots: { weekName: string; teachingCode: string; reason: string; audience: string }[];
+    }
+
+    it('écrit les créneaux qui tiennent et liste les autres', async () => {
+      await createSlot(tp(5, 60));
+
+      // 50 h de TP puis 8 h de TP pour le même sous-groupe : le second dépasse 57 h 30
+      const res = await importer([
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;50;11`,
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;8;11`,
+      ]).expect(201);
+      const body = bodyOf<ImportBody>(res);
+      expect(body.importedCount).toBe(1);
+      expect(body.skippedSlots).toHaveLength(1);
+      expect(body.skippedSlots[0]).toMatchObject({ weekName: 'S05', audience: 'G1A' });
+      expect(body.skippedSlots[0]?.reason).toContain('58 h');
+      expect(body.skippedSlots[0]?.reason).toContain('57 h 30');
+      // L'ancien créneau de la semaine est remplacé par le premier du fichier
+      const slots = await prisma.slot.findMany({ where: { weekId: weekIds.get(5) } });
+      expect(slots.map((slot) => slot.durationMinutes)).toEqual([3000]);
+    });
+
+    it('accepte un import pile au plafond, sans créneau écarté', async () => {
+      const res = await importer([`Dupont;Jean;;1;5;R2.01 Capacité;57,5;0;0;0`]).expect(201);
+      expect(bodyOf<ImportBody>(res).skippedSlots).toEqual([]);
+      const slots = await prisma.slot.findMany({ where: { weekId: weekIds.get(5) } });
+      expect(slots.map((slot) => slot.durationMinutes)).toEqual([CAPACITY]);
+    });
+
+    it('importe un créneau plus court placé après un créneau écarté', async () => {
+      const res = await importer([
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;50;11`,
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;8;11`,
+        `Dupont;Jean;;1;5;R2.01 Capacité;0;0;7;11`,
+      ]).expect(201);
+      const body = bodyOf<ImportBody>(res);
+      expect(body.importedCount).toBe(2);
+      expect(body.skippedSlots).toHaveLength(1);
+      const slots = await prisma.slot.findMany({
+        where: { weekId: weekIds.get(5) },
+        orderBy: { id: 'asc' },
+      });
+      expect(slots.map((slot) => slot.durationMinutes)).toEqual([3000, 420]);
+    });
+
+    describe('rangement par promotion', () => {
+      let secondGroupId = 0;
+      let secondSubgroupId = 0;
+
+      beforeAll(async () => {
+        // Le tri par nom place « BUT3 » après « BUT2 » : c'est la 2e promotion de l'année
+        const promotion = await prisma.promotion.create({
+          data: { name: `BUT3 ${tag}`, yearId: capYearId },
+        });
+        const group = await prisma.group.create({
+          data: {
+            promotionId: promotion.id,
+            name: 'G4',
+            subgroups: { create: [{ name: 'G4A' }, { name: 'G4B' }] },
+          },
+          include: { subgroups: { orderBy: { name: 'asc' } } },
+        });
+        secondGroupId = group.id;
+        secondSubgroupId = group.subgroups[0]!.id;
+      });
+
+      it('range chaque ligne dans la promotion de son année et écarte les codes introuvables', async () => {
+        const res = await importer([
+          `Dupont;Jean;;2;5;R2.01 Capacité;0;0;1;211`,
+          `Dupont;Jean;;2;5;R2.01 Capacité;0;1;0;21`,
+          `Dupont;Jean;;2;5;R2.01 Capacité;0;1;0;29`,
+        ]).expect(201);
+        const body = bodyOf<ImportBody>(res);
+        expect(body.importedCount).toBe(2);
+        expect(body.skippedSlots).toHaveLength(1);
+        expect(body.skippedSlots[0]).toMatchObject({ weekName: 'S05', audience: '29' });
+        expect(body.skippedSlots[0]?.reason).toContain('Groupe introuvable');
+        expect(body.skippedSlots[0]?.reason).toContain(`BUT3 ${tag}`);
+
+        const slots = await prisma.slot.findMany({
+          where: { weekId: weekIds.get(5) },
+          orderBy: { id: 'asc' },
+        });
+        expect(slots).toHaveLength(2);
+        expect(slots[0]).toMatchObject({
+          promotionId: null,
+          groupId: null,
+          subgroupId: secondSubgroupId,
+        });
+        expect(slots[1]).toMatchObject({
+          promotionId: null,
+          groupId: secondGroupId,
+          subgroupId: null,
+        });
+      });
+    });
+  });
+});
+
 describe('Salles indisponibles sur un horaire', () => {
   let amphiId = 0;
   let souhaitId = 0;

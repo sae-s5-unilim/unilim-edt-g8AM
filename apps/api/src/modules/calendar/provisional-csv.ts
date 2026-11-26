@@ -2,8 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 
 /**
  * Lecture d'un export CSV du prévisionnel : découpage des lignes, et correspondance de ses
- * semaines, matières, publics et enseignants avec ceux de l'année. Tout est pur ; les écritures en
- * base sont dans `ProvisionalCsvImportService`.
+ * semaines, matières et enseignants avec ceux de l'année ; le public d'une ligne est dans
+ * `csv-audience.ts`. Tout est pur ; les écritures en base sont dans `ProvisionalCsvImportService`.
  *
  * Colonnes attendues (les trois premières et les suivantes sont ignorées sauf indication) :
  * nom, prénom, -, année (promotion), semaine, matière, heures CM, heures TD, heures TP, groupe.
@@ -22,16 +22,6 @@ export interface CsvRow {
   tdHours: string | undefined;
   tpHours: string | undefined;
   group: string | undefined;
-}
-
-/** Correspondances entre ce qu'écrit le fichier et les identifiants de l'année. */
-export interface AudienceLookup {
-  /** Numéro de promotion dans le fichier (rang 1, 2…) ou identifiant → identifiant. */
-  promotions: Map<number, number>;
-  /** « G1 », « 1 », « 1_G1 », « 1_1 » → identifiant du groupe. */
-  groups: Map<string, number>;
-  /** « G1A », « 1A »… → identifiant du sous-groupe. */
-  subgroups: Map<string, number>;
 }
 
 /** Un créneau prévisionnel à créer depuis une ligne du fichier. */
@@ -145,66 +135,6 @@ export function buildWeekLookup(
   return lookup;
 }
 
-const normalizeName = (name: string | null | undefined): string =>
-  String(name ?? '')
-    .trim()
-    .toUpperCase();
-
-/** Ajoute les clés d'un sous-groupe : « G1A », « 1A », et le nom du groupe accolé s'il manque. */
-function addSubgroupKeys(
-  subgroups: Map<string, number>,
-  groupName: string,
-  subgroup: { id: number; name: string },
-): void {
-  const name = normalizeName(subgroup.name);
-  if (!name) return;
-  subgroups.set(name, subgroup.id);
-  subgroups.set(name.replace(/^G/, ''), subgroup.id);
-  // Si le sous-groupe est juste "A" ou "B", créer la combinaison avec le parent
-  const combined = name.startsWith(groupName) ? name : `${groupName}${name}`;
-  subgroups.set(combined, subgroup.id);
-  subgroups.set(combined.replace(/^G/, ''), subgroup.id);
-}
-
-/** Ajoute les clés d'un groupe (« G1 », « 1 », préfixées ou non du rang de la promotion). */
-function addGroupKeys(
-  lookup: AudienceLookup,
-  rank: number,
-  group: { id: number; name: string; subgroups: Array<{ id: number; name: string }> },
-): void {
-  const name = normalizeName(group.name);
-  if (!name) return;
-  lookup.groups.set(name, group.id);
-  lookup.groups.set(`${rank}_${name}`, group.id);
-  // Numéro seul si le nom est "G1", "GROUPE 1", etc.
-  const digits = name.replace(/\D/g, '');
-  if (digits) {
-    lookup.groups.set(digits, group.id);
-    lookup.groups.set(`${rank}_${digits}`, group.id);
-  }
-  for (const subgroup of group.subgroups) {
-    addSubgroupKeys(lookup.subgroups, name, subgroup);
-  }
-}
-
-export function buildAudienceLookup(
-  promotions: Array<{
-    id: number;
-    groups: Array<{ id: number; name: string; subgroups: Array<{ id: number; name: string }> }>;
-  }>,
-): AudienceLookup {
-  const lookup: AudienceLookup = { promotions: new Map(), groups: new Map(), subgroups: new Map() };
-  promotions.forEach((promotion, index) => {
-    const rank = index + 1;
-    lookup.promotions.set(rank, promotion.id);
-    lookup.promotions.set(promotion.id, promotion.id);
-    for (const group of promotion.groups) {
-      addGroupKeys(lookup, rank, group);
-    }
-  });
-  return lookup;
-}
-
 /** Enseignants par « nom_prénom » et par nom seul, en minuscules. */
 export function buildTeacherLookup(
   teachers: Array<{ id: number; userId: number }>,
@@ -241,55 +171,6 @@ export function courseOf(row: CsvRow): { courseType: CsvCourseType; durationMinu
   if (cm > 0) return { courseType: 'CM', durationMinutes: Math.round(cm * 60) };
   if (tp > 0) return { courseType: 'TP', durationMinutes: Math.round(tp * 60) };
   return { courseType: 'TD', durationMinutes: Math.round(parseHours(row.tdHours) * 60) };
-}
-
-/** Partie d'un groupe de TD : 1 → A, 2 → B. */
-const TP_LETTERS: Record<string, string> = { '1': 'A', '2': 'B' };
-
-/** Groupe désigné par un chiffre de TD, sous ses différentes écritures. */
-const groupOf = (lookup: AudienceLookup, digit: string, year: number): number | undefined =>
-  lookup.groups.get(`G${digit}`) ??
-  lookup.groups.get(digit) ??
-  lookup.groups.get(`${year}_${digit}`);
-
-/**
- * Public d'une ligne, d'après sa colonne groupe (un nombre) :
- * - 0, ou un CM : la promotion entière ;
- * - trois chiffres, ou un TP : le sous-groupe (« 121 » → promotion 1, groupe 2, partie A), ou à
- *   défaut son groupe ;
- * - deux chiffres : le groupe (« 12 » → groupe 2) ;
- * - un chiffre : le groupe de ce numéro.
- * Faute de correspondance, la promotion entière, pour ne pas enfreindre la contrainte de la base.
- */
-export function audienceOf(
-  lookup: AudienceLookup,
-  year: number,
-  group: number,
-  courseType: CsvCourseType,
-): { promotionId?: number; groupId?: number; subgroupId?: number } {
-  if (group === 0 || courseType === 'CM') {
-    return { promotionId: lookup.promotions.get(year) };
-  }
-
-  const code = group.toString();
-  let audience: { groupId?: number; subgroupId?: number } = {};
-  if (code.length >= 3 || courseType === 'TP') {
-    const tdDigit = code.length >= 2 ? code.charAt(1) : code.charAt(0);
-    const tpDigit = code.length >= 3 ? code.charAt(2) : '1';
-    const tpLetter = TP_LETTERS[tpDigit] ?? tpDigit;
-    const subgroupId = lookup.subgroups.get(`G${tdDigit}${tpLetter}`);
-    // Si sous-groupe non trouvé, on remonte au groupe TD
-    audience = subgroupId ? { subgroupId } : { groupId: groupOf(lookup, tdDigit, year) };
-  } else if (code.length === 2) {
-    audience = { groupId: groupOf(lookup, code.charAt(1), year) ?? lookup.groups.get(code) };
-  } else if (code !== '0') {
-    audience = { groupId: groupOf(lookup, code, year) };
-  }
-
-  if (!audience.subgroupId && !audience.groupId) {
-    return { promotionId: lookup.promotions.get(year) };
-  }
-  return audience;
 }
 
 /** Heures d'une matière absente de l'année, cumulées sur tout le fichier. */

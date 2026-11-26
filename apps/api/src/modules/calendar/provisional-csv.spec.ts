@@ -1,8 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import {
-  audienceOf,
-  buildAudienceLookup,
   buildTeacherLookup,
   buildTeachingLookup,
   buildWeekLookup,
@@ -118,53 +116,6 @@ describe('buildWeekLookup', () => {
     const lookup = buildWeekLookup([{ id: 7, number: 12, name: ' s12 ' }]);
     expect(lookup.get(12)).toBe(7);
     expect(lookup.get('S12')).toBe(7);
-  });
-});
-
-describe('audienceOf', () => {
-  const lookup = buildAudienceLookup([
-    {
-      id: 40,
-      groups: [
-        {
-          id: 41,
-          name: 'G1',
-          subgroups: [
-            { id: 411, name: 'A' },
-            { id: 412, name: 'G1B' },
-          ],
-        },
-        { id: 42, name: 'Groupe 2', subgroups: [] },
-        { id: 43, name: '', subgroups: [] },
-      ],
-    },
-    { id: 50, groups: [] },
-  ]);
-
-  it('donne la promotion pour un CM ou le groupe 0', () => {
-    expect(audienceOf(lookup, 1, 11, 'CM')).toEqual({ promotionId: 40 });
-    expect(audienceOf(lookup, 2, 0, 'TD')).toEqual({ promotionId: 50 });
-  });
-
-  it('trouve un sous-groupe sur trois chiffres ou pour un TP', () => {
-    expect(audienceOf(lookup, 1, 111, 'TD')).toEqual({ subgroupId: 411 });
-    expect(audienceOf(lookup, 1, 112, 'TP')).toEqual({ subgroupId: 412 });
-    // Un TP sur un seul chiffre vise la partie A
-    expect(audienceOf(lookup, 1, 1, 'TP')).toEqual({ subgroupId: 411 });
-  });
-
-  it('remonte au groupe quand le sous-groupe est introuvable', () => {
-    expect(audienceOf(lookup, 1, 123, 'TP')).toEqual({ groupId: 42 });
-  });
-
-  it('trouve un groupe sur deux chiffres ou un chiffre', () => {
-    expect(audienceOf(lookup, 1, 12, 'TD')).toEqual({ groupId: 42 });
-    expect(audienceOf(lookup, 1, 1, 'TD')).toEqual({ groupId: 41 });
-  });
-
-  it('se rabat sur la promotion, même inconnue, sans groupe trouvé', () => {
-    expect(audienceOf(lookup, 1, 19, 'TD')).toEqual({ promotionId: 40 });
-    expect(audienceOf(lookup, 9, 9, 'TD')).toEqual({ promotionId: undefined });
   });
 });
 

@@ -5,7 +5,7 @@ import Popup from '@/ui/popup/Popup.vue';
 import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
 import { useCalendarStore } from '@/stores/calendar';
-import { api } from '@/api/client';
+import { api, errorMessage } from '@/api/client';
 import TeacherSearchSelect from '@/features/calendar/TeacherSearchSelect.vue';
 import type { TeacherOption } from '@/features/calendar/teacherPicker';
 import { hoursError } from '@/features/calendar/durationError';
@@ -74,6 +74,8 @@ const showConfirmation = ref(false);
 const teacherOptions = ref<TeacherOption[]>([]);
 const teachersLoading = ref(false);
 const teachersError = ref<string | null>(null);
+// Erreur renvoyée par l'API à l'enregistrement, affichée près des boutons
+const saveError = ref<string | null>(null);
 const teachersLoaded = ref(false);
 const loadedYearId = ref<number | null>(null);
 const teachingYearId = ref<number | null>(
@@ -248,6 +250,7 @@ const closePopup = () => {
 const modifyCalendar = async () => {
   if (!popupData.value) return;
   teachersError.value = '';
+  saveError.value = null;
   try {
     timeError.value = hoursError(slotDuration.value);
     if (timeError.value) return;
@@ -279,7 +282,7 @@ const modifyCalendar = async () => {
     emit('slot-created');
   } catch (error) {
     console.error('Erreur lors de la sauvegarde:', error);
-    teachersError.value = "Une erreur est survenue lors de l'enregistrement";
+    saveError.value = errorMessage(error);
   }
 };
 </script>
@@ -396,6 +399,7 @@ const modifyCalendar = async () => {
     </template>
 
     <template #footer>
+      <p v-if="saveError" role="alert" class="mb-2 text-xs text-rose-600">{{ saveError }}</p>
       <button type="submit" :form="formId" :disabled="!slotDuration" class="btn btn-success w-full">
         Ajouter
       </button>
