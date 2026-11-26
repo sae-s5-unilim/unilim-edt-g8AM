@@ -76,7 +76,13 @@
   `POST /slots/check-availability`. Dans la fenêtre de modification d'un cours placé, un enseignant
   ou une salle occupé(e) à cet horaire est listé(e) grisé(e) (« Occupé » / « Occupée ») et ne peut
   pas être assigné(e) : la fenêtre revérifie avant d'enregistrer, et l'API refuse de toute façon
-  (`… a déjà un cours à ce moment`). `endTime` de cette vérification est en minutes d'horloge
+  (`… a déjà un cours à ce moment`). Une **salle** l'est aussi quand une de ses **indisponibilités
+  strictes** recouvre l'horaire, du début à la fin du cours (`allBusyRoomIds` de la vérification, lecture
+  des règles par `toUnavailableRanges` comme le contrôle de placement) ; les plages seulement souhaitées
+  (flexibles) ne grisent rien. La liste dit **la vraie cause** de chaque salle grisée
+  (`roomStatuses` de la réponse, type `RoomBusyStatus`) : « Occupée : G1 » (le groupe, sous-groupe ou
+  promotion du cours qui la prend) ou « Indisponible : motif » (motif saisi sur l'indisponibilité) ; sans
+  détail connu, « Occupée » / « Indisponible » seuls. Jamais les deux : l'indisponibilité prime. `endTime` de cette vérification est en minutes d'horloge
   (`endTimeFor`, `busyTeachers.ts`).
 - Les journées vont de 8 h à 19 h 30, **le samedi de 8 h à 13 h**, et les créneaux se calent sur
   30 minutes (constantes `OPENING_TIME`, `WEEKDAY_CLOSING_TIME`, `SATURDAY_CLOSING_TIME` de
