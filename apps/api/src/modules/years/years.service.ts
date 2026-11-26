@@ -5,7 +5,8 @@ import type { createYearSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
 import { PrismaService } from '../../prisma/prisma.service';
-import { HolidaysService } from '../holidays/holidays.service';
+import { HolidaysSyncService } from '../holidays/holidays-sync.service';
+import { WeekDatingService } from '../holidays/week-dating.service';
 
 const DEFAULT_PERIOD_COUNT = { SEMESTER: 6, TRIMESTER: 3 } as const;
 
@@ -39,7 +40,8 @@ const toYear = (y: YearRow): Year => ({
 export class YearsService {
   constructor(
     private readonly prisma: PrismaService,
-    @Optional() private readonly holidaysService?: HolidaysService,
+    @Optional() private readonly holidaysSync?: HolidaysSyncService,
+    @Optional() private readonly weekDating?: WeekDatingService,
   ) {}
 
   async list(): Promise<Year[]> {
@@ -89,9 +91,9 @@ export class YearsService {
       include: WITH_PERIODS,
     });
 
-    if (startDate && input.weekCount > 0 && this.holidaysService) {
+    if (startDate && input.weekCount > 0 && this.holidaysSync) {
       try {
-        await this.holidaysService.syncOfficialHolidays(year.id);
+        await this.holidaysSync.syncOfficialHolidays(year.id);
       } catch (err) {
         // En cas d'impossibilité de joindre l'API lors de la création de l'année,
         // on ne bloque pas la création de l'année : l'utilisateur pourra lancer
@@ -137,8 +139,8 @@ export class YearsService {
       include: WITH_PERIODS,
     });
 
-    if (input.startDate !== undefined && this.holidaysService) {
-      await this.holidaysService.recalculateWeeks(id);
+    if (input.startDate !== undefined && this.weekDating) {
+      await this.weekDating.recalculateWeeks(id);
     }
 
     return toYear(year);
@@ -146,10 +148,11 @@ export class YearsService {
 
   /**
    * Duplique une année : périodes, semaines, promotions (groupes, sous-groupes, périodes suivies),
-   * enseignants et leurs indisponibilités, indisponibilités des salles, enseignements (enseignants,
-   * salles), créneaux prévisionnels et alertes. Les cours placés dans l'emploi du temps ne sont pas
-   * copiés : l'emploi du temps se regénère à partir des créneaux. Tout est fait dans une seule
-   * transaction : en cas d'erreur, aucune année n'est créée.
+   * enseignants (catégorie comprise) et leurs indisponibilités, indisponibilités des salles,
+   * enseignements (enseignants, salles), créneaux prévisionnels et alertes. Les cours placés dans
+   * l'emploi du temps ne sont pas copiés (il se regénère à partir des créneaux), ni les ajustements
+   * d'heures dues, propres à une année. Tout est fait dans une seule transaction : en cas d'erreur,
+   * aucune année n'est créée.
    */
   async clone(
     sourceId: number,
@@ -306,6 +309,7 @@ export class YearsService {
             data: {
               userId: teacher.userId,
               yearId: year.id,
+              categoryId: teacher.categoryId,
               availabilities: {
                 create: teacher.availabilities.map((a) => ({
                   weekId: mapWeek(a.weekId),
@@ -359,6 +363,7 @@ export class YearsService {
               cmRequiresComputers: teaching.cmRequiresComputers,
               tdRequiresComputers: teaching.tdRequiresComputers,
               tpRequiresComputers: teaching.tpRequiresComputers,
+              allowsAutonomy: teaching.allowsAutonomy,
               teachers: {
                 create: teaching.teachers.map((t) => ({
                   teacherId: newId(teacherMap, t.teacherId),
@@ -388,6 +393,7 @@ export class YearsService {
               isNeutralized: slot.isNeutralized,
               isEvaluation: slot.isEvaluation,
               isReplaced: slot.isReplaced,
+              isAutonomous: slot.isAutonomous,
               teachers: {
                 create: slot.teachers.map((t) => ({ teacherId: newId(teacherMap, t.teacherId) })),
               },
@@ -404,12 +410,9 @@ export class YearsService {
       { timeout: 120_000 },
     );
 
-    if (effectiveStartDate && this.holidaysService) {
+    if (effectiveStartDate && this.holidaysSync) {
       try {
-        await this.holidaysService.syncOfficialHolidays(
-          created.id,
-          effectiveSchoolZone ?? undefined,
-        );
+        await this.holidaysSync.syncOfficialHolidays(created.id, effectiveSchoolZone ?? undefined);
       } catch (err) {
         console.warn(
           `Impossible de synchroniser les jours fériés à la duplication de l'année ${created.id}:`,

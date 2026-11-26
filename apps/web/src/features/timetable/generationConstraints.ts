@@ -72,18 +72,36 @@ export function withoutIncompatible(ids: Iterable<string>): string[] {
 
 /** La préférence qui demande un nombre d'heures : son champ n'apparaît que pour elle. */
 export const CM_DAILY_LIMIT = 'USE_PREF_CM_DAILY_LIMIT';
+/** Préférences d'évitement des trous (groupes et enseignants) utilisant la tolérance de trou. */
+export const AVOID_GROUP_GAPS = 'USE_PREF_EVITER_TROUS';
+export const AVOID_TEACHER_GAPS = 'USE_PREF_EVITER_TROUS_ENSEIGNANT';
 
 /** Heures de CM par jour acceptées : par tranches de 30 min, entre 30 min et 11 h 30. */
 export function isValidCmMaxHours(hours: unknown): hours is number {
   return generationParametersSchema.shape.cmMaxHoursPerDay.safeParse(hours).success;
 }
 
-/** Réglages numériques envoyés avec la demande : celui des CM n'a de sens que si sa préférence est cochée. */
+/** Durée de trou tolérée acceptée : en minutes par tranches de 30 min, entre 0 et 360 min. */
+export function isValidMaxToleratedGapMinutes(minutes: unknown): minutes is number {
+  return generationParametersSchema.shape.maxToleratedGapMinutes.safeParse(minutes).success;
+}
+
+/** Réglages numériques envoyés avec la demande : chaque réglage n'est envoyé que si sa préférence est cochée. */
 export function buildGenerationParameters(
   selected: Iterable<string>,
   cmMaxHoursPerDay: number,
+  maxToleratedGapMinutes?: number,
 ): Partial<GenerationParameters> {
-  return new Set(selected).has(CM_DAILY_LIMIT) && isValidCmMaxHours(cmMaxHoursPerDay)
-    ? { cmMaxHoursPerDay }
-    : {};
+  const chosen = new Set(selected);
+  const params: Partial<GenerationParameters> = {};
+  if (chosen.has(CM_DAILY_LIMIT) && isValidCmMaxHours(cmMaxHoursPerDay)) {
+    params.cmMaxHoursPerDay = cmMaxHoursPerDay;
+  }
+  if (
+    (chosen.has(AVOID_GROUP_GAPS) || chosen.has(AVOID_TEACHER_GAPS)) &&
+    isValidMaxToleratedGapMinutes(maxToleratedGapMinutes)
+  ) {
+    params.maxToleratedGapMinutes = maxToleratedGapMinutes;
+  }
+  return params;
 }

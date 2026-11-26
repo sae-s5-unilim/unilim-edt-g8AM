@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { refusalMessage, spokenTime } from './placementRefusal';
 
-const base = { day: 'Jeudi', time: '14:00', closed: false, unknown: false };
+// R1.02 (2 h) lâché le jeudi : il viserait 8 h - 10 h
+const base = {
+  code: 'R1.02',
+  wasPlaced: true,
+  day: 'Jeudi',
+  start: 8 * 60,
+  end: 10 * 60,
+  closed: false,
+  unknown: false,
+};
 
 describe('spokenTime', () => {
   it('écrit les heures pleines sans minutes', () => {
@@ -16,38 +25,50 @@ describe('spokenTime', () => {
 });
 
 describe('refusalMessage', () => {
-  it('dit où on a essayé de poser le cours, puis pourquoi', () => {
-    expect(refusalMessage({ ...base, reason: 'La salle R50 est déjà occupée à ce moment.' })).toBe(
-      'Impossible de placer ce cours le jeudi à 14 h. La salle R50 est déjà occupée à ce moment.',
+  it('dit ce que devient le cours et où on a essayé de le poser, puis chaque raison', () => {
+    const reasons = [
+      'G1A a déjà R1.10 Anglais (TP, JP) de 08:00 à 10:00.',
+      'CE a déjà R1.02 Développement d’interfaces web (TD, G2) de 08:00 à 10:00.',
+    ];
+    expect(refusalMessage({ ...base, reasons })).toEqual({
+      title: 'R1.02 revient à sa place : impossible le jeudi de 8 h à 10 h',
+      reasons,
+    });
+  });
+
+  it('dit qu’un cours en attente y reste', () => {
+    expect(refusalMessage({ ...base, wasPlaced: false, reasons: ['…'] }).title).toBe(
+      'R1.02 reste en attente : impossible le jeudi de 8 h à 10 h',
     );
   });
 
-  it('préfère la phrase de l’API aux explications de secours', () => {
+  it('préfère les phrases de l’API aux explications de secours', () => {
     const message = refusalMessage({
       ...base,
-      reason: 'NM est indisponible à ce moment.',
+      reasons: ['NM est indisponible à ce moment.'],
       unknown: true,
     });
-    expect(message).toContain('NM est indisponible à ce moment.');
-    expect(message).not.toContain('réessayez');
+    expect(message.reasons).toEqual(['NM est indisponible à ce moment.']);
   });
 
   it('explique la fermeture de l’établissement, le samedi comme en semaine', () => {
-    expect(refusalMessage({ ...base, day: 'Samedi', time: '14:00', closed: true })).toBe(
-      'Impossible de placer ce cours le samedi à 14 h. L’établissement est fermé le samedi après 12 h.',
-    );
-    expect(refusalMessage({ ...base, day: 'Lundi', time: '19:30', closed: true })).toBe(
-      'Impossible de placer ce cours le lundi à 19 h 30. L’établissement est fermé après 19 h 30.',
-    );
+    expect(refusalMessage({ ...base, day: 'Samedi', closed: true }).reasons).toEqual([
+      'L’établissement ferme à 13 h le samedi.',
+    ]);
+    expect(refusalMessage({ ...base, day: 'Lundi', closed: true }).reasons).toEqual([
+      'L’établissement ferme à 19 h 30.',
+    ]);
   });
 
   it('dit quand les disponibilités du cours n’ont pas pu être lues', () => {
-    expect(refusalMessage({ ...base, unknown: true })).toContain('n’ont pas pu être vérifiées');
+    expect(refusalMessage({ ...base, unknown: true }).reasons[0]).toContain(
+      'n’ont pas pu être vérifiées',
+    );
   });
 
   it('ne se tait jamais, même sans explication', () => {
-    expect(refusalMessage(base)).toBe(
-      'Impossible de placer ce cours le jeudi à 14 h. Ce créneau n’est pas disponible pour ce cours.',
-    );
+    expect(refusalMessage(base).reasons).toEqual([
+      'Ce créneau n’est pas disponible pour ce cours.',
+    ]);
   });
 });

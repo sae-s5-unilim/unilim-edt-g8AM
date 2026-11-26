@@ -254,7 +254,7 @@ const modifyCalendar = async () => {
   try {
     timeError.value = hoursError(slotDuration.value);
     if (timeError.value) return;
-    const parsedHours = parseFloat(slotDuration.value);
+    const parsedHours = Number.parseFloat(slotDuration.value);
 
     if (!autonomous.value && !selectedTeacherIds.value.length) {
       console.error('Aucun enseignant sélectionné pour le créneau.');

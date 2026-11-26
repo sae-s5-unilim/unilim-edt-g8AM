@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-25 (`main` à 779b708). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -18,6 +18,13 @@
 Un composant appelé par une seule page reste dans son domaine ; il ne monte dans `ui/` que lorsqu'un
 deuxième domaine s'en sert.
 
+Disponibilités des salles et des enseignants : un seul éditeur,
+`features/availabilities/AvailabilityEditor.vue` (tableau, fenêtre d'ajout et de modification,
+contrôles), avec le type commun `AvailabilityRuleInput` (`types/models/availabilities.ts`).
+`RoomAvailabilities.vue` et `TeacherAvailabilities.vue` ne font que lui passer leurs libellés ;
+l'enseignant ajoute `with-kinds` (règles « Disponible uniquement » et « Créneau souhaité », blocage
+des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, dans l'éditeur.
+
 ## Règles
 
 - **Appels à l'API uniquement via `src/services`** (client `src/api/client.ts`).
@@ -30,6 +37,30 @@ deuxième domaine s'en sert.
   `SlotType` par `toSlotType` (`services/adapters.ts`). Les types partagés des grilles d'EDT
   (`GroupRow`, `EventDropPayload`, `EventHoverSource`) sont dans `types/models/edt.ts`, et le texte
   d'une erreur pour l'écran vient de `errorText` (`composables/useErrorMessage.ts`).
+- **Grilles de l'EDT** : `TimetableGrid.vue` (jours en colonnes) et `HorizontalTimetableGrid.vue`
+  (jours en lignes) ne gardent que leur géométrie. Le reste est commun : `useTimetableGrid.ts`
+  (couleurs des types, infobulle, glisser-déposer avec les cases possibles demandées à l'API, calage
+  sur le début possible le plus proche (`dropSnap.ts`), refus ou dépôt, fenêtre de modification, mise
+  en attente par clic droit), `gridTime.ts` (heures de
+  8 h à 20 h par demi-heure, fermeture du samedi, code court d'une ressource, couleurs) et
+  `editPopupData.ts` (le cours pour la fenêtre de modification, aussi pour la zone d'attente de
+  `TimetablePage`). Une correction de comportement se fait là, pas dans une grille.
+- **Couleurs des types de cours** : un seul endroit, `composables/useCourseTypeColors.ts`. Il demande
+  `/course-type-styles` une fois pour toute l'application (repli sur le thème si l'API ne répond pas,
+  nouvelle demande à l'écran suivant) ; la SAÉ, absente de l'API, garde la couleur du thème.
+  `courseColorKey` (SAE reconnue à l'intitulé) et `courseBackground` (l'évaluation remplace la couleur
+  du type) servent aux deux grilles, à la légende et aux cartes de la zone d'attente de
+  `TimetablePage` (bord gauche et pastille `.badge-course` à la couleur du type), et au prévisionnel
+  (`CalendarSlot.vue` ; en-têtes CM / TD / TP par `features/calendar/headerColors.ts`, couleur du
+  type éclaircie). Ne plus écrire de couleur de type en dur.
+- **Bandes de groupes et traits des grilles** : `features/timetable/gridBands.ts`. `leafRows` donne
+  les lignes (vue horizontale) ou colonnes (vue verticale) d'une promotion : sous-groupes, et groupes
+  sans sous-groupe ; `groupBands` les regroupe par groupe, un groupe sur deux sur fond bleuté, le
+  second sous-groupe un ton plus clair, le nom du groupe écrit une fois (« G1 » puis « A », « B »).
+  Traits : jour 2 px, groupe et heure pleine en gris moyen, sous-groupe et demi-heure (tirets) plus
+  clairs ; couleurs dans `themeColors.grid` (`css/theme.ts`), passées aux styles par `gridLineVars`.
+  Les traits d'heures sont une couche au-dessus des bandes (`hourLinesStyle`) ; les cours restent
+  au-dessus. Sans promotion choisie, pas de bandes.
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
   prévisionnel (clic, clic droit, glisser) sont décrits dans `docs/axes/calendrier-edt.md`.
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
@@ -168,8 +199,10 @@ Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant
   (`ui/navigation/SectionTabs.vue`, liens avec `aria-current`, défilement horizontal sur petit écran). Les pages
   des Configurations ont leur propre titre : pas de titre de section pour elles. Les lecteurs n'ont ni onglets ni
   actions, comme avant.
-- `ui/Filter.vue` (année, période, semaine de l'EDT) est un sélecteur discret : bordure grise, chevrons neutres,
+- `ui/Filter.vue` (année, période) est un sélecteur discret : bordure grise, chevrons neutres,
   36 px de haut, `label` facultatif pour nommer le groupe.
+- La semaine de l'EDT a son propre sélecteur, `features/timetable/WeekPicker.vue` (même allure que
+  `Filter`, et le libellé ouvre la liste des semaines) : règles dans `docs/axes/calendrier-edt.md`.
 
 ## Lancer
 

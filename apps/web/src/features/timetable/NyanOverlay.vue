@@ -80,7 +80,7 @@ const BANDES = ['#e5484d', '#f5a524', '#f7d63e', '#46a758', '#3e9bf5', '#8e4ec6'
         <div class="nyan-sillage">
           <span v-for="couleur in BANDES" :key="couleur" :style="{ backgroundColor: couleur }" />
         </div>
-        <svg class="nyan-chat" viewBox="0 0 64 40" width="128" height="80">
+        <svg aria-hidden="true" class="nyan-chat" viewBox="0 0 64 40" width="128" height="80">
           <rect
             x="6"
             y="6"
