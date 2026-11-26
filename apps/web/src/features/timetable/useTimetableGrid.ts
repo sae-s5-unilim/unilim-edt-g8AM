@@ -1,9 +1,9 @@
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { dureeReservee, type PlacementOptionsResponse } from '@unilim-edt/shared';
 import { isAxiosError } from 'axios';
 import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
-import { getSlotTypes } from '@/services/displayService';
+import { useCourseTypeColors } from '@/composables/useCourseTypeColors';
 import { useCalendarStore } from '@/stores/calendar';
 import type { EdtEvent, EventDropPayload, EventHoverSource } from '@/types/models/edt';
 import { toEditPopupData } from './editPopupData';
@@ -39,14 +39,6 @@ export interface HoveredEventInfo extends EventHoverSource {
   style: Record<string, string>;
 }
 
-/** Couleurs par défaut des types de cours, si `/course-type-styles` ne répond pas. */
-const FALLBACK_TYPE_COLORS: Record<string, string> = {
-  CM: '#FFFF0C',
-  TD: '#FFBBB4',
-  TP: '#B4FFFF',
-  SAE: '#A0FFA0',
-};
-
 /**
  * Comportement commun des grilles d'emploi du temps : couleurs des types de cours, infobulle,
  * glisser-déposer (cases possibles, refus, dépôt), fenêtre de modification et mise en attente.
@@ -59,21 +51,8 @@ export function useTimetableGrid<HoveredSlot extends { day: string; time: string
 ) {
   const calendarStore = useCalendarStore();
 
-  const typeColors = ref<Record<string, string>>({});
-
-  onMounted(async () => {
-    try {
-      const slotTypes = await getSlotTypes();
-      slotTypes.forEach((type) => {
-        typeColors.value[type.acronym] = type.color;
-      });
-      // Forcer la couleur SAE même si elle n'est pas en BDD
-      typeColors.value['SAE'] = '#A0FFA0';
-    } catch (error) {
-      console.error('Erreur lors du chargement des types de slots:', error);
-      typeColors.value = { ...FALLBACK_TYPE_COLORS };
-    }
-  });
+  // Couleurs des types de cours, les mêmes que sur les autres écrans.
+  const { colors: typeColors } = useCourseTypeColors();
 
   const hasEvents = computed(() => props.events.length > 0);
 

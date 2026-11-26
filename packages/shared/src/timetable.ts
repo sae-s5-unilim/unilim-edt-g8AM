@@ -257,3 +257,22 @@ export interface WaitingCounts {
   groups: Record<string, number>;
   subgroups: Record<string, number>;
 }
+
+/** `GET /api/years/:yearId/week-entry-counts?promotionId=` : la promotion est obligatoire. */
+export const weekEntryCountsQuerySchema = z.object({
+  promotionId: queryIdSchema,
+});
+export type WeekEntryCountsQuery = z.infer<typeof weekEntryCountsQuerySchema>;
+
+/**
+ * Cours d'une promotion dans une semaine de l'année : posés dans la grille (`placed`) ou en
+ * attente (`waiting`, sans jour ni heure). Une référence reportée ne compte ni dans l'un ni dans
+ * l'autre : sa copie, dans l'autre semaine, est le cours à placer. Une ligne par semaine de
+ * l'année, dans l'ordre des numéros, y compris les semaines sans cours.
+ */
+export const weekEntryCountSchema = z.object({
+  weekId: idSchema,
+  placed: z.number().int().nonnegative(),
+  waiting: z.number().int().nonnegative(),
+});
+export type WeekEntryCount = z.infer<typeof weekEntryCountSchema>;

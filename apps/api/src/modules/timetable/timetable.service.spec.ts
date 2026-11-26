@@ -888,3 +888,55 @@ describe('TimetableService', () => {
     });
   });
 });
+
+describe('TimetableService.weekEntryCounts', () => {
+  const setup = (promotionYearId: number | null) => {
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce([{ weekId: 12, _count: { _all: 3 } }])
+      .mockResolvedValueOnce([{ weekId: 11, _count: { _all: 2 } }]);
+    const prisma = {
+      week: { findMany: vi.fn().mockResolvedValue([{ id: 11 }, { id: 12 }, { id: 13 }]) },
+      promotion: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue(promotionYearId === null ? null : { yearId: promotionYearId }),
+      },
+      year: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 3 }) },
+      timetableEntry: { groupBy },
+    };
+    const db = prisma as unknown as PrismaService;
+    const service = new TimetableService(
+      db,
+      new PlacementContextService(db),
+      new TimetableAudienceService(db),
+    );
+    return { groupBy, service };
+  };
+
+  it('donne une ligne par semaine, à zéro quand la semaine n’a aucun cours', async () => {
+    const { service } = setup(3);
+    await expect(service.weekEntryCounts(3, 1)).resolves.toEqual([
+      { weekId: 11, placed: 0, waiting: 2 },
+      { weekId: 12, placed: 3, waiting: 0 },
+      { weekId: 13, placed: 0, waiting: 0 },
+    ]);
+  });
+
+  it('ne compte pas en attente une référence reportée', async () => {
+    const { groupBy, service } = setup(3);
+    await service.weekEntryCounts(3, 1);
+    expect(groupBy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ weekday: null, postponedToId: null }) as unknown,
+      }),
+    );
+  });
+
+  it('refuse une promotion inconnue ou d’une autre année', async () => {
+    await expect(setup(null).service.weekEntryCounts(3, 1)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(setup(4).service.weekEntryCounts(3, 1)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

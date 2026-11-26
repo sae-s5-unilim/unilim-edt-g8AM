@@ -37,6 +37,29 @@ export const themeColors = {
     /** Évaluation : remplace la couleur du type de cours dans les grilles de l'emploi du temps. */
     evaluation: '#ff10f0',
   },
+  /**
+   * Grilles de l'emploi du temps. Traits : le jour est le plus marqué, puis le groupe, puis le
+   * sous-groupe ; l'heure pleine en trait continu, la demi-heure en tirets.
+   * Bandes : un groupe sur deux sur fond bleuté, le second sous-groupe d'un groupe un ton plus clair.
+   */
+  grid: {
+    line: {
+      day: '#64748b',
+      group: '#94a3b8',
+      subgroup: '#cbd5e1',
+      hour: '#94a3b8',
+      halfHour: '#cbd5e1',
+    },
+    band: {
+      plain: '#ffffff',
+      plainLight: '#f6f7fe',
+      tinted: '#e3e9fb',
+      tintedLight: '#eceffc',
+      /** Étiquette du groupe, un ton plus foncé que sa bande. */
+      plainLabel: '#eef2ff',
+      tintedLabel: '#d9e0f8',
+    },
+  },
 } as const;
 
 /** Rayons et ombres de la maquette : un pour les contrôles, un pour les cartes. */
