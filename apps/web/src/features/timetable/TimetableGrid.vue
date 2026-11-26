@@ -23,8 +23,9 @@ import {
 import type { PlacementRefusal } from './placementRefusal';
 import { postponedFromWeek } from './postponement';
 import { useTimetableGrid } from './useTimetableGrid';
+import { groupBands, gridLineVars, hourLinesStyle, leafRows } from './gridBands';
 import { History, Pencil } from 'lucide-vue-next';
-import { themeColors } from '@/css/theme';
+import { courseBackground, courseColorKey } from '@/composables/useCourseTypeColors';
 
 const props = defineProps<{
   events: EdtEvent[];
@@ -83,6 +84,13 @@ const onDropColumn = (e: DragEvent, day: string) => {
 };
 
 const gridHeight = computed(() => TOTAL_SLOTS * slotHeight.value);
+
+/** Une bande par groupe, en colonnes : le nom du groupe une fois, ses sous-groupes dessous. */
+const bands = computed(() => groupBands(props.groupRows));
+const bandLeaves = computed(() => bands.value.flatMap((band) => band.leaves));
+
+/** Traits des heures, dessinés au-dessus des bandes de groupes. */
+const hourLinesOverlayStyle = computed(() => hourLinesStyle(slotHeight.value, 'vertical'));
 
 const timeSlots = computed(() =>
   Array.from({ length: TOTAL_SLOTS }, (_, index) => {
@@ -189,21 +197,8 @@ function calculateEventColumns(
   if (props.groupRows && props.groupRows.length > 0) {
     const promoRow = props.groupRows.find((r) => r.type === 'promotion');
 
-    // Trouver toutes les feuilles (groupes sans sous-groupes, ou sous-groupes)
-    const leaves = props.groupRows.filter((r) => {
-      if (r.type === 'subgroup') return true;
-      if (r.type === 'group') {
-        const hasSubgroups = props.groupRows!.some(
-          (child) => child.type === 'subgroup' && child.name.startsWith(r.name),
-        );
-        return !hasSubgroups;
-      }
-      return false;
-    });
-
-    if (leaves.length === 0) {
-      leaves.push(...props.groupRows.filter((r) => r.type === 'group'));
-    }
+    // Une colonne par feuille : sous-groupe, ou groupe sans sous-groupe
+    const leaves = leafRows(props.groupRows);
 
     if (leaves.length > 0) {
       return events.map((event) => {
@@ -358,17 +353,11 @@ function computeEventStyle(
     (startOffset / SLOT_MINUTES) * slotHeight.value + (startOffset % SLOT_MINUTES === 0 ? 1 : 0);
   const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * slotHeight.value - 4;
 
-  let type = event.type || 'CM';
-  if (
-    event.teaching?.title?.toUpperCase().startsWith('SAE') ||
-    event.teaching?.title?.toUpperCase().includes('SAÉ')
-  ) {
-    type = 'SAE';
-  }
-  let background = typeColors.value[type] ?? '#E5E7EB';
-  if (event.is_evaluation) {
-    background = themeColors.course.evaluation;
-  }
+  const background = courseBackground(
+    typeColors.value,
+    courseColorKey(event.type, event.teaching?.title),
+    Boolean(event.is_evaluation),
+  );
 
   // La place du cours, puis celle de sa partie quand il occupe plusieurs salles
   const columnWidth = 100 / totalColumns;
@@ -440,11 +429,38 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 <template>
   <div>
-    <div v-if="hasEvents" class="timetable-wrapper">
+    <div v-if="hasEvents" class="timetable-wrapper" :style="gridLineVars">
       <div class="timetable-header" :style="{ gridTemplateColumns }">
         <div class="timetable-header__time-cell" />
         <div v-for="day in DAYS" :key="day" class="timetable-header__day-cell">
           {{ day }}
+        </div>
+      </div>
+      <div v-if="bands.length > 0" class="timetable-groups" :style="{ gridTemplateColumns }">
+        <div class="timetable-groups__time-cell" />
+        <div v-for="day in DAYS" :key="`groupes-${day}`" class="timetable-groups__day">
+          <div
+            v-for="band in bands"
+            :key="band.name"
+            class="timetable-groups__band"
+            :class="{ 'timetable-groups__band--first': band.leaves[0]?.edge === 'none' }"
+            :style="{ flexGrow: band.leaves.length }"
+          >
+            <span
+              class="timetable-groups__name"
+              :style="{ backgroundColor: band.labelBackground }"
+              >{{ band.name }}</span
+            >
+            <span v-if="band.hasLeafLabels" class="timetable-groups__leaves">
+              <span
+                v-for="leaf in band.leaves"
+                :key="leaf.id"
+                class="timetable-groups__leaf"
+                :style="{ backgroundColor: leaf.background }"
+                >{{ leaf.label }}</span
+              >
+            </span>
+          </div>
         </div>
       </div>
       <div class="timetable-body" :style="{ height: `${gridHeight}px`, gridTemplateColumns }">
@@ -463,13 +479,22 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
           v-for="column in dayColumns"
           :key="column.day"
           class="timetable-day-column"
-          :style="{
-            backgroundSize: `100% ${slotHeight}px`,
-          }"
           @dragover="onDragOverColumn($event, column.day)"
           @dragleave="onDragLeave"
           @drop="onDropColumn($event, column.day)"
         >
+          <div
+            v-for="leaf in bandLeaves"
+            :key="`bande-${column.day}-${leaf.id}`"
+            class="timetable-band"
+            :class="`timetable-band--${leaf.edge}`"
+            :style="{
+              left: `${(leaf.index * 100) / bandLeaves.length}%`,
+              width: `${100 / bandLeaves.length}%`,
+              backgroundColor: leaf.background,
+            }"
+          />
+          <div class="timetable-hour-lines" :style="hourLinesOverlayStyle" />
           <div
             v-if="column.day === 'Samedi'"
             class="timetable-blocked-zone"
@@ -695,20 +720,77 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-header__time-cell {
-  border-bottom: 1px solid #e5e7eb;
-  border-top: 2px solid #94a3b8;
-  border-left: 2px solid #94a3b8;
+  border-bottom: 1px solid var(--grid-line-subgroup);
+  border-top: 2px solid var(--grid-line-day);
+  border-left: 2px solid var(--grid-line-day);
 }
 
 .timetable-header__day-cell {
   text-align: center;
   padding-bottom: 0.5rem;
-  border-bottom: 1px solid #e5e7eb;
-  border-top: 2px solid #94a3b8;
+  border-bottom: 1px solid var(--grid-line-subgroup);
+  border-top: 2px solid var(--grid-line-day);
+  border-left: 2px solid var(--grid-line-day);
 }
 
 .timetable-header__day-cell:last-of-type {
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
+}
+
+/* Noms des colonnes de groupes, sous chaque jour : le groupe une fois, ses sous-groupes dessous. */
+.timetable-groups {
+  display: grid;
+  min-width: 660px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.timetable-groups__time-cell {
+  border-left: 2px solid var(--grid-line-day);
+}
+
+.timetable-groups__day {
+  display: flex;
+  border-left: 2px solid var(--grid-line-day);
+  border-bottom: 1px solid var(--grid-line-group);
+}
+
+.timetable-groups__day:last-of-type {
+  border-right: 2px solid var(--grid-line-day);
+}
+
+.timetable-groups__band {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--grid-line-group);
+}
+
+.timetable-groups__band--first {
+  border-left: none;
+}
+
+.timetable-groups__name {
+  text-align: center;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.timetable-groups__leaves {
+  display: flex;
+  border-top: 1px solid var(--grid-line-subgroup);
+}
+
+.timetable-groups__leaf {
+  flex: 1 1 0;
+  text-align: center;
+  font-weight: 600;
+  color: #475569;
+}
+
+.timetable-groups__leaf + .timetable-groups__leaf {
+  border-left: 1px solid var(--grid-line-subgroup);
 }
 
 .timetable-body {
@@ -720,9 +802,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-time-axis {
   position: relative;
-  border-right: 1px solid #e5e7eb;
-  border-left: 2px solid #94a3b8;
-  border-bottom: 2px solid #94a3b8;
+  border-left: 2px solid var(--grid-line-day);
+  border-bottom: 2px solid var(--grid-line-day);
 }
 
 .timetable-time-slot {
@@ -732,12 +813,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   padding-right: 0.75rem;
   font-size: 0.8rem;
   color: #64748b;
-  border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+  border-top: 1px dashed var(--grid-line-half-hour);
 }
 
 .timetable-time-slot--hour {
   color: #475569;
   font-weight: 500;
+  border-top: 1px solid var(--grid-line-hour);
 }
 
 .timetable-time-axis__bottom-label {
@@ -750,16 +832,35 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-day-column {
   position: relative;
-  border-bottom: 2px solid #94a3b8;
-  background-image: linear-gradient(
-    to bottom,
-    rgba(226, 232, 240, 0.5) 1px,
-    rgba(255, 255, 255, 0) 1px
-  );
+  border-left: 2px solid var(--grid-line-day);
+  border-bottom: 2px solid var(--grid-line-day);
 }
 
 .timetable-day-column:last-of-type {
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
+}
+
+/* Colonne d'un sous-groupe, sous les traits des heures et les cours. */
+.timetable-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.timetable-band--group {
+  border-left: 1px solid var(--grid-line-group);
+}
+
+.timetable-band--subgroup {
+  border-left: 1px solid var(--grid-line-subgroup);
+}
+
+.timetable-hour-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .timetable-blocked-zone {
@@ -779,6 +880,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-ghost-event {
   position: absolute;
+  z-index: 3;
   background-color: rgba(34, 197, 94, 0.22);
   border: 2px solid #15803d;
   border-radius: 0.5rem;
@@ -823,6 +925,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   pointer-events: auto;
   box-sizing: border-box;
   transition: all 0.2s ease;
+  z-index: 2;
 }
 
 .timetable-event:hover {
