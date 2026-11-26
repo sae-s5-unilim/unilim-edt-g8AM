@@ -1,4 +1,5 @@
 import type {
+  Generation,
   GenerationCheck,
   Promotion,
   Slot,
@@ -44,6 +45,7 @@ export async function getEdtWeeks(yearId: number): Promise<{
     week_number: number;
     startDate?: string | null;
     endDate?: string | null;
+    isCompleted: boolean;
   }[];
 }> {
   const weeks = (await api.get<Week[]>(`/years/${yearId}/weeks`)).data;
@@ -54,6 +56,7 @@ export async function getEdtWeeks(yearId: number): Promise<{
       week_number: w.number,
       startDate: w.startDate,
       endDate: w.endDate,
+      isCompleted: w.isCompleted,
     })),
   };
 }
@@ -138,6 +141,20 @@ export async function getGenerationCheck(
 }
 
 /**
+ * Générations d'une semaine, la plus récente en premier. Jamais mis en cache : la page les relit
+ * toutes les 2 s tant qu'une génération tourne, et doit voir son statut changer.
+ */
+export async function getWeekGenerations(weekId: number): Promise<Generation[]> {
+  return (
+    await api.get<Generation[]>('/generations', {
+      params: { weekId },
+      cache: false,
+      forceRefresh: true,
+    })
+  ).data;
+}
+
+/**
  * Ce qu'il faut pour comparer le prévisionnel et l'EDT d'une semaine : les créneaux de la semaine
  * (toutes promotions) et les cours de la promotion. Jamais mis en cache : les deux changent à chaque
  * génération ou placement.
@@ -155,4 +172,12 @@ export async function getWeekComparisonSources(
     }),
   ]);
   return { slots: slots.data, entries: entries.data };
+}
+
+/**
+ * Marque une semaine comme réalisée, ou la rouvre (ADMIN). Réalisée, son emploi du temps ne se
+ * modifie plus et seul l'export des heures dues la compte.
+ */
+export async function setWeekCompleted(weekId: number, isCompleted: boolean): Promise<Week> {
+  return (await api.patch<Week>(`/weeks/${weekId}`, { isCompleted })).data;
 }

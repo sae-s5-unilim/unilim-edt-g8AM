@@ -2,6 +2,7 @@
 import {
   erreurTiersTemps,
   type AvailabilityConflicts,
+  type RoomBusyStatus,
   type TeachingPlanning,
 } from '@unilim-edt/shared';
 import ExtraTimeField from '@/features/calendar/ExtraTimeField.vue';
@@ -13,6 +14,8 @@ import { hoursError } from '@/features/calendar/durationError';
 import {
   busyRoomsMessage,
   busySelectedIds,
+  roomBusyLabel,
+  splitBusyRooms,
   busyTeachersMessage,
   endTimeFor,
 } from '@/features/calendar/busyTeachers';
@@ -138,6 +141,8 @@ const conflictWarnings = ref<string[]>([]);
 const checkConflictsTimeout = ref<ReturnType<typeof setTimeout> | null>(null);
 const allBusyTeacherIds = ref<number[]>([]);
 const allBusyRoomIds = ref<number[]>([]);
+// Pourquoi chaque salle est grisée : occupée (par qui) ou indisponible (pourquoi)
+const roomStatuses = ref<RoomBusyStatus[]>([]);
 
 const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
 const teachersLoading = ref(false);
@@ -538,13 +543,22 @@ const checkConflicts = async () => {
     if (data.busyTeachers.length) {
       warns.push(`Enseignants occupés : ${data.busyTeachers.join(', ')}`);
     }
-    if (data.busyRooms.length) {
-      warns.push(`Salles occupées : ${data.busyRooms.join(', ')}`);
+    const busyRooms = splitBusyRooms(
+      selectedRoomIds.value,
+      data.roomStatuses,
+      (id) => roomOptions.value.find((room) => room.id === id)?.name ?? `Salle ${id}`,
+    );
+    if (busyRooms.occupied.length) {
+      warns.push(`Salles occupées : ${busyRooms.occupied.join(', ')}`);
+    }
+    if (busyRooms.unavailable.length) {
+      warns.push(`Salles indisponibles : ${busyRooms.unavailable.join(', ')}`);
     }
     conflictWarnings.value = warns;
 
     allBusyTeacherIds.value = data.allBusyTeacherIds;
     allBusyRoomIds.value = data.allBusyRoomIds;
+    roomStatuses.value = data.roomStatuses;
   } catch (e) {
     console.error('La vérification des conflits a échoué', e);
   }
@@ -931,7 +945,9 @@ const slotTypeLabel = computed(() => {
                   class="text-gray-400"
                   disabled
                 >
-                  {{ room.name }} (Occupée)
+                  {{ room.name }} ({{
+                    roomBusyLabel(roomStatuses.find((s) => s.roomId === room.id))
+                  }})
                 </option>
               </optgroup>
             </select>

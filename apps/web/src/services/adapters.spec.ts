@@ -21,6 +21,7 @@ describe('adapters - availabilities', () => {
         weekday: 'TUESDAY',
         startTime: '17:30',
         endTime: '19:30',
+        reason: 'Travaux',
       },
       {
         id: 102,
@@ -59,6 +60,7 @@ describe('adapters - availabilities', () => {
       kind: 'UNAVAILABLE',
       series_id: 'serie-uuid-1',
       nature: 'STRICT',
+      reason: 'Travaux',
     });
   });
 
@@ -89,6 +91,7 @@ describe('adapters - availabilities', () => {
       kind: 'UNAVAILABLE',
       series_id: null,
       nature: 'STRICT',
+      reason: null,
     });
   });
 
@@ -154,7 +157,28 @@ describe('adapters - availabilities', () => {
       weekday: 'MONDAY',
       startTime: '08:00',
       endTime: '10:00',
+      reason: null,
     });
+
+    // Un motif est envoyé sans ses espaces ; vide, il vaut « sans motif »
+    expect(
+      fromLegacyAvailability({
+        day_id_enum: '0',
+        available_from: '08:00',
+        available_to: '10:00',
+        week_id: null,
+        reason: '  Réunion  ',
+      }).reason,
+    ).toBe('Réunion');
+    expect(
+      fromLegacyAvailability({
+        day_id_enum: '0',
+        available_from: '08:00',
+        available_to: '10:00',
+        week_id: null,
+        reason: '   ',
+      }).reason,
+    ).toBeNull();
 
     // Même si is_recurring est omis ou false, week_id === null reste récurrent
     const fallbackRecurring = fromLegacyAvailability({

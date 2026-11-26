@@ -5,6 +5,7 @@ import FormButton from '@/ui/FormButton.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import TeacherAvailabilities from '@/features/teachers/TeacherAvailabilities.vue';
+import { toEditorRule, toSavedRule } from '@/features/availabilities/availabilityRules';
 import ServiceAdjustmentsEditor from '@/features/teachers/ServiceAdjustmentsEditor.vue';
 import { categoryOptions } from '@/features/teachers/serviceAdjustments';
 import { useTeacherCategories } from '@/features/teachers/useTeacherCategories';
@@ -54,18 +55,7 @@ const { errorMessage, setError, resetError } = useErrorMessage();
 const isSyncingFromProps = ref(false);
 
 const availabilities = ref<TeacherAvailabilityInput[]>(
-  props.teacher.availabilities?.map((a) => ({
-    id: a.id,
-    day_id_enum: a.day_id_enum,
-    available_from: a.available_from,
-    available_to: a.available_to,
-    week_id: a.week_id,
-    week_ids: a.week_ids,
-    is_recurring: a.is_recurring ?? a.week_id === null,
-    kind: a.kind ?? 'UNAVAILABLE',
-    nature: a.nature ?? 'STRICT',
-    series_id: a.series_id ?? null,
-  })) || [],
+  props.teacher.availabilities?.map(toEditorRule) || [],
 );
 
 const weekOptions = ref<SelectOption[]>([]);
@@ -103,19 +93,7 @@ watch(
     selectedUserId.value = teacher.user?.id ?? null;
     selectedCategoryId.value = teacher.category?.id ?? null;
     userError.value = undefined;
-    availabilities.value =
-      teacher.availabilities?.map((a) => ({
-        id: a.id,
-        day_id_enum: a.day_id_enum,
-        available_from: a.available_from,
-        available_to: a.available_to,
-        week_id: a.week_id,
-        week_ids: a.week_ids,
-        is_recurring: a.is_recurring ?? a.week_id === null,
-        kind: a.kind ?? 'UNAVAILABLE',
-        nature: a.nature ?? 'STRICT',
-        series_id: a.series_id ?? null,
-      })) || [];
+    availabilities.value = teacher.availabilities?.map(toEditorRule) || [];
     isSyncingFromProps.value = false;
   },
   { deep: true },
@@ -174,29 +152,7 @@ const handleEdit = async () => {
       return;
     }
 
-    const cleanedAvailabilities = availabilities.value.map(
-      ({
-        day_id_enum,
-        available_from,
-        available_to,
-        week_id,
-        week_ids,
-        is_recurring,
-        kind,
-        nature,
-        series_id,
-      }) => ({
-        day_id_enum,
-        available_from,
-        available_to,
-        week_id,
-        week_ids,
-        is_recurring: is_recurring ?? week_id === null,
-        kind,
-        nature,
-        series_id,
-      }),
-    );
+    const cleanedAvailabilities = availabilities.value.map(toSavedRule);
 
     const dataToSend = {
       ...editedTeacher,

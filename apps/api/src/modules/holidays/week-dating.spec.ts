@@ -67,7 +67,16 @@ describe('toWeek', () => {
         name: 'S3',
         startDate: day('2025-10-13'),
         endDate: null,
+        isCompleted: true,
       }),
-    ).toEqual({ id: 1, yearId: 2, number: 3, name: 'S3', startDate: '2025-10-13', endDate: null });
+    ).toEqual({
+      id: 1,
+      yearId: 2,
+      number: 3,
+      name: 'S3',
+      startDate: '2025-10-13',
+      endDate: null,
+      isCompleted: true,
+    });
   });
 });

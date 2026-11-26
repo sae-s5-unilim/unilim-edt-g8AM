@@ -230,6 +230,21 @@ export const checkAvailabilitySchema = z
   });
 export type CheckAvailability = z.infer<typeof checkAvailabilitySchema>;
 
+/**
+ * Pourquoi une salle est grisée sur un horaire : prise par un autre cours (`OCCUPIED`) ou rendue
+ * inutilisable par une indisponibilité stricte (`UNAVAILABLE`). Jamais les deux : si les deux se
+ * recouvrent, l'indisponibilité prime.
+ */
+export interface RoomBusyStatus {
+  roomId: number;
+  kind: 'OCCUPIED' | 'UNAVAILABLE';
+  /**
+   * Occupée : le ou les publics qui l'occupent (groupe, sous-groupe ou promotion). Indisponible : le
+   * ou les motifs saisis. `null` quand on ne sait pas, le texte affiché se contente alors du statut.
+   */
+  detail: string | null;
+}
+
 export interface AvailabilityConflicts {
   /** Noms des enseignants choisis déjà pris, pour le message d'avertissement. */
   busyTeachers: string[];
@@ -237,6 +252,8 @@ export interface AvailabilityConflicts {
   busyRooms: string[];
   /** Tous les enseignants pris sur cet horaire, choisis ou non : sert à griser les listes. */
   allBusyTeacherIds: number[];
-  /** Toutes les salles occupées sur cet horaire. */
+  /** Toutes les salles occupées ou indisponibles sur cet horaire. */
   allBusyRoomIds: number[];
+  /** La cause de chaque salle de `allBusyRoomIds`, pour dire pourquoi elle est grisée. */
+  roomStatuses: RoomBusyStatus[];
 }

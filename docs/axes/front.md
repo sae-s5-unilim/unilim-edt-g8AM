@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à eedd135). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -87,13 +87,28 @@ en écart (vert à 0). Ouvert ou fermé est gardé dans le navigateur (`localSto
 (cases plus grandes, intitulés complets) ; « Réduire » ou Échap (`useDialogEscape`) le remet à côté
 de la grille. Règles de comparaison : `docs/axes/calendrier-edt.md`.
 
+## Génération en cours (page EDT)
+
+Pour l'administrateur seulement (`!isReaderOrExtended`, comme le bouton « Générer l'EDT ») : tant
+qu'une génération est suivie depuis la page, ou qu'une génération de la semaine affichée a le statut
+`RUNNING` sur le serveur, « Générer l'EDT » et « Placer les cours en attente/absents » sont
+bloqués, et quitter la page demande confirmation (fenêtre « Génération en cours » pour un
+changement de route, alerte du navigateur pour un rechargement ou une fermeture d'onglet). La
+génération continue sur le serveur si l'on quitte. Une demande `PENDING` ne bloque rien : sans solveur, elle peut attendre sans fin, et
+l'API la remplace à la demande suivante. La page relit les générations de la semaine
+(`getWeekGenerations`, `services/timetableService.ts`, jamais en cache) toutes les 2 s tant que l'une
+tourne, puis recharge la grille quand elle se termine ; la relecture s'arrête au changement de
+semaine et au départ de la page. Règle de blocage : `features/timetable/activeGeneration.ts`.
+
 ## Page Service
 
 `pages/ServicePage.vue` (#385), avec `features/service/serviceRows.ts` (filtre, tri, totaux, code
 court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
 écritures sur les cours placés et les enseignants vident le cache de cette route, qui n'est de toute
 façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
-gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
+gardée 15 minutes dans `sessionStorage`). Même règle pour l'export des heures dues
+(`GET /years/:yearId/teacher-hours`) : il dépend des semaines marquées « réalisées », et une réponse vide
+gardée avant le marquage faisait dire « Aucun cours trouvé ». Un clic sur un enseignant ouvre
 `features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
 par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
 le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble

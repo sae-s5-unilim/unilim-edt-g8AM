@@ -92,7 +92,20 @@ export interface Week {
   name: string;
   startDate?: string | null;
   endDate?: string | null;
+  /**
+   * Semaine réalisée : son emploi du temps ne se modifie plus et l'export des heures dues ne compte
+   * que les semaines réalisées.
+   */
+  isCompleted: boolean;
 }
+
+/** `PATCH /api/weeks/:weekId` (ADMIN) : marque une semaine comme réalisée, ou la rouvre. */
+export const updateWeekSchema = z.object({ isCompleted: z.boolean() });
+export type UpdateWeek = z.infer<typeof updateWeekSchema>;
+
+/** Refus d'une écriture sur l'emploi du temps d'une semaine réalisée. */
+export const WEEK_COMPLETED_MESSAGE =
+  'Cette semaine est marquée réalisée : rouvrez-la pour modifier son emploi du temps.';
 
 export const SCHOOL_ZONES = ['Zone A', 'Zone B', 'Zone C', 'Corse'] as const;
 export type SchoolZone = (typeof SCHOOL_ZONES)[number];
@@ -362,7 +375,12 @@ export interface Availability {
   weekday: Weekday;
   startTime: TimeOfDay;
   endTime: TimeOfDay;
+  /** Motif de l'indisponibilité, facultatif : affiché quand elle grise une salle ou un enseignant. */
+  reason?: string | null;
 }
+
+/** Motif facultatif d'une indisponibilité : vide ou espaces seuls valent « sans motif ». */
+const availabilityReasonSchema = z.string().trim().max(200).nullish();
 
 const availabilityFields = z.object({
   weekId: idSchema.nullable().default(null),
@@ -373,6 +391,7 @@ const availabilityFields = z.object({
   weekday: weekdaySchema,
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,
+  reason: availabilityReasonSchema,
 });
 const endAfterStart = {
   check: (a: { startTime: string; endTime: string }) => a.startTime < a.endTime,
@@ -400,6 +419,8 @@ export const updateAvailabilitySeriesSchema = z
     weekday: weekdaySchema,
     startTime: timeOfDaySchema,
     endTime: timeOfDaySchema,
+    // Absent : le motif de la série ne change pas ; vide : il est effacé.
+    reason: availabilityReasonSchema,
   })
   .refine(endAfterStart.check, endAfterStart.params);
 export type UpdateAvailabilitySeries = z.input<typeof updateAvailabilitySeriesSchema>;

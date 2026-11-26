@@ -15,6 +15,8 @@ export type AvailabilityRuleInput = {
   kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
+  /** Motif facultatif de l'indisponibilité. */
+  reason?: string | null;
 };
 
 /** Libellés de l'éditeur de disponibilités, propres à l'écran (salle ou enseignant). */

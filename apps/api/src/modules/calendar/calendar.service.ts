@@ -8,6 +8,7 @@ import type {
   UpdateSlot,
 } from '@unilim-edt/shared';
 import { assertTiersTemps, tiersTempsApres, touchesTiersTemps } from '../../common/tiers-temps';
+import { assertWeekNotCompleted } from '../../common/week-completion';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -275,6 +276,8 @@ export class CalendarService {
   }
 
   async update(id: number, input: UpdateSlot): Promise<Slot> {
+    await this.assertSlotWeekOpen(id);
+
     const data: Prisma.SlotUpdateInput = {};
     if (input.durationMinutes !== undefined) {
       if (input.durationMinutes % 30) {
@@ -332,6 +335,20 @@ export class CalendarService {
 
   /** Supprime un créneau. Le cours placé qui en découle suit (#2). */
   async remove(id: number): Promise<void> {
+    await this.assertSlotWeekOpen(id);
     await this.prisma.slot.delete({ where: { id } });
+  }
+
+  /**
+   * Un créneau d'une semaine réalisée ne se modifie ni ne se supprime plus : son cours placé en
+   * dépend et disparaîtrait avec lui (suppression en cascade). Lève 404 si le créneau n'existe pas,
+   * 409 si sa semaine est réalisée.
+   */
+  private async assertSlotWeekOpen(id: number): Promise<void> {
+    const { weekId } = await this.prisma.slot.findUniqueOrThrow({
+      where: { id },
+      select: { weekId: true },
+    });
+    await assertWeekNotCompleted(this.prisma, weekId);
   }
 }
