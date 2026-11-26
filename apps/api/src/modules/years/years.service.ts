@@ -320,6 +320,7 @@ export class YearsService {
                   weekday: a.weekday,
                   startTime: a.startTime,
                   endTime: a.endTime,
+                  reason: a.reason,
                 })),
               },
             },
@@ -339,6 +340,7 @@ export class YearsService {
             weekday: a.weekday,
             startTime: a.startTime,
             endTime: a.endTime,
+            reason: a.reason,
           })),
         });
 
@@ -511,6 +513,7 @@ export async function applyRecurringRulesToWeek(
           weekday: series.weekday,
           startTime: series.startTime,
           endTime: series.endTime,
+          reason: series.reason,
         },
       });
     }
@@ -539,6 +542,7 @@ export async function applyRecurringRulesToWeek(
           weekday: series.weekday,
           startTime: series.startTime,
           endTime: series.endTime,
+          reason: series.reason,
         },
       });
     }

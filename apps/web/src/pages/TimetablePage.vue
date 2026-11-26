@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import {
   type Generation,
   type GenerationParameters,
@@ -15,6 +15,7 @@ import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
 import GenerationReport from '@/features/timetable/GenerationReport.vue';
 import type {
   GenerationError,
@@ -30,9 +31,14 @@ import {
   postponeEntry,
   setWeekCompleted,
   getWeekComparisonSources,
+  getWeekGenerations,
   getWeekEntryCounts,
 } from '@/services/timetableService';
 import { useHolidaysService } from '@/services/holidaysService';
+import {
+  hasRunningGeneration,
+  isGenerationBusy as computeGenerationBusy,
+} from '@/features/timetable/activeGeneration';
 import { previousWeek } from '@/features/timetable/previousWeek';
 import {
   currentWeekIndex,
@@ -444,6 +450,95 @@ const SUBGROUP_VALUE_REGEX = /^SUBGROUP::(\d+)$/;
 const isExportingPdf = ref(false);
 const generating = ref(false);
 const regenerating = ref(false);
+// Seul l'administrateur génère : les lecteurs et responsables ne suivent pas les générations.
+const canGenerate = computed(() => !isReaderOrExtended.value);
+const hasActiveServerGeneration = ref(false);
+const isGenerationBusy = computed(() =>
+  computeGenerationBusy({
+    canGenerate: canGenerate.value,
+    followingLocally: generating.value || regenerating.value,
+    runningOnServer: hasActiveServerGeneration.value,
+  }),
+);
+let activeGenerationPollTimer: ReturnType<typeof setInterval> | null = null;
+// Une réponse arrivée après le départ de la page ne doit pas relancer la relecture.
+let isPageUnmounted = false;
+const isGenerationLeaveWarningOpen = ref(false);
+let resolveLeaveGuard: ((allow: boolean) => void) | null = null;
+
+const stopActiveGenerationPolling = () => {
+  if (activeGenerationPollTimer !== null) {
+    clearInterval(activeGenerationPollTimer);
+    activeGenerationPollTimer = null;
+  }
+};
+
+const syncActiveGenerationForWeek = async (weekId: number | null) => {
+  if (!weekId || !canGenerate.value || isPageUnmounted) {
+    hasActiveServerGeneration.value = false;
+    stopActiveGenerationPolling();
+    return;
+  }
+  try {
+    const generations = await getWeekGenerations(weekId);
+    if (isPageUnmounted || selectedWeekId.value !== weekId) return;
+    const running = hasRunningGeneration(generations);
+    const wasBusy = hasActiveServerGeneration.value;
+    hasActiveServerGeneration.value = running;
+    if (running) {
+      if (activeGenerationPollTimer === null) {
+        activeGenerationPollTimer = setInterval(() => {
+          void syncActiveGenerationForWeek(selectedWeekId.value);
+        }, 2000);
+      }
+    } else {
+      stopActiveGenerationPolling();
+      if (wasBusy && !(generating.value || regenerating.value)) {
+        await loadEventsForSelection(true, weekId).catch(() => {});
+      }
+    }
+  } catch {
+    // Erreur de relecture ignorée : la suivante, ou un rechargement de la page, rattrapera l'état.
+  }
+};
+
+const confirmLeaveDuringGeneration = () => {
+  isGenerationLeaveWarningOpen.value = false;
+  resolveLeaveGuard?.(true);
+  resolveLeaveGuard = null;
+};
+
+const cancelLeaveDuringGeneration = () => {
+  isGenerationLeaveWarningOpen.value = false;
+  resolveLeaveGuard?.(false);
+  resolveLeaveGuard = null;
+};
+
+onBeforeRouteLeave(() => {
+  if (!isGenerationBusy.value) return true;
+  isGenerationLeaveWarningOpen.value = true;
+  return new Promise<boolean>((resolve) => {
+    resolveLeaveGuard = resolve;
+  });
+});
+
+const handleBeforeUnloadDuringGeneration = (event: BeforeUnloadEvent) => {
+  if (!isGenerationBusy.value) return;
+  event.preventDefault();
+  event.returnValue = '';
+};
+
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
+});
+
+onBeforeUnmount(() => {
+  isPageUnmounted = true;
+  window.removeEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
+  stopActiveGenerationPolling();
+  resolveLeaveGuard?.(false);
+  resolveLeaveGuard = null;
+});
 const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
 const showConstraintsModal = ref(false);
@@ -491,6 +586,16 @@ async function toggleWeekCompleted() {
     togglingCompletion.value = false;
   }
 }
+
+watch(
+  [selectedWeekId, canGenerate],
+  ([weekId]) => {
+    stopActiveGenerationPolling();
+    hasActiveServerGeneration.value = false;
+    void syncActiveGenerationForWeek(weekId);
+  },
+  { immediate: true },
+);
 
 /**
  * « Mêmes créneaux que la semaine précédente » n'a rien à reproduire en semaine 1, ni quand la
@@ -1534,7 +1639,7 @@ const groupRows = computed<GroupRow[]>(() => {
 });
 
 function generateEdt() {
-  if (generating.value || regenerating.value || isWeekCompleted.value) return;
+  if (isGenerationBusy.value || isWeekCompleted.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -1567,7 +1672,7 @@ function generateEdt() {
 }
 
 function regenerateEdt() {
-  if (generating.value || regenerating.value || isWeekCompleted.value) return;
+  if (isGenerationBusy.value || isWeekCompleted.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -2161,10 +2266,10 @@ async function followGeneration(
               v-if="!isReaderOrExtended && !isTeacherView && !isWeekCompleted"
               type="button"
               class="generate-button text-xs sm:text-sm px-3 py-2"
-              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="isGenerationBusy || !selectedSchoolYearId || !selectedWeekId"
               @click="generateEdt"
             >
-              <span v-if="!(generating || regenerating)">Générer l'EDT</span>
+              <span v-if="!isGenerationBusy">Générer l'EDT</span>
               <span v-else>Génération en cours…</span>
             </button>
           </div>
@@ -2530,8 +2635,7 @@ async function followGeneration(
               type="button"
               class="regenerate-button"
               :disabled="
-                generating ||
-                regenerating ||
+                isGenerationBusy ||
                 !selectedSchoolYearId ||
                 !selectedWeekId ||
                 isWeekCompleted ||
@@ -2712,6 +2816,28 @@ async function followGeneration(
       v-if="!isReaderOrExtended && calendarStore.showingAddSlotPopup"
       @slot-created="loadEventsForSelection"
     />
+    <Popup
+      v-if="isGenerationLeaveWarningOpen"
+      :show="true"
+      title="Génération en cours"
+      @close="cancelLeaveDuringGeneration"
+    >
+      <div class="flex flex-col gap-4">
+        <p class="text-sm text-ink">
+          Une génération d'emploi du temps est actuellement en cours. Si vous quittez cette page
+          maintenant, vous perdrez le suivi en direct de la génération (celle-ci continuera
+          toutefois en arrière-plan). Voulez-vous vraiment quitter cette page ?
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn" @click="cancelLeaveDuringGeneration">
+            Rester sur la page
+          </button>
+          <button type="button" class="btn btn-danger" @click="confirmLeaveDuringGeneration">
+            Quitter la page
+          </button>
+        </div>
+      </div>
+    </Popup>
   </MainLayout>
 </template>
 
