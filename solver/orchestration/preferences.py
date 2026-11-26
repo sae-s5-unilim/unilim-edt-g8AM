@@ -149,10 +149,15 @@ def construire_objectif(
         print("- Même salle pour un groupe (cours consécutifs)")
     if options.pref_same_as_previous_week:
         print("- Mêmes créneaux que la semaine précédente")
+    tolerance_info = (
+        f" (tolérance : {options.trou_tolere_creneaux * 30} min)"
+        if options.trou_tolere_creneaux > 0
+        else ""
+    )
     if options.pref_eviter_trous:
-        print("- Éviter les trous dans la journée pour les groupes")
+        print(f"- Éviter les trous dans la journée pour les groupes{tolerance_info}")
     if options.pref_eviter_trous_enseignant:
-        print("- Éviter les trous dans la journée pour les enseignants")
+        print(f"- Éviter les trous dans la journée pour les enseignants{tolerance_info}")
     if options.pref_cm_before_td_tp:
         print("- Placer les CM avant les TD et TP d'une même ressource")
     if options.pref_teacher_few_days:

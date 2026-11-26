@@ -30,9 +30,11 @@ export class TimetableAudienceService {
         where: { id: query.groupId },
         select: { id: true, promotionId: true },
       });
+      // Les TP de ses sous-groupes aussi : un étudiant du groupe est dans l'un d'eux
       return {
         OR: [
           { groupId: group.id },
+          { subgroup: { groupId: group.id } },
           { promotionId: group.promotionId, groupId: null, subgroupId: null },
         ],
       };

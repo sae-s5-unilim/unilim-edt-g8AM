@@ -6,6 +6,7 @@ import type {
   Group,
   Promotion,
   Room,
+  Slot,
   Teacher,
   Teaching,
   Week,
@@ -34,7 +35,11 @@ const viewer = `test-viewer-${tag}`;
 
 let asAdmin: INestApplication<App>;
 let asViewer: INestApplication<App>;
-const created = { roomIds: [] as number[], yearIds: [] as number[] };
+const created = {
+  roomIds: [] as number[],
+  yearIds: [] as number[],
+  categoryIds: [] as number[],
+};
 
 beforeAll(async () => {
   for (const [username, role, acronym] of [
@@ -59,6 +64,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.room.deleteMany({ where: { id: { in: created.roomIds } } });
   await prisma.year.deleteMany({ where: { id: { in: created.yearIds } } });
+  // Après les années : une catégorie encore attribuée ne se supprime pas.
+  await prisma.teacherCategory.deleteMany({ where: { id: { in: created.categoryIds } } });
   await prisma.user.deleteMany({ where: { username: { in: [admin, viewer] } } });
   await asAdmin.close();
   await asViewer.close();
@@ -659,15 +666,48 @@ describe('Duplication d’une année', () => {
       .post(`/api/groups/${group.id}/subgroups`)
       .send({ name: 'G1A', studentsCount: 14 })
       .expect(201);
+    const teaching = (
+      await request(server)
+        .post(`/api/years/${source.id}/teachings`)
+        .send({
+          apogeeCode: `C${tag}`,
+          title: 'Enseignement à copier',
+          periodId: source.periods[0]!.id,
+          cm: { initial: 10 },
+          td: { initial: 20 },
+          tp: { initial: 0 },
+          allowsAutonomy: true,
+        })
+        .expect(201)
+    ).body as Teaching;
+
+    const category = await prisma.teacherCategory.create({
+      data: {
+        name: `categorie-${tag}`,
+        weeklyMaxHours: 20,
+        dailyMaxHours: 8,
+        maxConsecutiveCourses: 3,
+      },
+    });
+    created.categoryIds.push(category.id);
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { username: admin } });
     await request(server)
-      .post(`/api/years/${source.id}/teachings`)
+      .post(`/api/years/${source.id}/teachers`)
+      .send({ userId, categoryId: category.id })
+      .expect(201);
+
+    const sourceWeeks = bodyOf<Week[]>(
+      await request(server).get(`/api/years/${source.id}/weeks`).expect(200),
+    );
+    await request(server)
+      .post('/api/slots')
       .send({
-        apogeeCode: `C${tag}`,
-        title: 'Enseignement à copier',
-        periodId: source.periods[0]!.id,
-        cm: { initial: 10 },
-        td: { initial: 20 },
-        tp: { initial: 0 },
+        weekId: sourceWeeks[0]!.id,
+        teachingId: teaching.id,
+        courseType: 'TD',
+        durationMinutes: 90,
+        groupId: group.id,
+        isAutonomous: true,
       })
       .expect(201);
 
@@ -701,7 +741,24 @@ describe('Duplication d’une année', () => {
 
     const teachings = await request(server).get(`/api/years/${copy.id}/teachings`).expect(200);
     expect(teachings.body).toEqual([
-      expect.objectContaining({ apogeeCode: `C${tag}`, periodId: copy.periods[0]!.id }),
+      expect.objectContaining({
+        apogeeCode: `C${tag}`,
+        periodId: copy.periods[0]!.id,
+        allowsAutonomy: true,
+      }),
+    ]);
+
+    const teachers = bodyOf<Teacher[]>(
+      await request(server).get(`/api/years/${copy.id}/teachers`).expect(200),
+    );
+    expect(teachers.map((t) => [t.userId, t.category?.id])).toEqual([[userId, category.id]]);
+
+    const copiedWeeks = bodyOf<Week[]>(weeks);
+    const slots = bodyOf<Slot[]>(
+      await request(server).get(`/api/weeks/${copiedWeeks[0]!.id}/slots`).expect(200),
+    );
+    expect(slots).toEqual([
+      expect.objectContaining({ courseType: 'TD', durationMinutes: 90, isAutonomous: true }),
     ]);
 
     await request(server)
