@@ -4,8 +4,13 @@ import { CalendarContent, CalendarGroup, CalendarWeek, SlotType } from '@/types/
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
 import { slotWidth } from '@/features/calendar/columnWidth';
+import { courseBackground, useCourseTypeColors } from '@/composables/useCourseTypeColors';
+import { shadeColor } from '@/features/timetable/gridTime';
 
 const calendarStore = useCalendarStore();
+
+// Couleurs des types de cours, les mêmes que dans l'emploi du temps.
+const { colors } = useCourseTypeColors();
 
 const props = defineProps<{
   content: CalendarContent;
@@ -67,6 +72,13 @@ const handleContextMenu = (event: MouseEvent) => {
   });
 };
 
+/** Fond du créneau à la couleur de son type, un peu plus foncé au survol. */
+const slotColors = computed(() => {
+  if (!props.contentType) return {};
+  const background = courseBackground(colors.value, props.contentType);
+  return { '--slot-bg': background, '--slot-bg-hover': shadeColor(background, -8) };
+});
+
 const teacherCodeDisplay = computed(() => {
   if (props.content.isAutonomous) {
     return '/';
@@ -88,13 +100,11 @@ const teacherCodeDisplay = computed(() => {
       stacked ? 'h-6 w-full shrink-0 rounded px-1' : 'h-full border-r-2 border-r-gray-200',
       !stacked && (contentType === SlotType.CM ? 'px-1' : 'px-2'),
       {
-        'bg-yellow-200 hover:bg-yellow-300': contentType === SlotType.CM,
-        'bg-red-200 hover:bg-red-300': contentType === SlotType.TD,
-        'bg-blue-200 hover:bg-blue-300': contentType === SlotType.TP,
+        'calendar-slot--typed': contentType !== null,
         neutralized: content.isNeutralized,
       },
     ]"
-    :style="widthStyle"
+    :style="{ ...widthStyle, ...slotColors }"
     @dblclick.stop="openEditPopup"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
@@ -118,6 +128,14 @@ const teacherCodeDisplay = computed(() => {
 </template>
 
 <style scoped>
+.calendar-slot--typed {
+  background-color: var(--slot-bg);
+}
+
+.calendar-slot--typed:hover {
+  background-color: var(--slot-bg-hover);
+}
+
 .neutralized {
   filter: brightness(0.8);
   background-image: repeating-linear-gradient(

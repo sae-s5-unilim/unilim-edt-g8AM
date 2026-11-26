@@ -4,6 +4,7 @@ import CalendarColumnCell from '@/features/calendar/CalendarColumnCell.vue';
 import { SlotType, type CalendarWeek } from '@/types/models/calendars';
 import { buildPublicRows, findGroup, totalHours } from '@/features/calendar/weekColumns';
 import { formatHours } from '@/features/calendar/hoursFormat';
+import { useHeaderColors } from '@/features/calendar/headerColors';
 
 /**
  * Semaines en colonnes : une colonne par semaine, une ligne par promotion (CM), groupe (TD) et
@@ -24,11 +25,11 @@ const rows = computed(() =>
   })),
 );
 
-const typeClass: Record<string, string> = {
-  [SlotType.CM]: 'bg-yellow-100',
-  [SlotType.TD]: 'bg-red-100',
-  [SlotType.TP]: 'bg-blue-100',
-};
+const headerColors = useHeaderColors();
+
+/** Fond de l'étiquette CM, TD ou TP d'une ligne : la couleur des en-têtes du tableau en lignes. */
+const typeColor = (type: SlotType): string | undefined =>
+  type === SlotType.SAE ? undefined : headerColors.value[type];
 </script>
 
 <template>
@@ -66,10 +67,8 @@ const typeClass: Record<string, string> = {
         >
           <span class="flex h-full min-h-9 items-center gap-2 pr-3">
             <span
-              :class="[
-                'flex w-9 self-stretch items-center justify-center text-xs font-bold',
-                typeClass[row.type],
-              ]"
+              class="flex w-9 self-stretch items-center justify-center text-xs font-bold"
+              :style="{ backgroundColor: typeColor(row.type) }"
             >
               {{ row.type }}
             </span>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { headerWidth } from '@/features/calendar/columnWidth';
+import { useHeaderColors } from '@/features/calendar/headerColors';
 import { SlotType } from '@/types/models/calendars';
 
 const props = defineProps<{
@@ -20,6 +21,8 @@ const tdWidth = computed(
 const tpWidth = computed(
   () => `${headerWidth(props.biggestTP, props.editable ?? false, SlotType.TP)}px`,
 );
+
+const headerColors = useHeaderColors();
 </script>
 
 <template>
@@ -30,22 +33,22 @@ const tpWidth = computed(
       <div class="flex">
         <!-- CM Header -->
         <div
-          class="flex items-center justify-center font-semibold text-gray-700 bg-yellow-100 border-r-2 border-b-2 border-gray-200 h-12 rounded-tl-xl"
-          :style="{ width: cmWidth }"
+          class="flex items-center justify-center font-semibold text-gray-700 border-r-2 border-b-2 border-gray-200 h-12 rounded-tl-xl"
+          :style="{ width: cmWidth, backgroundColor: headerColors.CM }"
         >
           CM
         </div>
         <!-- TD Header -->
         <div
-          class="flex items-center justify-center font-semibold text-gray-700 bg-red-100 border-r-2 border-b-2 border-gray-200 h-12"
-          :style="{ width: tdWidth }"
+          class="flex items-center justify-center font-semibold text-gray-700 border-r-2 border-b-2 border-gray-200 h-12"
+          :style="{ width: tdWidth, backgroundColor: headerColors.TD }"
         >
           TD
         </div>
         <!-- TP Header -->
         <div
-          class="flex items-center justify-center font-semibold text-gray-700 bg-blue-100 border-r-2 border-b-2 border-gray-200 h-12 rounded-tr-xl"
-          :style="{ width: tpWidth }"
+          class="flex items-center justify-center font-semibold text-gray-700 border-r-2 border-b-2 border-gray-200 h-12 rounded-tr-xl"
+          :style="{ width: tpWidth, backgroundColor: headerColors.TP }"
         >
           TP
         </div>

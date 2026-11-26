@@ -1,6 +1,6 @@
 # Axe Référentiels
 
-> Dernière vérification : 2026-11-25 (`main` à 2cb7f72). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
 
 Années, périodes et semaines, promotions → groupes → sous-groupes, salles, enseignants,
 enseignements, libellés, couleurs des types de cours.
@@ -47,7 +47,11 @@ enseignements, libellés, couleurs des types de cours.
   et le solveur (`load_promotion_tree`) excluent les archivés par défaut, sauf avec
   `?includeArchived=true` (utilisé dans `GroupsPage`). Le calendrier prévisionnel n'affiche pas
   leurs lignes et la vérification avant génération ne compare pas leur volume horaire.
-- `POST /years/:yearId/clone` copie tout sauf les cours placés, pause déjeuner comprise.
+- `POST /years/:yearId/clone` copie tout sauf les cours placés et les ajustements d'heures dues
+  (propres à une année), pause déjeuner comprise. Les champs sont recopiés un par un dans
+  `years.service.ts` : un champ ajouté à un modèle copié doit y être ajouté aussi, et vérifié par le
+  test « Duplication d'une année » (`referentials.e2e-spec.ts`), sinon la copie reprend sa valeur
+  par défaut sans erreur.
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.
 - Une année peut avoir une **date de rentrée** et une **zone scolaire** (`schoolZone` : Zone A, B, C ou
@@ -61,7 +65,9 @@ enseignements, libellés, couleurs des types de cours.
 - `recalculate-weeks` date les semaines de cours à partir de la date de rentrée, en **sautant** les
   semaines dont au moins trois jours ouvrés tombent dans des vacances actives. Le solveur ne place
   rien un jour férié ou en vacances (`solveur.md`).
-- Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` avec une nature,
+- Disponibilités des salles et des enseignants : plages `AVAILABLE` / `UNAVAILABLE` avec une nature, un
+  **motif facultatif** (`reason`, 200 caractères au plus, vide = sans motif ; repris par toute la série et
+  copié au clonage d'une année, affiché quand la plage grise une salle),
   interprétées par `apps/api/src/common/availability.ts` (voir `donnees.md`).
 - Un enseignement peut exiger des salles informatiques (champ ajouté par une migration d'octobre) ;
   le solveur le lit : voir `solveur.md`.

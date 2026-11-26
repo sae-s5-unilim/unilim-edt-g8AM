@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-25 (`main` à eedd135, plus la mise en page du prévisionnel). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -39,11 +39,29 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
   d'une erreur pour l'écran vient de `errorText` (`composables/useErrorMessage.ts`).
 - **Grilles de l'EDT** : `TimetableGrid.vue` (jours en colonnes) et `HorizontalTimetableGrid.vue`
   (jours en lignes) ne gardent que leur géométrie. Le reste est commun : `useTimetableGrid.ts`
-  (couleurs des types, infobulle, glisser-déposer avec les cases possibles demandées à l'API, refus
-  ou dépôt, fenêtre de modification, mise en attente par clic droit), `gridTime.ts` (heures de
+  (couleurs des types, infobulle, glisser-déposer avec les cases possibles demandées à l'API, calage
+  sur le début possible le plus proche (`dropSnap.ts`), refus ou dépôt, fenêtre de modification, mise
+  en attente par clic droit), `gridTime.ts` (heures de
   8 h à 20 h par demi-heure, fermeture du samedi, code court d'une ressource, couleurs) et
   `editPopupData.ts` (le cours pour la fenêtre de modification, aussi pour la zone d'attente de
   `TimetablePage`). Une correction de comportement se fait là, pas dans une grille.
+- **Couleurs des types de cours** : un seul endroit, `composables/useCourseTypeColors.ts`. Il demande
+  `/course-type-styles` une fois pour toute l'application (repli sur le thème si l'API ne répond pas,
+  nouvelle demande à l'écran suivant) ; la SAÉ, absente de l'API, garde la couleur du thème.
+  `courseColorKey` (SAE reconnue à l'intitulé) et `courseBackground` (l'évaluation remplace la couleur
+  du type) servent aux deux grilles, à la légende et aux cartes de la zone d'attente de
+  `TimetablePage` (bord gauche et pastille `.badge-course` à la couleur du type), et au prévisionnel
+  (`CalendarSlot.vue` ; en-têtes CM / TD / TP et étiquettes des lignes des semaines en colonnes,
+  `CalendarWeekColumns.vue`, par `features/calendar/headerColors.ts`, couleur du type éclaircie).
+  Ne plus écrire de couleur de type en dur.
+- **Bandes de groupes et traits des grilles** : `features/timetable/gridBands.ts`. `leafRows` donne
+  les lignes (vue horizontale) ou colonnes (vue verticale) d'une promotion : sous-groupes, et groupes
+  sans sous-groupe ; `groupBands` les regroupe par groupe, un groupe sur deux sur fond bleuté, le
+  second sous-groupe un ton plus clair, le nom du groupe écrit une fois (« G1 » puis « A », « B »).
+  Traits : jour 2 px, groupe et heure pleine en gris moyen, sous-groupe et demi-heure (tirets) plus
+  clairs ; couleurs dans `themeColors.grid` (`css/theme.ts`), passées aux styles par `gridLineVars`.
+  Les traits d'heures sont une couche au-dessus des bandes (`hourLinesStyle`) ; les cours restent
+  au-dessus. Sans promotion choisie, pas de bandes.
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
   prévisionnel (clic, clic droit, glisser, « Répéter ») et ses deux dispositions (semaines en lignes
   ou en colonnes, choix gardé sous la clé `edt_calendrier_disposition`) sont décrits dans
@@ -72,6 +90,19 @@ en écart (vert à 0). Ouvert ou fermé est gardé dans le navigateur (`localSto
 `edt_timetable_comparison`, lecture protégée). « Plein écran » fait couvrir la page au panneau
 (cases plus grandes, intitulés complets) ; « Réduire » ou Échap (`useDialogEscape`) le remet à côté
 de la grille. Règles de comparaison : `docs/axes/calendrier-edt.md`.
+
+## Génération en cours (page EDT)
+
+Pour l'administrateur seulement (`!isReaderOrExtended`, comme le bouton « Générer l'EDT ») : tant
+qu'une génération est suivie depuis la page, ou qu'une génération de la semaine affichée a le statut
+`RUNNING` sur le serveur, « Générer l'EDT » et « Placer les cours en attente/absents » sont
+bloqués, et quitter la page demande confirmation (fenêtre « Génération en cours » pour un
+changement de route, alerte du navigateur pour un rechargement ou une fermeture d'onglet). La
+génération continue sur le serveur si l'on quitte. Une demande `PENDING` ne bloque rien : sans solveur, elle peut attendre sans fin, et
+l'API la remplace à la demande suivante. La page relit les générations de la semaine
+(`getWeekGenerations`, `services/timetableService.ts`, jamais en cache) toutes les 2 s tant que l'une
+tourne, puis recharge la grille quand elle se termine ; la relecture s'arrête au changement de
+semaine et au départ de la page. Règle de blocage : `features/timetable/activeGeneration.ts`.
 
 ## Page Service
 
@@ -185,8 +216,10 @@ Rien ne se replie : le sous-menu en carte (`HeaderMenu.vue`) et le menu flottant
   (`ui/navigation/SectionTabs.vue`, liens avec `aria-current`, défilement horizontal sur petit écran). Les pages
   des Configurations ont leur propre titre : pas de titre de section pour elles. Les lecteurs n'ont ni onglets ni
   actions, comme avant.
-- `ui/Filter.vue` (année, période, semaine de l'EDT) est un sélecteur discret : bordure grise, chevrons neutres,
+- `ui/Filter.vue` (année, période) est un sélecteur discret : bordure grise, chevrons neutres,
   36 px de haut, `label` facultatif pour nommer le groupe.
+- La semaine de l'EDT a son propre sélecteur, `features/timetable/WeekPicker.vue` (même allure que
+  `Filter`, et le libellé ouvre la liste des semaines) : règles dans `docs/axes/calendrier-edt.md`.
 
 ## Lancer
 

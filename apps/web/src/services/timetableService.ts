@@ -1,10 +1,12 @@
 import type {
+  Generation,
   GenerationCheck,
   Promotion,
   Slot,
   TimetableEntry,
   WaitingCounts,
   Week,
+  WeekEntryCount,
 } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 
@@ -55,6 +57,23 @@ export async function getEdtWeeks(yearId: number): Promise<{
       endDate: w.endDate,
     })),
   };
+}
+
+/**
+ * Cours posés et en attente d'une promotion, semaine par semaine : repères du sélecteur de
+ * semaine. Jamais mis en cache, pour la même raison que les cours en attente.
+ */
+export async function getWeekEntryCounts(
+  yearId: number,
+  promotionId: number,
+): Promise<WeekEntryCount[]> {
+  return (
+    await api.get<WeekEntryCount[]>(`/years/${yearId}/week-entry-counts`, {
+      params: { promotionId },
+      cache: false,
+      forceRefresh: true,
+    })
+  ).data;
 }
 
 /**
@@ -113,6 +132,20 @@ export async function getGenerationCheck(
   return (
     await api.get<GenerationCheck>(`/weeks/${weekId}/generation-check`, {
       params: promotionIds.length > 0 ? { promotionIds: promotionIds.join(',') } : {},
+      cache: false,
+      forceRefresh: true,
+    })
+  ).data;
+}
+
+/**
+ * Générations d'une semaine, la plus récente en premier. Jamais mis en cache : la page les relit
+ * toutes les 2 s tant qu'une génération tourne, et doit voir son statut changer.
+ */
+export async function getWeekGenerations(weekId: number): Promise<Generation[]> {
+  return (
+    await api.get<Generation[]>('/generations', {
+      params: { weekId },
       cache: false,
       forceRefresh: true,
     })

@@ -39,6 +39,7 @@ DEFAULT_CONSTRAINTS: dict[str, bool] = {
 # Réglages numériques d'une génération (clés de `parameters`, comme dans packages/shared). Une clé
 # absente ou invalide prend sa valeur par défaut.
 DEFAULT_CM_MAX_HOURS_PER_DAY = 6.0
+DEFAULT_MAX_TOLERATED_GAP_MINUTES = 0
 
 
 def resolve_constraints(constraints: dict[str, bool] | None) -> dict[str, bool]:
@@ -84,6 +85,8 @@ class Options:
     jours_feries: frozenset[int] = field(default_factory=frozenset)
     # Heures de CM par jour au-delà desquelles la répartition est pénalisée, en créneaux de 30 min
     cm_max_creneaux_par_jour: int = int(DEFAULT_CM_MAX_HOURS_PER_DAY * 2)
+    # Durée de trou tolérée entre deux cours, en créneaux de 30 min (0 = aucun trou toléré)
+    trou_tolere_creneaux: int = DEFAULT_MAX_TOLERATED_GAP_MINUTES // 30
 
     @classmethod
     def depuis_demande(
@@ -99,6 +102,10 @@ class Options:
             cm_max_creneaux_par_jour=_creneaux_par_jour(
                 (parametres or {}).get("cmMaxHoursPerDay"), DEFAULT_CM_MAX_HOURS_PER_DAY
             ),
+            trou_tolere_creneaux=_creneaux_toleres(
+                (parametres or {}).get("maxToleratedGapMinutes"),
+                DEFAULT_MAX_TOLERATED_GAP_MINUTES,
+            ),
         )
 
 
@@ -107,3 +114,10 @@ def _creneaux_par_jour(heures: float | None, par_defaut: float) -> int:
     if isinstance(heures, bool) or not isinstance(heures, (int, float)) or heures <= 0:
         heures = par_defaut
     return max(1, round(heures * 2))
+
+
+def _creneaux_toleres(minutes: float | None, par_defaut: int) -> int:
+    """Minutes -> créneaux de 30 min ; une valeur absente, négative ou non numérique revient au défaut."""
+    if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or minutes < 0:
+        minutes = par_defaut
+    return max(0, round(minutes / 30))

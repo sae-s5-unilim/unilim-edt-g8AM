@@ -8,6 +8,7 @@ import FormButton from '@/ui/FormButton.vue';
 import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import DeleteConfirmationPopup from '@/ui/popup/DeleteConfirmationPopup.vue';
 import RoomAvailabilities from '@/features/rooms/RoomAvailabilities.vue';
+import { toEditorRule, toSavedRule } from '@/features/availabilities/availabilityRules';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import { useRoomService } from '@/services/roomService';
 import { RoomUpdateInput, RoomAvailabilityInput } from '@/types/models/rooms';
@@ -102,19 +103,7 @@ const loadRoom = async () => {
       exam_capacity: response.exam_capacity,
     };
 
-    availabilities.value =
-      response.availabilities?.map((a) => ({
-        id: a.id,
-        day_id_enum: a.day_id_enum,
-        available_from: a.available_from,
-        available_to: a.available_to,
-        week_id: a.week_id,
-        week_ids: a.week_ids,
-        is_recurring: a.is_recurring ?? a.week_id === null,
-        kind: a.kind ?? 'UNAVAILABLE',
-        nature: a.nature ?? 'STRICT',
-        series_id: a.series_id ?? null,
-      })) || [];
+    availabilities.value = response.availabilities?.map(toEditorRule) || [];
 
     hasLoadedInitialValue.value = true;
   } catch (error) {
@@ -153,29 +142,7 @@ const handleEdit = () => {
     return;
   }
 
-  const cleanedAvailabilities = availabilities.value.map(
-    ({
-      day_id_enum,
-      available_from,
-      available_to,
-      week_id,
-      week_ids,
-      is_recurring,
-      kind,
-      nature,
-      series_id,
-    }) => ({
-      day_id_enum,
-      available_from,
-      available_to,
-      week_id,
-      week_ids,
-      is_recurring: is_recurring ?? week_id === null,
-      kind,
-      nature,
-      series_id,
-    }),
-  );
+  const cleanedAvailabilities = availabilities.value.map(toSavedRule);
 
   const dataToSend = {
     ...room.value,
