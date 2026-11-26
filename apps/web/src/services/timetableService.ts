@@ -5,6 +5,7 @@ import type {
   TimetableEntry,
   WaitingCounts,
   Week,
+  WeekEntryCount,
 } from '@unilim-edt/shared';
 import { api } from '@/api/client';
 
@@ -57,6 +58,23 @@ export async function getEdtWeeks(yearId: number): Promise<{
       isCompleted: w.isCompleted,
     })),
   };
+}
+
+/**
+ * Cours posés et en attente d'une promotion, semaine par semaine : repères du sélecteur de
+ * semaine. Jamais mis en cache, pour la même raison que les cours en attente.
+ */
+export async function getWeekEntryCounts(
+  yearId: number,
+  promotionId: number,
+): Promise<WeekEntryCount[]> {
+  return (
+    await api.get<WeekEntryCount[]>(`/years/${yearId}/week-entry-counts`, {
+      params: { promotionId },
+      cache: false,
+      forceRefresh: true,
+    })
+  ).data;
 }
 
 /**
