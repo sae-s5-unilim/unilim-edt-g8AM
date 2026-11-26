@@ -36,7 +36,8 @@
     filtre de lecture, `resolveAudience`), `entry-update.ts` (règles d'une modification : report,
     verrou, colonnes à écrire), `waiting-counts.ts`, `timetable-entry.mapper.ts` (`toEntry`).
 - Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv.e2e-spec.ts` (import CSV),
-  `calendar-csv-roles.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts` ; unitaires à
+  `calendar-csv-roles.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`,
+  `week-completion.e2e-spec.ts` (semaine réalisée) ; unitaires à
   côté du code (`*.spec.ts`).
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
@@ -125,7 +126,8 @@
 - **Import du prévisionnel en CSV** (`POST /years/:yearId/slots/csv`, ADMIN, fichier dans le champ
   `file`) : remplace les créneaux des semaines présentes dans le fichier, et seulement celles-là ;
   crée les semaines et les matières manquantes (code Apogée provisoire `XXX_…`, que le front demande
-  aussitôt de corriger). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
+  aussitôt de corriger). Refusé (409) si l'une de ces semaines est réalisée (voir « Semaine
+  réalisée »). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
   n'est affiché qu'aux administrateurs.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
@@ -284,6 +286,28 @@
   ouverture) ; vert si des cours sont posés, orange s'il en reste en attente. Une référence
   reportée ne compte ni posée ni en attente. En vue enseignant, les repères viennent de
   `active-weeks`.
+
+## Semaine réalisée
+
+`Week.isCompleted` (`weeks.is_completed`, faux par défaut) marque une semaine comme **réalisée**. Seul un
+ADMIN la bascule (`PATCH /weeks/:weekId`), à volonté : aucun verrou définitif pour l'instant.
+
+- **Tant qu'elle est réalisée, l'emploi du temps de la semaine ne se modifie plus** : ajout,
+  modification, déplacement, duplication, suppression et report d'un cours (depuis ou vers elle), et
+  génération répondent **409** (`assertWeekNotCompleted`, `common/week-completion.ts`, message
+  `WEEK_COMPLETED_MESSAGE`). Les lectures et les disponibilités ne sont pas concernées. Le worker du
+  solveur refuse aussi une demande déposée avant le marquage.
+- **Le prévisionnel de la semaine est figé en partie** : le cours placé d'un créneau est supprimé avec
+  lui (`TimetableEntry.slot` en `onDelete: Cascade`). `PATCH` et `DELETE /slots/:id` d'un créneau de la
+  semaine répondent donc 409 (même message, `calendar.service.ts`), et l'import CSV du prévisionnel
+  est refusé (409, avant toute écriture) quand le fichier contient une semaine réalisée, qu'il nomme
+  (`provisional-csv-import.service.ts`). Ajouter un créneau (`POST /slots`) et vérifier un horaire
+  restent permis.
+- **L'export des heures dues ne compte que les semaines réalisées** (`GET /years/:yearId/teacher-hours`,
+  même quand une semaine non réalisée est demandée). La page Service et les statistiques gardent toutes
+  les semaines.
+- Front (page Emploi du temps) : bouton « Marquer la semaine réalisée » / « Rouvrir la semaine » (ADMIN),
+  badge « Semaine réalisée », édition et boutons de génération désactivés.
 
 ## Pièges connus
 

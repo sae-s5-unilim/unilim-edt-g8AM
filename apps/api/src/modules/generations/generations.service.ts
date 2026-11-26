@@ -11,6 +11,7 @@ import {
   type GenerationConstraint,
 } from '@unilim-edt/shared';
 import type { Generation as GenerationRow } from '../../generated/prisma/client';
+import { assertWeekNotCompleted } from '../../common/week-completion';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /**
@@ -78,6 +79,9 @@ export class GenerationsService {
    * relais, l'écran suit l'avancement avec `get`.
    */
   async create(input: CreateGeneration, requestedById: number | null): Promise<Generation> {
+    // Une génération efface et réécrit les cours non verrouillés : refusée sur une semaine réalisée
+    await assertWeekNotCompleted(this.prisma, input.weekId);
+
     const [week, promotion] = await Promise.all([
       this.prisma.week.findUniqueOrThrow({
         where: { id: input.weekId },

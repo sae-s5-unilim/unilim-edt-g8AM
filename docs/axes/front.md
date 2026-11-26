@@ -110,7 +110,9 @@ semaine et au départ de la page. Règle de blocage : `features/timetable/active
 court d'une ressource) et `services/serviceHoursService.ts` (`GET /years/:yearId/service`). Les
 écritures sur les cours placés et les enseignants vident le cache de cette route, qui n'est de toute
 façon jamais gardée (règle placée avant celle de `/years` dans `api/cache.ts`, sinon elle serait
-gardée 15 minutes dans `sessionStorage`). Un clic sur un enseignant ouvre
+gardée 15 minutes dans `sessionStorage`). Même règle pour l'export des heures dues
+(`GET /years/:yearId/teacher-hours`) : il dépend des semaines marquées « réalisées », et une réponse vide
+gardée avant le marquage faisait dire « Aucun cours trouvé ». Un clic sur un enseignant ouvre
 `features/service/TeacherServiceDrawer.vue`, qui enveloppe `TeacherServiceDetail.vue` (par ressource,
 par semaine) : ce détail sert aussi de page à l'enseignant connecté. Le bouton « Par semaine » montre
 le compte rendu d'une semaine (`ServiceWeekReport.vue`, calcul `weekReport`) et la vue d'ensemble
