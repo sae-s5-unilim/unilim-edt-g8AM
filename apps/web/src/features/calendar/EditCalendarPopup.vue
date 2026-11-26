@@ -8,6 +8,7 @@ import {
 import ExtraTimeField from '@/features/calendar/ExtraTimeField.vue';
 import { minutesFromHours } from '@/features/calendar/extraTime';
 import { computed, ref, watch, useId } from 'vue';
+import { isAxiosError } from 'axios';
 import { api, errorMessage, errorDetails } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
 import { hoursError } from '@/features/calendar/durationError';
@@ -709,7 +710,11 @@ const duplicateSlot = async () => {
     emit('slot-updated');
   } catch (error) {
     console.error('Erreur lors de la duplication du créneau:', error);
-    apiError.value = "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
+    // Message de l'API s'il y en a un ; sans réponse du serveur, un message générique
+    apiError.value =
+      isAxiosError(error) && error.response
+        ? errorMessage(error)
+        : "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
   }
 };
 
