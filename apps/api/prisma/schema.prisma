@@ -711,10 +711,12 @@ model Label {
 
 /// État d'une demande de génération.
 enum GenerationStatus {
-  PENDING @map("pending")
-  RUNNING @map("running")
-  DONE    @map("done")
-  FAILED  @map("failed")
+  PENDING   @map("pending")
+  RUNNING   @map("running")
+  DONE      @map("done")
+  FAILED    @map("failed")
+  /// Annulée par un administrateur : rien n'est gardé de son résultat.
+  CANCELLED @map("cancelled")
 
   @@map("generation_status")
 }
@@ -751,6 +753,12 @@ model Generation {
   /// Détail des scores et pénalités par préférence.
   preferenceScores  Json?            @map("preference_scores")
   requestedById     Int?             @map("requested_by_id")
+  /// Lancement : les demandes déposées par un même clic sur « Générer » (une par promotion) le
+  /// partagent, ce qui permet de les annuler ensemble.
+  batchId           String?          @map("batch_id")
+  /// Cours de la promotion tels qu'avant l'écriture du résultat, et identifiants des cours créés par
+  /// la génération (écrit par le worker) : sert à tout remettre comme avant si on annule.
+  snapshot          Json?
   createdAt         DateTime         @default(now()) @map("created_at")
   startedAt         DateTime?        @map("started_at")
   finishedAt        DateTime?        @map("finished_at")
@@ -761,5 +769,6 @@ model Generation {
 
   /// File d'attente : le worker prend la plus ancienne demande en attente.
   @@index([status, createdAt])
+  @@index([batchId])
   @@map("generations")
 }

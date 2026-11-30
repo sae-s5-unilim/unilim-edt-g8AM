@@ -181,3 +181,8 @@ export async function getWeekComparisonSources(
 export async function setWeekCompleted(weekId: number, isCompleted: boolean): Promise<Week> {
   return (await api.patch<Week>(`/weeks/${weekId}`, { isCompleted })).data;
 }
+
+/** Annule un lancement : le solveur s'arrête et l'emploi du temps redevient celui d'avant. */
+export async function cancelGenerationBatch(batchId: string): Promise<void> {
+  await api.post(`/generations/batches/${batchId}/cancel`);
+}
