@@ -15,6 +15,7 @@ import {
   type WeekEntryCount,
 } from '@unilim-edt/shared';
 import { fromTimeOfDay } from '../../common/mappers';
+import { assertTiersTemps, tiersTempsApres, touchesTiersTemps } from '../../common/tiers-temps';
 import { assertWeekNotCompleted } from '../../common/week-completion';
 import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
@@ -137,6 +138,7 @@ export class TimetableService {
     await assertWeekNotCompleted(this.prisma, weekId);
 
     assertDurationOnGrid(input.durationMinutes);
+    assertTiersTemps(input.durationMinutes, input);
 
     assertAudienceMatchesType(input.courseType, input.groupId, input.subgroupId);
     const { audience } = await this.audiences.resolveAudience(
@@ -162,6 +164,8 @@ export class TimetableService {
           startTime: startTime,
           isNeutralized: input.isNeutralized,
           isEvaluation: input.isEvaluation,
+          isExtraTimeIncluded: input.isExtraTimeIncluded,
+          extraTimeMinutes: input.extraTimeMinutes,
           isAutonomous: input.isAutonomous,
           isLocked: input.isLocked,
           isReplaced: input.isReplaced,
@@ -224,6 +228,8 @@ export class TimetableService {
         startTime: null,
         isNeutralized: source.isNeutralized,
         isEvaluation: source.isEvaluation,
+        isExtraTimeIncluded: source.isExtraTimeIncluded,
+        extraTimeMinutes: source.extraTimeMinutes,
         isAutonomous: source.isAutonomous,
         isLocked: false,
         isReplaced: source.isReplaced,
@@ -234,6 +240,121 @@ export class TimetableService {
       include: ENTRY_INCLUDE,
     });
     return toEntry(row);
+  }
+
+  /**
+   * Casse un TD en autonomie sans enseignant en autant de TP que le groupe compte de
+   * sous-groupes actifs : le premier sous-groupe reprend le cours d'origine (son créneau
+   * prévisionnel, sa place dans la grille et ses salles), les suivants sont ajoutés dans la zone
+   * d'attente. Tous gardent le lien vers le créneau prévisionnel du TD (`splitFromSlotId`) : la
+   * génération traite ainsi les TP d'un découpage ensemble, sans recréer le TD.
+   */
+  async splitToTp(id: number): Promise<TimetableEntry[]> {
+    // La semaine d'un cours ne change jamais : on peut la lire avant de prendre son verrou
+    const { weekId } = await this.prisma.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      select: { weekId: true },
+    });
+    await assertWeekNotCompleted(this.prisma, weekId);
+    return withWeekLock(this.prisma, weekId, (tx) => this.splitWithinLock(tx, id));
+  }
+
+  /** Découpe un TD en TP, la semaine étant verrouillée. */
+  private async splitWithinLock(
+    db: Prisma.TransactionClient,
+    id: number,
+  ): Promise<TimetableEntry[]> {
+    const source = await db.timetableEntry.findUniqueOrThrow({
+      where: { id },
+      include: {
+        teachers: { select: { teacherId: true } },
+        slot: {
+          select: { teachers: { select: { teacherId: true } }, substituteTeacherId: true },
+        },
+        postponedFrom: { select: { id: true } },
+      },
+    });
+    // Mêmes refus (409) que les autres écritures sur un cours reporté ou sur une copie
+    if (source.postponedToId) {
+      throw new ConflictException(POSTPONED_REFERENCE_MESSAGE);
+    }
+    if (source.postponedFrom) {
+      throw new ConflictException('Ce cours est un report : il ne peut pas être cassé en TP.');
+    }
+    if (source.courseType !== 'TD') {
+      throw new BadRequestException('Seul un cours de TD peut être cassé en TP.');
+    }
+    if (source.isEvaluation) {
+      throw new BadRequestException('Une évaluation ne peut pas être cassée en TP.');
+    }
+    if (source.groupId === null || source.subgroupId !== null) {
+      throw new BadRequestException('Ce TD doit être rattaché à un groupe pour être cassé en TP.');
+    }
+    const hasTeachers =
+      source.teachers.length > 0 ||
+      (source.slot?.teachers.length ?? 0) > 0 ||
+      Boolean(source.slot?.substituteTeacherId);
+    if (hasTeachers) {
+      throw new BadRequestException('Un TD avec enseignant ne peut pas être cassé en TP.');
+    }
+    if (!source.isAutonomous) {
+      throw new BadRequestException('Seul un TD en autonomie peut être cassé en TP.');
+    }
+
+    // Même ordre que le solveur (`load_promotion_tree`) ; un sous-groupe archivé n'a plus de cours
+    const subgroups = await db.subgroup.findMany({
+      where: { groupId: source.groupId, archived: false },
+      orderBy: { name: 'asc' },
+      select: { id: true },
+    });
+    const [firstSubgroup, ...otherSubgroups] = subgroups;
+    if (!firstSubgroup || otherSubgroups.length === 0) {
+      throw new BadRequestException(
+        'Ce groupe doit contenir au moins deux sous-groupes actifs pour être cassé en TP.',
+      );
+    }
+
+    // Le public se réduit à un sous-groupe du groupe, à la même place : aucun nouveau conflit
+    const updatedFirst = await db.timetableEntry.update({
+      where: { id },
+      data: {
+        courseType: 'TP',
+        groupId: null,
+        subgroupId: firstSubgroup.id,
+        isAutonomous: true,
+        splitFromSlotId: source.slotId,
+      },
+      include: ENTRY_INCLUDE,
+    });
+
+    // Les suivants l'un après l'autre : une transaction interactive n'exécute qu'une requête à la fois
+    const parts = [updatedFirst];
+    for (const subgroup of otherSubgroups) {
+      parts.push(
+        await db.timetableEntry.create({
+          data: {
+            weekId: source.weekId,
+            promotionId: source.promotionId,
+            groupId: null,
+            subgroupId: subgroup.id,
+            teachingId: source.teachingId,
+            courseType: 'TP',
+            durationMinutes: source.durationMinutes,
+            weekday: null,
+            startTime: null,
+            isNeutralized: source.isNeutralized,
+            isEvaluation: false,
+            isAutonomous: true,
+            isLocked: false,
+            isReplaced: source.isReplaced,
+            splitFromSlotId: source.slotId,
+          },
+          include: ENTRY_INCLUDE,
+        }),
+      );
+    }
+
+    return parts.map(toEntry);
   }
 
   /**
@@ -299,6 +420,10 @@ export class TimetableService {
     // Vérifiée avant le placement : une durée invalide n'a pas à être évaluée
     if (input.durationMinutes !== undefined) {
       assertDurationOnGrid(input.durationMinutes);
+    }
+    if (touchesTiersTemps(input)) {
+      const after = tiersTempsApres(existing, input);
+      assertTiersTemps(after.durationMinutes, after.cours);
     }
 
     const target = targetPlacement(existing, input);

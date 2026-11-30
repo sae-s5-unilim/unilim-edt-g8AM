@@ -270,6 +270,8 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
     teaching_id: entry.teachingId,
     is_neutralized: entry.isNeutralized,
     is_evaluation: entry.isEvaluation,
+    is_extra_time_included: entry.isExtraTimeIncluded,
+    extra_time_minutes: entry.extraTimeMinutes,
     is_replaced: entry.isReplaced,
     is_autonomous: entry.isAutonomous,
     is_locked: entry.isLocked,

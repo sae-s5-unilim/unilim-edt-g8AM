@@ -14,6 +14,8 @@ const event = {
   group_id: 4,
   type: 'TD',
   is_evaluation: true,
+  is_extra_time_included: false,
+  extra_time_minutes: 20,
   postponement: { role: 'COPY' },
   rooms: [{ id: 2, name: '103' }],
   teachers: [
@@ -31,6 +33,8 @@ describe('toEditPopupData', () => {
       hours: 1.5,
       type: SlotType.TD,
       isEvaluation: true,
+      isExtraTimeIncluded: false,
+      extraTimeMinutes: 20,
       isNeutralized: false,
       isPostponedCopy: true,
       teacherIds: [5, 6],

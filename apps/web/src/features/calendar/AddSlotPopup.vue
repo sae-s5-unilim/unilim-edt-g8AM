@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, useId } from 'vue';
+import ExtraTimeField from '@/features/calendar/ExtraTimeField.vue';
 import Popup from '@/ui/popup/Popup.vue';
 import RemovableChips from './RemovableChips.vue';
 import CloseWithoutSaveConfirmationPopup from '@/ui/popup/CloseWithoutSaveConfirmationPopup.vue';
@@ -18,7 +19,7 @@ import { type Teacher } from '@/types/models/teachers.js';
 import { useGroupService } from '@/services/groups/groupService.js';
 import { type Subgroup, type Group } from '@/types/models/groups.js';
 import { useSubgroupService } from '@/services/groups/subgroupService.js';
-import { courseTypeSchema } from '@unilim-edt/shared';
+import { courseTypeSchema, erreurTiersTemps } from '@unilim-edt/shared';
 import { sortTeachings } from '@/features/teachings/sortTeachings';
 
 const calendarStore = useCalendarStore();
@@ -43,6 +44,8 @@ const selectedRoomIds = ref<number[]>([]);
 const selectedTeacherIds = ref<number[]>([]);
 const duration = ref<number>(60);
 const isEvaluation = ref(false);
+const extraTimeIncluded = ref(true);
+const extraTimeMinutes = ref<number | null>(null);
 const isAutonomous = ref(false);
 const selectedType = ref<string>('CM');
 const showConfirmation = ref(false);
@@ -120,6 +123,8 @@ const hasChanges = computed(() => {
     selectedTeacherIds.value.length !== initialState.selectedTeacherIds.length ||
     duration.value !== initialState.duration ||
     isEvaluation.value !== initialState.isEvaluation ||
+    !extraTimeIncluded.value ||
+    extraTimeMinutes.value !== null ||
     isAutonomous.value !== initialState.isAutonomous ||
     selectedType.value !== initialState.selectedType
   );
@@ -132,6 +137,8 @@ const resetForm = () => {
   previousTeacherIdsBeforeAutonomous.value = [];
   duration.value = 60;
   isEvaluation.value = false;
+  extraTimeIncluded.value = true;
+  extraTimeMinutes.value = null;
   isAutonomous.value = false;
   selectedType.value = popupData.value?.subgroupId ? 'TP' : popupData.value?.groupId ? 'TD' : 'CM';
   roomIdToAdd.value = '';
@@ -425,6 +432,15 @@ const createSlot = async () => {
   if (!popupData.value) return;
 
   timeError.value = minutesError(duration.value);
+  if (
+    erreurTiersTemps(Number(duration.value) || 0, {
+      isEvaluation: isEvaluation.value,
+      isExtraTimeIncluded: extraTimeIncluded.value,
+      extraTimeMinutes: extraTimeMinutes.value,
+    })
+  ) {
+    return;
+  }
   if (timeError.value || !canSubmit.value) return;
 
   const selection = groupOrSubgroupIdToAdd.value;
@@ -450,6 +466,8 @@ const createSlot = async () => {
       durationMinutes: duration.value,
       courseType: selectedType.value,
       isEvaluation: isEvaluation.value,
+      isExtraTimeIncluded: extraTimeIncluded.value,
+      extraTimeMinutes: extraTimeMinutes.value,
       isAutonomous: isAutonomous.value,
       isNeutralized: false,
       isReplaced: false,
@@ -700,6 +718,13 @@ const createSlot = async () => {
             >Est une évaluation</label
           >
         </div>
+        <ExtraTimeField
+          v-if="isEvaluation"
+          v-model:included="extraTimeIncluded"
+          v-model:minutes="extraTimeMinutes"
+          :duration-minutes="Number(duration) || 0"
+          class="ml-6"
+        />
 
         <!-- Autonomie -->
         <div class="flex items-center gap-2">

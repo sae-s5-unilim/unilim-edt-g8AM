@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import Icon from '@/ui/Icon.vue';
-import { dureeReservee, dureeTiersTemps } from '@unilim-edt/shared';
+import { reservedMinutes, tiersTempsMarks } from '@/features/timetable/tiersTempsMarks';
 import type {
   EdtEvent,
   EdtEventType,
@@ -11,7 +11,6 @@ import type {
 } from '@/types/models/edt';
 import { teacherFullNames } from './teacherNames';
 import { dayRowHeight, displaySizes } from './displaySizes';
-import { roomParts, type RoomPart } from './roomParts';
 import {
   DAYS,
   END_HOUR,
@@ -266,37 +265,33 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
       const teachingTitle = event.teaching?.title || 'N/A';
       const courseType = event.type || 'CM';
       const resourceCode = extractResourceCode(teachingTitle);
-      const isEvaluation = Boolean(event.is_evaluation);
-      const tiersTempsMarkerLeft = isEvaluation
-        ? (event.duration / SLOT_MINUTES) * slotWidth.value
+      const marks = tiersTempsMarks(event);
+      const tiersTempsMarkerLeft = marks
+        ? (marks.withoutMinutes / SLOT_MINUTES) * slotWidth.value
         : null;
-      const tiersTempsEndTime = isEvaluation
-        ? formatTime(parseTimeToMinutes(startTimeStr) + dureeTiersTemps(event.duration))
+      const tiersTempsEndTime = marks
+        ? formatTime(parseTimeToMinutes(startTimeStr) + marks.withMinutes)
         : null;
 
-      // Un cours sur plusieurs salles s'affiche en une partie par salle, l'une sous l'autre
-      // (roomParts.ts)
-      roomParts(event.rooms, event.salle || 'N/A').forEach((part, partIndex) => {
-        displayEvents.push({
-          key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}-${partIndex}`,
+      // Un cours sur plusieurs salles reste un seul bloc, pour tout son public, avec ses salles à la suite
+      displayEvents.push({
+        key: `${keyPrefix}-${event.id}-${startTimeStr}-${index}`,
+        event,
+        style: computeEventStyle(
           event,
-          style: computeEventStyle(
-            event,
-            eventData.lane,
-            eventData.totalLanes,
-            false,
-            totalVerticalLanes,
-            part,
-          ),
-          startTime: startTimeStr,
-          endTime,
-          tiersTempsMarkerLeft,
-          tiersTempsEndTime,
-          professorNames,
-          resourceCode,
-          courseType,
-          courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
-        });
+          eventData.lane,
+          eventData.totalLanes,
+          false,
+          totalVerticalLanes,
+        ),
+        startTime: startTimeStr,
+        endTime,
+        tiersTempsMarkerLeft,
+        tiersTempsEndTime,
+        professorNames,
+        resourceCode,
+        courseType,
+        courseSummary: formatCourseSummary(teachingTitle, professorNames, event.salle || 'N/A'),
       });
     });
   });
@@ -338,7 +333,7 @@ const dayRows = computed(() => {
       rowLabel: 'Général',
       groupType: 'default',
       isFirstRowForDay: true,
-      events: eventsWithLanes.flatMap((eventData, index) => {
+      events: eventsWithLanes.map((eventData, index) => {
         const startTime = eventData.event.start_time
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
@@ -351,36 +346,31 @@ const dayRows = computed(() => {
         const teachingTitle = eventData.event.teaching?.title || 'N/A';
         const courseType = eventData.event.type || 'CM';
         const resourceCode = extractResourceCode(teachingTitle);
-        const isEvaluation = Boolean(eventData.event.is_evaluation);
-        const tiersTempsMarkerLeft = isEvaluation
-          ? (eventData.event.duration / SLOT_MINUTES) * slotWidth.value
+        const marks = tiersTempsMarks(eventData.event);
+        const tiersTempsMarkerLeft = marks
+          ? (marks.withoutMinutes / SLOT_MINUTES) * slotWidth.value
           : null;
-        const tiersTempsEndTime = isEvaluation
-          ? formatTime(parseTimeToMinutes(startTime) + dureeTiersTemps(eventData.event.duration))
+        const tiersTempsEndTime = marks
+          ? formatTime(parseTimeToMinutes(startTime) + marks.withMinutes)
           : null;
 
-        return roomParts(eventData.event.rooms, eventData.event.salle || 'N/A').map(
-          (part, partIndex) => ({
-            key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}-${partIndex}`,
-            event: eventData.event,
-            style: computeEventStyle(
-              eventData.event,
-              eventData.lane,
-              eventData.totalLanes,
-              false,
-              1,
-              part,
-            ),
-            startTime,
-            endTime,
-            tiersTempsMarkerLeft,
-            tiersTempsEndTime,
+        return {
+          key: `${dayIndex}-${eventData.event.id}-${startTime}-${index}`,
+          event: eventData.event,
+          style: computeEventStyle(eventData.event, eventData.lane, eventData.totalLanes, false, 1),
+          startTime,
+          endTime,
+          tiersTempsMarkerLeft,
+          tiersTempsEndTime,
+          professorNames,
+          resourceCode,
+          courseType,
+          courseSummary: formatCourseSummary(
+            teachingTitle,
             professorNames,
-            resourceCode,
-            courseType,
-            courseSummary: formatCourseSummary(teachingTitle, professorNames, part.roomLabel),
-          }),
-        );
+            eventData.event.salle || 'N/A',
+          ),
+        };
       }),
     };
   });
@@ -490,12 +480,11 @@ function computeEventStyle(
   verticalSpan: number = 1,
   _isGroupView: boolean = false,
   totalVerticalLanes: number = 1,
-  part: Pick<RoomPart, 'offset' | 'size'> = { offset: 0, size: 1 },
 ) {
   const eventStart = event.start_time ? parseTimeToMinutes(event.start_time) : 0;
-  // Une évaluation occupe la grille jusqu'à la fin du tiers temps, pas seulement sa durée
-  // normale : le repère et le texte à l'intérieur du bloc montrent les deux.
-  const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
+  // Une évaluation au tiers temps ajouté occupe la grille jusqu'à la fin du tiers temps, pas
+  // seulement sa durée : le repère et le texte à l'intérieur du bloc montrent les deux.
+  const duree = reservedMinutes(event);
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
   const boundedStart = Math.max(eventStart, START_MINUTES);
@@ -513,10 +502,9 @@ function computeEventStyle(
     Boolean(event.is_evaluation),
   );
 
-  // La place du cours dans la ligne, puis celle de sa partie quand il occupe plusieurs salles
   const laneHeight = totalVerticalLanes > 0 ? 100 / totalVerticalLanes : 100;
-  const topPosition = verticalLane * laneHeight + part.offset * verticalSpan * laneHeight;
-  const heightSpan = verticalSpan * laneHeight * part.size;
+  const topPosition = verticalLane * laneHeight;
+  const heightSpan = verticalSpan * laneHeight;
 
   return {
     left: `${left}px`,

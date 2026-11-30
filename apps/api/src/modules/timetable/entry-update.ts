@@ -28,6 +28,8 @@ export interface ExistingEntry {
   durationMinutes: number;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  isExtraTimeIncluded: boolean;
+  extraTimeMinutes: number | null;
   isAutonomous: boolean;
   isReplaced: boolean;
   teachers: { teacherId: number }[];
@@ -49,6 +51,8 @@ export function changesPostponedCopyIdentity(
     differs(input.durationMinutes, existing.durationMinutes) ||
     differs(input.isNeutralized, existing.isNeutralized) ||
     differs(input.isEvaluation, existing.isEvaluation) ||
+    differs(input.isExtraTimeIncluded, existing.isExtraTimeIncluded) ||
+    differs(input.extraTimeMinutes, existing.extraTimeMinutes) ||
     differs(input.isAutonomous, existing.isAutonomous) ||
     differs(input.isReplaced, existing.isReplaced) ||
     ('groupId' in input && (input.groupId ?? null) !== existing.groupId) ||
@@ -108,9 +112,11 @@ export function changesPlacement(input: UpdateTimetableEntry): boolean {
     input.durationMinutes !== undefined ||
     input.teacherIds !== undefined ||
     input.roomIds !== undefined ||
-    // Cocher « Évaluation » étend le créneau occupé jusqu'à la fin du tiers temps : ça
-    // peut, à lui seul, rendre un placement déjà posé impossible.
-    input.isEvaluation !== undefined
+    // Cocher « Évaluation » ou ajouter le tiers temps étend le créneau occupé : ça peut, à lui
+    // seul, rendre un placement déjà posé impossible.
+    input.isEvaluation !== undefined ||
+    input.isExtraTimeIncluded !== undefined ||
+    input.extraTimeMinutes !== undefined
   );
 }
 
@@ -120,6 +126,10 @@ function flagChanges(input: UpdateTimetableEntry): Prisma.TimetableEntryUpdateIn
     ...(input.durationMinutes !== undefined ? { durationMinutes: input.durationMinutes } : {}),
     ...(input.isNeutralized !== undefined ? { isNeutralized: input.isNeutralized } : {}),
     ...(input.isEvaluation !== undefined ? { isEvaluation: input.isEvaluation } : {}),
+    ...(input.isExtraTimeIncluded !== undefined
+      ? { isExtraTimeIncluded: input.isExtraTimeIncluded }
+      : {}),
+    ...(input.extraTimeMinutes !== undefined ? { extraTimeMinutes: input.extraTimeMinutes } : {}),
     ...(input.isAutonomous !== undefined ? { isAutonomous: input.isAutonomous } : {}),
     ...(input.isLocked !== undefined ? { isLocked: input.isLocked } : {}),
   };

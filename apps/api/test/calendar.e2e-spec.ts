@@ -263,6 +263,69 @@ describe('Lire et modifier les créneaux', () => {
     expect(updated.teachers.map((teacher) => teacher.id)).toEqual([teacherId]);
   });
 
+  it('garde le tiers temps d’une évaluation : compris par défaut, ajouté ou saisi à la main', async () => {
+    const slot = await createSlot({
+      weekId: otherWeekId,
+      teachingId,
+      courseType: 'CM',
+      durationMinutes: 120,
+      promotionId,
+      isEvaluation: true,
+    });
+    expect(slot.isExtraTimeIncluded).toBe(true);
+    expect(slot.extraTimeMinutes).toBeNull();
+
+    const res = await request(asAdmin.getHttpServer())
+      .patch(`/api/slots/${slot.id}`)
+      .send({ isExtraTimeIncluded: false, extraTimeMinutes: 30 })
+      .expect(200);
+    const updated = bodyOf<Slot>(res);
+    expect(updated.isExtraTimeIncluded).toBe(false);
+    expect(updated.extraTimeMinutes).toBe(30);
+
+    // Le prévisionnel de l'enseignement porte les mêmes champs pour la carte.
+    const planning = bodyOf<TeachingPlanning>(
+      await request(asViewer.getHttpServer())
+        .get(`/api/teachings/${teachingId}/planning`)
+        .expect(200),
+    );
+    const content = planning.weeks
+      .flatMap((week) => week.groups)
+      .flatMap((audience) => audience.contents)
+      .find((item) => item.id === slot.id);
+    expect(content).toMatchObject({ isExtraTimeIncluded: false, extraTimeMinutes: 30 });
+  });
+
+  it('refuse un tiers temps qui ne tient pas dans l’évaluation, y compris après un changement de durée', async () => {
+    await createSlot(
+      {
+        weekId: otherWeekId,
+        teachingId,
+        courseType: 'CM',
+        durationMinutes: 60,
+        promotionId,
+        isEvaluation: true,
+        isExtraTimeIncluded: true,
+        extraTimeMinutes: 60,
+      },
+      400,
+    );
+
+    const slot = await createSlot({
+      weekId: otherWeekId,
+      teachingId,
+      courseType: 'CM',
+      durationMinutes: 120,
+      promotionId,
+      isEvaluation: true,
+      extraTimeMinutes: 45,
+    });
+    await request(asAdmin.getHttpServer())
+      .patch(`/api/slots/${slot.id}`)
+      .send({ durationMinutes: 30 })
+      .expect(400);
+  });
+
   it('supprime un créneau', async () => {
     const slot = await createSlot({
       weekId: otherWeekId,

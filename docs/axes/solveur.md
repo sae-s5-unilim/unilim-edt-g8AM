@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-30 (`main` à 224264b). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à 9328822). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -14,7 +14,8 @@ Le solveur **n'est pas un service web** : aucune requête, aucun port exposé.
 2. Le worker (`solver/worker.py`) prend la plus ancienne demande `PENDING`, la passe `RUNNING`, lit
    PostgreSQL (`repository.py`), résout (`generation.py` → `do_generation`, étapes dans
    `orchestration/`), écrit les cours placés (`writer.py`) et marque la demande `DONE` ou `FAILED`.
-3. L'écran relit la demande (`GET /generations/:id`) pour suivre l'avancement.
+3. L'écran relit la demande (`GET /generations/:id`) pour suivre l'avancement. Elle ne donne que
+   son statut et ses heures (`startedAt`, `finishedAt`) : aucune étape ni pourcentage du solveur.
 
 ### Annuler une génération
 
@@ -46,8 +47,10 @@ Invariants :
 
 - Une demande porte sur **une semaine et une promotion** : le worker ne touche qu'aux cours de cette
   promotion, **en une seule transaction**.
-- `fromScratch: true` remplace l'emploi du temps de la promotion, sauf les cours verrouillés ;
-  `false` conserve tous les cours déjà placés et complète autour.
+- `fromScratch: true` remplace l'emploi du temps de la promotion, sauf les cours verrouillés, les
+  reports (référence et copie) et les TP d'un découpage dont l'un est verrouillé
+  (`writer.GARDE_EN_REPARTANT_DE_ZERO`) ; `false` conserve tous les cours déjà placés et complète
+  autour.
 - Un cours qui reste en place (verrouillé, ou déjà placé quand on complète) n'est jamais réécrit :
   il garde son jour, son heure, sa durée, ses salles et ses enseignants réels, lus dans
   `timetable_entries` et non dans le créneau prévisionnel (`solver/planning/verrouillage.py`,
@@ -66,6 +69,9 @@ Invariants :
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
+- `writer.py` recopie le tiers temps du créneau (`is_extra_time_included`, `extra_time_minutes`)
+  sur le cours qu'il crée. Le modèle, lui, place une évaluation sur sa durée (`duration_minutes`)
+  sans ajouter le tiers temps (non vérifié en détail : rien ne le lit dans `orchestration/`).
 - Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
   `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
   « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le
@@ -76,10 +82,10 @@ Invariants :
   échoue n'emporte pas les autres. Il n'existe pas de route qui vide une semaine : ne pas en ajouter
   pour « nettoyer » après un échec, elle effacerait aussi les autres promotions et les cours posés à la main.
 - **Les cours des autres promotions occupent leurs enseignants et leurs salles**
-  (`load_teacher_unavailabilities`, `load_room_unavailabilities`), sauf les cours non verrouillés
-  d'une promotion qui a une demande « à partir de zéro » en attente pour la même semaine
-  (`load_replaced_promotions`) : ils vont être effacés, ils ne bloquent pas les promotions générées
-  avant elle. Le worker ne prend une demande qu'une seconde après son dépôt (`CLAIM_DELAY_SECONDS`),
+  (`load_teacher_unavailabilities`, `load_room_unavailabilities`), sauf ceux d'une promotion qui a
+  une demande « à partir de zéro » en attente pour la même semaine (`load_replaced_promotions`) et
+  que cette demande n'est pas faite pour garder (`GARDE_EN_REPARTANT_DE_ZERO`) : ils vont être
+  effacés, ils ne bloquent pas les promotions générées avant elle. Le worker ne prend une demande qu'une seconde après son dépôt (`CLAIM_DELAY_SECONDS`),
   pour que toutes celles d'un même envoi soient arrivées. Un conflit reste possible dans deux cas
   rares où la promotion remplacée garde ses anciens cours : elle n'a aucun créneau prévisionnel
   cette semaine-là (ou aucune salle n'existe), ou le worker plante pendant l'écriture.
@@ -204,6 +210,40 @@ prévues pour lui sur la ressource, `teacher_teachings.hours`). L'autonomie est 
 d'enseignants de plus (`configurations_enseignants`), pénalisée (`POIDS_AUTONOMIE_DE_SECOURS` = 500)
 pour que l'enseignant reste prioritaire. Une évaluation n'est jamais mise en autonomie. Le cours placé
 est écrit avec `is_autonomous` et sans enseignant (`isAutonomous` dans l'événement).
+
+**TD découpé en TP** : un TD en autonomie sans enseignant, qui n'est pas une évaluation et vise un
+groupe d'au moins deux sous-groupes actifs (`peut_etre_coupe_en_tp`, `planning/autonomie.py`), peut
+être scindé en **un TP par sous-groupe**, de deux façons.
+
+- **Par le solveur**, pendant une génération : `ModeleEdt` ajoute un TP « virtuel » par sous-groupe
+  (`split_groups`, `virtual_split_ids`, même identifiant de créneau que le TD) et une variable
+  `split_td_tp_<cours>`. Le TD est placé entier, ou découpé avec **tous** ses TP placés (égalité
+  dans `contraintes.un_placement_par_cours`) : jamais un TP sur deux, car le TP non placé n'aurait
+  pas de créneau à lui pour être remis en attente. Découper coûte `POIDS_SPLIT_AUTONOMIE` = 60 : le
+  solveur ne le fait que si cela place un cours bloqué (salle trop petite, sous-groupes aux
+  créneaux décalés) ou évite de fortes pénalités, et garde le TD entier dès que possible. Non placé,
+  le TD reçoit **une seule** erreur, la sienne (`resultats.py` ne diagnostique pas les TP virtuels)
+  et part en attente entier. `writer.py` écrit le premier TP sur le créneau du TD (`slot_id`), les
+  autres sans créneau, tous avec `split_from_slot_id` = le créneau du TD.
+- **À la main** : `POST /timetable-entries/:id/split` (voir `docs/axes/calendrier-edt.md`), même
+  résultat ; les TP suivants partent en attente.
+
+Dans les deux cas **le créneau prévisionnel reste un TD de groupe** ; ce sont ses cours placés qui
+sont des TP. Aux générations suivantes (`repository.load_courses`, règle commune
+`writer.GARDE_EN_REPARTANT_DE_ZERO`) :
+
+- **en complétant**, le TD n'est jamais recréé : les TP posés restent en place et occupent leur
+  sous-groupe et leurs salles (y compris ceux sans créneau, lus par `_entrees_sans_creneau`), ceux
+  en attente y restent (à poser à la main) ;
+- **à partir de zéro**, sans TP verrouillé, tous les TP du découpage sont effacés et le TD est placé
+  de nouveau (et peut-être redécoupé) ; si **l'un** d'eux est verrouillé, tout le découpage est
+  gardé tel quel, comme en complétant : un TP non verrouillé ne disparaît pas sans être recréé.
+
+Plus généralement, tout cours posé **sans créneau prévisionnel** (TP d'un découpage, ajout à la main,
+copie, report) qui reste après l'écriture est un cours fixé pour le solveur : il occupe son public,
+ses salles et ses enseignants (identifiant négatif, pour ne jamais rencontrer un créneau). En
+repartant de zéro, seuls ceux que garde `GARDE_EN_REPARTANT_DE_ZERO` (verrouillés, reports, TP d'un
+découpage dont l'un est verrouillé) comptent, les autres étant effacés.
 
 **Équilibre horaire entre groupes** (`optimisation/equilibre_groupes.py`) : toujours actif dans l'objectif. Lorsque des conflits de ressources ou d'indisponibilités empêchent de placer tous les cours d'une semaine, le solveur minimise l'écart de volume horaire entre les sous-groupes d'une même promotion (`POIDS_EQUILIBRE_ECART_MAX = 4` par minute d'écart max-min et `1` par minute d'écart au maximum), tout en restant inférieur à `POIDS_COURS_NON_PLACE` (10 000) pour ne jamais sacrifier un cours plaçable.
 

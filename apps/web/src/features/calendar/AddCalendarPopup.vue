@@ -12,6 +12,9 @@ import { hoursError } from '@/features/calendar/durationError';
 import { useTeacherService } from '@/services/teacherService';
 import { Teaching } from '@/types/models/teachings';
 import { buildSlotPayload } from '@/features/calendar/slotPayload';
+import ExtraTimeField from '@/features/calendar/ExtraTimeField.vue';
+import { minutesFromHours } from '@/features/calendar/extraTime';
+import { erreurTiersTemps } from '@unilim-edt/shared';
 import {
   groupName,
   repeatSiblings,
@@ -102,6 +105,9 @@ const initialState = {
 const replacementProfessor = ref(initialState.replacementProfessor);
 const slotDuration = ref(initialState.hours);
 const evaluation = ref(initialState.evaluation);
+const extraTimeIncluded = ref(true);
+const extraTimeMinutes = ref<number | null>(null);
+const durationMinutes = computed(() => minutesFromHours(slotDuration.value));
 const autonomous = ref(initialState.autonomous);
 const replaced = ref(initialState.replaced);
 const neutralized = ref(initialState.neutralized);
@@ -286,6 +292,8 @@ const hasChanges = computed(() => {
     replacementProfessor.value !== initialState.replacementProfessor ||
     slotDuration.value !== initialState.hours ||
     evaluation.value !== initialState.evaluation ||
+    !extraTimeIncluded.value ||
+    extraTimeMinutes.value !== null ||
     replaced.value !== initialState.replaced ||
     neutralized.value !== initialState.neutralized ||
     targets.value.length > 1 ||
@@ -319,6 +327,12 @@ const modifyCalendar = async () => {
     timeError.value = hoursError(slotDuration.value);
     if (timeError.value) return;
     const parsedHours = Number.parseFloat(slotDuration.value);
+    const extraTime = {
+      isEvaluation: evaluation.value,
+      isExtraTimeIncluded: extraTimeIncluded.value,
+      extraTimeMinutes: extraTimeMinutes.value,
+    };
+    if (erreurTiersTemps(durationMinutes.value, extraTime)) return;
 
     if (!autonomous.value && !selectedTeacherIds.value.length) {
       console.error('Aucun enseignant sélectionné pour le créneau.');
@@ -353,7 +367,7 @@ const modifyCalendar = async () => {
             hours: parsedHours,
             teacherIds: selectedTeacherIds.value,
             isNeutralized: neutralized.value,
-            isEvaluation: evaluation.value,
+            ...extraTime,
             isAutonomous: autonomous.value,
             isReplaced: replaced.value,
           }),
@@ -504,6 +518,13 @@ const modifyCalendar = async () => {
             />
             <span class="text-base text-gray-700">Évaluation</span>
           </label>
+          <ExtraTimeField
+            v-if="evaluation"
+            v-model:included="extraTimeIncluded"
+            v-model:minutes="extraTimeMinutes"
+            :duration-minutes="durationMinutes"
+            class="ml-8"
+          />
 
           <label class="flex items-center space-x-3">
             <input

@@ -129,6 +129,11 @@ export class PlacementContextService {
         rooms,
         duration: overrides.durationMinutes ?? targetEntry.durationMinutes,
         isEvaluation: overrides.isEvaluation ?? targetEntry.isEvaluation,
+        isExtraTimeIncluded: overrides.isExtraTimeIncluded ?? targetEntry.isExtraTimeIncluded,
+        extraTimeMinutes:
+          overrides.extraTimeMinutes === undefined
+            ? targetEntry.extraTimeMinutes
+            : overrides.extraTimeMinutes,
       },
       timetableId,
     );
@@ -151,6 +156,8 @@ export class PlacementContextService {
       rooms: await this.findRooms(input.roomIds),
       duration: input.durationMinutes,
       isEvaluation: input.isEvaluation,
+      isExtraTimeIncluded: input.isExtraTimeIncluded,
+      extraTimeMinutes: input.extraTimeMinutes,
     };
   }
 
@@ -164,7 +171,7 @@ export class PlacementContextService {
     target: PlacementTarget,
     excludedId?: number,
   ): Promise<PlacementContext> {
-    const { teachers, rooms, isEvaluation } = target;
+    const { teachers, rooms, isEvaluation, isExtraTimeIncluded, extraTimeMinutes } = target;
     const weekEntries = await this.placedEntries(db, weekId, excludedId);
     const teacherAvailabilities = await this.teacherAvailabilities(
       db,
@@ -193,6 +200,8 @@ export class PlacementContextService {
       lunch: { start: toMinutes(year.lunchStartTime), end: toMinutes(year.lunchEndTime) },
       lunchMinutes: year.lunchMinutes,
       isEvaluation,
+      isExtraTimeIncluded,
+      extraTimeMinutes,
       weekEntries,
       teacherAvailabilities,
       roomAvailabilities,
@@ -270,7 +279,7 @@ export class PlacementContextService {
           // Une évaluation occupe son créneau jusqu'à la fin du tiers temps, pas seulement la
           // durée des étudiants sans aménagement : les cours suivants ne peuvent pas
           // commencer avant.
-          end: start + dureeReservee(row.durationMinutes, row.isEvaluation),
+          end: start + dureeReservee(row.durationMinutes, row),
           audience: audienceOf(row),
           teacherIds: teachers.map((link) => link.teacherId),
           roomIds: row.rooms.map((link) => link.roomId),

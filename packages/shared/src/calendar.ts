@@ -9,6 +9,8 @@ import { z } from 'zod';
 import {
   courseTypeSchema,
   durationMinutesSchema,
+  extraTimeCreateFields,
+  extraTimeUpdateFields,
   idSchema,
   queryIdSchema,
   timeOfDaySchema,
@@ -68,6 +70,10 @@ export interface Slot {
   substituteTeacherId: number | null;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  /** Évaluation : tiers temps compris dans la durée (vrai) ou ajouté (faux), voir `tiersTemps.ts`. */
+  isExtraTimeIncluded: boolean;
+  /** Tiers temps saisi à la main, en minutes ; `null` : calculé. */
+  extraTimeMinutes: number | null;
   isAutonomous: boolean;
   isReplaced: boolean;
   /** Salles déclarées possibles pour cet enseignement et ce type de cours. */
@@ -115,6 +121,7 @@ export const createSlotSchema = z
     substituteTeacherId: idSchema.nullish(),
     isNeutralized: z.boolean().default(false),
     isEvaluation: z.boolean().default(false),
+    ...extraTimeCreateFields,
     isAutonomous: z.boolean().default(false),
     isReplaced: z.boolean().default(false),
   })
@@ -138,6 +145,7 @@ export const updateSlotSchema = z
     substituteTeacherId: idSchema.nullish(),
     isNeutralized: z.boolean().optional(),
     isEvaluation: z.boolean().optional(),
+    ...extraTimeUpdateFields,
     isAutonomous: z.boolean().optional(),
     isReplaced: z.boolean().optional(),
   })
@@ -179,6 +187,8 @@ export interface PlanningContent {
   substituteId: number | null;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  isExtraTimeIncluded: boolean;
+  extraTimeMinutes: number | null;
   isAutonomous: boolean;
   isReplaced: boolean;
   weekId: number;

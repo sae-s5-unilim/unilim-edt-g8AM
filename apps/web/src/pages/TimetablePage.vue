@@ -64,6 +64,12 @@ import { buildConstraintMap } from '@/features/timetable/generationConstraints';
 import { promotionsToGenerate } from '@/features/timetable/generationPromotions';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
+import GenerationProgress from '@/features/timetable/GenerationProgress.vue';
+import GraduationCapBurst from '@/features/timetable/GraduationCapBurst.vue';
+import {
+  finishedDurationSeconds,
+  type PromoGenerationProgress,
+} from '@/features/timetable/generationProgress';
 import { toEditPopupData } from '@/features/timetable/editPopupData';
 import { formatTime, parseTimeToMinutes, shadeColor } from '@/features/timetable/gridTime';
 import {
@@ -1751,13 +1757,12 @@ interface GenerationSummary {
 const generationSummary = ref<GenerationSummary | null>(null);
 const showPreferenceDetails = ref(false);
 
-interface PromoGenerationProgress {
-  id: number;
-  label: string;
-  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED' | 'TIMEOUT';
-}
+/** Motif d'échec du worker pour une promotion sans cours à placer : l'écran la compte comme prête. */
+const NO_SLOT_REASON = 'Aucun créneau prévisionnel à placer pour cette promotion cette semaine.';
 
 const promoProgressList = ref<PromoGenerationProgress[]>([]);
+/** Relance la volée de chapeaux de fin de génération (`GraduationCapBurst`). */
+const capBurst = ref(0);
 
 const completedPromosCount = computed(() => {
   return promoProgressList.value.filter((p) => p.status === 'DONE').length;
@@ -1841,6 +1846,8 @@ async function performGeneration(
     id: p.id,
     label: p.label,
     status: 'PENDING',
+    runningSince: null,
+    durationSeconds: null,
   }));
 
   try {
@@ -1927,10 +1934,7 @@ async function performGeneration(
     for (const { promo, generation } of results) {
       if (!generation) continue;
       if (generation.status === 'FAILED') {
-        if (
-          generation.failureReason ===
-          'Aucun créneau prévisionnel à placer pour cette promotion cette semaine.'
-        ) {
+        if (generation.failureReason === NO_SLOT_REASON) {
           continue;
         }
         allErrors.push({
@@ -1982,6 +1986,10 @@ async function performGeneration(
     generateSuccess.value = allDone
       ? `${totalPlaced} cours placés pour l'ensemble des promotions (${doneLabels.join(', ')}).`
       : `${totalPlaced} cours placés pour les promotions terminées (${doneLabels.join(', ')}).`;
+    const everyPromoOk = results.every(
+      (r) => r.generation?.status === 'DONE' || r.generation?.failureReason === NO_SLOT_REASON,
+    );
+    if (everyPromoOk) capBurst.value++;
 
     // Construire le résumé détaillé de la résolution (statut CP-SAT, durée, scores par préférence)
     const validGenerations = results
@@ -2081,6 +2089,20 @@ async function performGeneration(
   }
 }
 
+/** Reporte un relevé de la demande sur la carte de sa promotion, avec son chronomètre. */
+function trackPromoProgress(item: PromoGenerationProgress, data: Generation) {
+  const now = Date.now();
+  if (data.status === 'FAILED' && data.failureReason === NO_SLOT_REASON) {
+    item.status = 'DONE';
+  } else {
+    item.status = data.status || 'RUNNING';
+  }
+  if (item.status === 'RUNNING' && item.runningSince === null) item.runningSince = now;
+  if (data.status === 'DONE' || data.status === 'FAILED') {
+    item.durationSeconds = finishedDurationSeconds(data, item.runningSince, now);
+  }
+}
+
 /**
  * Relit la demande jusqu'à ce qu'elle aboutisse. Renvoie null si elle tourne encore au bout du
  * délai d'attente : le travail continue côté serveur, seul l'écran cesse d'attendre.
@@ -2097,17 +2119,7 @@ async function followGeneration(
     derniereDemande.value = data;
     if (promoId) {
       const item = promoProgressList.value.find((p) => p.id === promoId);
-      if (item) {
-        if (
-          data.status === 'FAILED' &&
-          data.failureReason ===
-            'Aucun créneau prévisionnel à placer pour cette promotion cette semaine.'
-        ) {
-          item.status = 'DONE';
-        } else {
-          item.status = data.status || 'RUNNING';
-        }
-      }
+      if (item) trackPromoProgress(item, data);
     }
     if (data.status === 'DONE' || data.status === 'FAILED' || data.status === 'CANCELLED') {
       return { generation: data, lastStatus: data.status };
@@ -2127,6 +2139,7 @@ async function followGeneration(
 <template>
   <MainLayout>
     <NyanOverlay :actif="generating || regenerating" />
+    <GraduationCapBurst :play="capBurst" />
     <ConstraintsModal
       :show="showConstraintsModal"
       :promotions="yearGroups"
@@ -2543,103 +2556,13 @@ async function followGeneration(
           }"
         >
           <!-- Écran de progression pendant la génération : aucun EDT n'apparaît tant que toutes les promotions ne sont pas traitées -->
-          <div
+          <GenerationProgress
             v-if="generating || regenerating"
-            class="flex-1 flex flex-col items-center justify-center py-20 px-6 bg-slate-50/80 rounded-xl border border-slate-200 text-center"
-          >
-            <!-- Animation Spinner -->
-            <div class="relative mb-6 flex items-center justify-center">
-              <div
-                class="h-16 w-16 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600"
-              />
-              <div class="absolute h-8 w-8 rounded-full bg-indigo-50" />
-            </div>
-
-            <h3 class="text-lg font-bold text-slate-800 mb-1">
-              {{
-                regenerating
-                  ? 'Placement des cours en attente en cours…'
-                  : "Génération de l'emploi du temps en cours…"
-              }}
-            </h3>
-            <p class="text-sm text-slate-500 max-w-md mb-6">
-              Les emplois du temps apparaîtront uniquement lorsque toutes les promotions seront
-              traitées.
-            </p>
-
-            <!-- Barre de progression -->
-            <div class="w-full max-w-md bg-slate-200 rounded-full h-2.5 mb-6 overflow-hidden">
-              <div
-                class="bg-indigo-600 h-2.5 rounded-full transition-all duration-500 ease-out"
-                :style="{
-                  width: `${totalPromosCount > 0 ? (completedPromosCount / totalPromosCount) * 100 : 0}%`,
-                }"
-              />
-            </div>
-
-            <!-- Cartes des promotions -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-lg">
-              <div
-                v-for="promo in promoProgressList"
-                :key="promo.id"
-                class="flex flex-col items-center p-3 rounded-lg border text-xs transition-all duration-300"
-                :class="{
-                  'border-emerald-300 bg-emerald-50 text-emerald-900 shadow-xs':
-                    promo.status === 'DONE',
-                  'border-indigo-300 bg-indigo-50 text-indigo-900 animate-pulse shadow-xs':
-                    promo.status === 'RUNNING',
-                  'border-rose-300 bg-rose-50 text-rose-900':
-                    promo.status === 'FAILED' || promo.status === 'TIMEOUT',
-                  'border-slate-200 bg-white text-slate-600': promo.status === 'PENDING',
-                }"
-              >
-                <span class="font-bold text-sm mb-1">{{ promo.label }}</span>
-                <span
-                  v-if="promo.status === 'DONE'"
-                  class="inline-flex items-center gap-1 font-semibold text-emerald-700"
-                >
-                  <span class="h-2 w-2 rounded-full bg-emerald-500" /> Prêt ✓
-                </span>
-                <span
-                  v-else-if="promo.status === 'RUNNING'"
-                  class="inline-flex items-center gap-1 font-semibold text-indigo-700"
-                >
-                  <span class="h-2 w-2 rounded-full bg-indigo-500 animate-ping" /> En calcul…
-                </span>
-                <span
-                  v-else-if="promo.status === 'FAILED'"
-                  class="inline-flex items-center gap-1 font-semibold text-rose-700"
-                >
-                  <span class="h-2 w-2 rounded-full bg-rose-500" /> Échec
-                </span>
-                <span
-                  v-else-if="promo.status === 'TIMEOUT'"
-                  class="inline-flex items-center gap-1 font-semibold text-amber-700"
-                >
-                  <span class="h-2 w-2 rounded-full bg-amber-500" /> Délai dépassé
-                </span>
-                <span
-                  v-else-if="promo.status === 'CANCELLED'"
-                  class="inline-flex items-center gap-1 font-semibold text-slate-500"
-                >
-                  <span class="h-2 w-2 rounded-full bg-slate-400" /> Annulée
-                </span>
-                <span v-else class="inline-flex items-center gap-1 text-slate-400">
-                  <span class="h-2 w-2 rounded-full bg-slate-300" /> En attente
-                </span>
-              </div>
-            </div>
-
-            <button
-              v-if="followedBatchId"
-              type="button"
-              class="btn btn-danger mt-6"
-              :disabled="cancellation.cancelling.value"
-              @click="cancellation.ask([followedBatchId])"
-            >
-              {{ cancellation.cancelling.value ? 'Annulation…' : 'Annuler la génération' }}
-            </button>
-          </div>
+            :promos="promoProgressList"
+            :regenerating="regenerating"
+            :completed="completedPromosCount"
+            :total="totalPromosCount"
+          />
 
           <div
             v-else

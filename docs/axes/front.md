@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-25 (`main` à eedd135, plus la mise en page du prévisionnel). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -90,6 +90,27 @@ en écart (vert à 0). Ouvert ou fermé est gardé dans le navigateur (`localSto
 `edt_timetable_comparison`, lecture protégée). « Plein écran » fait couvrir la page au panneau
 (cases plus grandes, intitulés complets) ; « Réduire » ou Échap (`useDialogEscape`) le remet à côté
 de la grille. Règles de comparaison : `docs/axes/calendrier-edt.md`.
+
+## Écran de génération (page EDT)
+
+Pendant une génération, `features/timetable/GenerationProgress.vue` remplace la grille : une
+petite semaine qui se remplit de cours aux couleurs des types (une **illustration**, pas les vrais
+cours : le solveur ne rend aucun résultat partiel), avec un mortier (`GraduationCap` de Lucide) qui
+oscille dans son coin, la barre et une carte par promotion. Chaque carte a son **chronomètre** :
+« depuis 0:25 » en calcul, « en 0:42 » une fois prête. Le temps qui court part du premier relevé
+« en calcul » vu par l'écran (pas de `startedAt`, pour ne pas dépendre d'un écart d'horloge avec le
+serveur) ; la durée finale vient de `startedAt` et `finishedAt`. Le cache du front ne garde jamais
+`/generations` (`api/cache.ts`) : avec un délai, l'écran relirait un état périmé. Textes calculés dans
+`generationProgress.ts` (fonctions pures, testées), où `SOLVER_TIME_LIMIT_SECONDS` reprend la
+limite de 90 s du solveur : à changer avec elle. Le chronomètre compte aussi la préparation des
+données (lecture en base, construction du modèle), que cette limite ne compte pas : il peut dépasser
+1:30, et la ligne sous les cartes le dit (« préparation des données en plus »).
+
+À la fin, si toutes les promotions ont abouti (une promotion sans créneau à placer compte comme
+prête), `GraduationCapBurst.vue` lance huit chapeaux pendant environ 2 s, du bas de la fenêtre
+vers le haut, sans bloquer les clics (calque fixé à la fenêtre : la grille dépasse souvent de
+l'écran). Rien en cas d'échec, de délai dépassé ou de solveur absent. Avec
+`prefers-reduced-motion`, la grille se remplit sans rebond et la volée n'a pas lieu.
 
 ## Génération en cours (page EDT)
 

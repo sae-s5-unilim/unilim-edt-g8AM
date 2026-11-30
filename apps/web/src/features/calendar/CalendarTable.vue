@@ -321,7 +321,7 @@ provide(calendarActionsKey, { copySlot });
       @action="runToastUndo"
       @dismiss="toast = null"
     />
-    <div class="mb-4 ml-12 flex flex-wrap items-center gap-3">
+    <div class="mb-2 ml-12 flex flex-wrap items-center gap-3">
       <CalendarTopBar class="min-w-0 flex-1" @teaching-selected="handleTeachingSelected" />
       <div
         class="inline-flex shrink-0 overflow-hidden rounded-ctl border border-slate-300 bg-white shadow-card"
@@ -345,6 +345,20 @@ provide(calendarActionsKey, { copySlot });
         </button>
       </div>
     </div>
+    <p class="mb-3 ml-12 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-3.5 w-3.5 rounded-sm bg-course-evaluation" aria-hidden="true"></span>
+        Évaluation
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span
+          class="rounded-full border border-slate-300 bg-white px-1 text-[10px] font-bold leading-[14px] text-ink"
+          aria-hidden="true"
+          >+⅓</span
+        >
+        Tiers temps ajouté à la durée
+      </span>
+    </p>
 
     <!-- Un seul cadre défile, dans les deux sens : sa barre horizontale reste en bas de l'écran. -->
     <div class="calendar-scroll min-h-0 flex-1 overflow-auto">

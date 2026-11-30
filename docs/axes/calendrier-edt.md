@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-30 (branche de la mise en page du prévisionnel, fusionnée avec `main` à 224264b). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à 9328822). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -194,6 +194,20 @@
   (`role` `REFERENCE` ou `COPY`, et l'autre cours : `entryId`, `weekId`, `weekName`). La référence ne
   compte ni dans `waiting-counts`, ni dans les statistiques et heures dues (seule la copie compte), et
   le solveur l'ignore (`load_courses`) ; `writer.write_timetable` ne supprime ni la référence ni la copie.
+- **Casser un TD en TP** (`POST /timetable-entries/:id/split`, ADMIN, `splitToTp` dans
+  `timetable.service.ts` ; bouton « Casser en TP » de `EditCalendarPopup.vue`, EDT seulement) : un
+  TD **en autonomie**, **sans enseignant** (ni à lui, ni sur son créneau, ni remplaçant), qui vise un
+  groupe d'au moins **deux sous-groupes actifs** (les archivés ne comptent pas, ni pour l'API ni
+  pour le bouton), devient un TP par sous-groupe, dans l'ordre de leurs noms. Le premier TP reprend
+  le cours lui-même : son créneau prévisionnel (`slotId`), sa place dans la grille, ses salles, son
+  verrou. Les suivants sont créés **en attente**, sans créneau à eux, non verrouillés. Tous portent
+  `splitFromSlotId`, le créneau prévisionnel du TD, qui, lui, reste un TD de groupe. Refus : 400 si
+  ce n'est pas un TD, une évaluation, un TD non autonome ou avec enseignant, un public autre qu'un
+  groupe, moins de deux sous-groupes actifs ; 409 pour une référence ou une copie de report, comme
+  pour une semaine réalisée. Écrit sous `withWeekLock` : le premier TP garde sa place avec un public
+  plus petit, aucun contrôle de placement n'est donc refait. Une génération qui suit ne recrée pas
+  le TD et ne double aucun TP (voir `docs/axes/solveur.md`, « TD découpé en TP »). Un TD sans
+  créneau (ajouté à la main) se casse aussi : ses TP n'ont alors pas de `splitFromSlotId`.
 - **Seule l'indisponibilité d'un enseignant peut être forcée** (règle `forceable` dans
   `findViolations`) : l'API répond 409 « Placement à confirmer », le front affiche
   `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).
@@ -216,30 +230,56 @@
   L'export CSV utilise les mêmes coefficients. `?teachingId=` ne garde qu'une ressource, mais l'avancement porte sur tout le service.
 - Disponibilités : toujours passer par `apps/api/src/common/availability.ts`, ne pas recalculer
   les plages à la main.
-- **Tiers temps d'une évaluation** (#279) : un tiers de temps en plus que la durée normale
-  (`dureeTiersTemps`, `packages/shared/src/tiersTemps.ts`), jamais stocké en base, recalculé à
-  chaque fois depuis `durationMinutes` et `isEvaluation`. `durationMinutes` est toujours un multiple
-  de 30 (donc de 3), le résultat est donc toujours un nombre entier de minutes. **L'EDT placé**
-  refuse un placement qui ne laisse pas la place pour le tiers temps (`dureeReservee`, arrondie au
-  multiple de 30 supérieur, utilisée dans `findViolations` et dans les autres cours de la semaine
-  côté `placement-context.service.ts`) ; dans les grilles (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`)
-  le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
-  durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
-  résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
-  dans les deux vues). Les conflits d'horaire du **calendrier prévisionnel** (`checkAvailability`,
-  `calendar-availability.service.ts`) n'en tiennent pas compte et restent un avertissement, pas un refus. Seule
-  la capacité horaire de la semaine (ci-dessous) compte le tiers temps et refuse au prévisionnel.
+- **Tiers temps d'une évaluation** (#279, #477) : un tiers de temps en plus que la durée normale.
+  Chaque créneau et chaque cours portent `isExtraTimeIncluded` : **compris** (vrai, valeur par
+  défaut d'une nouvelle évaluation, bouton « Inclus ») si `durationMinutes` est la durée des
+  étudiants qui ont le tiers temps, les autres finissant aux trois quarts (à la minute inférieure :
+  1 h 30 donne 1 h 07) ; **ajouté** (faux, « Exclu ») si `durationMinutes` est la durée normale et
+  le tiers temps s'y ajoute (1 h 30 donne 2 h). Les heures comptées aux enseignants (service,
+  volumes) restent `durationMinutes` : un tiers temps ajouté n'y compte pas. La migration a passé les évaluations déjà saisies à « ajouté », le
+  comportement d'avant : leur réservation n'a pas changé. `extraTimeMinutes` garde le tiers temps
+  (le temps en plus) saisi à la main, `null` s'il est calculé. Tous les calculs sont dans
+  `packages/shared/src/tiersTemps.ts` (`dureeReservee`, `dureeSansTiersTemps`,
+  `dureeAvecTiersTemps`, `erreurTiersTemps`), utilisés par l'API et le front. L'API refuse (400) un
+  tiers temps compris aussi long que l'évaluation, ou ajouté plus long qu'elle, et revérifie la
+  saisie quand la durée change (`common/tiers-temps.ts`). **L'EDT placé** réserve la durée saisie
+  pour un tiers temps compris, et la durée avec tiers temps arrondie au multiple de 30 supérieur pour
+  un tiers temps ajouté (`findViolations` dans `placement-rules.ts`, et les autres cours de la semaine dans
+  `placement-context.service.ts`) ;
+  changer le tiers temps d'un cours posé revérifie son placement. Dans les grilles
+  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`, repères calculés par
+  `features/timetable/tiersTempsMarks.ts`), un repère en pointillés marque la fin pour les étudiants
+  sans tiers temps et le texte donne l'heure de fin du tiers temps (sur la même ligne que le résumé
+  dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px dans
+  les deux vues). La génération recopie les deux champs du créneau sur le cours
+  (`solver/writer.py`) ; le solveur, lui, ne tient pas compte du tiers temps (non vérifié en
+  détail). Les conflits d'horaire du **calendrier prévisionnel** (`checkAvailability`,
+  `calendar-availability.service.ts`) n'en tiennent pas compte et restent un avertissement, pas un
+  refus. Seule la capacité horaire de la semaine (ci-dessous) compte le tiers temps et refuse au
+  prévisionnel. Le choix
+  se fait dans les trois fenêtres d'ajout et de modification (`features/calendar/ExtraTimeField.vue` :
+  deux boutons, puis la durée qui en découle, calculée et seulement affichée : sans tiers temps en
+  Inclus, avec tiers temps en Exclu). L'API accepte encore `extraTimeMinutes` (tiers temps saisi à
+  la main) ; la fenêtre ne permet plus d'en saisir, mais montre une valeur déjà enregistrée avec
+  « Revenir au calcul ».
+- **Évaluations dans le prévisionnel** (#476) : une carte d'évaluation prend le rose de l'EDT
+  (`courseBackground` avec `isEvaluation`, comme les grilles) à la place de la couleur de son type,
+  avec une pastille « +⅓ » quand le tiers temps s'ajoute à la durée (l'EDT réserve alors plus que
+  les heures écrites) ; son infobulle donne les durées (`extraTimeSummary`,
+  `features/calendar/extraTime.ts`). Une légende
+  au-dessus du tableau (`CalendarTable.vue`) explique le rose et la pastille.
 - **Capacité horaire d'une semaine au prévisionnel** : un créneau est refusé (400) s'il fait
   dépasser à un sous-groupe la capacité de sa semaine. Heures d'un sous-groupe = ses créneaux, ceux
   de son groupe et ceux de sa promotion, tous enseignements confondus ; un créneau neutralisé ne
-  compte pas, une évaluation compte sa durée réservée (`dureeReservee`, comme l'EDT). Capacité =
+  compte pas, une évaluation compte sa durée réservée (`dureeReservee`, comme l'EDT : sa durée si
+  le tiers temps est compris, la durée avec tiers temps arrondie s'il est ajouté). Capacité =
   `weeklyCapacityMinutes(Year.lunchMinutes)` (`packages/shared/src/common.ts`) : cinq journées
   moins la pause déjeuner, plus le samedi matin, soit 57 h 30 avec les valeurs par défaut. Seuls
   les groupes et sous-groupes non archivés comptent ; un groupe sans sous-groupe actif est contrôlé
   lui-même, une promotion sans groupe actif aussi. Calcul pur dans
   `calendar/weekly-capacity.ts` (testé), lectures en base dans `weekly-capacity-context.ts`. `POST /slots` et `PATCH /slots/:id` contrôlent et
   écrivent sous `withWeekLock` ; `PATCH` ne contrôle que si la durée comptée du créneau augmente
-  (durée, neutralisation retirée, évaluation cochée), et seuls les publics qui suivent le créneau
+  (durée, neutralisation retirée, évaluation cochée, tiers temps ajouté ou allongé), et seuls les publics qui suivent le créneau
   sont contrôlés. L'import CSV (`provisional-csv-import.service.ts`) ne refuse rien : semaine par semaine, il part des créneaux
   qui restent après la purge (enseignements d'une autre année), ajoute ceux du fichier dans son
   ordre et écarte celui qui ferait dépasser un public qui le suit (`selectSlotsWithinCapacity`) ;
@@ -251,9 +291,9 @@
   samedi), qui ne sert qu'au bilan du jeu d'essai.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
-  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en une partie par salle,
-  côte à côte ou l'une sous l'autre (`features/timetable/roomParts.ts`) ; chaque partie porte sa
-  salle, et déplacer ou modifier l'une agit sur le cours entier.
+  (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en **un seul bloc**, sur tout
+  son public, avec ses salles à la suite (« R50, 108 », le champ `salle` du cours). Le dessiner en
+  une partie par salle faisait passer un TD de groupe pour deux TP de sous-groupes (#485).
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`) : chaque bouton
@@ -336,9 +376,9 @@
 ADMIN la bascule (`PATCH /weeks/:weekId`), à volonté : aucun verrou définitif pour l'instant.
 
 - **Tant qu'elle est réalisée, l'emploi du temps de la semaine ne se modifie plus** : ajout,
-  modification, déplacement, duplication, suppression et report d'un cours (depuis ou vers elle), et
-  génération répondent **409** (`assertWeekNotCompleted`, `common/week-completion.ts`, message
-  `WEEK_COMPLETED_MESSAGE`). Les lectures et les disponibilités ne sont pas concernées. Le worker du
+  modification, déplacement, duplication, découpage en TP, suppression et report d'un cours (depuis
+  ou vers elle), et génération répondent **409** (`assertWeekNotCompleted`,
+  `common/week-completion.ts`, message `WEEK_COMPLETED_MESSAGE`). Les lectures et les disponibilités ne sont pas concernées. Le worker du
   solveur refuse aussi une demande déposée avant le marquage.
 - **Le prévisionnel de la semaine est figé en partie** : le cours placé d'un créneau est supprimé avec
   lui (`TimetableEntry.slot` en `onDelete: Cascade`). `PATCH` et `DELETE /slots/:id` d'un créneau de la

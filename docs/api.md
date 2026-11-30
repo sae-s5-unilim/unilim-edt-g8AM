@@ -94,6 +94,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | PATCH, DELETE | `/timetable-entries/:id`                                        | fait | Déplace, verrouille, change le public (`groupId` / `subgroupId`, selon le type du cours) ou retire un cours ; un refus liste ses raisons dans `details`                                                                 |
 | POST          | `/timetable-entries/:id/duplicate`                              | fait | Duplique un cours (ADMIN) ; la copie part en attente, non verrouillée                                                                                                                                                   |
 | POST          | `/timetable-entries/:id/postpone`                               | fait | Reporte un cours en attente à une autre semaine (ADMIN, `{ weekId }`) : copie en attente dans la semaine cible, original gelé (`postponement`)                                                                          |
+| POST          | `/timetable-entries/:id/split`                                  | fait | Casse un TD en autonomie sans enseignant en un TP par sous-groupe actif (ADMIN) : le premier reprend la place du TD, les autres attendent ; 400 si le cours ne s'y prête pas, 409 si reporté ou semaine réalisée        |
 | GET           | `/weeks/:weekId/placement-options`                              | fait | Où un cours peut être déplacé (#58), et pourquoi pas (`reasons` : une phrase par règle enfreinte)                                                                                                                       |
 | GET           | `/years/:yearId/stats`                                          | fait | Statistiques                                                                                                                                                                                                            |
 | GET           | `/years/:yearId/teacher-hours`                                  | fait | Données de l'export CSV des heures dues, **semaines réalisées seulement** (ADMIN, SUPERVISOR)                                                                                                                           |
@@ -111,6 +112,12 @@ confondues ; `weekId` devient alors facultatif (sans lui, toute l'année). Un co
 enseignant propre est rattaché aux enseignants, et au remplaçant, de son créneau prévisionnel.
 `GET /years/:yearId/teachers/:teacherId/active-weeks` donne les semaines où l'enseignant a des
 cours posés. Tout utilisateur connecté peut les lire.
+
+Tiers temps d'une évaluation, sur `/slots` et `/timetable-entries` (ajout, modification et
+lecture) : `isExtraTimeIncluded` (vrai, valeur par défaut : compris dans `durationMinutes` ; faux :
+ajouté) et `extraTimeMinutes` (le temps en plus saisi à la main, `null` s'il est calculé). Un tiers
+temps compris aussi long que l'évaluation, ou ajouté plus long qu'elle, répond 400. Règles :
+`docs/axes/calendrier-edt.md`.
 
 Un cours verrouillé (`isLocked`) n'est ni déplacé ni effacé par la génération automatique.
 Seul un cours posé dans la grille peut l'être (400 sinon) ; le remettre en attente le
