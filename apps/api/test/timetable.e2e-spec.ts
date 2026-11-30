@@ -162,7 +162,9 @@ afterAll(async () => {
   await prisma.year.deleteMany({ where: { id: yearId } });
   await prisma.room.deleteMany({ where: { id: roomId } });
   await prisma.user.deleteMany({
-    where: { username: { in: [admin, viewer, `prof-${tag}`, `prof2-${tag}`] } },
+    where: {
+      username: { in: [admin, viewer, `prof-${tag}`, `prof2-${tag}`, `prof-split-${tag}`] },
+    },
   });
   await asAdmin.close();
   await asViewer.close();
@@ -1236,6 +1238,174 @@ describe('Reporter un cours à une autre semaine', () => {
     await request(asAdmin.getHttpServer())
       .delete(`/api/timetable-entries/${original.id}`)
       .expect(204);
+  });
+});
+
+describe('Casser un TD en autonomie en TP', () => {
+  /** Groupe C : sous-groupes C1 et C2 actifs, C0 archivé (premier par son nom). */
+  let groupCId = 0;
+  const subgroupIds: Record<'c0' | 'c1' | 'c2', number> = { c0: 0, c1: 0, c2: 0 };
+  let otherWeekId = 0;
+
+  const split = (app: INestApplication<App>, id: number) =>
+    request(app.getHttpServer()).post(`/api/timetable-entries/${id}/split`);
+
+  /** Un TD en autonomie du groupe C, en attente sauf indication contraire. */
+  const td = async (data: Record<string, unknown> = {}) =>
+    prisma.timetableEntry.create({
+      data: {
+        weekId,
+        promotionId,
+        teachingId,
+        durationMinutes: 120,
+        courseType: 'TD',
+        groupId: groupCId,
+        isAutonomous: true,
+        ...data,
+      },
+    });
+
+  beforeAll(async () => {
+    const groupC = await prisma.group.create({
+      data: {
+        promotionId,
+        name: 'C',
+        subgroups: {
+          create: [
+            { name: 'C0', studentsCount: 12, archived: true },
+            { name: 'C1', studentsCount: 12 },
+            { name: 'C2', studentsCount: 12 },
+          ],
+        },
+      },
+      include: { subgroups: true },
+    });
+    groupCId = groupC.id;
+    for (const subgroup of groupC.subgroups) {
+      subgroupIds[subgroup.name.toLowerCase() as 'c0' | 'c1' | 'c2'] = subgroup.id;
+    }
+    otherWeekId = (await prisma.week.create({ data: { yearId, name: 'S09', number: 9 } })).id;
+  });
+
+  it('crée un TP par sous-groupe actif : le premier reprend la place du TD, les autres attendent', async () => {
+    const slot = await prisma.slot.create({
+      data: {
+        weekId,
+        teachingId,
+        courseType: 'TD',
+        groupId: groupCId,
+        durationMinutes: 120,
+        isAutonomous: true,
+      },
+    });
+    const source = await td({
+      slotId: slot.id,
+      weekday: 'FRIDAY',
+      startTime: new Date('1970-01-01T08:00:00Z'),
+      rooms: { create: { roomId } },
+    });
+
+    const parts = bodyOf<TimetableEntry[]>(await split(asAdmin, source.id).expect(201));
+
+    // Le sous-groupe archivé C0 n'a pas de TP
+    expect(parts.map((part) => part.subgroupId)).toEqual([subgroupIds.c1, subgroupIds.c2]);
+    expect(parts[0]).toMatchObject({
+      id: source.id,
+      slotId: slot.id,
+      courseType: 'TP',
+      groupId: null,
+      weekday: 'FRIDAY',
+      isAutonomous: true,
+    });
+    expect(parts[0]!.rooms.map((room) => room.id)).toEqual([roomId]);
+    expect(parts[1]).toMatchObject({
+      slotId: null,
+      courseType: 'TP',
+      groupId: null,
+      weekday: null,
+      startTime: null,
+      durationMinutes: 120,
+      isAutonomous: true,
+      isLocked: false,
+    });
+    // Les deux TP restent reliés au créneau du TD : la génération les traite ensemble
+    const stored = await prisma.timetableEntry.findMany({
+      where: { id: { in: parts.map((part) => part.id) } },
+      select: { splitFromSlotId: true },
+    });
+    expect(stored.map((row) => row.splitFromSlotId)).toEqual([slot.id, slot.id]);
+
+    // Un TP ne se casse pas de nouveau
+    await split(asAdmin, source.id).expect(400);
+  });
+
+  it('refuse un TD avec un enseignant, non autonome, ou une évaluation (400)', async () => {
+    const user = await prisma.user.create({
+      data: {
+        username: `prof-split-${tag}`,
+        email: `prof-split-${tag}@example.com`,
+        firstName: 'Test',
+        lastName: 'Prof',
+        acronym: `S${tag.slice(0, 2)}`,
+        role: 'VIEWER',
+      },
+    });
+    const teacher = await prisma.teacher.create({ data: { userId: user.id, yearId } });
+    const withTeacher = await td({ teachers: { create: { teacherId: teacher.id } } });
+    await split(asAdmin, withTeacher.id).expect(400);
+
+    await split(asAdmin, (await td({ isAutonomous: false })).id).expect(400);
+    await split(asAdmin, (await td({ isEvaluation: true })).id).expect(400);
+  });
+
+  it('refuse un groupe qui n’a pas deux sous-groupes actifs (400)', async () => {
+    const groupD = await prisma.group.create({
+      data: {
+        promotionId,
+        name: 'D',
+        subgroups: {
+          create: [
+            { name: 'D1', studentsCount: 12 },
+            { name: 'D2', studentsCount: 12, archived: true },
+          ],
+        },
+      },
+    });
+    const source = await td({ groupId: groupD.id });
+
+    const res = await split(asAdmin, source.id).expect(400);
+
+    expect(bodyOf<ApiError>(res).message).toContain('deux sous-groupes actifs');
+  });
+
+  it('refuse un cours reporté et sa copie (409)', async () => {
+    const original = await td();
+    const copy = bodyOf<TimetableEntry>(
+      await request(asAdmin.getHttpServer())
+        .post(`/api/timetable-entries/${original.id}/postpone`)
+        .send({ weekId: otherWeekId })
+        .expect(201),
+    );
+
+    await split(asAdmin, original.id).expect(409);
+    await split(asAdmin, copy.id).expect(409);
+  });
+
+  it('refuse une semaine réalisée (409)', async () => {
+    const completedWeek = await prisma.week.create({
+      data: { yearId, name: 'S10', number: 10, isCompleted: true },
+    });
+    const source = await td({ weekId: completedWeek.id });
+
+    await split(asAdmin, source.id).expect(409);
+
+    const unchanged = await prisma.timetableEntry.findUniqueOrThrow({ where: { id: source.id } });
+    expect(unchanged.courseType).toBe('TD');
+  });
+
+  it('refuse un utilisateur sans droits, et renvoie 404 pour un cours inconnu', async () => {
+    await split(asViewer, (await td()).id).expect(403);
+    await split(asAdmin, 999999999).expect(404);
   });
 });
 

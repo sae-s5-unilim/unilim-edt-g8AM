@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-30 (branche de la mise en page du prévisionnel, fusionnée avec `main` à 224264b). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à fe4f9dc, qui comprend la mise en page du prévisionnel). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -194,6 +194,20 @@
   (`role` `REFERENCE` ou `COPY`, et l'autre cours : `entryId`, `weekId`, `weekName`). La référence ne
   compte ni dans `waiting-counts`, ni dans les statistiques et heures dues (seule la copie compte), et
   le solveur l'ignore (`load_courses`) ; `writer.write_timetable` ne supprime ni la référence ni la copie.
+- **Casser un TD en TP** (`POST /timetable-entries/:id/split`, ADMIN, `splitToTp` dans
+  `timetable.service.ts` ; bouton « Casser en TP » de `EditCalendarPopup.vue`, EDT seulement) : un
+  TD **en autonomie**, **sans enseignant** (ni à lui, ni sur son créneau, ni remplaçant), qui vise un
+  groupe d'au moins **deux sous-groupes actifs** (les archivés ne comptent pas, ni pour l'API ni
+  pour le bouton), devient un TP par sous-groupe, dans l'ordre de leurs noms. Le premier TP reprend
+  le cours lui-même : son créneau prévisionnel (`slotId`), sa place dans la grille, ses salles, son
+  verrou. Les suivants sont créés **en attente**, sans créneau à eux, non verrouillés. Tous portent
+  `splitFromSlotId`, le créneau prévisionnel du TD, qui, lui, reste un TD de groupe. Refus : 400 si
+  ce n'est pas un TD, une évaluation, un TD non autonome ou avec enseignant, un public autre qu'un
+  groupe, moins de deux sous-groupes actifs ; 409 pour une référence ou une copie de report, comme
+  pour une semaine réalisée. Écrit sous `withWeekLock` : le premier TP garde sa place avec un public
+  plus petit, aucun contrôle de placement n'est donc refait. Une génération qui suit ne recrée pas
+  le TD et ne double aucun TP (voir `docs/axes/solveur.md`, « TD découpé en TP »). Un TD sans
+  créneau (ajouté à la main) se casse aussi : ses TP n'ont alors pas de `splitFromSlotId`.
 - **Seule l'indisponibilité d'un enseignant peut être forcée** (règle `forceable` dans
   `findViolations`) : l'API répond 409 « Placement à confirmer », le front affiche
   `ConfirmViolationsPopup` puis renvoie avec `force: true` (`composables/useConfirmPlacement.ts`).
@@ -336,9 +350,9 @@
 ADMIN la bascule (`PATCH /weeks/:weekId`), à volonté : aucun verrou définitif pour l'instant.
 
 - **Tant qu'elle est réalisée, l'emploi du temps de la semaine ne se modifie plus** : ajout,
-  modification, déplacement, duplication, suppression et report d'un cours (depuis ou vers elle), et
-  génération répondent **409** (`assertWeekNotCompleted`, `common/week-completion.ts`, message
-  `WEEK_COMPLETED_MESSAGE`). Les lectures et les disponibilités ne sont pas concernées. Le worker du
+  modification, déplacement, duplication, découpage en TP, suppression et report d'un cours (depuis
+  ou vers elle), et génération répondent **409** (`assertWeekNotCompleted`,
+  `common/week-completion.ts`, message `WEEK_COMPLETED_MESSAGE`). Les lectures et les disponibilités ne sont pas concernées. Le worker du
   solveur refuse aussi une demande déposée avant le marquage.
 - **Le prévisionnel de la semaine est figé en partie** : le cours placé d'un créneau est supprimé avec
   lui (`TimetableEntry.slot` en `onDelete: Cascade`). `PATCH` et `DELETE /slots/:id` d'un créneau de la
