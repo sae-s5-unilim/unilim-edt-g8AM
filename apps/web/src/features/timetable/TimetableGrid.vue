@@ -730,7 +730,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   display: flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 1px solid var(--grid-line-subgroup);
+  /* Ombre intérieure plutôt que bordure : pas de biseau là où elle rejoint le trait du jour. */
+  box-shadow: inset 0 -1px 0 var(--grid-line-subgroup);
   border-top: 2px solid var(--grid-line-day);
   border-left: 2px solid var(--grid-line-day);
 }
@@ -738,7 +739,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 .timetable-header__day-cell {
   text-align: center;
   padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--grid-line-subgroup);
+  box-shadow: inset 0 -1px 0 var(--grid-line-subgroup);
   border-top: 2px solid var(--grid-line-day);
   border-left: 2px solid var(--grid-line-day);
 }
@@ -759,10 +760,10 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   border-left: 2px solid var(--grid-line-day);
 }
 
+/* Pas de trait en bas : le premier trait d'heure du corps sépare déjà les noms de la grille. */
 .timetable-groups__day {
   display: flex;
   border-left: 2px solid var(--grid-line-day);
-  border-bottom: 1px solid var(--grid-line-group);
 }
 
 .timetable-groups__day:last-of-type {
@@ -770,15 +771,35 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-groups__band {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--grid-line-group);
 }
 
-.timetable-groups__band--first {
-  border-left: none;
+/*
+ * Séparateurs dessinés par-dessus, sans prendre de place : une bordure élargirait la bande d'un
+ * pixel et décalerait le trait par rapport à celui des bandes du corps, placées en %.
+ */
+.timetable-groups__band:not(.timetable-groups__band--first)::before,
+.timetable-groups__leaf + .timetable-groups__leaf::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.timetable-groups__band:not(.timetable-groups__band--first)::before {
+  background-color: var(--grid-line-group);
+}
+
+.timetable-groups__leaf + .timetable-groups__leaf::before {
+  background-color: var(--grid-line-subgroup);
 }
 
 .timetable-groups__name {
@@ -793,14 +814,11 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-groups__leaf {
+  position: relative;
   flex: 1 1 0;
   text-align: center;
   font-weight: 600;
   color: #475569;
-}
-
-.timetable-groups__leaf + .timetable-groups__leaf {
-  border-left: 1px solid var(--grid-line-subgroup);
 }
 
 .timetable-body {
