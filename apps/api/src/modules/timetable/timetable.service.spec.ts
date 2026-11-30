@@ -887,6 +887,136 @@ describe('TimetableService', () => {
       });
     });
   });
+
+  describe('splitToTp', () => {
+    /** Un TD en autonomie sans enseignant, posé dans la grille et rattaché au créneau 12. */
+    const autonomousTd = (overrides: Record<string, unknown> = {}) => ({
+      ...target,
+      slotId: 12,
+      isAutonomous: true,
+      teachers: [],
+      slot: { teachers: [], substituteTeacherId: null },
+      postponedToId: null,
+      postponedFrom: null,
+      ...overrides,
+    });
+
+    /** Prépare le TD lu et les sous-groupes actifs de son groupe. */
+    const prepare = (
+      overrides: Record<string, unknown> = {},
+      subgroups = [{ id: 21 }, { id: 22 }],
+    ) => {
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue(autonomousTd(overrides));
+      const findMany = vi.fn().mockResolvedValue(subgroups);
+      (prisma.subgroup as unknown as { findMany: typeof findMany }).findMany = findMany;
+      // Chaque écriture rend la ligne écrite, comme Prisma
+      prisma.timetableEntry.update = vi
+        .fn()
+        .mockImplementation(({ data }: { data: object }) =>
+          Promise.resolve({ ...target, ...data, postponedTo: null, postponedFrom: null }),
+        );
+      prisma.timetableEntry.create = vi
+        .fn()
+        .mockImplementation(({ data }: { data: object }) =>
+          Promise.resolve({ ...target, id: 101, ...data, postponedTo: null, postponedFrom: null }),
+        );
+      return { findMany };
+    };
+
+    it('casse le TD en un TP par sous-groupe actif, reliés au créneau du TD', async () => {
+      const { findMany } = prepare();
+
+      const result = await service.splitToTp(1);
+
+      expect(result).toHaveLength(2);
+      // Les sous-groupes archivés sont écartés
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { groupId: 2, archived: false } }),
+      );
+      // Le premier TP reprend le cours d'origine (créneau, place, salles)
+      expect(prisma.timetableEntry.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 1 },
+          data: {
+            courseType: 'TP',
+            groupId: null,
+            subgroupId: 21,
+            isAutonomous: true,
+            splitFromSlotId: 12,
+          },
+        }),
+      );
+      // Le suivant attend dans la zone d'attente, sans créneau à lui
+      expect(prisma.timetableEntry.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            weekId: 10,
+            courseType: 'TP',
+            groupId: null,
+            subgroupId: 22,
+            weekday: null,
+            startTime: null,
+            isAutonomous: true,
+            isLocked: false,
+            splitFromSlotId: 12,
+          }) as unknown,
+        }),
+      );
+    });
+
+    it('écrit sous le verrou de la semaine', async () => {
+      prepare();
+
+      await service.splitToTp(1);
+
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.$executeRaw).toHaveBeenCalled();
+    });
+
+    it('refuse une semaine réalisée (409) sans rien écrire', async () => {
+      prepare();
+      prisma.week.findUniqueOrThrow.mockResolvedValue({ id: 10, isCompleted: true });
+
+      await expect(service.splitToTp(1)).rejects.toThrow(ConflictException);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('refuse un cours reporté ou une copie reportée (409)', async () => {
+      prepare({ postponedToId: 50 });
+      await expect(service.splitToTp(1)).rejects.toThrow(ConflictException);
+
+      prepare({ postponedFrom: { id: 49 } });
+      await expect(service.splitToTp(1)).rejects.toThrow(ConflictException);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('refuse un TD non autonome', async () => {
+      prepare({ isAutonomous: false });
+
+      await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+    });
+
+    it('refuse un TD avec un enseignant, à lui ou à son créneau', async () => {
+      prepare({ teachers: [{ teacherId: 7 }] });
+      await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+
+      prepare({ slot: { teachers: [], substituteTeacherId: 8 } });
+      await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+    });
+
+    it('refuse une évaluation', async () => {
+      prepare({ isEvaluation: true });
+
+      await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+    });
+
+    it('refuse un groupe qui a moins de deux sous-groupes actifs', async () => {
+      prepare({}, [{ id: 21 }]);
+
+      await expect(service.splitToTp(1)).rejects.toThrow(BadRequestException);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('TimetableService.weekEntryCounts', () => {

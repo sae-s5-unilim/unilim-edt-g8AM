@@ -1,6 +1,6 @@
 # Axe Données (Prisma, PostgreSQL, jeu de démo)
 
-> Dernière vérification : 2026-11-24 (`main` à 7fe63cc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -39,6 +39,11 @@
   (`prisma migrate dev --create-only`) et à rappeler en commentaire sur le modèle.
 - Le calendrier prévisionnel (`Slot`) est la base de la génération : un créneau vise exactement une
   promotion, un groupe ou un sous-groupe.
+- `TimetableEntry.slotId` est unique : un créneau a au plus un cours placé. Seule exception, un TD
+  en autonomie cassé en TP (un par sous-groupe) : le premier TP garde `slotId`, et **tous** portent
+  `splitFromSlotId` (`split_from_slot_id`, migration `20261130120000_add_entry_split_from_slot`),
+  qui relie les TP d'un même découpage au créneau du TD (supprimés avec lui, `Cascade`). Détail
+  dans `docs/axes/calendrier-edt.md` et `docs/axes/solveur.md`.
 
 ## Commandes (préfixe `pnpm --filter @unilim-edt/api`)
 
