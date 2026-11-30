@@ -52,9 +52,11 @@ enseignements, libellés, couleurs des types de cours.
   `years.service.ts` : un champ ajouté à un modèle copié doit y être ajouté aussi, et vérifié par le
   test « Duplication d'une année » (`referentials.e2e-spec.ts`), sinon la copie reprend sa valeur
   par défaut sans erreur.
-- `GET /years` renvoie les années **triées par nom** (nombres comparés comme des nombres), pas par
-  ordre de création : le sélecteur d'année du front (`stores/yearsStore.ts`) passe de l'une à la
-  suivante dans cet ordre.
+- `GET /years` renvoie les années **par date de rentrée**, puis par nom (nombres comparés comme des
+  nombres) et identifiant ; celles sans date de rentrée viennent à la fin. Le nom n'est donc pas
+  forcément de la forme « 2025-2026 ». Le sélecteur d'année du front (`stores/yearsStore.ts`) passe
+  de l'une à la suivante dans cet ordre et s'ouvre sur la dernière qui a une date de rentrée
+  (`latestYearIndex`).
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.
 - Une année peut avoir une **date de rentrée** et une **zone scolaire** (`schoolZone` : Zone A, B, C ou
