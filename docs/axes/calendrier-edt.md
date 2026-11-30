@@ -289,6 +289,10 @@
   créneau (ajout à la main, copie, copie reçue d'un report). Un créneau neutralisé et son cours ne
   comptent pas. **Un écart est un avertissement, jamais un blocage** : rien n'empêche d'enregistrer
   ni de générer. Recalculé à chaque rechargement des cours de la semaine.
+- **Import CSV du prévisionnel** (`POST /years/:yearId/slots/csv`, ADMIN, `provisional-csv.ts`) :
+  point-virgule si l'en-tête en contient un, tabulation sinon ; dix colonnes (nom, prénom, -, année,
+  semaine, matière, heures CM, TD, TP, groupe). Une colonne vide compte, même en tête de ligne :
+  les lignes ne sont rognées qu'une fois découpées.
 - **Semaine affichée** (`features/timetable/currentWeek.ts`, fonctions pures testées) : l'EDT
   s'ouvre sur la semaine de `?semaine=N` dans l'adresse si elle existe, sinon sur la semaine en
   cours : celle qui contient la date du jour, ou la suivante pendant des vacances ou un dimanche
