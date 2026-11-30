@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { CalendarContent, CalendarGroup, CalendarWeek, SlotType } from '@/types/models/calendars';
 import { useCalendarStore } from '@/stores/calendar';
 import { Pencil } from 'lucide-vue-next';
+import { slotWidth } from '@/features/calendar/columnWidth';
 import { courseBackground, useCourseTypeColors } from '@/composables/useCourseTypeColors';
 import { shadeColor } from '@/features/timetable/gridTime';
 
@@ -17,7 +18,13 @@ const props = defineProps<{
   groupData: CalendarGroup;
   weekData: CalendarWeek;
   readonly?: boolean;
+  /** Semaines en colonnes : le créneau prend la largeur de la case, les créneaux s'empilent. */
+  stacked?: boolean;
 }>();
+
+const widthStyle = computed(() =>
+  props.stacked ? undefined : { width: `${slotWidth(props.contentType)}px` },
+);
 
 const openEditPopup = () => {
   if (props.readonly) {
@@ -89,13 +96,15 @@ const teacherCodeDisplay = computed(() => {
     :draggable="!readonly && contentType !== null"
     :title="readonly ? undefined : 'Glisser sur une autre case pour copier. Clic droit : menu.'"
     :class="[
-      'calendar-slot relative h-full px-2 flex items-center justify-center border-r-2 border-r-gray-200 cursor-pointer transition-colors duration-150 group',
+      'calendar-slot relative flex items-center justify-center cursor-pointer transition-colors duration-150 group',
+      stacked ? 'h-6 w-full shrink-0 rounded px-1' : 'h-full border-r-2 border-r-gray-200',
+      !stacked && (contentType === SlotType.CM ? 'px-1' : 'px-2'),
       {
         'calendar-slot--typed': contentType !== null,
         neutralized: content.isNeutralized,
       },
     ]"
-    :style="{ width: '96px', ...slotColors }"
+    :style="{ ...widthStyle, ...slotColors }"
     @dblclick.stop="openEditPopup"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
