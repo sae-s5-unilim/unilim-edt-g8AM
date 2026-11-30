@@ -253,14 +253,19 @@ describe('Importer le prévisionnel depuis un fichier CSV', () => {
     ]);
   });
 
-  it('accepte la tabulation comme délimiteur', async () => {
+  it('accepte la tabulation comme délimiteur, même quand le nom et le prénom sont vides', async () => {
     const csv = [
       'nom\tprenom\tx\tannee\tsemaine\tmatiere\tcm\ttd\ttp\tgroupe',
       'Martin\tPaul\tx\t1\t3\tR1.01\t2\t0\t0\t0',
+      // Les colonnes vides en tête de ligne comptent : la ligne garde ses dix colonnes
+      '\t\t\t1\t3\tR1.01\t1\t0\t0\t0',
     ].join('\n');
     const res = await upload(csv).expect(201);
-    expect(res.body).toMatchObject({ importedCount: 1, weeksImpacted: 1, createdTeachings: [] });
-    const week3 = await prisma.slot.findMany({ where: { weekId: ids.week3 } });
-    expect(week3.map((slot) => slot.durationMinutes)).toEqual([120]);
+    expect(res.body).toMatchObject({ importedCount: 2, weeksImpacted: 1, createdTeachings: [] });
+    const week3 = await prisma.slot.findMany({
+      where: { weekId: ids.week3 },
+      orderBy: { id: 'asc' },
+    });
+    expect(week3.map((slot) => slot.durationMinutes)).toEqual([120, 60]);
   });
 });

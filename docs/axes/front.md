@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-30 (`main` à 224264b). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -51,8 +51,9 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
   `courseColorKey` (SAE reconnue à l'intitulé) et `courseBackground` (l'évaluation remplace la couleur
   du type) servent aux deux grilles, à la légende et aux cartes de la zone d'attente de
   `TimetablePage` (bord gauche et pastille `.badge-course` à la couleur du type), et au prévisionnel
-  (`CalendarSlot.vue` ; en-têtes CM / TD / TP par `features/calendar/headerColors.ts`, couleur du
-  type éclaircie). Ne plus écrire de couleur de type en dur.
+  (`CalendarSlot.vue` ; en-têtes CM / TD / TP et étiquettes des lignes des semaines en colonnes,
+  `CalendarWeekColumns.vue`, par `features/calendar/headerColors.ts`, couleur du type éclaircie).
+  Ne plus écrire de couleur de type en dur.
 - **Bandes de groupes et traits des grilles** : `features/timetable/gridBands.ts`. `leafRows` donne
   les lignes (vue horizontale) ou colonnes (vue verticale) d'une promotion : sous-groupes, et groupes
   sans sous-groupe ; `groupBands` les regroupe par groupe, un groupe sur deux sur fond bleuté, le
@@ -62,7 +63,10 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
   Les traits d'heures sont une couche au-dessus des bandes (`hourLinesStyle`) ; les cours restent
   au-dessus. Sans promotion choisie, pas de bandes.
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
-  prévisionnel (clic, clic droit, glisser) sont décrits dans `docs/axes/calendrier-edt.md`.
+  prévisionnel (clic, clic droit, glisser, « Répéter ») et ses deux dispositions (semaines en lignes
+  ou en colonnes, choix gardé sous la clé `edt_calendrier_disposition`) sont décrits dans
+  `docs/axes/calendrier-edt.md`. Le tableau défile dans son propre cadre, en-têtes figés : ne pas
+  remettre de défilement horizontal sur la page (`AdminCalendarPage.vue`).
 - **Vérifier un changement front en lançant l'application et en regardant le comportement**, pas
   seulement avec les tests ; sinon le dire dans la PR.
 - Style : sobre, cohérent avec les composants existants (voir `src/css` et `src/ui`).
