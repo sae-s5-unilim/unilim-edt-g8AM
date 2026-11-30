@@ -48,9 +48,17 @@ export type Item = {
    */
   detail?: string;
   /**
+   * Courte mention à côté du nom dans les listes (« Toute l'année »).
+   */
+  badge?: string;
+  /**
    * La période de l'élément.
    */
   period?: Period;
+  /**
+   * Périodes où l'élément apparaît quand il en a plusieurs ; sinon, celle de `period`.
+   */
+  periodIds?: number[];
 };
 
 export enum EditedItemStatus {
@@ -80,6 +88,8 @@ export enum FormInputType {
 export interface SelectOption {
   value?: string | number | null;
   label: string;
+  /** Titre du groupe d'options (`<optgroup>`) ; les options sans groupe viennent en premier. */
+  group?: string;
 }
 
 export type FormFieldValue = string | number | boolean | Array<string | number> | null;

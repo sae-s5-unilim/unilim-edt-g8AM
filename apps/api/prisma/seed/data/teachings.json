@@ -2,6 +2,7 @@
   {
     "year": "2024-2025-S",
     "period": null,
+    "promotion": "BUT1",
     "apogeeCode": "EE1A",
     "title": "EE1A",
     "cm": [
@@ -20,6 +21,7 @@
   {
     "year": "2024-2025-S",
     "period": null,
+    "promotion": "BUT2",
     "apogeeCode": "EE2A",
     "title": "EE2A",
     "cm": [
@@ -38,6 +40,7 @@
   {
     "year": "2024-2025-S",
     "period": null,
+    "promotion": "BUT3",
     "apogeeCode": "EE3A",
     "title": "EE3A",
     "cm": [

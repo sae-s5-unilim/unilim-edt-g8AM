@@ -13,6 +13,9 @@ import ErrorPopup from '@/ui/popup/ErrorPopup.vue';
 import { usePeriodService } from '@/services/periodsService';
 import { teachingListDetail } from '@/features/teachings/teachingListDetail';
 import { sortTeachings } from '@/features/teachings/sortTeachings';
+import { teachingPeriodIds, WHOLE_YEAR } from '@/features/teachings/teachingPeriods';
+import { usePromotionService } from '@/services/groups/promotionService';
+import type { Promotion } from '@/types/models/groups';
 
 const labelsStore = useLabelsStore();
 
@@ -36,9 +39,18 @@ const teachingService = useTeachingService();
 const periodsService = usePeriodService();
 
 const teachings = ref<Teaching[]>([]);
-/** Volumes CM, TD, TP sous chaque intitulé (maquette). */
+const promotions = ref<Promotion[]>([]);
+/**
+ * Volumes CM, TD, TP sous chaque intitulé. Un enseignement sur toute l'année d'une promotion
+ * apparaît dans chacun de ses semestres, avec la mention « Toute l'année ».
+ */
 const teachingItems = computed(() =>
-  teachings.value.map((teaching) => ({ ...teaching, detail: teachingListDetail(teaching) })),
+  teachings.value.map((teaching) => ({
+    ...teaching,
+    detail: teachingListDetail(teaching),
+    periodIds: teachingPeriodIds(teaching, promotions.value),
+    badge: teaching.promotion_id == null ? undefined : WHOLE_YEAR,
+  })),
 );
 const periods = ref<Period[]>([]);
 
@@ -60,9 +72,14 @@ const fetchTeachings = () => {
 };
 
 const fetchPeriodsAndTeachings = () => {
-  periodsService
-    .getPeriods(props.yearId)
-    .then((response) => (periods.value = response))
+  Promise.all([
+    periodsService.getPeriods(props.yearId),
+    usePromotionService().getPromotions(props.yearId),
+  ])
+    .then(([periodsResponse, promotionsResponse]) => {
+      periods.value = periodsResponse;
+      promotions.value = promotionsResponse;
+    })
     .then(fetchTeachings)
     .catch((error: unknown) => (errorMessage.value = errorText(error)));
 };

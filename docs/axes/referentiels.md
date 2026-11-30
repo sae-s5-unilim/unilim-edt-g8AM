@@ -1,6 +1,6 @@
 # Axe Référentiels
 
-> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à d389e17, branche des enseignements sur toute l'année). Mettre à jour cette ligne à chaque relecture.
 
 Années, périodes et semaines, promotions → groupes → sous-groupes, salles, enseignants,
 enseignements, libellés, couleurs des types de cours.
@@ -71,6 +71,16 @@ enseignements, libellés, couleurs des types de cours.
   interprétées par `apps/api/src/common/availability.ts` (voir `donnees.md`).
 - Un enseignement peut exiger des salles informatiques (champ ajouté par une migration d'octobre) ;
   le solveur le lit : voir `solveur.md`.
+- Un enseignement a **un semestre** (`periodId`) **ou toute l'année d'une promotion**
+  (`promotionId`, EE1A pour BUT1), jamais les deux (contrainte CHECK, 400 si les deux sont envoyés ;
+  en modification, choisir l'un vide l'autre). La promotion doit être de la même année (400). Le
+  rattacher à une promotion est refusé (409) s'il a des créneaux pour une autre promotion : le
+  prévisionnel ne les montrerait plus. Effets : il apparaît dans chaque semestre de sa promotion
+  (listes du prévisionnel et des enseignements, mention « Toute l'année »), le prévisionnel ne
+  montre que les lignes de sa promotion, et la page Configurations › Enseignements ne le montre que
+  sous elle. Formulaires : groupe « Toute l'année » de la liste « Période »
+  (`features/teachings/teachingPeriods.ts`). La duplication d'une année recopie la promotion. Le
+  solveur ne lit pas le semestre d'un enseignement : rien à changer pour la génération.
 - Un enseignement peut **avoir lieu en autonomie** (`allowsAutonomy`, case « Peut avoir lieu en
   autonomie » de la page des enseignements) : SAÉ, Portfolio. Désactivé par défaut ; le jeu de démo
   le coche pour les titres « SAÉ », « SAE » et « Portfolio ». Effet sur la génération : `solveur.md`.
