@@ -9,6 +9,10 @@ Pour un tel cours :
   celles prévues pour cette ressource (les limites d'heures rendent alors sa présence impossible).
 
 Une évaluation n'est jamais mise en autonomie : un cours ne peut pas être les deux à la fois.
+
+Un TD en autonomie sans enseignant, qui vise un groupe d'au moins deux sous-groupes, peut aussi être
+découpé en un TP par sous-groupe (`peut_etre_coupe_en_tp`) : les TP sont alors tous placés, ou le TD
+reste entier (`orchestration.contraintes.un_placement_par_cours`).
 """
 
 from __future__ import annotations
@@ -36,7 +40,7 @@ def peut_etre_coupe_en_tp(cours: Cours) -> bool:
     Un TD en autonomie sans enseignant attribué, visant un groupe divisé en au moins deux
     sous-groupes, peut être scindé en un TP par sous-groupe pour améliorer la répartition.
     """
-    if cours.type_cours != TypeCours.TD:
+    if cours.type_cours != TypeCours.TD or cours.est_evaluation:
         return False
     if cours.enseignants:
         return False

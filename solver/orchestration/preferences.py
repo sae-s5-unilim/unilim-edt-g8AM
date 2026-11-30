@@ -81,8 +81,8 @@ POIDS_SEMAINE_PRECEDENTE = 1
 # repli ne sert que s'il ne peut pas faire le cours. Plus lourd que toutes les préférences d'un
 # cours (sinon l'autonomie servirait à éviter un jeudi après-midi), bien moins qu'un cours non placé.
 POIDS_AUTONOMIE_DE_SECOURS = 500
-# Découper un TD en autonomie en deux TP consomme plus de salles : on ne le fait que si cela
-# permet de placer un cours bloqué ou d'éviter des pénalités importantes (tardif, trous...).
+# Découper un TD en autonomie en TP (un par sous-groupe) consomme plus de salles : on ne le fait que
+# si cela permet de placer un cours bloqué ou d'éviter des pénalités importantes (tardif, trous...).
 POIDS_SPLIT_AUTONOMIE = 60
 
 
@@ -128,14 +128,8 @@ def cours_non_places(modele: ModeleEdt) -> list[Any]:
         if id_cours in fixed_course_ids or id_cours in modele.virtual_split_ids:
             continue
         if id_cours in modele.split_groups:
-            split_var = modele.split_vars[id_cours]
-            non_place_td = (1 - split_var) - (sum(vars_list) if vars_list else 0)
-            non_place_subs = [
-                split_var
-                - (sum(modele.course_assignments[sid]) if modele.course_assignments[sid] else 0)
-                for sid in modele.split_groups[id_cours]
-            ]
-            termes.append(non_place_td + sum(non_place_subs))
+            # Placé entier, ou découpé avec tous ses TP (`un_placement_par_cours`) : un seul terme
+            termes.append(1 - modele.split_vars[id_cours] - sum(vars_list))
             continue
         if vars_list:
             termes.append(1 - sum(vars_list))

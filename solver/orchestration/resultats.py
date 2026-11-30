@@ -182,8 +182,9 @@ def lire_resultat(
         cours_places.update(modele.virtual_split_ids)
 
         for id_cours, c in enumerate(cours):
-            # Ignorer les cours déjà placés (fixés)
-            if id_cours in fixed_course_ids:
+            # Ignorer les cours déjà placés (fixés), et les TP d'un découpage : seul leur TD, qui
+            # porte le même créneau prévisionnel, reçoit une erreur
+            if id_cours in fixed_course_ids or id_cours in modele.virtual_split_ids:
                 continue
             # Déjà expliqués par le jumelage (ajoutés plus bas)
             if id_cours in modele.jumelage_motifs:
@@ -205,7 +206,7 @@ def lire_resultat(
             )
             cours_places.add(id_cours)
 
-    # Cours splittés : marquer le parent/les enfants comme traités pour ne pas émettre d'erreurs redondantes
+    # TD découpés : ses TP sont tous placés ou aucun ; une seule erreur, celle du TD, s'il ne l'est pas
     for id_cours_td, sub_ids in modele.split_groups.items():
         if id_cours_td in cours_places:
             cours_places.update(sub_ids)
@@ -216,6 +217,9 @@ def lire_resultat(
 
     # Cours jumelés impossibles à placer : motif connu avant même la résolution
     for id_cours, motif in modele.jumelage_motifs.items():
+        # Un TP de découpage n'a pas d'erreur à lui ; un TD placé par ses TP n'en a pas non plus
+        if id_cours in modele.virtual_split_ids or id_cours in cours_places:
+            continue
         c = cours[id_cours]
         cours_places.add(id_cours)
         print(f"Cours non placé (jumelage) : {c.id} - {c.code} ({c.nom_groupe}) : {motif}")

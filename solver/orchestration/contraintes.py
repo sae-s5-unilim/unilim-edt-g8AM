@@ -58,7 +58,9 @@ def un_placement_par_cours(modele: ModeleEdt) -> None:
     Chaque cours à placer prend au plus un de ses départs possibles. Ne pas le placer est permis,
     mais coûte cher dans l'objectif (#220) : un cours impossible n'empêche plus de placer les autres.
 
-    Pour un TD en autonomie splittable, le mode TD et le mode split TP sont mutuellement exclusifs.
+    Un TD en autonomie qui peut être découpé (`planning.autonomie.peut_etre_coupe_en_tp`) est placé
+    entier, ou découpé avec **tous** ses TP placés : jamais un TP sur deux, sinon le TP non placé
+    disparaîtrait (il n'a pas de créneau prévisionnel à lui pour être remis en attente).
     """
     fixed_course_ids = modele.fixed_course_ids
     for id_cours, vars_list in enumerate(modele.course_assignments):
@@ -71,17 +73,13 @@ def un_placement_par_cours(modele: ModeleEdt) -> None:
             modele.penalites.split_autonomie.append(split_var)
             if vars_list:
                 modele.model.Add(sum(vars_list) <= 1 - split_var)
-            sub_ids = modele.split_groups[id_cours]
-            any_sub_possible = False
-            for sid in sub_ids:
+            for sid in modele.split_groups[id_cours]:
                 sub_vars = modele.course_assignments[sid]
                 if sub_vars:
-                    any_sub_possible = True
-                    modele.model.Add(sum(sub_vars) <= split_var)
+                    # Découpé : chaque TP est placé une fois ; sinon aucun ne l'est
+                    modele.model.Add(sum(sub_vars) == split_var)
                 else:
                     modele.model.Add(split_var == 0)
-            if not any_sub_possible:
-                modele.model.Add(split_var == 0)
             continue
         if id_cours in modele.virtual_split_ids:
             continue
