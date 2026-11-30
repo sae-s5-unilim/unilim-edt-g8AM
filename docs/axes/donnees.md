@@ -1,6 +1,6 @@
 # Axe Données (Prisma, PostgreSQL, jeu de démo)
 
-> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à 224264b). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 

@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à 224264b). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.

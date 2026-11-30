@@ -10,7 +10,7 @@ const isReaderOrExtended = computed(() => auth.isReaderOrExtended);
 
 <template>
   <AdminLayout>
-    <div class="h-full w-full min-h-0 overflow-x-auto">
+    <div class="h-full w-full min-h-0">
       <CalendarTable :readonly="isReaderOrExtended" />
     </div>
   </AdminLayout>

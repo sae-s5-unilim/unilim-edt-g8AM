@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à 224264b). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à fe4f9dc, qui comprend la mise en page du prévisionnel). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -43,6 +43,15 @@
   côté du code (`*.spec.ts`).
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
+- **Mise en page du prévisionnel** (`CalendarTable.vue`) : un seul cadre défile dans les deux sens,
+  à la hauteur de l'écran, si bien que sa barre horizontale reste en bas ; l'en-tête reste en haut,
+  les semaines à gauche et les heures à droite (`sticky`). Deux dispositions, au choix de chacun
+  (lecteurs compris) et gardées dans le navigateur (`localStorage`, clé `edt_calendrier_disposition`,
+  lecture protégée, `weekColumns.ts`) : **semaines en lignes** (par défaut, `CalendarContent.vue`) et
+  **semaines en colonnes** (`CalendarWeekColumns.vue`, `CalendarColumnCell.vue` : une ligne par
+  promotion, groupe et sous-groupe, les créneaux empilés, le total des heures à droite). La colonne CM
+  est plus étroite que les TD et TP : créneaux de 72 px au lieu de 96, sans largeur minimale (384 px
+  pour les TD et TP).
 - Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
   intitulé, les nombres comparés comme des nombres (`features/teachings/sortTeachings.ts`, le même tri pour toutes les listes d'enseignements : calendrier, Enseignants/Enseignements, ajout d'un cours, Affectations), recherche sans accents et à
   plusieurs mots (`filterTeachings`), utilisable au clavier (Échap ferme et rend le focus).
@@ -51,11 +60,21 @@
     (« Ajouter un créneau ici ») ouvre la fenêtre d'ajout (`AddCalendarPopup.vue`) sur cette case :
     le type de cours, le groupe et la semaine en viennent. Le clic droit sur un créneau propose aussi
     « Ajouter un créneau ici ». Quand le calendrier est modifiable, chaque colonne garde au bout de ses
-    cases une bande vide de 48 px où cliquer, même pour une case pleine (`columnWidth.ts`, utilisé
-    par la case et par l'en-tête). Le cadre « + » du survol occupe la place libre, mesurée sur la case
-    affichée (sa largeur minimale `min-w-96` dépasse souvent celle calculée d'après le nombre de
-    créneaux). Le corps de `POST /slots` est construit par `slotPayload.ts` (`buildSlotPayload`),
-    partagé avec la copie.
+    cases une bande vide où cliquer, même pour une case pleine : 48 px pour un TD ou un TP, 32 px pour
+    un CM (`columnWidth.ts`, utilisé par la case et par l'en-tête, qui compte aussi l'étiquette du
+    public et l'écart entre niveaux : `headerWidth`). Le cadre « + » du survol occupe la place libre
+    de la case affichée. Le corps de `POST /slots` est construit par `slotPayload.ts`
+    (`buildSlotPayload`), partagé avec la copie.
+  - **Répéter** (fenêtre d'ajout) : la même saisie jusqu'à une semaine choisie, et pour d'autres
+    publics du même type et de la même promotion (les groupes de TD, ou tous les sous-groupes ; un CM
+    ne vise que sa promotion). Les cases visées viennent de `repeatTargets.ts` ; une semaine qui ne
+    contient pas le public est sautée. L'écran envoie un `POST /slots` par créneau, dans l'ordre, sans
+    route groupée : si l'un échoue, ceux déjà créés restent et le message le dit, avec le refus de
+    l'API (capacité horaire de la semaine dépassée, par exemple). Le message propose
+    « Annuler » (un `DELETE /slots/:id` par créneau créé) dès que plusieurs créneaux ont été ajoutés,
+    ou dès qu'un seul l'a été avant un échec. Si le premier créneau est refusé, rien n'est créé : la
+    fenêtre reste ouverte et affiche le message de l'API au-dessus du bouton. Pendant l'envoi, le bouton est désactivé et affiche
+    « Ajout… n/N » : un second clic ou Entrée ne relance pas le lot.
   - **Dupliquer** : glisser un créneau sur une case du même type (la sienne comprise), ou clic droit
     sur le créneau puis « Dupliquer dans cette case ». C'est un `POST /slots` avec les mêmes heures,
     enseignants et indicateurs (`copySlotPayload`), pas la route `/timetable-entries/:id/duplicate`,
@@ -68,6 +87,7 @@
     `TeacherSearchSelect.vue` cherche par nom ou initiales, sans accents (`teacherPicker.ts`), et
     propose en pastilles les trois derniers enseignants choisis (`recentTeacherIds` du store, gardés
     le temps de la session de navigation, pas en base).
+  - Ces gestes sont dans `useCellActions.ts`, commun aux deux dispositions ci-dessous.
   - Le menu du clic droit (`CalendarContextMenu.vue`), la fenêtre d'ajout et le message sont ouverts par des
     cases et des créneaux éloignés d'eux : leur état passe par `stores/calendar.ts` et la copie par
     `calendarActions.ts` (fournie par `CalendarTable.vue`, qui connaît l'enseignement affiché).
@@ -303,6 +323,10 @@
   créneau (ajout à la main, copie, copie reçue d'un report). Un créneau neutralisé et son cours ne
   comptent pas. **Un écart est un avertissement, jamais un blocage** : rien n'empêche d'enregistrer
   ni de générer. Recalculé à chaque rechargement des cours de la semaine.
+- **Import CSV du prévisionnel** (`POST /years/:yearId/slots/csv`, ADMIN, `provisional-csv.ts`) :
+  point-virgule si l'en-tête en contient un, tabulation sinon ; dix colonnes (nom, prénom, -, année,
+  semaine, matière, heures CM, TD, TP, groupe). Une colonne vide compte, même en tête de ligne :
+  les lignes ne sont rognées qu'une fois découpées.
 - **Semaine affichée** (`features/timetable/currentWeek.ts`, fonctions pures testées) : l'EDT
   s'ouvre sur la semaine de `?semaine=N` dans l'adresse si elle existe, sinon sur la semaine en
   cours : celle qui contient la date du jour, ou la suivante pendant des vacances ou un dimanche
