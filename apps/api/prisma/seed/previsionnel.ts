@@ -12,6 +12,8 @@
  *   personne : c'est un cours sans enseignant.
  */
 
+import { lettersOnly, suggestAcronym } from '@unilim-edt/shared';
+
 export type CourseType = 'CM' | 'TD' | 'TP';
 
 export interface Row {
@@ -204,16 +206,9 @@ export function splitMinutes(hours: number, type: CourseType): number[] {
 // Trigrammes
 // ---------------------------------------------------------------------------
 
-const letters = (text: string): string =>
-  text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[^A-Za-z]/g, '')
-    .toUpperCase();
-
 /** Même personne, malgré les accents, la casse et les tirets. */
 export const personKey = (lastName: string, firstName: string): string =>
-  `${letters(lastName)}|${letters(firstName)}`;
+  `${lettersOnly(lastName)}|${lettersOnly(firstName)}`;
 
 /**
  * Initiale du prénom + initiale du nom (« Nicolas Mérillou » -> NM), puis les lettres suivantes
@@ -221,15 +216,7 @@ export const personKey = (lastName: string, firstName: string): string =>
  * jour. Déterministe : le résultat dépend de l'ordre dans lequel on appelle.
  */
 export function makeAcronym(lastName: string, firstName: string, taken: Set<string>): string {
-  const last = letters(lastName);
-  const first = letters(firstName);
-  const candidates: string[] = [];
-  candidates.push(`${first[0]}${last[0]}`);
-  for (let i = 1; i < last.length; i++) candidates.push(`${first[0]}${last[0]}${last[i]}`);
-  for (let i = 1; i < first.length; i++) candidates.push(`${first[0]}${first[i]}${last[0]}`);
-  for (let i = 1; i < last.length; i++) candidates.push(`${first[0]}${last[i]}`);
-
-  const acronym = candidates.find((candidate) => candidate.length >= 2 && !taken.has(candidate));
+  const acronym = suggestAcronym(firstName, lastName, taken);
   if (!acronym) throw new Error(`Aucun trigramme libre pour ${firstName} ${lastName}.`);
   taken.add(acronym);
   return acronym;
@@ -375,7 +362,7 @@ export function convert(input: Input): Output {
 
   // --- Enseignements ---------------------------------------------------------------------
   const refByCode = new Map(input.teachings.map((t) => [codeOfTeaching(t), t]));
-  const codes = [...new Set(rows.map((r) => r.matiere))].sort();
+  const codes = [...new Set(rows.map((r) => r.matiere))].sort((a, b) => a.localeCompare(b, 'fr'));
 
   // Volume « par étudiant » d'un enseignement absent du référentiel : tous les CM, et pour les
   // TD et les TP, le total du public le plus chargé.
@@ -463,7 +450,7 @@ export function convert(input: Input): Output {
   report.push(...diagnose(slots, promotions, categoryByAcronym));
   report.push(
     `Enseignants : ${teacherUsers.length} comptes (${teacherUsers.filter((u) => knownByName.has(personKey(u.lastName, u.firstName))).length} déjà connus, trigrammes conservés).`,
-    `Cours sans enseignant : ${[...placeholders].sort().join(', ')} (${rows.filter(isPlaceholderTeacher).length} lignes).`,
+    `Cours sans enseignant : ${[...placeholders].sort((a, b) => a.localeCompare(b, 'fr')).join(', ')} (${rows.filter(isPlaceholderTeacher).length} lignes).`,
     `Créneaux : ${slots.length}.`,
   );
 

@@ -120,7 +120,12 @@ export class StatsService {
    */
   async teacherHours(yearId: number, weekIds: number[]): Promise<TeacherHoursRow[]> {
     const entries = await this.prisma.timetableEntry.findMany({
-      where: { weekId: { in: weekIds }, week: { yearId }, postponedToId: null },
+      // L'export ne compte que les semaines réalisées, même demandées
+      where: {
+        weekId: { in: weekIds },
+        week: { yearId, isCompleted: true },
+        postponedToId: null,
+      },
       select: {
         durationMinutes: true,
         courseType: true,
@@ -202,7 +207,7 @@ export class StatsService {
   /**
    * Service de tous les enseignants d'une année, par ressource et par semaine (page Service).
    * Seuls les cours placés comptent. Un cours sans enseignant à lui prend ceux de son créneau
-   * prévisionnel et le remplaçant, comme l'EDT (`timetable.service.ts`). Un lecteur (`VIEWER`) ne
+   * prévisionnel et le remplaçant, comme l'EDT (`timetable-entry.mapper.ts`). Un lecteur (`VIEWER`) ne
    * reçoit que son propre service, et seulement s'il est enseignant de l'année.
    */
   async yearService(

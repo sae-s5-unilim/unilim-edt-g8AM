@@ -17,6 +17,39 @@ import {
 } from './common.js';
 import type { TimetableTeacher } from './timetable.js';
 
+/**
+ * Un créneau du fichier CSV que l'import n'a pas écrit : il dépassait la capacité horaire de la
+ * semaine, ou son public est introuvable.
+ */
+export interface SkippedSlot {
+  /** Nom de la semaine, ex. « S5 ». */
+  weekName: string;
+  teachingCode: string;
+  teachingTitle: string;
+  courseType: CourseType;
+  /** Nom du public (promotion, groupe ou sous-groupe), ou le code du fichier s'il est introuvable. */
+  audience: string;
+  durationMinutes: number;
+  teacherName: string | null;
+  /** Message en français : quel public aurait dépassé quel maximum, ou pourquoi le public est introuvable. */
+  reason: string;
+}
+
+/** Réponse de `POST /years/:yearId/slots/csv`. */
+export interface CsvImportResult {
+  success: boolean;
+  /** Créneaux réellement écrits. */
+  importedCount: number;
+  weeksImpacted: number;
+  /** Enseignements absents de l'année, créés avec un code Apogée temporaire. */
+  createdTeachings: { id: number; title: string; apogeeCode: string }[];
+  /**
+   * Créneaux écartés, par semaine : d'abord ceux refusés par la capacité, puis ceux dont le
+   * public est introuvable, chacun dans l'ordre du fichier.
+   */
+  skippedSlots: SkippedSlot[];
+}
+
 export interface Slot {
   id: number;
   weekId: number;
@@ -220,6 +253,21 @@ export const checkAvailabilitySchema = z
   });
 export type CheckAvailability = z.infer<typeof checkAvailabilitySchema>;
 
+/**
+ * Pourquoi une salle est grisée sur un horaire : prise par un autre cours (`OCCUPIED`) ou rendue
+ * inutilisable par une indisponibilité stricte (`UNAVAILABLE`). Jamais les deux : si les deux se
+ * recouvrent, l'indisponibilité prime.
+ */
+export interface RoomBusyStatus {
+  roomId: number;
+  kind: 'OCCUPIED' | 'UNAVAILABLE';
+  /**
+   * Occupée : le ou les publics qui l'occupent (groupe, sous-groupe ou promotion). Indisponible : le
+   * ou les motifs saisis. `null` quand on ne sait pas, le texte affiché se contente alors du statut.
+   */
+  detail: string | null;
+}
+
 export interface AvailabilityConflicts {
   /** Noms des enseignants choisis déjà pris, pour le message d'avertissement. */
   busyTeachers: string[];
@@ -227,6 +275,8 @@ export interface AvailabilityConflicts {
   busyRooms: string[];
   /** Tous les enseignants pris sur cet horaire, choisis ou non : sert à griser les listes. */
   allBusyTeacherIds: number[];
-  /** Toutes les salles occupées sur cet horaire. */
+  /** Toutes les salles occupées ou indisponibles sur cet horaire. */
   allBusyRoomIds: number[];
+  /** La cause de chaque salle de `allBusyRoomIds`, pour dire pourquoi elle est grisée. */
+  roomStatuses: RoomBusyStatus[];
 }

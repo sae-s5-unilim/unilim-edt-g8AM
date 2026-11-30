@@ -1,5 +1,6 @@
 import type { AvailabilityKind, AvailabilityNature, TeacherCategoryRef } from '@unilim-edt/shared';
 import { Item } from '@/types/models/utils';
+import type { AvailabilityRuleInput } from '@/types/models/availabilities';
 import { Teaching } from '@/types/models/teachings';
 
 /**
@@ -17,20 +18,11 @@ export type TeacherAvailability = Item & {
   kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
+  /** Motif facultatif de l'indisponibilité. */
+  reason?: string | null;
 };
 
-export type TeacherAvailabilityInput = {
-  id?: number;
-  week_id: number | null;
-  week_ids?: number[];
-  day_id_enum: '0' | '1' | '2' | '3' | '4' | '5';
-  available_from: string;
-  available_to: string;
-  is_recurring?: boolean;
-  kind?: AvailabilityKind;
-  nature?: AvailabilityNature;
-  series_id?: string | null;
-};
+export type TeacherAvailabilityInput = AvailabilityRuleInput;
 
 /**
  * @interface Teacher

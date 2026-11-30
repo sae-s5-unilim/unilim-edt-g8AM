@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import {
   type Generation,
   type GenerationParameters,
@@ -8,12 +9,13 @@ import {
   type TimetableEntry,
   type WaitingCounts,
 } from '@unilim-edt/shared';
-import { api, errorMessage } from '@/api/client';
-import { toLegacyEdtEvent, toPlacementPayload, toSlotType } from '@/services/adapters';
+import { api, errorDetails, errorMessage } from '@/api/client';
+import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
+import Popup from '@/ui/popup/PopupComponent.vue';
 import GenerationReport from '@/features/timetable/GenerationReport.vue';
 import type {
   GenerationError,
@@ -27,10 +29,29 @@ import {
   getWaitingCounts,
   hasPlacedCourses,
   postponeEntry,
+  setWeekCompleted,
   getWeekComparisonSources,
+  getWeekGenerations,
+  getWeekEntryCounts,
 } from '@/services/timetableService';
+import { useHolidaysService } from '@/services/holidaysService';
+import {
+  hasRunningGeneration,
+  isGenerationBusy as computeGenerationBusy,
+} from '@/features/timetable/activeGeneration';
 import { previousWeek } from '@/features/timetable/previousWeek';
+import {
+  currentWeekIndex,
+  localIsoDate,
+  openingWeekIndex,
+  weekNumberFromQuery,
+} from '@/features/timetable/currentWeek';
+import type { Vacation } from '@/features/timetable/weekPicker';
+import WeekPicker, { type WeekMarker } from '@/features/timetable/WeekPicker.vue';
 import { postponedPlacementLabel } from '@/features/timetable/postponement';
+import { durationLabel } from '@/features/timetable/courseDuration';
+import type { PlacementRefusal } from '@/features/timetable/placementRefusal';
+import PlacementRefusalToast from '@/features/timetable/PlacementRefusalToast.vue';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
 import GroupSelector from '@/features/timetable/GroupSelector.vue';
@@ -40,6 +61,13 @@ import { buildConstraintMap } from '@/features/timetable/generationConstraints';
 import { promotionsToGenerate } from '@/features/timetable/generationPromotions';
 import { pdfLayout } from '@/features/timetable/pdfLayout';
 import NyanOverlay from '@/features/timetable/NyanOverlay.vue';
+import { toEditPopupData } from '@/features/timetable/editPopupData';
+import { formatTime, parseTimeToMinutes, shadeColor } from '@/features/timetable/gridTime';
+import {
+  courseBackground,
+  courseColorKey,
+  useCourseTypeColors,
+} from '@/composables/useCourseTypeColors';
 import ComparisonPanel from '@/features/timetable/ComparisonPanel.vue';
 import {
   compareWeek,
@@ -85,18 +113,8 @@ const calendarStore = useCalendarStore();
 
 const DAY_LABELS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
-const parseTime = (t: string) => {
-  const [h, m] = t.split(':').map(Number);
-  return h * 60 + m;
-};
-
-const formatTime = (minutes: number) => {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-};
-
-const addTime = (start: string, duration: number) => formatTime(parseTime(start) + duration);
+const addTime = (start: string, duration: number) =>
+  formatTime(parseTimeToMinutes(start) + duration);
 
 const transformEdtEvent = (event: EdtEvent): EdtEvent => {
   const salle = event.rooms.length > 0 ? event.rooms.map((r) => r.name).join(', ') : 'N/A';
@@ -142,9 +160,16 @@ const stagedEvents = ref<EdtEvent[]>([]);
 const waitingCounts = ref<WaitingCounts | null>(null);
 const externalDraggedEvent = ref<EdtEvent | null>(null);
 const placementError = ref<string | null>(null);
+// Refus d'un placement, affiché en bas de l'écran ; la clé recrée le message à chaque refus.
+const placementRefusal = ref<PlacementRefusal | null>(null);
+const placementRefusalKey = ref(0);
+const showPlacementRefusal = (refusal: PlacementRefusal) => {
+  placementRefusal.value = refusal;
+  placementRefusalKey.value += 1;
+};
 
 const toggleEditMode = () => {
-  if (isReaderOrExtended.value) return;
+  if (isReaderOrExtended.value || isWeekCompleted.value) return;
   isEditMode.value = !isEditMode.value;
 };
 
@@ -205,7 +230,15 @@ const persistEventPlacement = async (payload: {
     );
   } catch (error) {
     console.error('Erreur lors de la mise à jour du créneau:', error);
-    placementError.value = errorMessage(error);
+    // L'API refuse avec une phrase par règle enfreinte ; le cours ne bouge pas.
+    const details = errorDetails(error);
+    showPlacementRefusal({
+      title:
+        payload.dayLabel === null
+          ? 'Impossible de mettre ce cours en attente'
+          : 'Impossible de placer ce cours ici',
+      reasons: details.length > 0 ? details : [errorMessage(error)],
+    });
     throw error;
   }
 };
@@ -240,6 +273,39 @@ const postponeTargets = computed(() => weeks.value.filter((w) => w.id !== select
 /** Un cours dont la copie existe est gelé : on ne le modifie ni ne le glisse. */
 const isFrozenReference = (event: EdtEvent) => event.postponement?.role === 'REFERENCE';
 
+// Couleurs des types de cours, les mêmes que dans les grilles et le prévisionnel.
+const { colors: courseTypeColors } = useCourseTypeColors();
+
+/** Légende des grilles, reprise par l'export PDF. */
+const LEGEND_ITEMS = [
+  { key: 'CM', label: 'Cours Magistral', short: 'CM' },
+  { key: 'TD', label: 'Travaux Dirigés', short: 'TD' },
+  { key: 'TP', label: 'Travaux Pratiques', short: 'TP' },
+  { key: 'SAE', label: "Situation d'Apprentissage Évaluée", short: 'SAE' },
+] as const;
+const legendItems = computed(() => [
+  ...LEGEND_ITEMS.map((item) => ({
+    ...item,
+    color: courseBackground(courseTypeColors.value, item.key),
+  })),
+  {
+    key: 'EVAL',
+    label: 'Évaluation',
+    short: 'Éval.',
+    color: courseBackground(courseTypeColors.value, 'CM', true),
+  },
+]);
+
+/** Couleur d'un cours en attente : celle qu'il a dans la grille, et un bord plus foncé. */
+const stagedEventColors = (event: EdtEvent) => {
+  const background = courseBackground(
+    courseTypeColors.value,
+    courseColorKey(event.type, event.teaching?.title),
+    Boolean(event.is_evaluation),
+  );
+  return { background, border: shadeColor(background, -18) };
+};
+
 /** Reporte un cours en attente à la semaine choisie : une copie y apparaît, l'original est gelé. */
 const postponeStagedEvent = async (event: EdtEvent, targetWeekId: number) => {
   placementError.value = null;
@@ -254,7 +320,7 @@ const postponeStagedEvent = async (event: EdtEvent, targetWeekId: number) => {
 /** Va à la semaine de l'autre cours du report (la copie, ou la référence). */
 const goToPostponedWeek = (event: EdtEvent) => {
   const index = weeks.value.findIndex((w) => w.id === event.postponement?.weekId);
-  if (index >= 0) selectedWeekIndex.value = index;
+  if (index >= 0) goToWeek(index);
 };
 
 /** Supprime la copie : la référence, dans l'autre semaine, redevient modifiable. */
@@ -282,42 +348,7 @@ const onStagingDragEnd = () => {
 };
 
 const openEditPopupForStagedEvent = (event: EdtEvent) => {
-  const content = {
-    id: event.id,
-    hours: Number(event.duration) / 60,
-    type: toSlotType(event.type),
-    isNeutralized: Boolean(event.is_neutralized),
-    isEvaluation: Boolean(event.is_evaluation),
-    isAutonomous: Boolean(event.is_autonomous),
-    isLocked: Boolean(event.is_locked),
-    isPostponedCopy: event.postponement?.role === 'COPY',
-    teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
-    teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
-    assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
-    teacherIds: event.teachers.map((t) => t.id),
-    weekId: event.week_id,
-    teachingId: event.teaching_id,
-    start: event.start_time,
-    day: event.day_id,
-    timetableId: event.id,
-    groupId: event.group_id,
-    subgroupId: event.subgroup_id,
-  };
-
-  calendarStore.showEditCalendarPopup({
-    slot: content,
-    groupData: {
-      id: 0,
-      contents: [],
-      promotionId: event.promotion_id,
-      type: toSlotType(event.type),
-    },
-    weekData: {
-      id: event.week_id,
-      week: 0,
-      groups: [],
-    },
-  });
+  calendarStore.showEditCalendarPopup(toEditPopupData(event));
 };
 
 /** Panneau de génération : ce que l'écran permet de faire d'un cours non placé. */
@@ -400,6 +431,8 @@ interface Week {
   week_number: number;
   startDate?: string | null;
   endDate?: string | null;
+  /** Semaine réalisée : son emploi du temps ne se modifie plus. */
+  isCompleted: boolean;
 }
 
 const loading = ref(false);
@@ -417,6 +450,95 @@ const SUBGROUP_VALUE_REGEX = /^SUBGROUP::(\d+)$/;
 const isExportingPdf = ref(false);
 const generating = ref(false);
 const regenerating = ref(false);
+// Seul l'administrateur génère : les lecteurs et responsables ne suivent pas les générations.
+const canGenerate = computed(() => !isReaderOrExtended.value);
+const hasActiveServerGeneration = ref(false);
+const isGenerationBusy = computed(() =>
+  computeGenerationBusy({
+    canGenerate: canGenerate.value,
+    followingLocally: generating.value || regenerating.value,
+    runningOnServer: hasActiveServerGeneration.value,
+  }),
+);
+let activeGenerationPollTimer: ReturnType<typeof setInterval> | null = null;
+// Une réponse arrivée après le départ de la page ne doit pas relancer la relecture.
+let isPageUnmounted = false;
+const isGenerationLeaveWarningOpen = ref(false);
+let resolveLeaveGuard: ((allow: boolean) => void) | null = null;
+
+const stopActiveGenerationPolling = () => {
+  if (activeGenerationPollTimer !== null) {
+    clearInterval(activeGenerationPollTimer);
+    activeGenerationPollTimer = null;
+  }
+};
+
+const syncActiveGenerationForWeek = async (weekId: number | null) => {
+  if (!weekId || !canGenerate.value || isPageUnmounted) {
+    hasActiveServerGeneration.value = false;
+    stopActiveGenerationPolling();
+    return;
+  }
+  try {
+    const generations = await getWeekGenerations(weekId);
+    if (isPageUnmounted || selectedWeekId.value !== weekId) return;
+    const running = hasRunningGeneration(generations);
+    const wasBusy = hasActiveServerGeneration.value;
+    hasActiveServerGeneration.value = running;
+    if (running) {
+      if (activeGenerationPollTimer === null) {
+        activeGenerationPollTimer = setInterval(() => {
+          void syncActiveGenerationForWeek(selectedWeekId.value);
+        }, 2000);
+      }
+    } else {
+      stopActiveGenerationPolling();
+      if (wasBusy && !(generating.value || regenerating.value)) {
+        await loadEventsForSelection(true, weekId).catch(() => {});
+      }
+    }
+  } catch {
+    // Erreur de relecture ignorée : la suivante, ou un rechargement de la page, rattrapera l'état.
+  }
+};
+
+const confirmLeaveDuringGeneration = () => {
+  isGenerationLeaveWarningOpen.value = false;
+  resolveLeaveGuard?.(true);
+  resolveLeaveGuard = null;
+};
+
+const cancelLeaveDuringGeneration = () => {
+  isGenerationLeaveWarningOpen.value = false;
+  resolveLeaveGuard?.(false);
+  resolveLeaveGuard = null;
+};
+
+onBeforeRouteLeave(() => {
+  if (!isGenerationBusy.value) return true;
+  isGenerationLeaveWarningOpen.value = true;
+  return new Promise<boolean>((resolve) => {
+    resolveLeaveGuard = resolve;
+  });
+});
+
+const handleBeforeUnloadDuringGeneration = (event: BeforeUnloadEvent) => {
+  if (!isGenerationBusy.value) return;
+  event.preventDefault();
+  event.returnValue = '';
+};
+
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
+});
+
+onBeforeUnmount(() => {
+  isPageUnmounted = true;
+  window.removeEventListener('beforeunload', handleBeforeUnloadDuringGeneration);
+  stopActiveGenerationPolling();
+  resolveLeaveGuard?.(false);
+  resolveLeaveGuard = null;
+});
 const generateError = ref<GenerationError | null>(null);
 const generateSuccess = ref<string | null>(null);
 const showConstraintsModal = ref(false);
@@ -440,6 +562,40 @@ const selectedSchoolYearName = computed(() => {
 const selectedWeekId = computed(() => {
   return weeks.value[selectedWeekIndex.value]?.id ?? null;
 });
+
+// Semaine réalisée : son emploi du temps ne se modifie plus (édition et génération désactivées).
+// Seul un administrateur la marque ou la rouvre, à volonté.
+const isWeekCompleted = computed(() => weeks.value[selectedWeekIndex.value]?.isCompleted ?? false);
+const togglingCompletion = ref(false);
+
+watch(isWeekCompleted, (completed) => {
+  if (completed) isEditMode.value = false;
+});
+
+async function toggleWeekCompleted() {
+  const week = weeks.value[selectedWeekIndex.value];
+  if (!week || togglingCompletion.value) return;
+  togglingCompletion.value = true;
+  placementError.value = null;
+  try {
+    const updated = await setWeekCompleted(week.id, !week.isCompleted);
+    week.isCompleted = updated.isCompleted;
+  } catch (error) {
+    placementError.value = errorMessage(error);
+  } finally {
+    togglingCompletion.value = false;
+  }
+}
+
+watch(
+  [selectedWeekId, canGenerate],
+  ([weekId]) => {
+    stopActiveGenerationPolling();
+    hasActiveServerGeneration.value = false;
+    void syncActiveGenerationForWeek(weekId);
+  },
+  { immediate: true },
+);
 
 /**
  * « Mêmes créneaux que la semaine précédente » n'a rien à reproduire en semaine 1, ni quand la
@@ -500,17 +656,96 @@ const handleNextYear = () => {
   }
 };
 
-const handlePreviousWeek = () => {
-  if (selectedWeekIndex.value > 0) {
-    selectedWeekIndex.value--;
-  }
-};
+const route = useRoute();
+const router = useRouter();
+/** Date du jour, lue une fois : la semaine en cours ne change pas pendant la consultation. */
+const today = localIsoDate(new Date());
+const currentWeek = computed(() => currentWeekIndex(weeks.value, today));
+/**
+ * Semaine demandée dans l'adresse (`?semaine=12`) : elle sert au chargement des semaines de
+ * l'année affichée et s'oublie quand on change d'année.
+ */
+let requestedWeekNumber = weekNumberFromQuery(route.query.semaine);
 
-const handleNextWeek = () => {
-  if (selectedWeekIndex.value < weeks.value.length - 1) {
-    selectedWeekIndex.value++;
+/** Affiche les semaines d'une année, sur celle de l'adresse, sinon sur la semaine en cours. */
+function applyWeeks(list: Week[]) {
+  weeks.value = list;
+  selectedWeekIndex.value = openingWeekIndex(list, today, requestedWeekNumber);
+}
+
+/** Va à la semaine choisie et la garde dans l'adresse : F5 ou un lien partagé la rouvrent. */
+function goToWeek(index: number) {
+  const week = weeks.value[index];
+  if (!week) return;
+  selectedWeekIndex.value = index;
+  requestedWeekNumber = week.week_number;
+  if (weekNumberFromQuery(route.query.semaine) !== week.week_number) {
+    void router.replace({ query: { ...route.query, semaine: String(week.week_number) } });
   }
-};
+}
+
+// Retour arrière, ou « EDT » dans le menu : l'adresse change sans que la page soit recréée.
+watch(
+  () => route.query.semaine,
+  (value) => {
+    requestedWeekNumber = weekNumberFromQuery(value);
+    if (weeks.value.length === 0) return;
+    const index = openingWeekIndex(weeks.value, today, requestedWeekNumber);
+    if (index !== selectedWeekIndex.value) selectedWeekIndex.value = index;
+  },
+);
+
+const { getHolidays } = useHolidaysService();
+/** Vacances de l'année affichée : intercalaires de la liste des semaines. */
+const vacations = ref<Vacation[]>([]);
+
+async function loadVacations(yearId: number) {
+  try {
+    const holidays = await getHolidays(yearId);
+    vacations.value = holidays
+      .filter((holiday) => holiday.isVacation && holiday.isActive)
+      .map(({ name, startDate, endDate }) => ({ name, startDate, endDate }));
+  } catch (error) {
+    // Sans elles, la liste s'affiche sans intercalaires.
+    console.error('Erreur lors du chargement des vacances :', error);
+    vacations.value = [];
+  }
+}
+
+/** Repères de la liste : semaines où la promotion affichée (ou l'enseignant) a des cours. */
+const weekMarkers = ref<Record<number, WeekMarker> | null>(null);
+let markersRequest = 0;
+
+async function loadWeekMarkers() {
+  const request = ++markersRequest;
+  if (isTeacherView.value) {
+    weekMarkers.value = Object.fromEntries(
+      teacherActiveWeekIds.value.map((id): [number, WeekMarker] => [id, 'placed']),
+    );
+    return;
+  }
+  const yearId = selectedSchoolYearId.value;
+  const promotion = comparisonPromotion.value;
+  weekMarkers.value = null;
+  if (!yearId || !promotion) return;
+  try {
+    const counts = await getWeekEntryCounts(yearId, promotion.id);
+    if (request !== markersRequest) return;
+    weekMarkers.value = Object.fromEntries(
+      counts
+        .filter((count) => count.placed + count.waiting > 0)
+        .map((count): [number, WeekMarker] => [
+          count.weekId,
+          count.waiting > 0 ? 'waiting' : 'placed',
+        ]),
+    );
+  } catch (error) {
+    // Les repères sont un plus : sans réponse, la liste s'affiche sans eux.
+    if (request === markersRequest) {
+      console.error('Erreur lors du chargement des repères des semaines :', error);
+    }
+  }
+}
 
 const checkCurrentTeacher = async (yearId?: number | null) => {
   const targetYearId = yearId ?? selectedSchoolYearId.value;
@@ -549,17 +784,9 @@ const toggleTeacherView = async () => {
           `/years/${selectedSchoolYearId.value}/teachers/${currentTeacher.value.id}/active-weeks`,
           { cache: false, forceRefresh: true },
         );
+        // On reste sur la semaine affichée, même sans cours : le message de semaine vide
+        // donne les semaines où l'enseignant a cours.
         teacherActiveWeekIds.value = Array.isArray(res.data) ? res.data : [];
-        if (
-          teacherActiveWeekIds.value.length > 0 &&
-          !teacherActiveWeekIds.value.includes(selectedWeekId.value ?? -1)
-        ) {
-          const firstActiveWeekId = teacherActiveWeekIds.value[0];
-          const targetIndex = weeks.value.findIndex((w) => w.id === firstActiveWeekId);
-          if (targetIndex !== -1) {
-            selectedWeekIndex.value = targetIndex;
-          }
-        }
       } catch (err) {
         console.error('Erreur lors du chargement des semaines actives de l’enseignant:', err);
       }
@@ -642,7 +869,7 @@ onMounted(async () => {
         yearGroups.value = [];
       }
 
-      weeks.value = Array.isArray(weeksResponse.data) ? weeksResponse.data : [];
+      applyWeeks(Array.isArray(weeksResponse.data) ? weeksResponse.data : []);
     }
   } catch (error) {
     console.error('Erreur lors du chargement des données EDT:', error);
@@ -652,8 +879,11 @@ onMounted(async () => {
   }
 });
 
-watch(selectedSchoolYearId, async (newYearId) => {
+watch(selectedSchoolYearId, async (newYearId, oldYearId) => {
   if (newYearId) {
+    // Changement d'année demandé : la semaine de l'adresse appartenait à l'autre année.
+    if (oldYearId) requestedWeekNumber = null;
+    void loadVacations(newYearId);
     try {
       const [groupsResponse, weeksResponse] = await Promise.all([
         getEdtGroups(newYearId),
@@ -667,8 +897,11 @@ watch(selectedSchoolYearId, async (newYearId) => {
         yearGroups.value = [];
       }
 
-      weeks.value = Array.isArray(weeksResponse.data) ? weeksResponse.data : [];
-      selectedWeekIndex.value = 0;
+      applyWeeks(Array.isArray(weeksResponse.data) ? weeksResponse.data : []);
+      if (oldYearId && route.query.semaine !== undefined) {
+        const { semaine: _semaine, ...query } = route.query;
+        void router.replace({ query });
+      }
     } catch (error) {
       console.error('Erreur lors du chargement des groupes/semaines:', error);
       yearGroups.value = [];
@@ -701,7 +934,7 @@ const findSelectedEntity = (selection: string | null) => {
 
   const groupMatch = selection.match(GROUP_VALUE_REGEX);
   if (groupMatch) {
-    const groupId = parseInt(groupMatch[1], 10);
+    const groupId = Number.parseInt(groupMatch[1], 10);
     for (const year of yearGroups.value) {
       const group = year.groups.find((g) => g.id === groupId && g.type === 'group');
       if (group) {
@@ -712,7 +945,7 @@ const findSelectedEntity = (selection: string | null) => {
 
   const subgroupMatch = selection.match(SUBGROUP_VALUE_REGEX);
   if (subgroupMatch) {
-    const subgroupId = parseInt(subgroupMatch[1], 10);
+    const subgroupId = Number.parseInt(subgroupMatch[1], 10);
     for (const year of yearGroups.value) {
       const subgroup = year.groups.find((g) => g.id === subgroupId && g.type === 'subgroup');
       if (subgroup) {
@@ -898,7 +1131,7 @@ const selectedGroupId = computed(() => {
 
   const groupMatch = selectedGroup.value.match(GROUP_VALUE_REGEX);
   if (groupMatch) {
-    return parseInt(groupMatch[1], 10);
+    return Number.parseInt(groupMatch[1], 10);
   }
 
   return null;
@@ -911,7 +1144,7 @@ const selectedSubgroupId = computed(() => {
 
   const subgroupMatch = selectedGroup.value.match(SUBGROUP_VALUE_REGEX);
   if (subgroupMatch) {
-    return parseInt(subgroupMatch[1], 10);
+    return Number.parseInt(subgroupMatch[1], 10);
   }
 
   return null;
@@ -1406,7 +1639,7 @@ const groupRows = computed<GroupRow[]>(() => {
 });
 
 function generateEdt() {
-  if (generating.value || regenerating.value) return;
+  if (isGenerationBusy.value || isWeekCompleted.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -1439,7 +1672,7 @@ function generateEdt() {
 }
 
 function regenerateEdt() {
-  if (generating.value || regenerating.value) return;
+  if (isGenerationBusy.value || isWeekCompleted.value) return;
 
   if (!selectedSchoolYearId.value) {
     generateError.value = {
@@ -1885,12 +2118,17 @@ async function followGeneration(
             @previous="handlePreviousYear"
             @next="handleNextYear"
           />
-          <Filter
+          <WeekPicker
             v-if="weeks.length > 0"
-            :selected-item-name="selectedWeekName"
-            :has-border="true"
-            @previous="handlePreviousWeek"
-            @next="handleNextWeek"
+            :model-value="selectedWeekIndex"
+            :weeks="weeks"
+            :label="selectedWeekName"
+            :current-index="currentWeek"
+            :vacations="vacations"
+            :markers="weekMarkers"
+            :teacher-markers="isTeacherView"
+            @update:model-value="goToWeek"
+            @open="loadWeekMarkers"
           />
         </template>
       </GroupSelector>
@@ -1915,8 +2153,13 @@ async function followGeneration(
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span
+              v-if="isWeekCompleted"
+              class="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900"
+              >Semaine réalisée</span
+            >
             <button
-              v-if="!isReaderOrExtended && !isTeacherView"
+              v-if="!isReaderOrExtended && !isTeacherView && !isWeekCompleted"
               class="edit-mode-button"
               :class="{ 'edit-mode-button--active': isEditMode }"
               @click="toggleEditMode"
@@ -1925,6 +2168,16 @@ async function followGeneration(
                 <span v-if="isEditMode">Mode Édition Actif</span>
                 <span v-else>Activer Édition</span>
               </div>
+            </button>
+            <button
+              v-if="auth.isAdmin && weeks.length > 0"
+              type="button"
+              class="edit-mode-button"
+              :disabled="togglingCompletion"
+              :aria-pressed="isWeekCompleted"
+              @click="toggleWeekCompleted"
+            >
+              {{ isWeekCompleted ? 'Rouvrir la semaine' : 'Marquer la semaine réalisée' }}
             </button>
             <div
               v-if="!isTeacherView && availableOrientations.length > 1"
@@ -2010,13 +2263,13 @@ async function followGeneration(
               + Ajouter un cours
             </button>
             <button
-              v-if="!isReaderOrExtended && !isTeacherView"
+              v-if="!isReaderOrExtended && !isTeacherView && !isWeekCompleted"
               type="button"
               class="generate-button text-xs sm:text-sm px-3 py-2"
-              :disabled="generating || regenerating || !selectedSchoolYearId || !selectedWeekId"
+              :disabled="isGenerationBusy || !selectedSchoolYearId || !selectedWeekId"
               @click="generateEdt"
             >
-              <span v-if="!(generating || regenerating)">Générer l'EDT</span>
+              <span v-if="!isGenerationBusy">Générer l'EDT</span>
               <span v-else>Génération en cours…</span>
             </button>
           </div>
@@ -2189,37 +2442,13 @@ async function followGeneration(
 
         <div class="timetable-legend border-b border-slate-200 px-6 py-4">
           <ul class="flex flex-wrap gap-3 text-xs text-slate-600">
-            <li class="flex items-center gap-2">
+            <li v-for="item in legendItems" :key="item.key" class="flex items-center gap-2">
               <span
                 class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #ffff0c"
+                :style="{ backgroundColor: item.color }"
               />
-              <span class="hidden sm:inline">Cours Magistral</span>
-              <span class="sm:hidden">CM</span>
-            </li>
-            <li class="flex items-center gap-2">
-              <span
-                class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #ffbbb4"
-              />
-              <span class="hidden sm:inline">Travaux Dirigés</span>
-              <span class="sm:hidden">TD</span>
-            </li>
-            <li class="flex items-center gap-2">
-              <span
-                class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #b4ffff"
-              />
-              <span class="hidden sm:inline">Travaux Pratiques</span>
-              <span class="sm:hidden">TP</span>
-            </li>
-            <li class="flex items-center gap-2">
-              <span
-                class="inline-flex h-3 w-3 rounded-sm border border-slate-300"
-                style="background-color: #a0ffa0"
-              />
-              <span class="hidden sm:inline">Situation d'Apprentissage Évaluée</span>
-              <span class="sm:hidden">SAE</span>
+              <span class="hidden sm:inline">{{ item.label }}</span>
+              <span class="sm:hidden">{{ item.short }}</span>
             </li>
           </ul>
         </div>
@@ -2340,7 +2569,11 @@ async function followGeneration(
             </div>
           </div>
 
-          <div v-else class="flex-1 min-w-0 overflow-x-auto">
+          <div
+            v-else
+            class="flex-1 min-w-0 overflow-x-auto"
+            :class="{ 'week-frozen': isWeekCompleted }"
+          >
             <TimetableGrid
               v-if="orientation === 'vertical'"
               :events="filteredEvents"
@@ -2348,11 +2581,13 @@ async function followGeneration(
               :title="selectedGroupYearLabel ?? 'Emploi du temps'"
               :is-edit-mode="isEditMode && !isTeacherView"
               :compact="isCompact && !isExportingPdf"
+              :frozen="isWeekCompleted"
+              :is-exporting="isExportingPdf"
               :external-dragged-event="externalDraggedEvent"
               :group-rows="groupRows"
               :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
-              @placement-refused="placementError = $event"
+              @placement-refused="showPlacementRefusal"
               @refresh="loadEventsForSelection"
             />
             <HorizontalTimetableGrid
@@ -2363,11 +2598,12 @@ async function followGeneration(
               :group-rows="groupRows"
               :is-exporting="isExportingPdf"
               :compact="isCompact"
+              :frozen="isWeekCompleted"
               :is-edit-mode="isEditMode && !isTeacherView"
               :external-dragged-event="externalDraggedEvent"
               :empty-message="emptyTimetableMessage"
               @event-drop="handleEventDrop"
-              @placement-refused="placementError = $event"
+              @placement-refused="showPlacementRefusal"
               @refresh="loadEventsForSelection"
             />
           </div>
@@ -2399,10 +2635,10 @@ async function followGeneration(
               type="button"
               class="regenerate-button"
               :disabled="
-                generating ||
-                regenerating ||
+                isGenerationBusy ||
                 !selectedSchoolYearId ||
                 !selectedWeekId ||
+                isWeekCompleted ||
                 stagedEvents.length === 0
               "
               @click="regenerateEdt"
@@ -2426,7 +2662,8 @@ async function followGeneration(
                 :key="idx"
                 :draggable="!isFrozenReference(event)"
                 :data-staged-id="event.id"
-                class="bg-white p-3 rounded-lg shadow-sm border border-slate-200 hover:shadow-md transition-shadow group relative"
+                class="bg-white p-3 rounded-lg shadow-sm border border-l-4 border-slate-200 hover:shadow-md transition-shadow group relative"
+                :style="{ borderLeftColor: stagedEventColors(event).border }"
                 :class="[
                   isFrozenReference(event) ? 'opacity-60' : 'cursor-move',
                   highlightedStagedId === event.id && 'ring-2 ring-brand-ink ring-offset-2',
@@ -2451,9 +2688,14 @@ async function followGeneration(
                   <span class="font-bold text-slate-800 text-sm">{{
                     event.teaching?.title ?? 'Sans titre'
                   }}</span>
-                  <span class="text-xs font-mono bg-slate-100 px-1.5 py-0.5 rounded">{{
-                    event.type ?? 'N/A'
-                  }}</span>
+                  <span
+                    class="badge-course flex-none"
+                    :style="{
+                      backgroundColor: stagedEventColors(event).background,
+                      borderLeftColor: stagedEventColors(event).border,
+                    }"
+                    >{{ event.type ?? 'N/A' }}</span
+                  >
                 </div>
                 <div class="text-xs text-slate-600 mb-1">
                   <span class="font-medium">Prof:</span>
@@ -2463,8 +2705,12 @@ async function followGeneration(
                       : event.teachers?.map((t) => t.user?.acronym).join(', ') || 'Non assigné'
                   }}
                 </div>
-                <div class="text-xs text-slate-600 mb-2">
+                <div class="text-xs text-slate-600 mb-1">
                   <span class="font-medium">Salle:</span> {{ event.salle || 'Non assignée' }}
+                </div>
+                <div class="text-xs text-slate-600 mb-2">
+                  <span class="font-medium">Durée:</span>
+                  {{ durationLabel(event.duration, Boolean(event.is_evaluation)) }}
                 </div>
                 <p
                   v-if="event.unplaced_reason"
@@ -2549,6 +2795,12 @@ async function followGeneration(
       @confirm="generationCheck.confirm"
       @cancel="generationCheck.cancel"
     />
+    <PlacementRefusalToast
+      v-if="placementRefusal"
+      :key="placementRefusalKey"
+      :refusal="placementRefusal"
+      @dismiss="placementRefusal = null"
+    />
     <ConfirmViolationsPopup
       v-if="placementConfirmation.reasons.value"
       :show="true"
@@ -2564,10 +2816,38 @@ async function followGeneration(
       v-if="!isReaderOrExtended && calendarStore.showingAddSlotPopup"
       @slot-created="loadEventsForSelection"
     />
+    <Popup
+      v-if="isGenerationLeaveWarningOpen"
+      :show="true"
+      title="Génération en cours"
+      @close="cancelLeaveDuringGeneration"
+    >
+      <div class="flex flex-col gap-4">
+        <p class="text-sm text-ink">
+          Une génération d'emploi du temps est actuellement en cours. Si vous quittez cette page
+          maintenant, vous perdrez le suivi en direct de la génération (celle-ci continuera
+          toutefois en arrière-plan). Voulez-vous vraiment quitter cette page ?
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn" @click="cancelLeaveDuringGeneration">
+            Rester sur la page
+          </button>
+          <button type="button" class="btn btn-danger" @click="confirmLeaveDuringGeneration">
+            Quitter la page
+          </button>
+        </div>
+      </div>
+    </Popup>
   </MainLayout>
 </template>
 
 <style scoped>
+/* Semaine réalisée : fond légèrement bleuté, comme gelé, pour la distinguer d'une semaine modifiable */
+.week-frozen {
+  background-color: #eaf1fb;
+  box-shadow: inset 0 0 0 1px #c7d8f0;
+}
+
 .edit-mode-button {
   display: inline-flex;
   align-items: center;

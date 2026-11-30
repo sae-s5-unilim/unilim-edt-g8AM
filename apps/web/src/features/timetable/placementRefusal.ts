@@ -1,3 +1,5 @@
+import { formatTime } from './gridTime';
+
 const DAY_PHRASES: Record<string, string> = {
   Lundi: 'le lundi',
   Mardi: 'le mardi',
@@ -13,31 +15,54 @@ export function spokenTime(time: string): string {
   return minutes ? `${hours} h ${String(minutes).padStart(2, '0')}` : `${hours} h`;
 }
 
+/** Message affiché en bas de l'écran quand un cours ne peut pas aller là où on l'a lâché. */
+export interface PlacementRefusal {
+  title: string;
+  reasons: string[];
+}
+
 export interface Refusal {
+  /** Code court du cours (« R1.02 »). */
+  code: string;
+  /** Le cours était posé dans la grille (il y revient) ou en attente (il y reste). */
+  wasPlaced: boolean;
   day: string;
-  time: string;
-  /** Phrase de l'API qui explique le refus (une règle précise), si elle en a donné une. */
-  reason?: string;
-  /** Le créneau est hors de la grille : fermeture de l'établissement. */
+  /** Début et fin du cours là où on a voulu le poser, en minutes depuis minuit. */
+  start: number;
+  end: number;
+  /** Phrases de l'API, une par règle enfreinte, si elle en a donné. */
+  reasons?: string[];
+  /** Le cours commencerait après la fermeture de l'établissement. */
   closed: boolean;
   /** Les disponibilités du cours ne sont pas encore arrivées (ou n'ont pas pu être lues). */
   unknown: boolean;
 }
 
 /**
- * Message affiché quand on dépose un cours sur un créneau où il ne peut pas aller : où on a
- * essayé de le poser, puis pourquoi. Sans explication précise, on le dit plutôt que de se taire.
+ * Ce qui est arrivé au cours et où on a essayé de le poser, puis pourquoi, règle par règle. Sans
+ * explication précise, on le dit plutôt que de se taire.
  */
-export function refusalMessage({ day, time, reason, closed, unknown }: Refusal): string {
-  const where = `Impossible de placer ce cours ${DAY_PHRASES[day] ?? day} à ${spokenTime(time)}.`;
+export function refusalMessage(refusal: Refusal): PlacementRefusal {
+  const { code, wasPlaced, day, start, end, reasons, closed, unknown } = refusal;
+  const outcome = wasPlaced ? 'revient à sa place' : 'reste en attente';
+  const where = `${DAY_PHRASES[day] ?? day} de ${spokenTime(formatTime(start))} à ${spokenTime(formatTime(end))}`;
+  const title = `${code} ${outcome} : impossible ${where}`;
+  if (reasons && reasons.length > 0) return { title, reasons };
   if (closed) {
-    return day === 'Samedi'
-      ? `${where} L’établissement est fermé le samedi après 12 h.`
-      : `${where} L’établissement est fermé après 19 h 30.`;
+    return {
+      title,
+      reasons: [
+        day === 'Samedi'
+          ? 'L’établissement ferme à 13 h le samedi.'
+          : 'L’établissement ferme à 19 h 30.',
+      ],
+    };
   }
-  if (reason) return `${where} ${reason}`;
   if (unknown) {
-    return `${where} Les disponibilités de ce cours n’ont pas pu être vérifiées, réessayez.`;
+    return {
+      title,
+      reasons: ['Les disponibilités de ce cours n’ont pas pu être vérifiées, réessayez.'],
+    };
   }
-  return `${where} Ce créneau n’est pas disponible pour ce cours.`;
+  return { title, reasons: ['Ce créneau n’est pas disponible pour ce cours.'] };
 }

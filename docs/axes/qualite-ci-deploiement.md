@@ -40,8 +40,10 @@ workflow, la relance est donc nécessaire pour tester le commit de correction.
 
 Objectif du groupe : **80 % par périmètre** (API, front, solveur), jamais en moyenne globale : un bon
 score d'un côté ne doit pas masquer un périmètre non testé. Aucun seuil bloquant pour l'instant.
-Chaque fonctionnalité arrive avec ses tests. Mesure de l'API : `pnpm --filter @unilim-edt/api
-test:coverage` ; solveur : `pytest-cov` (`solver/.coveragerc`). Les chiffres changent : les lire
+Chaque fonctionnalité arrive avec ses tests. Mesure de l'API, du front et du paquet partagé :
+`pnpm --filter <paquet> test:coverage` (Vitest, fournisseur v8 ; réglages dans
+`apps/api/vitest.config.ts`, `apps/web/vite.config.ts`, `packages/shared/vitest.config.ts`) ;
+solveur : `pytest-cov` (`solver/.coveragerc`). Les chiffres changent : les lire
 dans la CI, pas ici.
 
 ## Règles de dépendances

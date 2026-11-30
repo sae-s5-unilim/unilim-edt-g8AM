@@ -1,16 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue';
-import {
-  SATURDAY_CLOSING_TIME,
-  dureeReservee,
-  dureeTiersTemps,
-  timeOfDayToMinutes,
-  type PlacementOptionsResponse,
-} from '@unilim-edt/shared';
-import { isAxiosError } from 'axios';
-import { api } from '@/api/client';
-import { toPlacementPayload, toSlotType } from '@/services/adapters';
-import { getSlotTypes } from '@/services/displayService';
+import { computed } from 'vue';
+import Icon from '@/ui/Icon.vue';
+import { dureeReservee, dureeTiersTemps } from '@unilim-edt/shared';
 import type {
   EdtEvent,
   EdtEventType,
@@ -18,34 +9,32 @@ import type {
   EventHoverSource,
   GroupRow,
 } from '@/types/models/edt';
-import { refusalMessage } from './placementRefusal';
-import { matchingRanges } from './slotZones';
 import { teacherFullNames } from './teacherNames';
 import { dayRowHeight, displaySizes } from './displaySizes';
 import { roomParts, type RoomPart } from './roomParts';
-import { useCalendarStore } from '@/stores/calendar';
-import { Pencil } from 'lucide-vue-next';
+import {
+  DAYS,
+  END_HOUR,
+  END_MINUTES,
+  SATURDAY_CLOSING_MINUTES,
+  SLOT_MINUTES,
+  START_HOUR,
+  START_MINUTES,
+  TOTAL_SLOTS,
+  eventsOverlap,
+  extractResourceCode,
+  formatTime,
+  parseTimeToMinutes,
+  pointerMinutesAt,
+  shadeColor,
+} from './gridTime';
+import type { PlacementRefusal } from './placementRefusal';
+import { postponedFromWeek } from './postponement';
+import { useTimetableGrid } from './useTimetableGrid';
+import { groupBands, gridLineVars, hourLinesStyle, leafRows } from './gridBands';
+import { History, Pencil } from 'lucide-vue-next';
 import { themeColors } from '@/css/theme';
-import type { CalendarContent } from '@/types/models/calendars';
-
-const DAYS: string[] = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-
-const START_HOUR = 8;
-const END_HOUR = 20;
-const SLOT_MINUTES = 30;
-/** Fermeture du samedi (13:00), commune avec l'API et le solveur. */
-const SATURDAY_CLOSING_MINUTES = timeOfDayToMinutes(SATURDAY_CLOSING_TIME);
-
-interface SlotType {
-  id: number;
-  name: string;
-  acronym: string;
-  color: string;
-  order: number;
-}
-
-const typeColors = ref<Record<string, string>>({});
-const slotTypes = ref<SlotType[]>([]);
+import { courseBackground, courseColorKey } from '@/composables/useCourseTypeColors';
 
 /** Cours tel que la grille le dessine : une partie par salle. */
 interface DisplayEvent extends EventHoverSource {
@@ -81,6 +70,8 @@ const props = defineProps<{
   emptyMessage?: string | null;
   /** Vue compacte : créneaux plus serrés pour que toute la promotion tienne à l'écran. */
   compact?: boolean;
+  /** Semaine réalisée : un flocon rappelle que l'emploi du temps est gelé. */
+  frozen?: boolean;
 }>();
 
 // L'export PDF garde toujours les tailles habituelles.
@@ -88,240 +79,47 @@ const isCompactView = computed(() => (props.compact ?? false) && !props.isExport
 const sizes = computed(() => displaySizes(isCompactView.value));
 const slotWidth = computed(() => sizes.value.slotWidth);
 
-const calendarStore = useCalendarStore();
-
 const emit = defineEmits<{
   (e: 'event-drop', payload: EventDropPayload): void;
   (e: 'refresh'): void;
-  (e: 'placement-refused', message: string): void;
+  (e: 'placement-refused', refusal: PlacementRefusal): void;
 }>();
 
-const openEditPopup = (event: EdtEvent) => {
-  if (!props.isEditMode) return;
-
-  // Mapping logic
-  const content: CalendarContent & { start?: string; day?: number } = {
-    id: event.id,
-    hours: Number(event.duration) / 60,
-    type: toSlotType(event.type),
-    isNeutralized: Boolean(event.is_neutralized), // convert number to boolean
-    isEvaluation: Boolean(event.is_evaluation),
-    isAutonomous: Boolean(event.is_autonomous),
-    isLocked: Boolean(event.is_locked),
-    isPostponedCopy: event.postponement?.role === 'COPY',
-    teachers: event.teachers.map((t) => ({ id: t.id, code: t.user?.acronym ?? t.code ?? '?' })),
-    teacherCodes: event.teachers.map((t) => t.user?.acronym ?? t.code ?? '?'),
-    assigned_rooms: event.rooms.map((r) => ({ id: r.id, name: r.name })),
-    teacherIds: event.teachers.map((t) => t.id),
-    weekId: event.week_id,
-    teachingId: event.teaching_id,
-    start: event.start_time,
-    day: event.day_id,
-    timetableId: event.id,
-    groupId: event.group_id,
-    subgroupId: event.subgroup_id,
-  };
-
-  calendarStore.showEditCalendarPopup({
-    slot: content,
-    groupData: {
-      id: 0,
-      contents: [],
-      promotionId: event.promotion_id,
-      type: toSlotType(event.type),
-    },
-    weekData: {
-      id: event.week_id,
-      week: 0,
-      groups: [],
-    },
-  });
-};
-
-const moveToWaitingZone = async (event: EdtEvent) => {
-  if (!props.isEditMode) return;
-
-  try {
-    // Un cours est soit posé (jour et heure), soit en attente : les deux champs partent ensemble.
-    // Passer par l'adaptateur, sinon le jour est envoyé sous un nom que l'API ignore et la base
-    // refuse un cours avec un jour mais sans heure (#191).
-    await api.patch(
-      `/timetable-entries/${event.id}`,
-      toPlacementPayload({ dayIndex: null, startTime: null }),
-    );
-    hoveredEventInfo.value = null;
-    emit('refresh');
-  } catch (e) {
-    console.error(e);
-  }
-};
-
-onMounted(async () => {
-  try {
-    const response = { data: await getSlotTypes() };
-    slotTypes.value = response.data;
-
-    slotTypes.value.forEach((type: SlotType) => {
-      typeColors.value[type.acronym] = type.color;
-    });
-    // Forcer la couleur SAE même si elle n'est pas en BDD
-    typeColors.value['SAE'] = '#A0FFA0';
-  } catch (error) {
-    console.error('Erreur lors du chargement des types de slots:', error);
-    typeColors.value = {
-      CM: '#FFFF0C',
-      TD: '#FFBBB4',
-      TP: '#B4FFFF',
-      SAE: '#A0FFA0',
-    };
-  }
-});
-
-const draggedEvent = ref<EdtEvent | null>(null);
-const hoveredSlot = ref<{ day: string; rowId: string; time: string } | null>(null);
-const hoveredEventInfo = ref<{
-  event: EdtEvent;
-  style: Record<string, string>;
-  startTime: string;
-  endTime: string;
-  professorNames: string;
-} | null>(null);
-
-const activeDraggedEvent = computed(() => draggedEvent.value || props.externalDraggedEvent || null);
-
-const onEventMouseEnter = (e: MouseEvent, item: EventHoverSource) => {
-  const target = e.currentTarget as HTMLElement;
-  const rect = target.getBoundingClientRect();
-
-  let top = rect.top - 8;
-  let left = rect.left + rect.width / 2;
-
-  if (top < 100) {
-    top = rect.bottom + 8;
-  }
-
-  hoveredEventInfo.value = {
-    event: item.event,
-    style: {
-      top: `${top}px`,
-      left: `${left}px`,
-      transform: top < 100 ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
-    },
-    startTime: item.startTime,
-    endTime: item.endTime,
-    professorNames: item.professorNames,
-  };
-};
-
-const onEventMouseLeave = () => {
-  hoveredEventInfo.value = null;
-};
-
-const onDragStart = (e: DragEvent, event: EdtEvent) => {
-  hoveredEventInfo.value = null;
-  if (!props.isEditMode) {
-    e.preventDefault();
-    return;
-  }
-  draggedEvent.value = event;
-  if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('application/json', JSON.stringify(event));
-  }
-};
-
-const onDragEnd = () => {
-  draggedEvent.value = null;
-  hoveredSlot.value = null;
-};
-
-const availabilityMap = ref<Record<number, Record<string, boolean>>>({});
-// Pourquoi un créneau est refusé, avec le même index que `availabilityMap`.
-const reasonsMap = ref<Record<number, Record<string, string>>>({});
-// Créneaux refusés seulement pour un enseignant indisponible : on peut y déposer le cours, la page
-// demande alors confirmation avant de le placer.
-const forceableMap = ref<Record<number, Record<string, true>>>({});
-const isLoadingAvailability = ref(false);
-
-watch(
-  () => activeDraggedEvent.value,
-  async (newEvent) => {
-    if (newEvent && props.isEditMode) {
-      isLoadingAvailability.value = true;
-      try {
-        const response = await api.get<PlacementOptionsResponse>(
-          `/weeks/${newEvent.week_id}/placement-options`,
-          {
-            params: {
-              timetableId: newEvent.id,
-            },
-          },
-        );
-        availabilityMap.value = response.data.availability;
-        reasonsMap.value = response.data.reasons ?? {};
-        forceableMap.value = response.data.forceable ?? {};
-      } catch (error) {
-        if (!isAxiosError(error) || error.response?.status !== 501) {
-          console.error('Erreur lors du chargement des disponibilités:', error);
-        }
-        availabilityMap.value = {};
-        reasonsMap.value = {};
-        forceableMap.value = {};
-      } finally {
-        isLoadingAvailability.value = false;
-      }
-    } else {
-      availabilityMap.value = {};
-      reasonsMap.value = {};
-      forceableMap.value = {};
-    }
-  },
-);
-
-const isSlotAvailable = (day: string, time: string): boolean => {
-  if (!activeDraggedEvent.value) return false;
-  const dayIndex = DAYS.indexOf(day);
-  return availabilityMap.value[dayIndex]?.[time] ?? false;
-};
-
-/** Le cours peut être déposé ici : créneau libre, ou à confirmer (enseignant indisponible). */
-const canDropOnSlot = (day: string, time: string): boolean => {
-  if (!activeDraggedEvent.value) return false;
-  return isSlotAvailable(day, time) || forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
-};
+const {
+  typeColors,
+  hasEvents,
+  hoveredEventInfo,
+  onEventMouseEnter,
+  onEventMouseLeave,
+  hoveredSlot,
+  activeDraggedEvent,
+  onDragStart,
+  onDragEnd,
+  onDragLeave,
+  isSlotAvailable,
+  isSlotForceable,
+  zonesOf,
+  snappedTime,
+  occupiedMinutes,
+  dropAt,
+  openEditPopup,
+  moveToWaitingZone,
+} = useTimetableGrid<{ day: string; rowId: string; time: string }>(props, emit);
 
 const onDragOverRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   if (!props.isEditMode) return;
 
   e.preventDefault();
 
-  const target = e.currentTarget as HTMLElement;
-  const rect = target.getBoundingClientRect();
-  const relativeX = e.clientX - rect.left;
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const time = snappedTime(row.day, pointerMinutesAt(e.clientX - rect.left, slotWidth.value));
 
-  const slotIndex = Math.floor(relativeX / slotWidth.value);
-  const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
-
-  const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  const time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-
-  if (isBlockedSlot(row.day, time) || !canDropOnSlot(row.day, time)) {
+  if (time === null) {
     hoveredSlot.value = null;
     return;
   }
 
   hoveredSlot.value = { day: row.day, rowId: row.rowId ?? row.day, time };
-};
-
-const onDragLeaveRow = (e: DragEvent) => {
-  const relatedTarget = e.relatedTarget as HTMLElement;
-  const currentTarget = e.currentTarget as HTMLElement;
-
-  if (currentTarget.contains(relatedTarget)) return;
-
-  hoveredSlot.value = null;
 };
 
 const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
@@ -333,132 +131,47 @@ const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   if (!data) return;
 
   const event = JSON.parse(data) as EdtEvent;
-
-  const currentRowId = row.rowId ?? row.day;
-  let time = hoveredSlot.value?.rowId === currentRowId ? hoveredSlot.value.time : null;
-
-  if (!time) {
-    const target = e.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    const relativeX = e.clientX - rect.left;
-    const slotIndex = Math.floor(relativeX / slotWidth.value);
-    const clampedIndex = Math.max(0, Math.min(slotIndex, totalSlots - 1));
-    const minutes = startMinutes + clampedIndex * SLOT_MINUTES;
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    time = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-  }
-
-  const closed = isBlockedSlot(row.day, time);
-  if (closed || !canDropOnSlot(row.day, time)) {
-    hoveredSlot.value = null;
-    draggedEvent.value = null;
-    emit(
-      'placement-refused',
-      refusalMessage({
-        day: row.day,
-        time,
-        closed,
-        reason: reasonsMap.value[DAYS.indexOf(row.day)]?.[time],
-        unknown: isLoadingAvailability.value || Object.keys(availabilityMap.value).length === 0,
-      }),
-    );
-    return;
-  }
-
-  hoveredSlot.value = null;
-  draggedEvent.value = null;
-  emit('event-drop', { event, day: row.day, time });
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  dropAt(event, row.day, pointerMinutesAt(e.clientX - rect.left, slotWidth.value));
 };
-
-const startMinutes = START_HOUR * 60;
-const endMinutes = END_HOUR * 60;
-const totalSlots = Math.ceil((endMinutes - startMinutes) / SLOT_MINUTES);
 
 const gridWidth = computed(() => {
-  return totalSlots * slotWidth.value;
+  return TOTAL_SLOTS * slotWidth.value;
 });
 
-const gridBackgroundStyle = computed(() => {
+/** Traits des heures, dessinés au-dessus des bandes de groupes. */
+const hourLinesOverlayStyle = computed(() => {
   // À l'export, la vue compacte est désactivée : `slotWidth` vaut alors la largeur normale.
   if (props.isExporting) {
+    const { hour, halfHour } = themeColors.grid.line;
     return {
-      width: `${gridWidth.value}px`,
-      backgroundImage:
-        'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)',
-      backgroundSize: `${slotWidth.value}px 100%`,
+      backgroundImage: `linear-gradient(to right, ${hour} 1px, transparent 1px), linear-gradient(to right, ${halfHour} 1px, transparent 1px)`,
+      backgroundSize: `${slotWidth.value * 2}px 100%, ${slotWidth.value}px 100%`,
     };
   }
-
-  const width = slotWidth.value * 2;
-  const height = 12;
-  const halfWidth = slotWidth.value;
-
-  const svg = `
-<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="1" height="${height}" fill="#cbd5e1" />
-    <rect x="${halfWidth}" y="0" width="1" height="4" fill="#cbd5e1" />
-</svg>
-    `
-    .replace(/\n/g, '')
-    .trim();
-
-  return {
-    width: `${gridWidth.value}px`,
-    backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
-    backgroundSize: `${width}px ${height}px`,
-  };
+  return hourLinesStyle(slotWidth.value, 'horizontal');
 });
 
-const formatTime = (minutes: number): string => {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-};
-
+/**
+ * Heures au-dessus de la grille, centrées sur leur trait ; la première commence après le bord
+ * gauche de la grille et la dernière finit avant le bord droit, pour qu'aucun trait ne les coupe.
+ */
 const hourLabels = computed(() => {
   const hours = [];
   for (let h = START_HOUR; h <= END_HOUR; h++) {
-    const slotIndex = (h * 60 - startMinutes) / SLOT_MINUTES;
+    const slotIndex = (h * 60 - START_MINUTES) / SLOT_MINUTES;
+    let edge: 'start' | 'end' | null = null;
+    if (h === START_HOUR) edge = 'start';
+    else if (h === END_HOUR) edge = 'end';
     hours.push({
       hour: h,
       label: `${h}h`,
       position: slotIndex * slotWidth.value,
+      edge,
     });
   }
   return hours;
 });
-
-const isBlockedSlot = (day: string, time: string): boolean => {
-  const [hours, minutes] = time.split(':').map(Number);
-  const timeInMinutes = hours * 60 + minutes;
-
-  if (day === 'Samedi') {
-    return timeInMinutes >= SATURDAY_CLOSING_MINUTES;
-  } else {
-    return timeInMinutes >= 19 * 60 + 30;
-  }
-};
-
-const extractResourceCode = (teachingTitle: string): string => {
-  if (!teachingTitle) return 'N/A';
-
-  if (teachingTitle.includes('|')) {
-    return teachingTitle.split('|')[0].trim();
-  }
-
-  const match = teachingTitle.match(/^(SAÉ?\s*\d+\.\d+[A-Z]?|[RS]\d+\.\d+[A-Z]?)/i);
-  if (match) {
-    return match[1].trim();
-  }
-
-  return (
-    teachingTitle
-      .substring(0, 10)
-      .replace(/[\s|\-:]+$/, '')
-      .trim() || 'N/A'
-  );
-};
 
 const formatCourseSummary = (teachingTitle: string, professorNames: string, roomName: string) => {
   const code = extractResourceCode(teachingTitle);
@@ -475,23 +188,11 @@ const sortEventsByStart = (events: EdtEvent[]): EdtEvent[] => {
   });
 };
 
-const leafGroupRows = computed(() => {
-  if (!props.groupRows || props.groupRows.length === 0) return [];
-  const leaves = props.groupRows.filter((r) => {
-    if (r.type === 'subgroup') return true;
-    if (r.type === 'group') {
-      const hasSubgroups = props.groupRows!.some(
-        (child) => child.type === 'subgroup' && child.name.startsWith(r.name),
-      );
-      return !hasSubgroups;
-    }
-    return false;
-  });
-  if (leaves.length === 0) {
-    leaves.push(...props.groupRows.filter((r) => r.type === 'group'));
-  }
-  return leaves;
-});
+const leafGroupRows = computed(() => leafRows(props.groupRows));
+
+/** Une bande par groupe : le nom du groupe une fois, ses sous-groupes à côté. */
+const bands = computed(() => groupBands(props.groupRows));
+const bandLeaves = computed(() => bands.value.flatMap((band) => band.leaves));
 
 const getVerticalLaneForEvent = (event: EdtEvent): { lane: number; totalLanes: number } => {
   if (!props.groupRows || props.groupRows.length === 0) {
@@ -557,11 +258,7 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
       const event = eventData.event;
       const startTimeStr = event.start_time ? event.start_time.substring(0, 5) : 'N/A';
       const endTime = event.start_time
-        ? formatTime(
-            parseInt(event.start_time.split(':')[0]) * 60 +
-              parseInt(event.start_time.split(':')[1]) +
-              event.duration,
-          )
+        ? formatTime(parseTimeToMinutes(event.start_time) + event.duration)
         : 'N/A';
       const professorNames = event.is_autonomous
         ? '/'
@@ -646,11 +343,7 @@ const dayRows = computed(() => {
           ? eventData.event.start_time.substring(0, 5)
           : 'N/A';
         const endTime = eventData.event.start_time
-          ? formatTime(
-              parseInt(eventData.event.start_time.split(':')[0]) * 60 +
-                parseInt(eventData.event.start_time.split(':')[1]) +
-                eventData.event.duration,
-            )
+          ? formatTime(parseTimeToMinutes(eventData.event.start_time) + eventData.event.duration)
           : 'N/A';
         const professorNames = eventData.event.is_autonomous
           ? '/'
@@ -692,21 +385,6 @@ const dayRows = computed(() => {
     };
   });
 });
-
-function parseTimeToMinutes(time: string | undefined): number {
-  if (!time) return 0;
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
-}
-
-function eventsOverlap(event1: EdtEvent, event2: EdtEvent): boolean {
-  const start1 = parseTimeToMinutes(event1.debut);
-  const end1 = parseTimeToMinutes(event1.fin);
-  const start2 = parseTimeToMinutes(event2.debut);
-  const end2 = parseTimeToMinutes(event2.fin);
-
-  return start1 < end2 && start2 < end1;
-}
 
 function calculateEventLanes(
   events: EdtEvent[],
@@ -820,26 +498,20 @@ function computeEventStyle(
   const duree = dureeReservee(event.duration, Boolean(event.is_evaluation));
   const eventEnd = Math.max(eventStart + SLOT_MINUTES, eventStart + duree);
 
-  const boundedStart = Math.max(eventStart, startMinutes);
-  const boundedEnd = Math.min(eventEnd, endMinutes);
+  const boundedStart = Math.max(eventStart, START_MINUTES);
+  const boundedEnd = Math.min(eventEnd, END_MINUTES);
 
-  const startOffset = Math.max(boundedStart - startMinutes, 0);
+  const startOffset = Math.max(boundedStart - START_MINUTES, 0);
   const left = (startOffset / SLOT_MINUTES) * slotWidth.value + 3;
 
   const duration = Math.max(boundedEnd - boundedStart, SLOT_MINUTES);
   const width = (duration / SLOT_MINUTES) * slotWidth.value - 6;
 
-  let type = event.type || 'CM';
-  if (
-    event.teaching?.title?.toUpperCase().startsWith('SAE') ||
-    event.teaching?.title?.toUpperCase().includes('SAÉ')
-  ) {
-    type = 'SAE';
-  }
-  let background = typeColors.value[type] ?? '#E5E7EB';
-  if (event.is_evaluation) {
-    background = themeColors.course.evaluation;
-  }
+  const background = courseBackground(
+    typeColors.value,
+    courseColorKey(event.type, event.teaching?.title),
+    Boolean(event.is_evaluation),
+  );
 
   // La place du cours dans la ligne, puis celle de sa partie quand il occupe plusieurs salles
   const laneHeight = totalVerticalLanes > 0 ? 100 / totalVerticalLanes : 100;
@@ -856,10 +528,6 @@ function computeEventStyle(
   };
 }
 
-/** Créneau possible seulement en passant outre une règle, après confirmation. */
-const isSlotForceable = (day: string, time: string): boolean =>
-  !isSlotAvailable(day, time) && forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
-
 /** Position verticale (top/height) des zones de dépôt et du fantôme pour le cours déplacé. */
 const draggedZoneVerticalStyle = computed(() => {
   if (!activeDraggedEvent.value || !props.groupRows || props.groupRows.length === 0) {
@@ -875,26 +543,23 @@ const draggedZoneVerticalStyle = computed(() => {
 });
 
 /** Zones du jour où chaque créneau vérifie `matches`, en position dans la ligne. */
-const getZones = (day: string, matches: (day: string, time: string) => boolean) => {
-  if (!activeDraggedEvent.value) return [];
-  return matchingRanges(DAYS.indexOf(day), (time) => matches(day, time)).map((range) => ({
-    left: `${((range.start - startMinutes) / SLOT_MINUTES) * slotWidth.value}px`,
-    width: `${((range.end - range.start) / SLOT_MINUTES) * slotWidth.value}px`,
+const getZones = (day: string, matches: (day: string, time: string) => boolean) =>
+  zonesOf(day, matches, slotWidth.value).map((zone) => ({
+    left: `${zone.offset}px`,
+    width: `${zone.size}px`,
     ...draggedZoneVerticalStyle.value,
   }));
-};
 
 const ghostStyle = computed(() => {
   if (!hoveredSlot.value || !activeDraggedEvent.value) return null;
 
   const start = parseTimeToMinutes(hoveredSlot.value.time);
-  const duration = activeDraggedEvent.value.duration;
-  const end = start + duration;
+  const end = start + occupiedMinutes(activeDraggedEvent.value);
 
-  const boundedStart = Math.max(start, startMinutes);
-  const boundedEnd = Math.min(end, endMinutes);
+  const boundedStart = Math.max(start, START_MINUTES);
+  const boundedEnd = Math.min(end, END_MINUTES);
 
-  const startOffset = Math.max(boundedStart - startMinutes, 0);
+  const startOffset = Math.max(boundedStart - START_MINUTES, 0);
   const durationMinutes = Math.max(boundedEnd - boundedStart, SLOT_MINUTES);
 
   const left = (startOffset / SLOT_MINUTES) * slotWidth.value;
@@ -907,29 +572,21 @@ const ghostStyle = computed(() => {
     width: `${width}px`,
     ...draggedZoneVerticalStyle.value,
     zIndex: 50,
-    backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-    borderColor: isAvailable ? 'rgba(34, 197, 94, 0.8)' : 'rgba(239, 68, 68, 0.8)',
+    backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.22)' : 'rgba(245, 158, 11, 0.2)',
+    borderColor: isAvailable ? '#15803d' : 'rgba(217, 119, 6, 0.9)',
+    borderStyle: isAvailable ? 'solid' : 'dashed',
+    color: isAvailable ? '#14532d' : '#78350f',
   };
 });
 
-function shadeColor(color: string, percent: number) {
-  const num = parseInt(color.replace('#', ''), 16);
-  const amt = Math.round(2.55 * percent);
-  const r = (num >> 16) + amt;
-  const g = ((num >> 8) & 0x00ff) + amt;
-  const b = (num & 0x0000ff) + amt;
-
-  return `#${(
-    0x1000000 +
-    (r < 255 ? (r < 0 ? 0 : r) : 255) * 0x10000 +
-    (g < 255 ? (g < 0 ? 0 : g) : 255) * 0x100 +
-    (b < 255 ? (b < 0 ? 0 : b) : 255)
-  )
-    .toString(16)
-    .slice(1)}`;
-}
-
-const hasEvents = computed(() => props.events.length > 0);
+/** Où le cours tiré se poserait : « Mardi 17:30 – 19:30 ». */
+const ghostLabel = computed(() => {
+  if (!hoveredSlot.value || !activeDraggedEvent.value) return '';
+  const start = parseTimeToMinutes(hoveredSlot.value.time);
+  const end = formatTime(start + activeDraggedEvent.value.duration);
+  const code = extractResourceCode(activeDraggedEvent.value.teaching?.title ?? '');
+  return `${code} · ${hoveredSlot.value.day} ${hoveredSlot.value.time} – ${end}`;
+});
 </script>
 
 <template>
@@ -939,12 +596,23 @@ const hasEvents = computed(() => props.events.length > 0);
       class="horizontal-timetable-wrapper"
       :class="{ 'is-exporting': isExporting, 'is-compact': isCompactView }"
       :style="{
+        ...gridLineVars,
         '--day-row-min-height': `${dayRowHeight(sizes, leafGroupRows.length)}px`,
       }"
     >
       <div class="horizontal-grid">
         <div class="horizontal-header">
-          <div class="horizontal-header__day-label"></div>
+          <div class="horizontal-header__day-label">
+            <span
+              v-if="frozen && !isExporting"
+              class="horizontal-header__frozen"
+              title="Semaine réalisée : l'emploi du temps est gelé"
+              role="img"
+              aria-label="Semaine réalisée : l'emploi du temps est gelé"
+            >
+              <Icon name="Snowflake" :size="18" color="#3b82f6" />
+            </span>
+          </div>
           <div
             v-if="groupRows && groupRows.length > 0"
             class="horizontal-header__groups-sidebar"
@@ -954,6 +622,7 @@ const hasEvents = computed(() => props.events.length > 0);
               v-for="hour in hourLabels"
               :key="hour.hour"
               class="horizontal-hour-label"
+              :class="hour.edge && `horizontal-hour-label--${hour.edge}`"
               :style="{ left: `${hour.position}px` }"
             >
               {{ hour.label }}
@@ -968,32 +637,58 @@ const hasEvents = computed(() => props.events.length > 0);
                 <span class="horizontal-row__day-name">{{ row.day }}</span>
               </div>
             </div>
-            <div
-              v-if="leafGroupRows && leafGroupRows.length > 0"
-              class="horizontal-row__groups-sidebar"
-            >
+            <div v-if="bands.length > 0" class="horizontal-row__groups-sidebar">
               <div
-                v-for="leaf in leafGroupRows"
-                :key="leaf.id"
-                class="horizontal-row__group-item horizontal-row__group-item--subgroup"
+                v-for="band in bands"
+                :key="band.name"
+                class="horizontal-row__band"
+                :class="{ 'horizontal-row__band--first': band.leaves[0]?.edge === 'none' }"
+                :style="{ flexGrow: band.leaves.length }"
               >
-                {{ leaf.name }}
+                <div
+                  class="horizontal-row__band-name"
+                  :style="{ backgroundColor: band.labelBackground }"
+                >
+                  {{ band.name }}
+                </div>
+                <div v-if="band.hasLeafLabels" class="horizontal-row__band-leaves">
+                  <div
+                    v-for="leaf in band.leaves"
+                    :key="leaf.id"
+                    class="horizontal-row__group-item"
+                    :style="{ backgroundColor: leaf.background }"
+                  >
+                    {{ leaf.label }}
+                  </div>
+                </div>
               </div>
             </div>
             <div
               class="horizontal-row__lanes"
-              :style="gridBackgroundStyle"
+              :style="{ width: `${gridWidth}px` }"
               @dragover="onDragOverRow($event, row)"
-              @dragleave="onDragLeaveRow"
+              @dragleave="onDragLeave"
               @drop="onDropRow($event, row)"
             >
+              <div
+                v-for="leaf in bandLeaves"
+                :key="`bande-${row.rowId}-${leaf.id}`"
+                class="horizontal-band"
+                :class="`horizontal-band--${leaf.edge}`"
+                :style="{
+                  top: `${(leaf.index * 100) / bandLeaves.length}%`,
+                  height: `${100 / bandLeaves.length}%`,
+                  backgroundColor: leaf.background,
+                }"
+              />
+              <div class="horizontal-hour-lines" :style="hourLinesOverlayStyle" />
               <div
                 v-if="row.day === 'Samedi'"
                 class="horizontal-blocked-zone"
                 :class="{ 'is-exporting': isExporting }"
                 :style="{
-                  left: `${((SATURDAY_CLOSING_MINUTES - startMinutes) / SLOT_MINUTES) * slotWidth}px`,
-                  width: `${((endMinutes - SATURDAY_CLOSING_MINUTES) / SLOT_MINUTES) * slotWidth}px`,
+                  left: `${((SATURDAY_CLOSING_MINUTES - START_MINUTES) / SLOT_MINUTES) * slotWidth}px`,
+                  width: `${((END_MINUTES - SATURDAY_CLOSING_MINUTES) / SLOT_MINUTES) * slotWidth}px`,
                 }"
               />
               <div
@@ -1001,8 +696,8 @@ const hasEvents = computed(() => props.events.length > 0);
                 class="horizontal-blocked-zone"
                 :class="{ 'is-exporting': isExporting }"
                 :style="{
-                  left: `${((19 * 60 + 30 - startMinutes) / SLOT_MINUTES) * slotWidth}px`,
-                  width: `${((endMinutes - (19 * 60 + 30)) / SLOT_MINUTES) * slotWidth}px`,
+                  left: `${((19 * 60 + 30 - START_MINUTES) / SLOT_MINUTES) * slotWidth}px`,
+                  width: `${((END_MINUTES - (19 * 60 + 30)) / SLOT_MINUTES) * slotWidth}px`,
                 }"
               />
               <template v-if="activeDraggedEvent">
@@ -1025,8 +720,8 @@ const hasEvents = computed(() => props.events.length > 0);
                 class="horizontal-ghost-event"
                 :style="ghostStyle"
               >
-                <div class="text-xs font-bold opacity-50 p-1 truncate">
-                  {{ activeDraggedEvent.code }}
+                <div class="text-xs font-bold px-1 truncate">
+                  {{ ghostLabel }}
                 </div>
               </div>
 
@@ -1076,6 +771,15 @@ const hasEvents = computed(() => props.events.length > 0);
                         : undefined
                     "
                   >
+                    <span
+                      v-if="!isExporting && postponedFromWeek(item.event.postponement)"
+                      class="horizontal-event__postponed"
+                      :title="`Reporté depuis ${postponedFromWeek(item.event.postponement)}`"
+                    >
+                      <History :size="11" aria-hidden="true" />
+                      <span class="sr-only">Reporté depuis</span>
+                      {{ postponedFromWeek(item.event.postponement) }}
+                    </span>
                     {{ item.courseSummary
                     }}<span v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
                       · Tiers temps jusqu'à {{ item.tiersTempsEndTime }}</span
@@ -1115,6 +819,13 @@ const hasEvents = computed(() => props.events.length > 0);
         class="text-xs text-slate-500 italic mt-1"
       >
         {{ hoveredEventInfo.event.cible.join(', ') }}
+      </p>
+      <p
+        v-if="postponedFromWeek(hoveredEventInfo.event.postponement)"
+        class="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2 text-xs font-semibold text-violet-800"
+      >
+        <History :size="14" aria-hidden="true" />
+        Reporté depuis {{ postponedFromWeek(hoveredEventInfo.event.postponement) }}
       </p>
     </div>
   </div>
@@ -1165,19 +876,26 @@ const hasEvents = computed(() => props.events.length > 0);
 
 .horizontal-header {
   display: flex;
-  border-bottom: 2px solid #94a3b8;
+  border-bottom: 2px solid var(--grid-line-day);
 }
 
 .horizontal-header__day-label {
   width: 85px;
   flex-shrink: 0;
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.horizontal-header__frozen {
+  display: inline-flex;
 }
 
 .horizontal-header__groups-sidebar {
   width: 100px;
   flex-shrink: 0;
-  border-right: 1px solid #cbd5e1;
+  border-right: 1px solid var(--grid-line-group);
 }
 
 .horizontal-header__timeline {
@@ -1196,6 +914,14 @@ const hasEvents = computed(() => props.events.length > 0);
   padding: 2px 6px;
   border-radius: 4px;
   white-space: nowrap;
+}
+
+.horizontal-hour-label--start {
+  transform: translate(2px, -50%);
+}
+
+.horizontal-hour-label--end {
+  transform: translate(calc(-100% - 2px), -50%);
 }
 
 .horizontal-day-section {
@@ -1232,7 +958,7 @@ const hasEvents = computed(() => props.events.length > 0);
 
 .horizontal-row {
   display: flex;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 2px solid var(--grid-line-day);
   min-height: var(--day-row-min-height, 110px);
 }
 
@@ -1253,7 +979,7 @@ const hasEvents = computed(() => props.events.length > 0);
   font-weight: 600;
   color: #1f2937;
   background-color: #f8fafc;
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
   padding: 0.35rem;
 }
 
@@ -1285,23 +1011,55 @@ const hasEvents = computed(() => props.events.length > 0);
 .horizontal-row__groups-sidebar {
   width: 100px;
   flex-shrink: 0;
-  border-right: 1px solid #cbd5e1;
+  border-right: 1px solid var(--grid-line-group);
   display: flex;
   flex-direction: column;
-  background-color: #f8fafc;
+}
+
+/* Un groupe : son nom une fois, ses sous-groupes à droite, à la hauteur de leurs lignes. */
+.horizontal-row__band {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  border-top: 1px solid var(--grid-line-group);
+}
+
+.horizontal-row__band--first {
+  border-top: none;
+}
+
+.horizontal-row__band-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.horizontal-row__band-leaves {
+  flex: 0 0 40px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--grid-line-subgroup);
 }
 
 .horizontal-row__group-item {
-  flex: 1;
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #0f172a;
-  border-bottom: 1px solid #e5e7eb;
-  padding: 0.25rem;
+  color: #475569;
+  border-top: 1px solid var(--grid-line-subgroup);
+  padding: 0 0.25rem;
   text-align: center;
+}
+
+.horizontal-row__group-item:first-child {
+  border-top: none;
 }
 
 /* Vue compacte : la hauteur d'un jour dépend de la liste des groupes, on la resserre aussi. */
@@ -1316,26 +1074,31 @@ const hasEvents = computed(() => props.events.length > 0);
   line-height: 1.1;
 }
 
-.horizontal-row__group-item:last-child {
-  border-bottom: none;
-}
-
-.horizontal-row__group-item--promotion {
-  display: none;
-}
-
-.horizontal-row__group-item--group {
-  background-color: #e0e7ff;
-  color: #3730a3;
-}
-
-.horizontal-row__group-item--subgroup {
-  background-color: #fef3c7;
-  color: #78350f;
-}
-
 .horizontal-row__lanes {
   position: relative;
+}
+
+/* Bande d'un sous-groupe, sous les traits des heures et les cours. */
+.horizontal-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.horizontal-band--group {
+  border-top: 1px solid var(--grid-line-group);
+}
+
+.horizontal-band--subgroup {
+  border-top: 1px solid var(--grid-line-subgroup);
+}
+
+.horizontal-hour-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .horizontal-blocked-zone {
@@ -1358,10 +1121,26 @@ const hasEvents = computed(() => props.events.length > 0);
   background-image: none;
 }
 
+.horizontal-event__postponed {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 3px;
+  padding: 0 4px 0 2px;
+  border: 1px solid #c4b5fd;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #5b21b6;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  vertical-align: 1px;
+}
+
 .horizontal-ghost-event {
   position: absolute;
   background-color: rgba(59, 130, 246, 0.12);
-  border: 1px dashed rgba(59, 130, 246, 0.4);
+  border: 2px dashed rgba(59, 130, 246, 0.4);
   border-radius: 0.25rem;
   pointer-events: none;
   transition: all 0.1s ease;

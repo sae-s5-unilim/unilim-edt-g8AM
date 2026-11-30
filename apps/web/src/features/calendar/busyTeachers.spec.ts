@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { busyRoomsMessage, busySelectedIds, busyTeachersMessage, endTimeFor } from './busyTeachers';
+import {
+  busyRoomsMessage,
+  busySelectedIds,
+  busyTeachersMessage,
+  endTimeFor,
+  roomBusyLabel,
+  splitBusyRooms,
+} from './busyTeachers';
 
 describe('busySelectedIds', () => {
   it('garde les enseignants choisis qui sont occupés', () => {
@@ -42,13 +49,13 @@ describe('busyTeachersMessage', () => {
 describe('busyRoomsMessage', () => {
   it('accorde le message au singulier', () => {
     expect(busyRoomsMessage(['101'])).toBe(
-      '101 est occupée à ce moment : retirez cette salle ou choisissez-en une autre.',
+      '101 est occupée ou indisponible à ce moment : retirez cette salle ou choisissez-en une autre.',
     );
   });
 
   it('accorde le message au pluriel', () => {
     expect(busyRoomsMessage(['101', '102'])).toBe(
-      "101, 102 sont occupées à ce moment : retirez ces salles ou choisissez-en d'autres.",
+      "101, 102 sont occupées ou indisponibles à ce moment : retirez ces salles ou choisissez-en d'autres.",
     );
   });
 
@@ -74,5 +81,43 @@ describe('endTimeFor', () => {
 
   it('ne dépasse jamais 23:59', () => {
     expect(endTimeFor('23:00', 3)).toBe('23:59');
+  });
+});
+
+describe('roomBusyLabel', () => {
+  it('dit à qui une salle occupée est prise', () => {
+    expect(roomBusyLabel({ roomId: 1, kind: 'OCCUPIED', detail: 'G1, G2' })).toBe(
+      'Occupée : G1, G2',
+    );
+  });
+
+  it('dit le motif d’une salle indisponible', () => {
+    expect(roomBusyLabel({ roomId: 1, kind: 'UNAVAILABLE', detail: 'Travaux' })).toBe(
+      'Indisponible : Travaux',
+    );
+  });
+
+  it('se contente du statut quand le détail est inconnu', () => {
+    expect(roomBusyLabel({ roomId: 1, kind: 'OCCUPIED', detail: null })).toBe('Occupée');
+    expect(roomBusyLabel({ roomId: 1, kind: 'UNAVAILABLE', detail: null })).toBe('Indisponible');
+  });
+
+  it('écrit « Occupée » sans statut connu', () => {
+    expect(roomBusyLabel(undefined)).toBe('Occupée');
+  });
+});
+
+describe('splitBusyRooms', () => {
+  it('sépare les salles choisies selon leur cause, et ignore les autres', () => {
+    const statuses = [
+      { roomId: 1, kind: 'OCCUPIED' as const, detail: null },
+      { roomId: 2, kind: 'UNAVAILABLE' as const, detail: 'Travaux' },
+      { roomId: 3, kind: 'OCCUPIED' as const, detail: null },
+    ];
+
+    expect(splitBusyRooms([1, 2], statuses, (id) => `S${id}`)).toEqual({
+      occupied: ['S1'],
+      unavailable: ['S2'],
+    });
   });
 });

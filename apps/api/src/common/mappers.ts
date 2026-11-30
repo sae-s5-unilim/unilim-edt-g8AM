@@ -72,6 +72,7 @@ export function toAvailability(row: {
   weekday: Availability['weekday'];
   startTime: Date;
   endTime: Date;
+  reason?: string | null;
 }): Availability {
   return {
     id: row.id,
@@ -83,5 +84,10 @@ export function toAvailability(row: {
     weekday: row.weekday,
     startTime: toTimeOfDay(row.startTime),
     endTime: toTimeOfDay(row.endTime),
+    reason: row.reason ?? null,
   };
 }
+
+/** Motif à enregistrer : un motif vide ou fait d'espaces n'est pas un motif. */
+export const normalizeReason = (reason: string | null | undefined): string | null =>
+  reason?.trim() ? reason.trim() : null;

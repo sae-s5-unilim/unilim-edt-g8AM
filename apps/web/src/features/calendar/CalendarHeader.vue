@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { columnWidth } from '@/features/calendar/columnWidth';
+import { useHeaderColors } from '@/features/calendar/headerColors';
 
 const props = defineProps<{
   biggestCM: number;
@@ -13,6 +14,8 @@ const props = defineProps<{
 const cmWidth = computed(() => `${columnWidth(props.biggestCM, props.editable ?? false)}px`);
 const tdWidth = computed(() => `${columnWidth(props.biggestTD, props.editable ?? false)}px`);
 const tpWidth = computed(() => `${columnWidth(props.biggestTP, props.editable ?? false)}px`);
+
+const headerColors = useHeaderColors();
 </script>
 
 <template>
@@ -23,22 +26,22 @@ const tpWidth = computed(() => `${columnWidth(props.biggestTP, props.editable ??
       <div class="flex">
         <!-- CM Header -->
         <div
-          class="flex items-center justify-center font-semibold text-gray-700 bg-yellow-100 border-r-2 border-b-2 border-gray-200 h-12 min-w-96 rounded-tl-xl"
-          :style="{ width: cmWidth }"
+          class="flex items-center justify-center font-semibold text-gray-700 border-r-2 border-b-2 border-gray-200 h-12 min-w-96 rounded-tl-xl"
+          :style="{ width: cmWidth, backgroundColor: headerColors.CM }"
         >
           CM
         </div>
         <!-- TD Header -->
         <div
-          class="flex items-center justify-center font-semibold text-gray-700 bg-red-100 border-r-2 border-b-2 border-gray-200 h-12 min-w-96"
-          :style="{ width: tdWidth }"
+          class="flex items-center justify-center font-semibold text-gray-700 border-r-2 border-b-2 border-gray-200 h-12 min-w-96"
+          :style="{ width: tdWidth, backgroundColor: headerColors.TD }"
         >
           TD
         </div>
         <!-- TP Header -->
         <div
-          class="flex items-center justify-center font-semibold text-gray-700 bg-blue-100 border-r-2 border-b-2 border-gray-200 h-12 min-w-96 rounded-tr-xl"
-          :style="{ width: tpWidth }"
+          class="flex items-center justify-center font-semibold text-gray-700 border-r-2 border-b-2 border-gray-200 h-12 min-w-96 rounded-tr-xl"
+          :style="{ width: tpWidth, backgroundColor: headerColors.TP }"
         >
           TP
         </div>
