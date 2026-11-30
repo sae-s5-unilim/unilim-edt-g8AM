@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (branche de la mise en page du prévisionnel, fusionnée avec `main` à 224264b). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -27,8 +27,10 @@
   Un fournisseur par responsabilité (#526) :
   - `calendar/` : `calendar.service.ts` (créneaux prévisionnels et prévisionnel d'un enseignement),
     `calendar-availability.service.ts` (enseignants d'une semaine, `checkAvailability`),
-    `provisional-csv-import.service.ts` (import CSV, écritures) et `provisional-csv.ts` (lecture du
-    fichier et correspondances semaines, matières, publics, enseignants, fonctions pures).
+    `provisional-csv-import.service.ts` (import CSV, écritures), `provisional-csv.ts` (lecture du
+    fichier et correspondances semaines, matières, enseignants, fonctions pures), `csv-audience.ts`
+    (public d'une ligne du fichier), `weekly-capacity.ts` (capacité horaire d'une semaine, fonctions
+    pures) et `weekly-capacity-context.ts` (ses lectures en base).
   - `timetable/` : `timetable.service.ts` (lecture, ajout, copie, report, modification,
     suppression), `placement-rules.ts` (règles de placement, `findViolations`, fonctions pures),
     `placement-context.service.ts` (charge ce que les règles jugent : autres cours de la semaine,
@@ -67,9 +69,11 @@
     publics du même type et de la même promotion (les groupes de TD, ou tous les sous-groupes ; un CM
     ne vise que sa promotion). Les cases visées viennent de `repeatTargets.ts` ; une semaine qui ne
     contient pas le public est sautée. L'écran envoie un `POST /slots` par créneau, dans l'ordre, sans
-    route groupée : si l'un échoue, ceux déjà créés restent et le message le dit. Le message propose
+    route groupée : si l'un échoue, ceux déjà créés restent et le message le dit, avec le refus de
+    l'API (capacité horaire de la semaine dépassée, par exemple). Le message propose
     « Annuler » (un `DELETE /slots/:id` par créneau créé) dès que plusieurs créneaux ont été ajoutés,
-    ou dès qu'un seul l'a été avant un échec. Pendant l'envoi, le bouton est désactivé et affiche
+    ou dès qu'un seul l'a été avant un échec. Si le premier créneau est refusé, rien n'est créé : la
+    fenêtre reste ouverte et affiche le message de l'API au-dessus du bouton. Pendant l'envoi, le bouton est désactivé et affiche
     « Ajout… n/N » : un second clic ou Entrée ne relance pas le lot.
   - **Dupliquer** : glisser un créneau sur une case du même type (la sienne comprise), ou clic droit
     sur le créneau puis « Dupliquer dans cette case ». C'est un `POST /slots` avec les mêmes heures,
@@ -127,8 +131,23 @@
   `file`) : remplace les créneaux des semaines présentes dans le fichier, et seulement celles-là ;
   crée les semaines et les matières manquantes (code Apogée provisoire `XXX_…`, que le front demande
   aussitôt de corriger). Refusé (409) si l'une de ces semaines est réalisée (voir « Semaine
-  réalisée »). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
-  n'est affiché qu'aux administrateurs.
+  réalisée »). Le bouton « CSV » avec une icône d'import (infobulle « Importer le prévisionnel en CSV », `layouts/AdminLayout.vue`)
+  n'est affiché qu'aux administrateurs. Les cours écartés par la capacité horaire d'une semaine
+  (règle plus bas) sont renvoyés dans `skippedSlots` et listés par une bande à la fin de l'import.
+  **Public d'une ligne** (`calendar/csv-audience.ts`, fonction pure testée) : `annee` = rang de la
+  promotion parmi celles de l'année triées par nom (tri naturel, BUT2 avant BUT10). Le code `groupe` :
+  `0` = promotion entière ; 2 chiffres `AG` = groupe n°G ; 3 chiffres `AGS` = groupe n°G, sous-groupe
+  n°S (1 = A, 2 = B). Un CM vise toujours la promotion ; un TP à 2 chiffres vise le 1er sous-groupe du
+  groupe. Le groupe est cherché par son nom dans cette promotion (`G<G>` ou `<G>`, hors archivés),
+  sinon par sa position (G-ième groupe non archivé, tri naturel) ; le sous-groupe de même
+  (`<groupe><lettre>` ou `<lettre>`, sinon position). Promotion, groupe ou sous-groupe introuvable,
+  ou code invalide : la ligne **n'est pas importée** (jamais rabattue sur la promotion), elle est
+  dans `skippedSlots` avec sa raison. Dans une semaine, `skippedSlots` liste d'abord les écartés pour
+  capacité, puis ceux au public introuvable, chacun dans l'ordre du fichier.
+- **Erreurs de l'API dans les fenêtres** : l'ajout d'un créneau (`AddCalendarPopup.vue`) affiche
+  `errorMessage(error)` dans une zone `role="alert"` au-dessus du bouton, pas près des enseignants ;
+  la duplication (`EditCalendarPopup.vue`) affiche le message de l'API, ou un message générique si le
+  serveur n'a pas répondu.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
@@ -207,9 +226,29 @@
   le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
   durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
   résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
-  dans les deux vues). **Le calendrier prévisionnel**
-  (`checkAvailability`, `calendar-availability.service.ts`) n'est pas concerné : il reste un avertissement, pas un
-  refus, comme pour le reste de ses règles.
+  dans les deux vues). Les conflits d'horaire du **calendrier prévisionnel** (`checkAvailability`,
+  `calendar-availability.service.ts`) n'en tiennent pas compte et restent un avertissement, pas un refus. Seule
+  la capacité horaire de la semaine (ci-dessous) compte le tiers temps et refuse au prévisionnel.
+- **Capacité horaire d'une semaine au prévisionnel** : un créneau est refusé (400) s'il fait
+  dépasser à un sous-groupe la capacité de sa semaine. Heures d'un sous-groupe = ses créneaux, ceux
+  de son groupe et ceux de sa promotion, tous enseignements confondus ; un créneau neutralisé ne
+  compte pas, une évaluation compte sa durée réservée (`dureeReservee`, comme l'EDT). Capacité =
+  `weeklyCapacityMinutes(Year.lunchMinutes)` (`packages/shared/src/common.ts`) : cinq journées
+  moins la pause déjeuner, plus le samedi matin, soit 57 h 30 avec les valeurs par défaut. Seuls
+  les groupes et sous-groupes non archivés comptent ; un groupe sans sous-groupe actif est contrôlé
+  lui-même, une promotion sans groupe actif aussi. Calcul pur dans
+  `calendar/weekly-capacity.ts` (testé), lectures en base dans `weekly-capacity-context.ts`. `POST /slots` et `PATCH /slots/:id` contrôlent et
+  écrivent sous `withWeekLock` ; `PATCH` ne contrôle que si la durée comptée du créneau augmente
+  (durée, neutralisation retirée, évaluation cochée), et seuls les publics qui suivent le créneau
+  sont contrôlés. L'import CSV (`provisional-csv-import.service.ts`) ne refuse rien : semaine par semaine, il part des créneaux
+  qui restent après la purge (enseignements d'une autre année), ajoute ceux du fichier dans son
+  ordre et écarte celui qui ferait dépasser un public qui le suit (`selectSlotsWithinCapacity`) ;
+  les suivants sont quand même essayés. La réponse liste les écartés dans `skippedSlots`, et le
+  front les affiche dans une bande d'avertissement (`CsvImportReport.vue`) : sa liste fait au plus
+  288 px (`max-h-72`) et défile au-delà, le bouton « Réduire » la replie (un nouvel import la
+  rouvre), une croix la ferme. Le message nomme le public, les heures prévues et le maximum
+  (« 58 h 30 », « 57 h 30 »). Ne pas confondre avec `WEEKLY_CAPACITY_HOURS` du seed (50 h, sans
+  samedi), qui ne sert qu'au bilan du jeu d'essai.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en une partie par salle,

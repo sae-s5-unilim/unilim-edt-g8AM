@@ -22,6 +22,7 @@ import {
   type AvailableTeachersQuery,
   type CheckAvailability,
   type CreateSlot,
+  type CsvImportResult,
   type Slot,
   type TeachingPlanning,
   type UpdateSlot,
@@ -32,10 +33,7 @@ import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { CalendarAvailabilityService } from './calendar-availability.service';
 import { CalendarService } from './calendar.service';
-import {
-  ProvisionalCsvImportService,
-  type ProvisionalImportResult,
-} from './provisional-csv-import.service';
+import { ProvisionalCsvImportService } from './provisional-csv-import.service';
 import type {} from 'multer';
 
 /**
@@ -127,7 +125,7 @@ export class CalendarController {
   async importProvisionalCsv(
     @Param('yearId', IdPipe) yearId: number,
     @UploadedFile() file?: Express.Multer.File,
-  ): Promise<ProvisionalImportResult> {
+  ): Promise<CsvImportResult> {
     if (!file) {
       throw new BadRequestException('Aucun fichier CSV fourni.');
     }

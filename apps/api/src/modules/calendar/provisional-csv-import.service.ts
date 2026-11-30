@@ -1,10 +1,10 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import type { CsvImportResult, SkippedSlot } from '@unilim-edt/shared';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { applyRecurringRulesToWeek } from '../years/years.service';
+import { resolveCsvAudience, type CsvPromotion } from './csv-audience';
 import {
-  audienceOf,
-  buildAudienceLookup,
   buildTeacherLookup,
   buildTeachingLookup,
   buildWeekLookup,
@@ -14,25 +14,33 @@ import {
   missingTeachings,
   readCsvRows,
   temporaryApogeeCodes,
-  type AudienceLookup,
   type CsvRow,
   type CsvSlot,
 } from './provisional-csv';
-
-/** Ce que l'import répond au front. */
-export interface ProvisionalImportResult {
-  success: true;
-  importedCount: number;
-  weeksImpacted: number;
-  createdTeachings: Array<{ id: number; title: string; apogeeCode: string }>;
-}
+import { overloadMessage, selectSlotsWithinCapacity } from './weekly-capacity';
+import { CAPACITY_SELECT, loadCapacityContext } from './weekly-capacity-context';
 
 /** Correspondances de l'année, complétées au fil de l'import (matières et semaines créées). */
 interface YearLookups {
-  audiences: AudienceLookup;
+  promotions: CsvPromotion[];
   weeks: Map<number | string, number>;
   teachings: Map<string, number>;
   teachers: Map<string, number>;
+  /** Code et intitulé d'un enseignement, pour la liste des créneaux non importés. */
+  teachingInfo: Map<number, { code: string; title: string }>;
+  /** « Prénom Nom » d'un enseignant, pour la même liste. */
+  teacherNames: Map<number, string>;
+}
+
+/** Une ligne dont la promotion, le groupe ou le sous-groupe est introuvable : jamais écrite. */
+interface UnresolvedSlot {
+  weekId: number;
+  teachingId: number;
+  courseType: CsvSlot['courseType'];
+  durationMinutes: number;
+  teacherId?: number;
+  audience: string;
+  reason: string;
 }
 
 /**
@@ -47,10 +55,7 @@ export class ProvisionalCsvImportService {
    * Importe les créneaux prévisionnels depuis un fichier CSV pour une année universitaire donnée.
    * Remplace intégralement les créneaux existants sur les semaines concernées du fichier.
    */
-  async importProvisionalFromCsv(
-    yearId: number,
-    csvContent: string,
-  ): Promise<ProvisionalImportResult> {
+  async importProvisionalFromCsv(yearId: number, csvContent: string): Promise<CsvImportResult> {
     const rows = readCsvRows(csvContent);
     await this.assertNoCompletedWeek(yearId, rows);
     const { lookups, apogeeCodes } = await this.loadYear(yearId);
@@ -58,23 +63,33 @@ export class ProvisionalCsvImportService {
     const createdTeachings = await this.createMissingTeachings(yearId, rows, lookups, apogeeCodes);
 
     const slots: CsvSlot[] = [];
+    const unresolved: UnresolvedSlot[] = [];
     const weekIds = new Set<number>();
     for (const row of rows) {
       if (!row.year || !row.week || !row.group) continue;
       const weekId = await this.weekOf(yearId, Number.parseInt(row.week, 10), lookups.weeks);
       weekIds.add(weekId);
       const slot = slotOf(row, weekId, lookups);
-      if (slot) {
+      if (slot && 'reason' in slot) {
+        unresolved.push(slot);
+      } else if (slot) {
         slots.push(slot);
       }
     }
 
-    const importedCount = await this.replaceSlots(yearId, [...weekIds], slots);
+    const { importedCount, skippedSlots } = await this.replaceSlots(
+      yearId,
+      [...weekIds],
+      slots,
+      unresolved,
+      lookups,
+    );
     return {
       success: true,
       importedCount,
       weeksImpacted: weekIds.size,
       createdTeachings,
+      skippedSlots,
     };
   }
 
@@ -129,12 +144,30 @@ export class ProvisionalCsvImportService {
         select: { id: true, firstName: true, lastName: true },
       }),
     ]);
+    const userNames = new Map(
+      users.map((user) => [
+        user.id,
+        `${user.firstName ?? ''} ${user.lastName ?? ''}`.replace(/\s+/g, ' ').trim(),
+      ]),
+    );
+    const teacherNames = new Map<number, string>();
+    for (const teacher of teachers) {
+      const name = userNames.get(teacher.userId);
+      if (name) teacherNames.set(teacher.id, name);
+    }
     return {
       lookups: {
-        audiences: buildAudienceLookup(promotions),
+        promotions,
         weeks: buildWeekLookup(weeks),
         teachings: buildTeachingLookup(teachings),
         teachers: buildTeacherLookup(teachers, users),
+        teachingInfo: new Map(
+          teachings.map((teaching) => [
+            teaching.id,
+            { code: teaching.apogeeCode, title: teaching.title },
+          ]),
+        ),
+        teacherNames,
       },
       apogeeCodes: temporaryApogeeCodes(teachings.map((teaching) => teaching.apogeeCode)),
     };
@@ -149,8 +182,8 @@ export class ProvisionalCsvImportService {
     rows: CsvRow[],
     lookups: YearLookups,
     apogeeCode: (code: string) => string,
-  ): Promise<ProvisionalImportResult['createdTeachings']> {
-    const created: ProvisionalImportResult['createdTeachings'] = [];
+  ): Promise<CsvImportResult['createdTeachings']> {
+    const created: CsvImportResult['createdTeachings'] = [];
     for (const [code, missing] of missingTeachings(rows, lookups.teachings)) {
       const teaching = await this.prisma.teaching.create({
         data: {
@@ -168,6 +201,7 @@ export class ProvisionalCsvImportService {
       // Les lignes suivantes trouvent la nouvelle matière
       lookups.teachings.set(code, teaching.id);
       lookups.teachings.set(missing.rawName.trim().toUpperCase(), teaching.id);
+      lookups.teachingInfo.set(teaching.id, { code: teaching.apogeeCode, title: teaching.title });
       created.push({ id: teaching.id, title: teaching.title, apogeeCode: teaching.apogeeCode });
     }
     return created;
@@ -193,27 +227,114 @@ export class ProvisionalCsvImportService {
   }
 
   /**
-   * Remplace les créneaux de l'année sur les semaines du fichier, en une transaction : purge
-   * ciblée puis insertion. Rend le nombre de créneaux créés.
+   * Remplace les créneaux de l'année sur les semaines du fichier, en une transaction : choix des
+   * créneaux qui tiennent dans la capacité horaire de chaque semaine, purge ciblée, insertion.
+   * Rend le nombre de créneaux créés et ceux qui ont été écartés.
    */
-  private replaceSlots(yearId: number, weekIds: number[], slots: CsvSlot[]): Promise<number> {
+  private replaceSlots(
+    yearId: number,
+    weekIds: number[],
+    slots: CsvSlot[],
+    unresolved: UnresolvedSlot[],
+    lookups: YearLookups,
+  ): Promise<{ importedCount: number; skippedSlots: SkippedSlot[] }> {
+    const skipped = (
+      slot: Omit<UnresolvedSlot, 'reason' | 'audience'>,
+      weekName: string,
+      audience: string,
+      reason: string,
+    ): SkippedSlot => {
+      const teaching = lookups.teachingInfo.get(slot.teachingId);
+      return {
+        weekName,
+        teachingCode: teaching?.code ?? '',
+        teachingTitle: teaching?.title ?? '',
+        courseType: slot.courseType,
+        audience,
+        durationMinutes: slot.durationMinutes,
+        teacherName:
+          slot.teacherId == null ? null : (lookups.teacherNames.get(slot.teacherId) ?? null),
+        reason,
+      };
+    };
+    const audienceNames = audienceNamesOf(lookups.promotions);
+
     return this.prisma.$transaction(
       async (tx) => {
+        // Chaque semaine du fichier est reprise dans son état après la purge : seuls restent les
+        // créneaux d'un enseignement d'une autre année. Les créneaux du fichier s'y ajoutent dans
+        // l'ordre du fichier, et celui qui ferait dépasser la capacité est écarté, pas l'import.
+        const capacity = await loadCapacityContext(tx, yearId);
+        const importedWeeks = await tx.week.findMany({
+          where: { id: { in: weekIds } },
+          select: { id: true, name: true },
+          orderBy: { number: 'asc' },
+        });
+        const keptSlots = await tx.slot.findMany({
+          where: { weekId: { in: weekIds }, teaching: { yearId: { not: yearId } } },
+          select: { ...CAPACITY_SELECT, weekId: true },
+        });
+        const accepted: CsvSlot[] = [];
+        const skippedSlots: SkippedSlot[] = [];
+        for (const week of importedWeeks) {
+          const choice = selectSlotsWithinCapacity(
+            capacity.promotions,
+            keptSlots.filter((slot) => slot.weekId === week.id),
+            slots.filter((slot) => slot.weekId === week.id),
+            capacity.capacityMinutes,
+          );
+          accepted.push(...choice.accepted);
+          for (const { slot, overload } of choice.skipped) {
+            skippedSlots.push(
+              skipped(slot, week.name, audienceNames(slot), overloadMessage(overload)),
+            );
+          }
+          for (const slot of unresolved.filter((u) => u.weekId === week.id)) {
+            skippedSlots.push(skipped(slot, week.name, slot.audience, slot.reason));
+          }
+        }
+
         const scope = { weekId: { in: weekIds }, teaching: { yearId } };
         await tx.slotTeacher.deleteMany({ where: { slot: scope } });
         await tx.slot.deleteMany({ where: scope });
-        for (const slot of slots) {
+        for (const slot of accepted) {
           await createSlot(tx, slot);
         }
-        return slots.length;
+        return { importedCount: accepted.length, skippedSlots };
       },
       { timeout: 30000, maxWait: 5000 },
     );
   }
 }
 
-/** Créneau d'une ligne, ou rien si sa matière est inconnue ou sa durée nulle. */
-function slotOf(row: CsvRow, weekId: number, lookups: YearLookups): CsvSlot | null {
+/** Nom lisible du public d'un créneau : son sous-groupe, son groupe ou sa promotion. */
+function audienceNamesOf(promotions: CsvPromotion[]): (slot: CsvSlot) => string {
+  const names = new Map<string, string>();
+  for (const promotion of promotions) {
+    names.set(`P${promotion.id}`, promotion.name);
+    for (const group of promotion.groups) {
+      names.set(`G${group.id}`, group.name);
+      for (const subgroup of group.subgroups) {
+        names.set(`S${subgroup.id}`, subgroup.name);
+      }
+    }
+  }
+  return (slot) => {
+    if (slot.subgroupId != null) return names.get(`S${slot.subgroupId}`) ?? '';
+    if (slot.groupId != null) return names.get(`G${slot.groupId}`) ?? '';
+    return names.get(`P${slot.promotionId}`) ?? '';
+  };
+}
+
+/**
+ * Créneau d'une ligne ; rien si sa matière est inconnue ou sa durée nulle ; la ligne et sa raison
+ * si son public est introuvable.
+ */
+function slotOf(
+  row: CsvRow,
+  weekId: number,
+  lookups: YearLookups,
+): CsvSlot | UnresolvedSlot | null {
   if (!row.subject) return null;
   const { teachingId } = findTeaching(lookups.teachings, row.subject);
   if (!teachingId) return null;
@@ -221,15 +342,30 @@ function slotOf(row: CsvRow, weekId: number, lookups: YearLookups): CsvSlot | nu
   const { courseType, durationMinutes } = courseOf(row);
   if (durationMinutes <= 0) return null;
 
+  const teacherId = findTeacher(lookups.teachers, row);
   const year = Number.parseInt(row.year ?? '', 10);
-  const group = Number.parseInt(row.group ?? '', 10);
+  const audience = resolveCsvAudience(lookups.promotions, year, row.group ?? '', courseType);
+  if (!audience.ok) {
+    return {
+      weekId,
+      teachingId,
+      courseType,
+      durationMinutes,
+      teacherId,
+      audience: audience.audience,
+      reason: audience.reason,
+    };
+  }
   return {
     weekId,
     teachingId,
     courseType,
     durationMinutes,
-    ...audienceOf(lookups.audiences, year, group, courseType),
-    teacherId: findTeacher(lookups.teachers, row),
+    // Un créneau n'a qu'un public (contrainte slots_single_audience) : le plus précis
+    promotionId: audience.groupId == null ? audience.promotionId : undefined,
+    groupId: audience.subgroupId == null ? audience.groupId : undefined,
+    subgroupId: audience.subgroupId,
+    teacherId,
   };
 }
 
