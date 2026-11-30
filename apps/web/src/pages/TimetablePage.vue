@@ -2562,7 +2562,19 @@ async function followGeneration(
             :regenerating="regenerating"
             :completed="completedPromosCount"
             :total="totalPromosCount"
-          />
+          >
+            <template #actions>
+              <button
+                v-if="followedBatchId"
+                type="button"
+                class="btn btn-danger mt-4"
+                :disabled="cancellation.cancelling.value"
+                @click="cancellation.ask([followedBatchId])"
+              >
+                {{ cancellation.cancelling.value ? 'Annulation…' : 'Annuler la génération' }}
+              </button>
+            </template>
+          </GenerationProgress>
 
           <div
             v-else

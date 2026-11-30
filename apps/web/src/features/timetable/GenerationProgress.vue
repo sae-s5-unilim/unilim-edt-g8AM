@@ -151,6 +151,7 @@ const runningLine = computed(() => runningPromoLine(props.promos, now.value));
           'border-rose-300 bg-rose-50 text-rose-900':
             promo.status === 'FAILED' || promo.status === 'TIMEOUT',
           'border-slate-200 bg-white text-slate-600': promo.status === 'PENDING',
+          'border-slate-300 bg-slate-100 text-slate-600': promo.status === 'CANCELLED',
         }"
       >
         <span class="font-bold text-sm mb-1">{{ promo.label }}</span>
@@ -178,6 +179,12 @@ const runningLine = computed(() => runningPromoLine(props.promos, now.value));
         >
           <span class="h-2 w-2 rounded-full bg-amber-500" /> Délai dépassé
         </span>
+        <span
+          v-else-if="promo.status === 'CANCELLED'"
+          class="inline-flex items-center gap-1 font-semibold text-slate-500"
+        >
+          <span class="h-2 w-2 rounded-full bg-slate-400" /> Annulée
+        </span>
         <span v-else class="inline-flex items-center gap-1 text-slate-400">
           <span class="h-2 w-2 rounded-full bg-slate-300" /> En attente
         </span>
@@ -194,6 +201,9 @@ const runningLine = computed(() => runningPromoLine(props.promos, now.value));
     <p class="mt-4 min-h-5 text-[13px] tabular-nums text-indigo-700" aria-live="polite">
       {{ runningLine }}
     </p>
+
+    <!-- Actions de la page sur la génération suivie (annulation) -->
+    <slot name="actions" />
   </div>
 </template>
 

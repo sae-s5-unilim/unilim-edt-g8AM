@@ -6,7 +6,8 @@ import type { Generation } from '@unilim-edt/shared';
  */
 export const SOLVER_TIME_LIMIT_SECONDS = 90;
 
-export type PromoGenerationStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'TIMEOUT';
+export type PromoGenerationStatus =
+  'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED' | 'TIMEOUT';
 
 /** Avancement d'une promotion pendant une génération, tel que l'écran le suit. */
 export interface PromoGenerationProgress {
