@@ -15,6 +15,13 @@ import { buildSlotPayload } from '@/features/calendar/slotPayload';
 import ExtraTimeField from '@/features/calendar/ExtraTimeField.vue';
 import { minutesFromHours } from '@/features/calendar/extraTime';
 import { erreurTiersTemps } from '@unilim-edt/shared';
+import {
+  groupName,
+  repeatSiblings,
+  repeatSummary as summarizeTargets,
+  repeatTargets,
+} from '@/features/calendar/repeatTargets';
+import type { Calendar } from '@/types/models/calendars';
 
 const calendarStore = useCalendarStore();
 const showPopup = computed(() => calendarStore.showingAddCalendarPopup);
@@ -22,13 +29,69 @@ const popupData = computed(() => calendarStore.addCalendarPopupData);
 
 const formId = useId();
 const hoursId = useId();
+const repeatId = useId();
 const emit = defineEmits<{
-  (event: 'slot-created'): void;
+  /** Créneaux créés ; `error` dit pourquoi l'ajout s'est arrêté avant la fin, s'il l'a fait. */
+  (
+    event: 'slots-created',
+    result: { createdIds: number[]; planned: number; error: string | null },
+  ): void;
 }>();
 
-const props = defineProps<{
-  teaching: Teaching;
-}>();
+const props = withDefaults(
+  defineProps<{
+    teaching: Teaching;
+    /** Semaines du calendrier affiché : celles où l'ajout peut se répéter. */
+    weeks?: Calendar;
+  }>(),
+  { weeks: () => [] },
+);
+
+// « Répéter » : la même saisie jusqu'à une semaine, pour plusieurs publics du même type.
+const repeatUntilWeekId = ref<number | null>(popupData.value?.weekData.id ?? null);
+const repeatGroupIds = ref<number[]>(popupData.value ? [popupData.value.groupData.id] : []);
+
+const repeatWeeks = computed(() => {
+  const start = props.weeks.findIndex((week) => week.id === popupData.value?.weekData.id);
+  return start === -1 ? [] : props.weeks.slice(start);
+});
+
+const repeatGroups = computed(() =>
+  popupData.value ? repeatSiblings(popupData.value.weekData, popupData.value.groupData) : [],
+);
+
+const toggleRepeatGroup = (id: number) => {
+  repeatGroupIds.value = repeatGroupIds.value.includes(id)
+    ? repeatGroupIds.value.filter((groupId) => groupId !== id)
+    : [...repeatGroupIds.value, id];
+};
+
+const targets = computed(() => {
+  const data = popupData.value;
+  if (!data) return [];
+  const until = repeatUntilWeekId.value ?? data.weekData.id;
+  if (props.weeks.length === 0) return [{ weekData: data.weekData, groupData: data.groupData }];
+  return repeatTargets(props.weeks, data.weekData.id, until, data.type, repeatGroupIds.value);
+});
+
+const repeatSummary = computed(() => {
+  const data = popupData.value;
+  if (!data) return '';
+  return summarizeTargets(targets.value, { weekId: data.weekData.id, groupId: data.groupData.id });
+});
+
+// Envoi en cours : le bouton est désactivé et un second envoi est ignoré, sinon le lot repart et
+// crée des créneaux en double.
+const submitting = ref(false);
+const sentCount = ref(0);
+const sendingTotal = ref(0);
+
+const submitLabel = computed(() => {
+  if (submitting.value) {
+    return sendingTotal.value > 1 ? `Ajout… ${sentCount.value}/${sendingTotal.value}` : 'Ajout…';
+  }
+  return targets.value.length > 1 ? `Ajouter ${targets.value.length} créneaux` : 'Ajouter';
+});
 
 const initialState = {
   replacementProfessor: '',
@@ -233,6 +296,7 @@ const hasChanges = computed(() => {
     extraTimeMinutes.value !== null ||
     replaced.value !== initialState.replaced ||
     neutralized.value !== initialState.neutralized ||
+    targets.value.length > 1 ||
     selectedTeacherIds.value.length !== initialTeacherIds.value.length ||
     selectedTeacherIds.value.some((id, index) => id !== initialTeacherIds.value[index])
   );
@@ -256,7 +320,7 @@ const closePopup = () => {
 };
 
 const modifyCalendar = async () => {
-  if (!popupData.value) return;
+  if (!popupData.value || submitting.value) return;
   teachersError.value = '';
   saveError.value = null;
   try {
@@ -276,27 +340,55 @@ const modifyCalendar = async () => {
       return;
     }
 
-    const content = buildSlotPayload({
-      weekId: popupData.value.weekData.id,
-      teachingId: props.teaching.id,
-      type: popupData.value.type,
-      groupData: popupData.value.groupData,
-      hours: parsedHours,
-      teacherIds: selectedTeacherIds.value,
-      isNeutralized: neutralized.value,
-      ...extraTime,
-      isAutonomous: autonomous.value,
-      isReplaced: replaced.value,
-    });
+    const data = popupData.value;
+    if (!data) return;
+    const planned = targets.value;
+    if (planned.length === 0) {
+      teachersError.value = 'Choisissez au moins un public.';
+      return;
+    }
 
-    await api.post(`/slots`, content);
+    // Un appel par créneau, dans l'ordre : si l'un échoue, ceux déjà créés restent et le message
+    // le dit, avec « Annuler » pour les retirer.
+    submitting.value = true;
+    sentCount.value = 0;
+    sendingTotal.value = planned.length;
+    const createdIds: number[] = [];
+    let failure: string | null = null;
+    for (const target of planned) {
+      try {
+        const { data: created } = await api.post<{ id: number }>(
+          `/slots`,
+          buildSlotPayload({
+            weekId: target.weekData.id,
+            teachingId: props.teaching.id,
+            type: data.type,
+            groupData: target.groupData,
+            hours: parsedHours,
+            teacherIds: selectedTeacherIds.value,
+            isNeutralized: neutralized.value,
+            ...extraTime,
+            isAutonomous: autonomous.value,
+            isReplaced: replaced.value,
+          }),
+        );
+        createdIds.push(created.id);
+        sentCount.value = createdIds.length;
+      } catch (error) {
+        if (createdIds.length === 0) throw error;
+        failure = `${groupName(target.groupData)}, S ${target.weekData.week} : ${errorMessage(error)}`;
+        break;
+      }
+    }
 
     calendarStore.rememberTeachers(selectedTeacherIds.value);
     calendarStore.hideAddCalendarPopup();
-    emit('slot-created');
+    emit('slots-created', { createdIds, planned: planned.length, error: failure });
   } catch (error) {
     console.error('Erreur lors de la sauvegarde:', error);
     saveError.value = errorMessage(error);
+  } finally {
+    submitting.value = false;
   }
 };
 </script>
@@ -365,6 +457,56 @@ const modifyCalendar = async () => {
           </p>
         </div>
 
+        <!-- Répéter -->
+        <div
+          v-if="repeatWeeks.length > 1 || repeatGroups.length > 1"
+          class="space-y-2 rounded-ctl border border-slate-200 bg-slate-50 p-3"
+          role="group"
+          :aria-labelledby="`${repeatId}-titre`"
+        >
+          <span :id="`${repeatId}-titre`" class="block text-sm font-semibold text-gray-700">
+            Répéter
+          </span>
+          <div v-if="repeatWeeks.length > 1" class="flex flex-wrap items-center gap-2 text-sm">
+            <label :for="`${repeatId}-semaine`" class="text-gray-700">
+              De S {{ popupData?.weekData.week }} jusqu'à
+            </label>
+            <select
+              :id="`${repeatId}-semaine`"
+              v-model="repeatUntilWeekId"
+              class="h-9 rounded-ctl border border-gray-300 bg-white pl-2 pr-8"
+            >
+              <option v-for="week in repeatWeeks" :key="week.id" :value="week.id">
+                S {{ week.week }}
+              </option>
+            </select>
+          </div>
+          <div
+            v-if="repeatGroups.length > 1"
+            class="flex flex-wrap items-center gap-1.5 text-sm"
+            role="group"
+            :aria-labelledby="`${repeatId}-pour`"
+          >
+            <span :id="`${repeatId}-pour`" class="mr-1 text-gray-700">Pour</span>
+            <button
+              v-for="group in repeatGroups"
+              :key="group.id"
+              type="button"
+              :aria-pressed="repeatGroupIds.includes(group.id)"
+              :class="[
+                'h-7 rounded-full border px-2.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+                repeatGroupIds.includes(group.id)
+                  ? 'border-brand-line bg-brand text-brand-ink'
+                  : 'border-slate-300 bg-white text-ink hover:bg-slate-100',
+              ]"
+              @click="toggleRepeatGroup(group.id)"
+            >
+              {{ groupName(group) }}
+            </button>
+          </div>
+          <p class="text-xs text-gray-600" aria-live="polite">{{ repeatSummary }}</p>
+        </div>
+
         <!-- Checkboxes -->
         <div class="space-y-3">
           <label class="flex items-center space-x-3">
@@ -421,8 +563,14 @@ const modifyCalendar = async () => {
 
     <template #footer>
       <p v-if="saveError" role="alert" class="mb-2 text-xs text-rose-600">{{ saveError }}</p>
-      <button type="submit" :form="formId" :disabled="!slotDuration" class="btn btn-success w-full">
-        Ajouter
+      <button
+        type="submit"
+        :form="formId"
+        :disabled="submitting || !slotDuration || targets.length === 0"
+        :aria-busy="submitting ? 'true' : undefined"
+        class="btn btn-success w-full"
+      >
+        {{ submitLabel }}
       </button>
     </template>
   </Popup>
