@@ -20,6 +20,10 @@ export interface EdtEvent {
   teaching_id?: number;
   is_neutralized?: boolean;
   is_evaluation?: boolean;
+  /** Évaluation : tiers temps compris dans la durée (vrai) ou ajouté (faux). */
+  is_extra_time_included?: boolean;
+  /** Tiers temps saisi à la main, en minutes ; `null` : calculé. */
+  extra_time_minutes?: number | null;
   is_autonomous?: boolean;
   is_locked?: boolean;
   unplaced_reason?: string | null;

@@ -52,6 +52,10 @@ export interface CalendarContent {
    * Indique si le slot est une évaluation.
    */
   isEvaluation?: boolean;
+  /** Évaluation : tiers temps compris dans la durée (vrai) ou ajouté (faux). */
+  isExtraTimeIncluded?: boolean;
+  /** Tiers temps saisi à la main, en minutes ; `null` : calculé. */
+  extraTimeMinutes?: number | null;
   /**
    * Indique si le cours est en autonomie.
    */

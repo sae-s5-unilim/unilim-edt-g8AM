@@ -12,6 +12,8 @@ export interface CapacitySlot {
   durationMinutes: number;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  isExtraTimeIncluded: boolean;
+  extraTimeMinutes: number | null;
   promotionId: number | null;
   groupId: number | null;
   subgroupId: number | null;
@@ -97,9 +99,12 @@ function follows(unit: CapacityUnit, audience: CapacityAudience): boolean {
   return audience.promotionId !== null && unit.promotionId === audience.promotionId;
 }
 
-/** Minutes que compte un créneau : rien s'il est neutralisé, le tiers temps pour une évaluation. */
+/**
+ * Minutes que compte un créneau : rien s'il est neutralisé, sa durée réservée sinon (tiers temps
+ * ajouté compris pour une évaluation).
+ */
 export function countedMinutes(slot: CapacitySlot): number {
-  return slot.isNeutralized ? 0 : dureeReservee(slot.durationMinutes, slot.isEvaluation);
+  return slot.isNeutralized ? 0 : dureeReservee(slot.durationMinutes, slot);
 }
 
 /**
@@ -160,6 +165,8 @@ export function selectSlotsWithinCapacity<
       durationMinutes: candidate.durationMinutes,
       isNeutralized: false,
       isEvaluation: false,
+      isExtraTimeIncluded: true,
+      extraTimeMinutes: null,
       promotionId: candidate.promotionId ?? null,
       groupId: candidate.groupId ?? null,
       subgroupId: candidate.subgroupId ?? null,

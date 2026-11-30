@@ -30,6 +30,8 @@ const target = {
   durationMinutes: 60,
   isNeutralized: false,
   isEvaluation: false,
+  isExtraTimeIncluded: false,
+  extraTimeMinutes: null,
   isReplaced: false,
   rooms: [],
   teachers: [],
@@ -62,6 +64,8 @@ const newEntry = (overrides: Partial<CreateTimetableEntry> = {}): CreateTimetabl
   durationMinutes: 60,
   isNeutralized: false,
   isEvaluation: false,
+  isExtraTimeIncluded: true,
+  extraTimeMinutes: null,
   isAutonomous: false,
   isLocked: false,
   isReplaced: false,
@@ -466,6 +470,71 @@ describe('TimetableService', () => {
           'réservé jusqu’à 11:00 pour le tiers temps.',
       ]);
     });
+
+    it('un tiers temps compris dans la durée n’étend pas le créneau', async () => {
+      // Même cas que le refus plus haut, mais le tiers temps tient dans l'heure du cours.
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        { ...promotionCourse, id: 5, startTime: time('11:00'), durationMinutes: 60 },
+      ]);
+
+      await service.update(1, { isEvaluation: true, isExtraTimeIncluded: true });
+      const [{ data }] = prisma.timetableEntry.update.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      expect(data).toMatchObject({ isEvaluation: true, isExtraTimeIncluded: true });
+    });
+
+    it('une évaluation posée au tiers temps compris n’occupe que sa durée', async () => {
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        {
+          ...promotionCourse,
+          isEvaluation: true,
+          isExtraTimeIncluded: true,
+          extraTimeMinutes: null,
+          startTime: time('08:00'),
+          durationMinutes: 120,
+        },
+      ]);
+
+      await service.update(1, { startTime: '10:00' });
+      expect(prisma.timetableEntry.update).toHaveBeenCalled();
+    });
+
+    it('réserve le tiers temps saisi à la main, arrondi à la demi-heure', async () => {
+      // 1 h + 50 min saisies = 1 h 50, réservé jusqu'à 12:00 : le cours de 11:30 gêne.
+      prisma.timetableEntry.findMany.mockResolvedValue([
+        { ...promotionCourse, id: 5, startTime: time('11:30'), durationMinutes: 60 },
+      ]);
+
+      expect(
+        await rejectionReasons(
+          service.update(1, {
+            isEvaluation: true,
+            isExtraTimeIncluded: false,
+            extraTimeMinutes: 50,
+          }),
+        ),
+      ).toEqual([busy('La promotion BUT1', '11:30', '12:30')]);
+    });
+
+    it('refuse un tiers temps compris aussi long que l’évaluation', async () => {
+      await expect(
+        service.update(1, { isEvaluation: true, isExtraTimeIncluded: true, extraTimeMinutes: 60 }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
+
+    it('revérifie la saisie quand seule la durée change', async () => {
+      prisma.timetableEntry.findUniqueOrThrow.mockResolvedValue({
+        ...target,
+        isEvaluation: true,
+        isExtraTimeIncluded: true,
+        extraTimeMinutes: 45,
+      });
+
+      await expect(service.update(1, { durationMinutes: 30 })).rejects.toThrow(BadRequestException);
+      expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('update : public du cours', () => {
@@ -811,6 +880,8 @@ describe('TimetableService', () => {
         slotId: 12,
         isLocked: true,
         isEvaluation: true,
+        isExtraTimeIncluded: false,
+        extraTimeMinutes: 50,
         rooms: [{ roomId: 4 }],
         teachers: [{ teacherId: 7 }],
       });
@@ -831,6 +902,8 @@ describe('TimetableService', () => {
         weekday: null,
         startTime: null,
         isEvaluation: true,
+        isExtraTimeIncluded: false,
+        extraTimeMinutes: 50,
         isLocked: false,
         rooms: { create: [{ roomId: 4 }] },
         teachers: { create: [{ teacherId: 7 }] },

@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue';
-import { dureeReservee, type PlacementOptionsResponse } from '@unilim-edt/shared';
+import type { PlacementOptionsResponse } from '@unilim-edt/shared';
 import { isAxiosError } from 'axios';
 import { api } from '@/api/client';
 import { toPlacementPayload } from '@/services/adapters';
@@ -19,6 +19,7 @@ import {
 } from './gridTime';
 import { refusalMessage, type PlacementRefusal } from './placementRefusal';
 import { footprintRanges, matchingRanges } from './slotZones';
+import { reservedMinutes } from './tiersTempsMarks';
 
 /** Ce que les deux grilles reçoivent en commun de la page. */
 export interface TimetableGridProps {
@@ -185,8 +186,7 @@ export function useTimetableGrid<HoveredSlot extends { day: string; time: string
     !isSlotAvailable(day, time) && forceableMap.value[DAYS.indexOf(day)]?.[time] === true;
 
   /** Minutes que le cours occupe dans la grille : jusqu'à la fin du tiers temps pour une évaluation. */
-  const occupiedMinutes = (event: EdtEvent): number =>
-    dureeReservee(event.duration, Boolean(event.is_evaluation));
+  const occupiedMinutes = (event: EdtEvent): number => reservedMinutes(event);
 
   /**
    * Place que le cours tiré peut prendre ce jour-là, là où chaque début vérifie `matches`, en

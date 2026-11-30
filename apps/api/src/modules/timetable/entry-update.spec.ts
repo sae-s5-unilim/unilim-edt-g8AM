@@ -21,6 +21,8 @@ const existing = (overrides: Partial<ExistingEntry> = {}): ExistingEntry => ({
   durationMinutes: 60,
   isNeutralized: false,
   isEvaluation: false,
+  isExtraTimeIncluded: false,
+  extraTimeMinutes: null,
   isAutonomous: false,
   isReplaced: false,
   teachers: [{ teacherId: 7 }],
@@ -65,6 +67,19 @@ describe('assertPostponementAllows', () => {
       ),
     ).not.toThrow();
   });
+
+  it('refuse de changer le tiers temps d’une copie, mais accepte la valeur actuelle', () => {
+    const copy = existing({ postponedFrom: { id: 4 }, isEvaluation: true });
+    expect(() => assertPostponementAllows(copy, input({ isExtraTimeIncluded: true }))).toThrow(
+      ConflictException,
+    );
+    expect(() => assertPostponementAllows(copy, input({ extraTimeMinutes: 20 }))).toThrow(
+      ConflictException,
+    );
+    expect(() =>
+      assertPostponementAllows(copy, input({ isExtraTimeIncluded: false, extraTimeMinutes: null })),
+    ).not.toThrow();
+  });
 });
 
 describe('targetPlacement et assertLockable', () => {
@@ -89,6 +104,8 @@ describe('changesPlacement', () => {
   it('revérifie pour le placement, le public, les ressources et l’évaluation seulement', () => {
     expect(changesPlacement(input({ isNeutralized: true }))).toBe(false);
     expect(changesPlacement(input({ isEvaluation: false }))).toBe(true);
+    expect(changesPlacement(input({ isExtraTimeIncluded: false }))).toBe(true);
+    expect(changesPlacement(input({ extraTimeMinutes: 20 }))).toBe(true);
     expect(changesPlacement(input({ subgroupId: null }))).toBe(true);
     expect(changesPlacement(input({ roomIds: [] }))).toBe(true);
   });

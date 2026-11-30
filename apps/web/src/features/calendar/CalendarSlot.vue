@@ -6,6 +6,7 @@ import { Pencil } from 'lucide-vue-next';
 import { slotWidth } from '@/features/calendar/columnWidth';
 import { courseBackground, useCourseTypeColors } from '@/composables/useCourseTypeColors';
 import { shadeColor } from '@/features/timetable/gridTime';
+import { extraTimeSummary } from './extraTime';
 
 const calendarStore = useCalendarStore();
 
@@ -72,10 +73,42 @@ const handleContextMenu = (event: MouseEvent) => {
   });
 };
 
-/** Fond du créneau à la couleur de son type, un peu plus foncé au survol. */
+const tiersTemps = computed(() => ({
+  isEvaluation: Boolean(props.content.isEvaluation),
+  isExtraTimeIncluded: props.content.isExtraTimeIncluded ?? true,
+  extraTimeMinutes: props.content.extraTimeMinutes ?? null,
+}));
+
+// Le tiers temps ajouté réserve dans l'EDT plus que les heures écrites sur la carte : la pastille
+// le signale, l'infobulle donne le détail.
+const addsExtraTime = computed(
+  () => tiersTemps.value.isEvaluation && !tiersTemps.value.isExtraTimeIncluded,
+);
+
+const evaluationSummary = computed(() =>
+  tiersTemps.value.isEvaluation
+    ? extraTimeSummary(Math.round(Number(props.content.hours) * 60), tiersTemps.value)
+    : null,
+);
+
+const slotTitle = computed(() => {
+  const hint = props.readonly ? null : 'Glisser sur une autre case pour copier. Clic droit : menu.';
+  return [evaluationSummary.value, hint].filter(Boolean).join('\n') || undefined;
+});
+
+const isColored = computed(() => props.contentType !== null || tiersTemps.value.isEvaluation);
+
+/**
+ * Fond du créneau à la couleur de son type, ou au rose des évaluations qui la remplace, un peu plus
+ * foncé au survol.
+ */
 const slotColors = computed(() => {
-  if (!props.contentType) return {};
-  const background = courseBackground(colors.value, props.contentType);
+  if (!isColored.value) return {};
+  const background = courseBackground(
+    colors.value,
+    props.contentType ?? '',
+    tiersTemps.value.isEvaluation,
+  );
   return { '--slot-bg': background, '--slot-bg-hover': shadeColor(background, -8) };
 });
 
@@ -94,13 +127,13 @@ const teacherCodeDisplay = computed(() => {
 <template>
   <div
     :draggable="!readonly && contentType !== null"
-    :title="readonly ? undefined : 'Glisser sur une autre case pour copier. Clic droit : menu.'"
+    :title="slotTitle"
     :class="[
       'calendar-slot relative flex items-center justify-center cursor-pointer transition-colors duration-150 group',
       stacked ? 'h-6 w-full shrink-0 rounded px-1' : 'h-full border-r-2 border-r-gray-200',
       !stacked && (contentType === SlotType.CM ? 'px-1' : 'px-2'),
       {
-        'calendar-slot--typed': contentType !== null,
+        'calendar-slot--typed': isColored,
         neutralized: content.isNeutralized,
       },
     ]"
@@ -110,8 +143,20 @@ const teacherCodeDisplay = computed(() => {
     @dragend="handleDragEnd"
     @contextmenu="handleContextMenu"
   >
-    <p class="text-gray-600 text-ellipsis overflow-hidden text-nowrap text-sm font-semibold">
+    <span
+      v-if="addsExtraTime"
+      class="absolute left-0.5 top-0.5 rounded-full bg-white px-1 text-[10px] font-bold leading-[14px] text-ink"
+      aria-hidden="true"
+      >+⅓</span
+    >
+    <p
+      :class="[
+        'text-ellipsis overflow-hidden text-nowrap text-sm font-semibold',
+        content.isEvaluation ? 'text-ink' : 'text-gray-600',
+      ]"
+    >
       {{ teacherCodeDisplay }} - {{ content.hours }}h
+      <span v-if="evaluationSummary" class="sr-only">. {{ evaluationSummary }}</span>
     </p>
 
     <button

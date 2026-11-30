@@ -49,6 +49,9 @@ Invariants :
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
+- `writer.py` recopie le tiers temps du créneau (`is_extra_time_included`, `extra_time_minutes`)
+  sur le cours qu'il crée. Le modèle, lui, place une évaluation sur sa durée (`duration_minutes`)
+  sans ajouter le tiers temps (non vérifié en détail : rien ne le lit dans `orchestration/`).
 - Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
   `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
   « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le

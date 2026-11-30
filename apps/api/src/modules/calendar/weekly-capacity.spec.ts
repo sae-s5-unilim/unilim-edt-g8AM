@@ -32,6 +32,8 @@ const slot = (overrides: Partial<CapacitySlot>): CapacitySlot => ({
   durationMinutes: 60,
   isNeutralized: false,
   isEvaluation: false,
+  isExtraTimeIncluded: false,
+  extraTimeMinutes: null,
   promotionId: null,
   groupId: null,
   subgroupId: null,
@@ -96,6 +98,20 @@ describe('findWeeklyOverload', () => {
       slot({ subgroupId: 100, durationMinutes: 120, isEvaluation: true }),
     ];
     expect(findWeeklyOverload([promotion], over, CAPACITY)?.plannedMinutes).toBe(3510);
+  });
+
+  it('compte une évaluation au tiers temps compris pour sa seule durée', () => {
+    // Les mêmes 2 h, tiers temps compris : 55 h 30 + 2 h = 57 h 30, pile au plafond
+    const included = [
+      slot({ subgroupId: 100, durationMinutes: 3330 }),
+      slot({
+        subgroupId: 100,
+        durationMinutes: 120,
+        isEvaluation: true,
+        isExtraTimeIncluded: true,
+      }),
+    ];
+    expect(findWeeklyOverload([promotion], included, CAPACITY)).toBeNull();
   });
 
   it('contrôle lui-même un groupe sans sous-groupe actif', () => {

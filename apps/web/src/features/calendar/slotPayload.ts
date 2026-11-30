@@ -15,6 +15,8 @@ export interface NewSlotInput extends SlotTarget {
   substituteTeacherId?: number | null;
   isNeutralized?: boolean;
   isEvaluation?: boolean;
+  isExtraTimeIncluded?: boolean;
+  extraTimeMinutes?: number | null;
   isAutonomous?: boolean;
   isReplaced?: boolean;
 }
@@ -37,6 +39,8 @@ export function buildSlotPayload(input: NewSlotInput): CreateSlot {
     substituteTeacherId: input.substituteTeacherId ?? null,
     isNeutralized: input.isNeutralized ?? false,
     isEvaluation: input.isEvaluation ?? false,
+    isExtraTimeIncluded: input.isExtraTimeIncluded ?? true,
+    extraTimeMinutes: input.extraTimeMinutes ?? null,
     isAutonomous: input.isAutonomous ?? false,
     isReplaced: input.isReplaced ?? false,
   };
@@ -54,6 +58,8 @@ export function copySlotPayload(source: CalendarContent, target: SlotTarget): Cr
     substituteTeacherId: source.substituteId ?? null,
     isNeutralized: source.isNeutralized,
     isEvaluation: source.isEvaluation,
+    isExtraTimeIncluded: source.isExtraTimeIncluded,
+    extraTimeMinutes: source.extraTimeMinutes,
     isAutonomous: source.isAutonomous,
     isReplaced: source.isReplaced,
   });

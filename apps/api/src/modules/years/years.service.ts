@@ -394,6 +394,8 @@ export class YearsService {
               substituteTeacherId: mapOptional(teacherMap, slot.substituteTeacherId),
               isNeutralized: slot.isNeutralized,
               isEvaluation: slot.isEvaluation,
+              isExtraTimeIncluded: slot.isExtraTimeIncluded,
+              extraTimeMinutes: slot.extraTimeMinutes,
               isReplaced: slot.isReplaced,
               isAutonomous: slot.isAutonomous,
               teachers: {

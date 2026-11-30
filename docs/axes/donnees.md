@@ -39,6 +39,10 @@
   (`prisma migrate dev --create-only`) et à rappeler en commentaire sur le modèle.
 - Le calendrier prévisionnel (`Slot`) est la base de la génération : un créneau vise exactement une
   promotion, un groupe ou un sous-groupe.
+- Tiers temps d'une évaluation (`Slot` et `TimetableEntry`) : `isExtraTimeIncluded` (compris dans
+  la durée, vrai par défaut) et `extraTimeMinutes` (saisi à la main, `null` = calculé ; CHECK
+  `> 0`). La migration `20261125150000_add_evaluation_extra_time` a passé les évaluations déjà
+  saisies à faux pour que leur réservation ne change pas. Règles : `docs/axes/calendrier-edt.md`.
 - `TimetableEntry.slotId` est unique : un créneau a au plus un cours placé. Seule exception, un TD
   en autonomie cassé en TP (un par sous-groupe) : le premier TP garde `slotId`, et **tous** portent
   `splitFromSlotId` (`split_from_slot_id`, migration `20261130120000_add_entry_split_from_slot`),

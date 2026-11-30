@@ -13,6 +13,8 @@ export const CAPACITY_SELECT = {
   durationMinutes: true,
   isNeutralized: true,
   isEvaluation: true,
+  isExtraTimeIncluded: true,
+  extraTimeMinutes: true,
   promotionId: true,
   groupId: true,
   subgroupId: true,
