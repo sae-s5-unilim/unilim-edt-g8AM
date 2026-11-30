@@ -1,6 +1,6 @@
 # Axe Données (Prisma, PostgreSQL, jeu de démo)
 
-> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à e37002c). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -75,6 +75,9 @@ un ancien schéma ; si les historiques ont divergé, seule une base neuve rattra
   chaque `generate` : ces dossiers sont **ignorés par git**, ne pas les ajouter.
 - Les tests d'API tournent sur la vraie base locale, avec des données uniques qu'ils nettoient
   eux-mêmes : ne pas y laisser de données de test, ne pas lancer deux fois en parallèle.
+  Le nettoyage (`afterAll`) doit marcher même si le test s'est arrêté en route : retirer d'abord
+  les liens `slot_teachers` et `timetable_entry_teachers` (`NoAction`) d'un enseignant de test,
+  sinon la suppression de son année est refusée et tout reste en base.
 
 ## Suivi
 
