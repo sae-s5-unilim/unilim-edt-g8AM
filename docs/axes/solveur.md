@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-25 (`main` à f2bc4a7, plus la tolérance des trous). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à 224264b). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -15,6 +15,26 @@ Le solveur **n'est pas un service web** : aucune requête, aucun port exposé.
    PostgreSQL (`repository.py`), résout (`generation.py` → `do_generation`, étapes dans
    `orchestration/`), écrit les cours placés (`writer.py`) et marque la demande `DONE` ou `FAILED`.
 3. L'écran relit la demande (`GET /generations/:id`) pour suivre l'avancement.
+
+### Annuler une génération
+
+Les demandes d'un même clic sur « Générer » partagent un **lancement** (`batch_id`, envoyé par l'écran,
+créé par l'API sinon). `POST /generations/batches/:batchId/cancel` (ADMIN) les annule ensemble et
+**remet l'emploi du temps comme avant le clic**, y compris pour les promotions déjà terminées : les
+anciens cours des autres promotions, que le solveur avait ignorés, restent ainsi sans conflit.
+
+- Worker : pendant le calcul, `orchestration/arret.py` relit l'état chaque seconde et arrête CP-SAT.
+  Avant d'écrire, il verrouille la demande (`annulation.lock_if_running`) : annulée, rien n'est écrit.
+  L'écriture garde dans la même transaction `generations.snapshot` : les cours remplaçables (ni
+  verrouillés, ni référence ou copie d'un report) et les identifiants des cours créés. `finish`
+  n'écrase jamais l'état `cancelled`.
+- API (`generation-cancel.service.ts`, `generation-snapshot.ts`) : sous le verrou de la semaine et des
+  lignes du lancement, retire les cours créés, recrée les anciens avec les **mêmes identifiants**, passe
+  les demandes à `CANCELLED` et efface les copies. Les cours ajoutés à la main entre-temps restent ;
+  une retouche à la main d'un cours remplaçable pendant la génération est, elle, effacée. Refus (409)
+  si plus aucune demande n'attend ni ne tourne, ou si la semaine est réalisée.
+- Écran : bouton « Annuler la génération » dans le panneau de progression (une fois toutes les
+  demandes déposées) et dans l'en-tête quand une génération tourne sur le serveur (page rechargée).
 
 L'écran de génération dépose une demande par promotion, **l'une après l'autre** dans l'ordre des
 promotions renvoyé par l'API (par nom : A1, A2, A3), et suit ensuite leur avancement en parallèle

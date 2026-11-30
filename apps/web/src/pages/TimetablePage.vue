@@ -13,6 +13,8 @@ import { api, errorDetails, errorMessage } from '@/api/client';
 import { toLegacyEdtEvent, toPlacementPayload } from '@/services/adapters';
 import { useConfirmPlacement } from '@/composables/useConfirmPlacement';
 import { useGenerationCheck } from '@/composables/useGenerationCheck';
+import { useCancelGeneration } from '@/composables/useCancelGeneration';
+import CancelGenerationPopup from '@/features/timetable/CancelGenerationPopup.vue';
 import GenerationCheckPopup from '@/features/timetable/GenerationCheckPopup.vue';
 import ConfirmViolationsPopup from '@/features/timetable/ConfirmViolationsPopup.vue';
 import Popup from '@/ui/popup/PopupComponent.vue';
@@ -37,6 +39,7 @@ import {
 import { useHolidaysService } from '@/services/holidaysService';
 import {
   hasRunningGeneration,
+  runningBatchIds,
   isGenerationBusy as computeGenerationBusy,
 } from '@/features/timetable/activeGeneration';
 import { previousWeek } from '@/features/timetable/previousWeek';
@@ -453,6 +456,11 @@ const regenerating = ref(false);
 // Seul l'administrateur génère : les lecteurs et responsables ne suivent pas les générations.
 const canGenerate = computed(() => !isReaderOrExtended.value);
 const hasActiveServerGeneration = ref(false);
+// Annulation : le lancement suivi par cette page (une fois toutes ses demandes déposées), ou ceux
+// qui tournent sur le serveur
+const cancellation = useCancelGeneration();
+const followedBatchId = ref<string | null>(null);
+const serverBatchIds = ref<string[]>([]);
 const isGenerationBusy = computed(() =>
   computeGenerationBusy({
     canGenerate: canGenerate.value,
@@ -485,6 +493,7 @@ const syncActiveGenerationForWeek = async (weekId: number | null) => {
     const running = hasRunningGeneration(generations);
     const wasBusy = hasActiveServerGeneration.value;
     hasActiveServerGeneration.value = running;
+    serverBatchIds.value = runningBatchIds(generations);
     if (running) {
       if (activeGenerationPollTimer === null) {
         activeGenerationPollTimer = setInterval(() => {
@@ -499,6 +508,14 @@ const syncActiveGenerationForWeek = async (weekId: number | null) => {
     }
   } catch {
     // Erreur de relecture ignorée : la suivante, ou un rechargement de la page, rattrapera l'état.
+  }
+};
+
+/** Après confirmation : le suivi en cours voit l'annulation ; sinon on relit l'état du serveur. */
+const confirmCancelGeneration = async () => {
+  const cancelled = await cancellation.confirm();
+  if (cancelled && !(generating.value || regenerating.value)) {
+    await syncActiveGenerationForWeek(selectedWeekId.value);
   }
 };
 
@@ -1737,7 +1754,7 @@ const showPreferenceDetails = ref(false);
 interface PromoGenerationProgress {
   id: number;
   label: string;
-  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'TIMEOUT';
+  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED' | 'TIMEOUT';
 }
 
 const promoProgressList = ref<PromoGenerationProgress[]>([]);
@@ -1828,6 +1845,9 @@ async function performGeneration(
 
   try {
     const constraintMap = buildConstraintMap(constraints);
+    // Commun aux demandes de ce clic : on les annule ensemble
+    const batchId = crypto.randomUUID();
+    cancellation.error.value = null;
 
     // Déposer les demandes une par une, dans l'ordre des promotions (A1, A2, A3) : le worker les
     // traite dans leur ordre d'arrivée, et chaque promotion occupe des enseignants et des salles
@@ -1842,9 +1862,13 @@ async function performGeneration(
         fromScratch: !isRegenerate,
         constraints: constraintMap,
         parameters,
+        batchId,
       });
       createdResults.push({ promo, ticket: created.data });
     }
+    // Le bouton n’apparaît qu’une fois tout déposé : une demande envoyée après une annulation lui
+    // échapperait
+    followedBatchId.value = batchId;
 
     // Suivre l'avancement de toutes les demandes
     const results = await Promise.all(
@@ -1853,6 +1877,13 @@ async function performGeneration(
         return { promo, generation, lastStatus };
       }),
     );
+
+    if (results.some((r) => r.generation?.status === 'CANCELLED')) {
+      await showStoredTimetable(weekId);
+      generateSuccess.value =
+        'Génération annulée : l’emploi du temps est revenu à son état d’avant.';
+      return;
+    }
 
     const hasAnyCompletedOrRunning = results.some(
       (r) => r.generation !== null || r.lastStatus === 'RUNNING',
@@ -2045,6 +2076,8 @@ async function performGeneration(
   } finally {
     generating.value = false;
     regenerating.value = false;
+    followedBatchId.value = null;
+    cancellation.dismiss();
   }
 }
 
@@ -2076,7 +2109,7 @@ async function followGeneration(
         }
       }
     }
-    if (data.status === 'DONE' || data.status === 'FAILED') {
+    if (data.status === 'DONE' || data.status === 'FAILED' || data.status === 'CANCELLED') {
       return { generation: data, lastStatus: data.status };
     }
     await wait(1500);
@@ -2272,8 +2305,31 @@ async function followGeneration(
               <span v-if="!isGenerationBusy">Générer l'EDT</span>
               <span v-else>Génération en cours…</span>
             </button>
+            <button
+              v-if="
+                canGenerate &&
+                !isTeacherView &&
+                !(generating || regenerating) &&
+                hasActiveServerGeneration &&
+                serverBatchIds.length > 0
+              "
+              type="button"
+              class="cancel-generation-button text-xs sm:text-sm px-3 py-2"
+              :disabled="cancellation.cancelling.value"
+              @click="cancellation.ask(serverBatchIds)"
+            >
+              Annuler la génération
+            </button>
           </div>
         </header>
+
+        <p
+          v-if="cancellation.error.value"
+          role="alert"
+          class="border-b border-rose-100 bg-rose-50 px-6 py-3 text-sm text-rose-700"
+        >
+          {{ cancellation.error.value }}
+        </p>
 
         <p
           v-if="exportError"
@@ -2562,11 +2618,27 @@ async function followGeneration(
                 >
                   <span class="h-2 w-2 rounded-full bg-amber-500" /> Délai dépassé
                 </span>
+                <span
+                  v-else-if="promo.status === 'CANCELLED'"
+                  class="inline-flex items-center gap-1 font-semibold text-slate-500"
+                >
+                  <span class="h-2 w-2 rounded-full bg-slate-400" /> Annulée
+                </span>
                 <span v-else class="inline-flex items-center gap-1 text-slate-400">
                   <span class="h-2 w-2 rounded-full bg-slate-300" /> En attente
                 </span>
               </div>
             </div>
+
+            <button
+              v-if="followedBatchId"
+              type="button"
+              class="cancel-generation-button mt-6 text-sm px-4 py-2"
+              :disabled="cancellation.cancelling.value"
+              @click="cancellation.ask([followedBatchId])"
+            >
+              {{ cancellation.cancelling.value ? 'Annulation…' : 'Annuler la génération' }}
+            </button>
           </div>
 
           <div
@@ -2788,6 +2860,12 @@ async function followGeneration(
         </div>
       </section>
     </div>
+    <CancelGenerationPopup
+      v-if="cancellation.toConfirm.value"
+      :show="true"
+      @confirm="confirmCancelGeneration"
+      @cancel="cancellation.dismiss"
+    />
     <GenerationCheckPopup
       v-if="generationCheck.check.value"
       :show="true"
@@ -3038,6 +3116,24 @@ async function followGeneration(
 .generate-button:hover:enabled {
   background: #ffc4d6;
   transform: translateY(-1px);
+}
+
+.cancel-generation-button {
+  border-radius: 0.5rem;
+  border: 1px solid #be123c;
+  background: white;
+  font-weight: 600;
+  color: #be123c;
+  cursor: pointer;
+}
+
+.cancel-generation-button:hover:enabled {
+  background: #fff1f2;
+}
+
+.cancel-generation-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .generate-button:disabled {

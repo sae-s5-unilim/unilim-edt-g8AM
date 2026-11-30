@@ -24,6 +24,7 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 
+import annulation
 import repository
 from generation import do_generation
 from writer import write_timetable
@@ -144,7 +145,8 @@ def finish(
             "       failure_reason = %s, solver_status = %s, solver_status_label = %s,"
             "       duration_seconds = %s, objective_value = %s, preference_scores = %s,"
             "       finished_at = now()"
-            " WHERE id = %s",
+            # Une demande annulée le reste, même si le calcul se termine après coup
+            " WHERE id = %s AND status <> 'cancelled'",
             (
                 status,
                 placed_count,
@@ -241,6 +243,11 @@ def process(conn: psycopg.Connection, ticket: dict[str, Any]) -> None:
             week_holidays,
         )
 
+    # Annulée pendant la préparation : inutile de calculer
+    if _annulation_demandee(conn, generation_id):
+        logger.info("Demande %s annulée avant le calcul.", generation_id)
+        return
+
     result = do_generation(
         courses,
         rooms,
@@ -253,6 +260,8 @@ def process(conn: psycopg.Connection, ticket: dict[str, Any]) -> None:
         jours_feries=week_holidays,
         pause=repository.load_lunch_break(conn, year_id),
         preferences_enseignants=teacher_preferences,
+        # La connexion du worker est libre pendant le calcul : la surveillance s'en sert
+        arret_demande=lambda: _annulation_demandee(conn, generation_id),
     )
     events = result.get("events", [])
     raw_errors = result.get("errors", [])
@@ -263,7 +272,12 @@ def process(conn: psycopg.Connection, ticket: dict[str, Any]) -> None:
     preference_scores = result.get("preferenceScores")
 
     course_types = {course.id: course.type for course in courses}
-    placed = writer_write(conn, week_id, promotion_id, events, raw_errors, replace=from_scratch)
+    placed = writer_write(
+        conn, generation_id, week_id, promotion_id, events, raw_errors, replace=from_scratch
+    )
+    if placed is None:
+        logger.info("Demande %s annulée : rien n'est écrit.", generation_id)
+        return
     finish(
         conn,
         generation_id,
@@ -284,17 +298,42 @@ def process(conn: psycopg.Connection, ticket: dict[str, Any]) -> None:
     )
 
 
+def _annulation_demandee(conn: psycopg.Connection, generation_id: int) -> bool:
+    """
+    Une question par transaction, refermée aussitôt : la connexion reste libre, et la question
+    suivante voit une annulation enregistrée entre-temps.
+    """
+    try:
+        return annulation.is_cancelled(conn, generation_id)
+    finally:
+        conn.rollback()
+
+
 def writer_write(
     conn: psycopg.Connection,
+    generation_id: int,
     week_id: int,
     promotion_id: int,
     events: list[dict[str, Any]],
     unplaced: list[dict[str, Any]],
     replace: bool,
-) -> int:
-    """Écrit l'emploi du temps et les cours restés en attente dans une transaction : tout ou rien."""
+) -> int | None:
+    """
+    Écrit l'emploi du temps et les cours restés en attente dans une transaction : tout ou rien.
+    La même transaction garde la copie des cours d'avant, pour pouvoir annuler. Renvoie `None`
+    sans rien écrire si la demande a été annulée.
+    """
     try:
+        with conn.cursor() as cur:
+            if not annulation.lock_if_running(cur, generation_id):
+                conn.rollback()
+                return None
+            snapshot = annulation.take_snapshot(cur, week_id, promotion_id)
+            ids_avant = annulation.entry_ids(cur, week_id, promotion_id)
         placed = write_timetable(conn, week_id, promotion_id, events, replace, unplaced)
+        with conn.cursor() as cur:
+            created = annulation.entry_ids(cur, week_id, promotion_id) - ids_avant
+            annulation.store_snapshot(cur, generation_id, snapshot, created)
         conn.commit()
         return placed
     except Exception:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasRunningGeneration, isGenerationBusy } from './activeGeneration';
+import { hasRunningGeneration, isGenerationBusy, runningBatchIds } from './activeGeneration';
 
 describe('hasRunningGeneration', () => {
   it('répond non sans génération', () => {
@@ -42,5 +42,23 @@ describe('isGenerationBusy', () => {
     expect(
       isGenerationBusy({ canGenerate: false, followingLocally: true, runningOnServer: true }),
     ).toBe(false);
+  });
+});
+
+describe('runningBatchIds', () => {
+  it('donne les lancements dont une demande tourne, une seule fois chacun', () => {
+    expect(
+      runningBatchIds([
+        { status: 'DONE', batchId: 'a' },
+        { status: 'RUNNING', batchId: 'a' },
+        { status: 'RUNNING', batchId: 'a' },
+        { status: 'PENDING', batchId: 'b' },
+        { status: 'CANCELLED', batchId: 'c' },
+      ]),
+    ).toEqual(['a']);
+  });
+
+  it('ignore une demande ancienne, sans lancement', () => {
+    expect(runningBatchIds([{ status: 'RUNNING', batchId: null }])).toEqual([]);
   });
 });

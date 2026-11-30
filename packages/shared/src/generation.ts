@@ -288,10 +288,15 @@ export const createGenerationSchema = z.object({
   constraints: generationConstraintsSchema.optional(),
   /** Réglages numériques ; ceux qui manquent prennent leur valeur par défaut. */
   parameters: generationParametersSchema.partial().optional(),
+  /**
+   * Identifiant du lancement, commun aux demandes d'un même clic sur « Générer » : il permet de les
+   * annuler ensemble. Absent, l'API en crée un pour la demande seule.
+   */
+  batchId: z.uuid().optional(),
 });
 export type CreateGeneration = z.infer<typeof createGenerationSchema>;
 
-export const generationStatusSchema = z.enum(['PENDING', 'RUNNING', 'DONE', 'FAILED']);
+export const generationStatusSchema = z.enum(['PENDING', 'RUNNING', 'DONE', 'FAILED', 'CANCELLED']);
 export type GenerationStatus = z.infer<typeof generationStatusSchema>;
 
 export const GENERATION_STATUS_LABELS: Record<GenerationStatus, string> = {
@@ -299,7 +304,15 @@ export const GENERATION_STATUS_LABELS: Record<GenerationStatus, string> = {
   RUNNING: 'En cours',
   DONE: 'Terminée',
   FAILED: 'Échouée',
+  CANCELLED: 'Annulée',
 };
+
+/** `POST /api/generations/batches/:batchId/cancel` : identifiant d'un lancement. */
+export const generationBatchIdSchema = z.uuid();
+
+/** Refus d'annuler un lancement dont plus aucune demande n'attend ni ne tourne. */
+export const GENERATION_NOTHING_TO_CANCEL_MESSAGE =
+  'La génération est terminée : il n’y a plus rien à annuler.';
 
 /** Un cours que le solveur n'a pas su placer, et pourquoi. */
 export interface GenerationError {
@@ -333,6 +346,8 @@ export interface PreferenceScore {
 
 export interface Generation {
   id: number;
+  /** Lancement auquel la demande appartient ; vide pour une demande ancienne. */
+  batchId: string | null;
   weekId: number;
   promotionId: number;
   fromScratch: boolean;
