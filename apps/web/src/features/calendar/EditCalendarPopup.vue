@@ -68,6 +68,7 @@ const initialDuration = ref('');
 
 // Public du cours : seulement pour un cours de l'emploi du temps, dans sa promotion et selon son type
 const promotionService = usePromotionService();
+const allAudienceOptions = ref<AudienceOption[]>([]);
 const audienceOptions = ref<AudienceOption[]>([]);
 const audience = ref<string>(PROMOTION_AUDIENCE);
 const initialAudience = ref<string>(PROMOTION_AUDIENCE);
@@ -79,11 +80,13 @@ const canChangeAudience = computed(
 );
 
 const loadAudienceOptions = (promotionId: number | undefined) => {
+  allAudienceOptions.value = [];
   audienceOptions.value = [];
   if (!promotionId || !canChangeAudience.value) return;
   void promotionService
     .getAudienceOptions(promotionId)
     .then((options) => {
+      allAudienceOptions.value = options;
       audienceOptions.value = audienceOptionsForType(options, String(popupData.value?.slot.type));
     })
     .catch((error) => {
@@ -479,6 +482,7 @@ watch(
       slotDuration.value = '';
       initialAudience.value = PROMOTION_AUDIENCE;
       audience.value = PROMOTION_AUDIENCE;
+      allAudienceOptions.value = [];
       audienceOptions.value = [];
       syncTeacherSelection([]);
       syncRoomSelection([]);
@@ -689,6 +693,45 @@ const updateSlot = async () => {
 const deleteSlot = () => {
   if (!popupData.value) return;
   showDeleteConfirmation.value = true;
+};
+
+const canSplitToTp = computed(() => {
+  if (isPrevisional.value || !popupData.value?.slot?.timetableId) return false;
+  if (popupData.value.slot.type !== SlotType.TD) return false;
+  if (isPostponedCopy.value || isEvaluation.value || !isAutonomous.value) return false;
+  if (selectedTeacherIds.value.length > 0) return false;
+  const parsed = parseAudience(audience.value);
+  if (parsed.groupId === null || parsed.subgroupId !== null) return false;
+  const groupOption = allAudienceOptions.value.find((opt) => opt.value === audience.value);
+  if (!groupOption?.group) return false;
+  const subgroupCount = allAudienceOptions.value.filter(
+    (opt) => opt.group === groupOption.group && opt.value.startsWith('subgroup:'),
+  ).length;
+  return subgroupCount >= 2;
+});
+
+const splitSlotToTp = async () => {
+  if (!popupData.value || isPrevisional.value) return;
+  apiError.value = null;
+
+  const { slot } = popupData.value;
+  if (!slot.timetableId) {
+    console.error('timetableId manquant : impossible de casser le cours en TP');
+    apiError.value = "Une erreur s'est produite lors du découpage en TP. Veuillez réessayer.";
+    return;
+  }
+
+  try {
+    await api.post(`/timetable-entries/${slot.timetableId}/split`);
+
+    calendarStore.hideEditCalendarPopup();
+    emit('slot-updated');
+  } catch (error) {
+    console.error('Erreur lors du découpage du TD en TP:', error);
+    apiError.value =
+      errorMessage(error) ??
+      "Une erreur s'est produite lors du découpage en TP. Veuillez réessayer.";
+  }
 };
 
 const duplicateSlot = async () => {
@@ -1067,6 +1110,14 @@ const slotTypeLabel = computed(() => {
             @click="duplicateSlot"
           >
             Dupliquer
+          </button>
+          <button
+            v-if="canSplitToTp"
+            type="button"
+            class="btn flex-1 border-sky-500 bg-sky-100 hover:bg-sky-200"
+            @click="splitSlotToTp"
+          >
+            Casser en TP
           </button>
         </div>
       </form>

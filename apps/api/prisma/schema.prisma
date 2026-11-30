@@ -563,14 +563,16 @@ model Slot {
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
-  week              Week            @relation(fields: [weekId], references: [id], onDelete: Cascade)
-  teaching          Teaching        @relation(fields: [teachingId], references: [id], onDelete: NoAction)
-  promotion         Promotion?      @relation(fields: [promotionId], references: [id], onDelete: NoAction)
-  group             Group?          @relation(fields: [groupId], references: [id], onDelete: NoAction)
-  subgroup          Subgroup?       @relation(fields: [subgroupId], references: [id], onDelete: NoAction)
-  substituteTeacher Teacher?        @relation("SlotSubstitute", fields: [substituteTeacherId], references: [id], onDelete: SetNull)
+  week              Week             @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  teaching          Teaching         @relation(fields: [teachingId], references: [id], onDelete: NoAction)
+  promotion         Promotion?       @relation(fields: [promotionId], references: [id], onDelete: NoAction)
+  group             Group?           @relation(fields: [groupId], references: [id], onDelete: NoAction)
+  subgroup          Subgroup?        @relation(fields: [subgroupId], references: [id], onDelete: NoAction)
+  substituteTeacher Teacher?         @relation("SlotSubstitute", fields: [substituteTeacherId], references: [id], onDelete: SetNull)
   teachers          SlotTeacher[]
-  timetableEntry    TimetableEntry?
+  timetableEntry    TimetableEntry?  @relation("SlotEntry")
+  /// TP issus du découpage du TD de ce créneau (le premier est aussi `timetableEntry`).
+  splitEntries      TimetableEntry[] @relation("SplitFromSlot")
 
   @@index([weekId])
   @@map("slots")
@@ -630,13 +632,18 @@ model TimetableEntry {
   /// pointe vers sa copie, dans la semaine cible. Supprimer la copie remet le champ à vide et
   /// dégèle la référence. Une copie est pointée par sa référence et ne peut pas être reportée.
   postponedToId       Int?       @unique @map("postponed_to_id")
+  /// TP issu du découpage d'un TD en autonomie (un TP par sous-groupe) : le créneau prévisionnel
+  /// du TD. Le premier TP garde aussi ce créneau dans `slotId`, les autres n'en ont pas. La
+  /// génération se sert de ce lien pour traiter les TP d'un découpage ensemble.
+  splitFromSlotId     Int?       @map("split_from_slot_id")
   createdAt           DateTime   @default(now()) @map("created_at")
   updatedAt           DateTime   @updatedAt @map("updated_at")
 
   postponedTo   TimetableEntry?         @relation("Postponement", fields: [postponedToId], references: [id], onDelete: SetNull)
   postponedFrom TimetableEntry?         @relation("Postponement")
   week          Week                    @relation(fields: [weekId], references: [id], onDelete: Cascade)
-  slot          Slot?                   @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  slot          Slot?                   @relation("SlotEntry", fields: [slotId], references: [id], onDelete: Cascade)
+  splitFromSlot Slot?                   @relation("SplitFromSlot", fields: [splitFromSlotId], references: [id], onDelete: Cascade)
   teaching      Teaching                @relation(fields: [teachingId], references: [id], onDelete: NoAction)
   promotion     Promotion               @relation(fields: [promotionId], references: [id], onDelete: NoAction)
   group         Group?                  @relation(fields: [groupId], references: [id], onDelete: NoAction)
@@ -645,6 +652,7 @@ model TimetableEntry {
   teachers      TimetableEntryTeacher[]
 
   @@index([weekId, promotionId])
+  @@index([splitFromSlotId])
   @@map("timetable_entries")
 }
 

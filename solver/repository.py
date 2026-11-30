@@ -25,6 +25,7 @@ from models.matiere import Matiere
 from models.salle import Salle
 from planning.regularite import CreneauxPrecedents
 from planning.verrouillage import reste_en_place
+from writer import GARDE_EN_REPARTANT_DE_ZERO
 
 # L'ordre des jours du solveur ; la base les nomme en toutes lettres.
 WEEKDAY_TO_INDEX: dict[str, int] = {
@@ -217,6 +218,15 @@ def load_courses(
     lieu d'être déplacés : un cours verrouillé reste toujours en place, et `keep_placed` y ajoute
     les autres cours déjà placés. Un cours qui reste en place garde son jour, son heure, sa durée,
     ses salles et ses enseignants réels, tels qu'ils sont dans l'emploi du temps.
+
+    Un TD découpé en TP (`timetable_entries.split_from_slot_id`) n'est pas recréé tant que ses TP
+    restent : en complétant, ou en repartant de zéro quand l'un d'eux est verrouillé (voir
+    `writer.GARDE_EN_REPARTANT_DE_ZERO`). Ses TP posés occupent alors leur place, ceux en attente
+    y restent. Sinon, ses TP sont effacés à l'écriture et le TD est placé de nouveau.
+
+    Les cours posés sans créneau prévisionnel (TP d'un découpage autres que le premier, ajout à la
+    main, copie, report) qui restent après l'écriture occupent aussi leur place
+    (`_cours_sans_creneau`).
     """
     groups = load_promotion_tree(conn, promotion_id)
 
@@ -246,7 +256,10 @@ def load_courses(
                    te.start_time,
                    te.id               AS entry_id,
                    te.is_locked,
-                   te.duration_minutes AS entry_duration_minutes
+                   te.duration_minutes AS entry_duration_minutes,
+                   te.course_type      AS entry_course_type,
+                   te.group_id         AS entry_group_id,
+                   te.subgroup_id      AS entry_subgroup_id
               FROM slots s
               JOIN teachings t ON t.id = s.teaching_id
          LEFT JOIN groups g ON g.id = s.group_id
@@ -264,6 +277,20 @@ def load_courses(
 
         slot_ids = [row["id"] for row in slot_rows]
         teaching_ids = list({row["teaching_id"] for row in slot_rows})
+
+        # Créneaux dont le TD a été découpé en TP -> l'un de ces TP est-il verrouillé ?
+        split_locked: dict[int, bool] = {}
+        if slot_ids:
+            cur.execute(
+                """
+                SELECT split_from_slot_id AS slot_id, bool_or(is_locked) AS locked
+                  FROM timetable_entries
+                 WHERE split_from_slot_id = ANY(%s)
+                 GROUP BY split_from_slot_id
+                """,
+                (slot_ids,),
+            )
+            split_locked = {row["slot_id"]: bool(row["locked"]) for row in cur.fetchall()}
 
         teachers_by_slot: dict[int, list[Enseignant]] = {}
         if slot_ids:
@@ -332,27 +359,45 @@ def load_courses(
                 )
             )
 
-    fixed_entry_ids = [row["entry_id"] for row in slot_rows if _reste_en_place(row, keep_placed)]
-    rooms_by_entry, teachers_by_entry = _placement_reel(conn, fixed_entry_ids)
+    def split_kept(row: dict[str, Any]) -> bool:
+        """Le TD de ce créneau a été découpé, et ses TP restent après l'écriture."""
+        return row["id"] in split_locked and (keep_placed or split_locked[row["id"]])
+
+    def stays(row: dict[str, Any]) -> bool:
+        # Les TP gardés d'un découpage restent tous en place, même non verrouillés
+        return _reste_en_place(row, keep_placed or split_kept(row))
+
+    fixed_entry_ids = [row["entry_id"] for row in slot_rows if stays(row)]
+    unslotted_rows = _entrees_sans_creneau(conn, week_id, promotion_id, keep_placed)
+    rooms_by_entry, teachers_by_entry = _placement_reel(
+        conn, fixed_entry_ids + [row["id"] for row in unslotted_rows]
+    )
 
     courses: list[Cours] = []
     for row in slot_rows:
-        if row["subgroup_id"] is not None:
-            audience = groups.get((TypeGroupe.SOUS_GROUPE, row["subgroup_id"]))
-        elif row["group_id"] is not None:
-            audience = groups.get((TypeGroupe.GROUPE, row["group_id"]))
+        if split_kept(row) and not stays(row):
+            # TD découpé : son premier TP est en attente (ou supprimé) et y reste, le TD n'est pas
+            # recréé à côté de ses TP
+            continue
+        if stays(row) and row["id"] in split_locked:
+            # Premier TP d'un découpage : son public et son type sont ceux du TP, pas du TD
+            audience = _public(
+                groups, promotion_id, row["entry_group_id"], row["entry_subgroup_id"]
+            )
         else:
-            audience = groups.get((TypeGroupe.PROMOTION, promotion_id))
+            audience = _public(groups, promotion_id, row["group_id"], row["subgroup_id"])
         if audience is None:
             # Le créneau vise un public qui n'est plus rattaché à la promotion.
             continue
 
+        course_type = row["course_type"]
         required_rooms = rooms_by_teaching.get((row["teaching_id"], row["course_type"]))
         teachers = teachers_by_slot.get(row["id"], [])
         duration_minutes = row["duration_minutes"]
         day_index: int | None = None
         start_time: str | None = None
-        if _reste_en_place(row, keep_placed):
+        if stays(row):
+            course_type = row["entry_course_type"]
             day_index = WEEKDAY_TO_INDEX.get(row["weekday"])
             start_time = _hhmm(row["start_time"])
             # Un cours qui reste en place garde ce qui a été choisi après son placement (à la main
@@ -391,7 +436,7 @@ def load_courses(
                 row["id"],
                 Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
                 [audience],
-                TypeCours[row["course_type"]],
+                TypeCours[course_type],
                 teachers,
                 duration_minutes / 60,
                 required_rooms,
@@ -404,6 +449,90 @@ def load_courses(
                 heures_max_par_enseignant=heures_max if heures_max else None,
                 autonomie_possible=allows_autonomy,
                 est_evaluation=bool(row.get("is_evaluation", False)),
+            )
+        )
+
+    if not slot_rows:
+        # Aucun créneau prévisionnel : les cours sans créneau ne font pas une génération à eux seuls
+        return courses
+    courses.extend(
+        _cours_sans_creneau(unslotted_rows, groups, promotion_id, rooms_by_entry, teachers_by_entry)
+    )
+    return courses
+
+
+def _public(
+    groups: dict[tuple[str, int], Groupe],
+    promotion_id: int,
+    group_id: int | None,
+    subgroup_id: int | None,
+) -> Groupe | None:
+    """Le public d'un créneau ou d'un cours : son sous-groupe, sinon son groupe, sinon la promotion."""
+    if subgroup_id is not None:
+        return groups.get((TypeGroupe.SOUS_GROUPE, subgroup_id))
+    if group_id is not None:
+        return groups.get((TypeGroupe.GROUPE, group_id))
+    return groups.get((TypeGroupe.PROMOTION, promotion_id))
+
+
+def _entrees_sans_creneau(
+    conn: Connection, week_id: int, promotion_id: int, keep_placed: bool
+) -> list[dict[str, Any]]:
+    """
+    Cours posés de la promotion sans créneau prévisionnel qui restent après l'écriture : tous en
+    complétant, ceux que garde `GARDE_EN_REPARTANT_DE_ZERO` en repartant de zéro.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT te.id, te.course_type, te.group_id, te.subgroup_id, te.weekday, te.start_time,
+                   te.duration_minutes, te.is_autonomous, te.is_evaluation,
+                   t.id AS teaching_id, t.apogee_code, t.title
+              FROM timetable_entries te
+              JOIN teachings t ON t.id = te.teaching_id
+             WHERE te.week_id = %s
+               AND te.promotion_id = %s
+               AND te.slot_id IS NULL
+               AND te.weekday IS NOT NULL
+               AND te.start_time IS NOT NULL
+               AND (%s OR {GARDE_EN_REPARTANT_DE_ZERO})
+             ORDER BY te.id
+            """,
+            (week_id, promotion_id, keep_placed),
+        )
+        return list(cur.fetchall())
+
+
+def _cours_sans_creneau(
+    rows: list[dict[str, Any]],
+    groups: dict[tuple[str, int], Groupe],
+    promotion_id: int,
+    rooms_by_entry: dict[int, list[Salle]],
+    teachers_by_entry: dict[int, list[Enseignant]],
+) -> list[Cours]:
+    """
+    Cours fixés, qui occupent leur public, leurs salles et leurs enseignants. Ils n'ont pas de
+    créneau à réécrire : leur identifiant est l'opposé de celui du cours, pour ne jamais
+    rencontrer celui d'un créneau (`writer.write_timetable` ignore un créneau inconnu).
+    """
+    courses: list[Cours] = []
+    for row in rows:
+        audience = _public(groups, promotion_id, row["group_id"], row["subgroup_id"])
+        if audience is None:
+            continue
+        courses.append(
+            Cours(
+                -row["id"],
+                Matiere(row["teaching_id"], row["apogee_code"], row["title"]),
+                [audience],
+                TypeCours[row["course_type"]],
+                teachers_by_entry.get(row["id"], []),
+                row["duration_minutes"] / 60,
+                rooms_by_entry.get(row["id"], []),
+                id_jour=WEEKDAY_TO_INDEX.get(row["weekday"]),
+                heure_debut=_hhmm(row["start_time"]),
+                is_autonomous=bool(row["is_autonomous"]),
+                est_evaluation=bool(row["is_evaluation"]),
             )
         )
     return courses
@@ -606,8 +735,10 @@ def load_teacher_unavailabilities(
 ) -> list[IndisponibiliteEnseignant]:
     """
     Règles de l'année, plus celles propres à cette semaine, ainsi que les créneaux
-    déjà occupés par d'autres promotions pour la même semaine. Les cours non verrouillés des
-    promotions de `replaced_promotion_ids` ne comptent pas : ils vont être remplacés.
+    déjà occupés par d'autres promotions pour la même semaine. Les cours des promotions de
+    `replaced_promotion_ids` ne comptent pas, sauf ceux que leur génération gardera
+    (`GARDE_EN_REPARTANT_DE_ZERO` : verrouillés, reports, TP d'un découpage dont l'un est
+    verrouillé) : les autres vont être remplacés.
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -633,7 +764,7 @@ def load_teacher_unavailabilities(
         rows = list(cur.fetchall())
 
         cur.execute(
-            """
+            f"""
             SELECT u.acronym AS key,
                    te.weekday,
                    'unavailable' AS kind,
@@ -650,7 +781,7 @@ def load_teacher_unavailabilities(
                AND te.weekday IS NOT NULL
                AND te.start_time IS NOT NULL
                AND (%s::int IS NULL OR te.promotion_id != %s::int)
-               AND (te.is_locked OR te.promotion_id != ALL(%s::int[]))
+               AND ({GARDE_EN_REPARTANT_DE_ZERO} OR te.promotion_id != ALL(%s::int[]))
             """,
             (week_id, exclude_promotion_id, exclude_promotion_id, list(replaced_promotion_ids)),
         )
@@ -738,7 +869,7 @@ def load_room_unavailabilities(
         rows = list(cur.fetchall())
 
         cur.execute(
-            """
+            f"""
             SELECT r.name AS key,
                    te.weekday,
                    'unavailable' AS kind,
@@ -754,7 +885,7 @@ def load_room_unavailabilities(
                AND te.weekday IS NOT NULL
                AND te.start_time IS NOT NULL
                AND (%s::int IS NULL OR te.promotion_id != %s::int)
-               AND (te.is_locked OR te.promotion_id != ALL(%s::int[]))
+               AND ({GARDE_EN_REPARTANT_DE_ZERO} OR te.promotion_id != ALL(%s::int[]))
             """,
             (week_id, exclude_promotion_id, exclude_promotion_id, list(replaced_promotion_ids)),
         )
