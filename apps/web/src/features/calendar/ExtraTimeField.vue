@@ -3,8 +3,9 @@ import { computed, useId } from 'vue';
 import { extraFromShown, extraTimeFieldError, formatMinutes, shownDuration } from './extraTime';
 
 /**
- * Tiers temps d'une évaluation : compris dans la durée du cours ou ajouté, et sa durée, proposée
- * par le calcul et modifiable à la main.
+ * Tiers temps d'une évaluation : compris dans la durée du cours ou ajouté. Compris, la durée des
+ * étudiants sans tiers temps est seulement affichée : la changer ne modifierait pas la réservation.
+ * Ajouté, la durée avec tiers temps est proposée par le calcul et modifiable à la main.
  */
 const props = defineProps<{
   /** Durée du cours en minutes ; 0 tant que les heures ne sont pas saisies. */
@@ -88,7 +89,12 @@ const setShown = (hours: number, rest: number) => {
       </button>
     </div>
 
-    <div v-if="hasDuration" class="flex flex-wrap items-center justify-between gap-2">
+    <p v-if="hasDuration && included" class="text-sm text-gray-700">
+      Sans tiers temps :
+      <span class="font-semibold tabular-nums">{{ formatMinutes(shown) }}</span>
+    </p>
+
+    <div v-else-if="hasDuration" class="flex flex-wrap items-center justify-between gap-2">
       <span class="text-sm text-gray-700">{{ fieldLabel }}</span>
       <div class="flex items-center gap-1.5 text-sm text-ink-muted">
         <input
@@ -122,7 +128,10 @@ const setShown = (hours: number, rest: number) => {
       </div>
     </div>
 
-    <div v-if="hasDuration" class="flex flex-wrap items-center justify-between gap-2">
+    <div
+      v-if="hasDuration && (!included || minutes !== null)"
+      class="flex flex-wrap items-center justify-between gap-2"
+    >
       <p v-if="error" :id="errorId" class="text-xs text-rose-600">{{ error }}</p>
       <p v-else class="text-xs text-ink-muted">{{ hint }}</p>
       <button
