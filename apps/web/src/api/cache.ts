@@ -36,6 +36,9 @@ export const DEFAULT_CACHE_RULES: CacheRule[] = [
   { pattern: /^\/labels(\/|$|\?)/, ttl: 15 * 60 * 1000, persist: true },
   // Le service suit les cours placés : jamais gardé (il passerait sinon par la règle /years).
   { pattern: /^\/years\/\d+\/service(\/|$|\?)/, ttl: 0 },
+  // L'export des heures dues dépend des semaines marquées « réalisées » : une réponse gardée de
+  // quand elles ne l'étaient pas (vide) ferait croire qu'il n'y a aucun cours à exporter.
+  { pattern: /^\/years\/\d+\/teacher-hours(\/|$|\?)/, ttl: 0 },
   { pattern: /^\/years(\/|$|\?)/, ttl: 15 * 60 * 1000, persist: true },
   { pattern: /^\/course-type-styles(\/|$|\?)/, ttl: 30 * 60 * 1000, persist: true },
   { pattern: /^\/roles(\/|$|\?)/, ttl: 30 * 60 * 1000, persist: true },

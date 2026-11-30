@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
-import type { Alert, UpdateYear, Week, Year } from '@unilim-edt/shared';
+import type { Alert, UpdateWeek, UpdateYear, Week, Year } from '@unilim-edt/shared';
 import type { createYearSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { fromTimeOfDay, toTimeOfDay } from '../../common/mappers';
@@ -148,10 +148,11 @@ export class YearsService {
 
   /**
    * Duplique une année : périodes, semaines, promotions (groupes, sous-groupes, périodes suivies),
-   * enseignants et leurs indisponibilités, indisponibilités des salles, enseignements (enseignants,
-   * salles), créneaux prévisionnels et alertes. Les cours placés dans l'emploi du temps ne sont pas
-   * copiés : l'emploi du temps se regénère à partir des créneaux. Tout est fait dans une seule
-   * transaction : en cas d'erreur, aucune année n'est créée.
+   * enseignants (catégorie comprise) et leurs indisponibilités, indisponibilités des salles,
+   * enseignements (enseignants, salles), créneaux prévisionnels et alertes. Les cours placés dans
+   * l'emploi du temps ne sont pas copiés (il se regénère à partir des créneaux), ni les ajustements
+   * d'heures dues, propres à une année. Tout est fait dans une seule transaction : en cas d'erreur,
+   * aucune année n'est créée.
    */
   async clone(
     sourceId: number,
@@ -308,6 +309,7 @@ export class YearsService {
             data: {
               userId: teacher.userId,
               yearId: year.id,
+              categoryId: teacher.categoryId,
               availabilities: {
                 create: teacher.availabilities.map((a) => ({
                   weekId: mapWeek(a.weekId),
@@ -318,6 +320,7 @@ export class YearsService {
                   weekday: a.weekday,
                   startTime: a.startTime,
                   endTime: a.endTime,
+                  reason: a.reason,
                 })),
               },
             },
@@ -337,6 +340,7 @@ export class YearsService {
             weekday: a.weekday,
             startTime: a.startTime,
             endTime: a.endTime,
+            reason: a.reason,
           })),
         });
 
@@ -361,6 +365,7 @@ export class YearsService {
               cmRequiresComputers: teaching.cmRequiresComputers,
               tdRequiresComputers: teaching.tdRequiresComputers,
               tpRequiresComputers: teaching.tpRequiresComputers,
+              allowsAutonomy: teaching.allowsAutonomy,
               teachers: {
                 create: teaching.teachers.map((t) => ({
                   teacherId: newId(teacherMap, t.teacherId),
@@ -390,6 +395,7 @@ export class YearsService {
               isNeutralized: slot.isNeutralized,
               isEvaluation: slot.isEvaluation,
               isReplaced: slot.isReplaced,
+              isAutonomous: slot.isAutonomous,
               teachers: {
                 create: slot.teachers.map((t) => ({ teacherId: newId(teacherMap, t.teacherId) })),
               },
@@ -426,20 +432,20 @@ export class YearsService {
       where: { yearId },
       orderBy: { number: 'asc' },
     });
-    return weeks.map(({ id, number, name, startDate, endDate }) => ({
+    return weeks.map(({ id, number, name, startDate, endDate, isCompleted }) => ({
       id,
       yearId,
       number,
       name,
       startDate: startDate ? startDate.toISOString().slice(0, 10) : null,
       endDate: endDate ? endDate.toISOString().slice(0, 10) : null,
+      isCompleted,
     }));
   }
 
   async week(id: number): Promise<Week> {
-    const { yearId, number, name, startDate, endDate } = await this.prisma.week.findUniqueOrThrow({
-      where: { id },
-    });
+    const { yearId, number, name, startDate, endDate, isCompleted } =
+      await this.prisma.week.findUniqueOrThrow({ where: { id } });
     return {
       id,
       yearId,
@@ -447,7 +453,14 @@ export class YearsService {
       name,
       startDate: startDate ? startDate.toISOString().slice(0, 10) : null,
       endDate: endDate ? endDate.toISOString().slice(0, 10) : null,
+      isCompleted,
     };
+  }
+
+  /** Marque une semaine comme réalisée, ou la rouvre : se bascule à volonté. */
+  async setWeekCompleted(id: number, input: UpdateWeek): Promise<Week> {
+    await this.prisma.week.update({ where: { id }, data: { isCompleted: input.isCompleted } });
+    return this.week(id);
   }
 
   async alerts(yearId: number): Promise<Alert[]> {
@@ -500,6 +513,7 @@ export async function applyRecurringRulesToWeek(
           weekday: series.weekday,
           startTime: series.startTime,
           endTime: series.endTime,
+          reason: series.reason,
         },
       });
     }
@@ -528,6 +542,7 @@ export async function applyRecurringRulesToWeek(
           weekday: series.weekday,
           startTime: series.startTime,
           endTime: series.endTime,
+          reason: series.reason,
         },
       });
     }

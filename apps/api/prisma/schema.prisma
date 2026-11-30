@@ -165,17 +165,20 @@ model Period {
 /// Semaine du calendrier d'une année (numérotée à partir de 1).
 /// CHECK : number >= 1
 model Week {
-  id        Int       @id @default(autoincrement())
-  yearId    Int       @map("year_id")
+  id          Int       @id @default(autoincrement())
+  yearId      Int       @map("year_id")
   /// Ex. « S12 ».
-  name      String
-  number    Int
+  name        String
+  number      Int
   /// Date de début de la semaine (lundi).
-  startDate DateTime? @map("start_date") @db.Date
+  startDate   DateTime? @map("start_date") @db.Date
   /// Date de fin de la semaine (samedi ou dimanche).
-  endDate   DateTime? @map("end_date") @db.Date
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  endDate     DateTime? @map("end_date") @db.Date
+  /// Semaine réalisée : son emploi du temps ne se modifie plus et ses heures comptent dans l'export
+  /// des heures dues. Se bascule à volonté (ADMIN).
+  isCompleted Boolean   @default(false) @map("is_completed")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
   year                  Year                  @relation(fields: [yearId], references: [id], onDelete: Cascade)
   slots                 Slot[]
@@ -490,6 +493,8 @@ model RoomAvailability {
   startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 12:30.
   endTime   DateTime           @map("end_time") @db.Time(0)
+  /// Motif de l'indisponibilité, facultatif : affiché quand elle grise une salle ou un enseignant.
+  reason    String?
 
   room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
   year Year  @relation(fields: [yearId], references: [id], onDelete: Cascade)
@@ -514,6 +519,8 @@ model TeacherAvailability {
   startTime DateTime           @map("start_time") @db.Time(0)
   /// Ex. 19:30.
   endTime   DateTime           @map("end_time") @db.Time(0)
+  /// Motif de l'indisponibilité, facultatif : affiché quand elle grise une salle ou un enseignant.
+  reason    String?
 
   teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   week    Week?   @relation(fields: [weekId], references: [id], onDelete: Cascade)

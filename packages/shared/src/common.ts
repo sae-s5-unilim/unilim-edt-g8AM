@@ -41,6 +41,18 @@ export const timeOfDayToMinutes = (time: string): number => {
   return (hours ?? 0) * 60 + (minutes ?? 0);
 };
 
+/**
+ * Capacité horaire d'une semaine pour un public, en minutes : cinq journées d'ouverture moins la
+ * pause déjeuner de l'année (du lundi au vendredi), plus le samedi matin, qui n'en a pas.
+ * Avec les horaires par défaut et 1 h de pause : 5 × 10 h 30 + 5 h = 57 h 30 (3 450 min).
+ */
+export const weeklyCapacityMinutes = (lunchMinutes: number): number => {
+  const opening = timeOfDayToMinutes(OPENING_TIME);
+  const weekday = timeOfDayToMinutes(WEEKDAY_CLOSING_TIME) - opening - lunchMinutes;
+  const saturday = timeOfDayToMinutes(SATURDAY_CLOSING_TIME) - opening;
+  return 5 * weekday + saturday;
+};
+
 /** Texte obligatoire, espaces de début et de fin retirés. */
 export const requiredText = (max = 255) => z.string().trim().min(1).max(max);
 

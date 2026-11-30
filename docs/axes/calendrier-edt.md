@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à 224264b). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -10,8 +10,10 @@
   Un cours placé est lié à son créneau prévisionnel par `TimetableEntry.slotId` (unique : un créneau
   a au plus un cours placé).
 - Un public est toujours unique : `promotionId` | `groupId` | `subgroupId`. Demander un groupe renvoie
-  aussi les cours de sa promotion ; demander un sous-groupe renvoie en plus ceux de son groupe (un
-  étudiant suit les CM de sa promotion et les TD de son groupe).
+  aussi les cours de sa promotion et ceux de ses sous-groupes ; demander un sous-groupe renvoie en
+  plus ceux de son groupe (un étudiant suit les CM de sa promotion, les TD de son groupe et les TP
+  de son sous-groupe : la vue d'un groupe montre donc les TP de chacun de ses sous-groupes, côte à
+  côte quand ils ont lieu en même temps).
 - **Vue enseignant** : `GET /timetable-entries?teacherId=` (sans public) renvoie les cours d'un
   enseignant, toutes promotions confondues ; `weekId` y est facultatif. Un cours placé sans
   enseignant propre prend ceux de son créneau prévisionnel (et son remplaçant) : l'API l'affiche et
@@ -25,8 +27,10 @@
   Un fournisseur par responsabilité (#526) :
   - `calendar/` : `calendar.service.ts` (créneaux prévisionnels et prévisionnel d'un enseignement),
     `calendar-availability.service.ts` (enseignants d'une semaine, `checkAvailability`),
-    `provisional-csv-import.service.ts` (import CSV, écritures) et `provisional-csv.ts` (lecture du
-    fichier et correspondances semaines, matières, publics, enseignants, fonctions pures).
+    `provisional-csv-import.service.ts` (import CSV, écritures), `provisional-csv.ts` (lecture du
+    fichier et correspondances semaines, matières, enseignants, fonctions pures), `csv-audience.ts`
+    (public d'une ligne du fichier), `weekly-capacity.ts` (capacité horaire d'une semaine, fonctions
+    pures) et `weekly-capacity-context.ts` (ses lectures en base).
   - `timetable/` : `timetable.service.ts` (lecture, ajout, copie, report, modification,
     suppression), `placement-rules.ts` (règles de placement, `findViolations`, fonctions pures),
     `placement-context.service.ts` (charge ce que les règles jugent : autres cours de la semaine,
@@ -34,7 +38,8 @@
     filtre de lecture, `resolveAudience`), `entry-update.ts` (règles d'une modification : report,
     verrou, colonnes à écrire), `waiting-counts.ts`, `timetable-entry.mapper.ts` (`toEntry`).
 - Tests : `apps/api/test/calendar.e2e-spec.ts`, `calendar-csv.e2e-spec.ts` (import CSV),
-  `calendar-csv-roles.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts` ; unitaires à
+  `calendar-csv-roles.e2e-spec.ts`, `timetable.e2e-spec.ts`, `service.e2e-spec.ts`,
+  `week-completion.e2e-spec.ts` (semaine réalisée) ; unitaires à
   côté du code (`*.spec.ts`).
 - Front : `apps/web/src/features/{calendar,timetable}`, pages `AdminCalendarPage`, `TimetablePage`,
   `StatsPage`, composable `useDragAutoScroll`.
@@ -74,7 +79,13 @@
   `POST /slots/check-availability`. Dans la fenêtre de modification d'un cours placé, un enseignant
   ou une salle occupé(e) à cet horaire est listé(e) grisé(e) (« Occupé » / « Occupée ») et ne peut
   pas être assigné(e) : la fenêtre revérifie avant d'enregistrer, et l'API refuse de toute façon
-  (`… a déjà un cours à ce moment`). `endTime` de cette vérification est en minutes d'horloge
+  (`… a déjà un cours à ce moment`). Une **salle** l'est aussi quand une de ses **indisponibilités
+  strictes** recouvre l'horaire, du début à la fin du cours (`allBusyRoomIds` de la vérification, lecture
+  des règles par `toUnavailableRanges` comme le contrôle de placement) ; les plages seulement souhaitées
+  (flexibles) ne grisent rien. La liste dit **la vraie cause** de chaque salle grisée
+  (`roomStatuses` de la réponse, type `RoomBusyStatus`) : « Occupée : G1 » (le groupe, sous-groupe ou
+  promotion du cours qui la prend) ou « Indisponible : motif » (motif saisi sur l'indisponibilité) ; sans
+  détail connu, « Occupée » / « Indisponible » seuls. Jamais les deux : l'indisponibilité prime. `endTime` de cette vérification est en minutes d'horloge
   (`endTimeFor`, `busyTeachers.ts`).
 - Les journées vont de 8 h à 19 h 30, **le samedi de 8 h à 13 h**, et les créneaux se calent sur
   30 minutes (constantes `OPENING_TIME`, `WEEKDAY_CLOSING_TIME`, `SATURDAY_CLOSING_TIME` de
@@ -99,8 +110,24 @@
 - **Import du prévisionnel en CSV** (`POST /years/:yearId/slots/csv`, ADMIN, fichier dans le champ
   `file`) : remplace les créneaux des semaines présentes dans le fichier, et seulement celles-là ;
   crée les semaines et les matières manquantes (code Apogée provisoire `XXX_…`, que le front demande
-  aussitôt de corriger). Le bouton « Importer le prévisionnel en csv » (`layouts/AdminLayout.vue`)
-  n'est affiché qu'aux administrateurs.
+  aussitôt de corriger). Refusé (409) si l'une de ces semaines est réalisée (voir « Semaine
+  réalisée »). Le bouton « CSV » avec une icône d'import (infobulle « Importer le prévisionnel en CSV », `layouts/AdminLayout.vue`)
+  n'est affiché qu'aux administrateurs. Les cours écartés par la capacité horaire d'une semaine
+  (règle plus bas) sont renvoyés dans `skippedSlots` et listés par une bande à la fin de l'import.
+  **Public d'une ligne** (`calendar/csv-audience.ts`, fonction pure testée) : `annee` = rang de la
+  promotion parmi celles de l'année triées par nom (tri naturel, BUT2 avant BUT10). Le code `groupe` :
+  `0` = promotion entière ; 2 chiffres `AG` = groupe n°G ; 3 chiffres `AGS` = groupe n°G, sous-groupe
+  n°S (1 = A, 2 = B). Un CM vise toujours la promotion ; un TP à 2 chiffres vise le 1er sous-groupe du
+  groupe. Le groupe est cherché par son nom dans cette promotion (`G<G>` ou `<G>`, hors archivés),
+  sinon par sa position (G-ième groupe non archivé, tri naturel) ; le sous-groupe de même
+  (`<groupe><lettre>` ou `<lettre>`, sinon position). Promotion, groupe ou sous-groupe introuvable,
+  ou code invalide : la ligne **n'est pas importée** (jamais rabattue sur la promotion), elle est
+  dans `skippedSlots` avec sa raison. Dans une semaine, `skippedSlots` liste d'abord les écartés pour
+  capacité, puis ceux au public introuvable, chacun dans l'ordre du fichier.
+- **Erreurs de l'API dans les fenêtres** : l'ajout d'un créneau (`AddCalendarPopup.vue`) affiche
+  `errorMessage(error)` dans une zone `role="alert"` au-dessus du bouton, pas près des enseignants ;
+  la duplication (`EditCalendarPopup.vue`) affiche le message de l'API, ou un message générique si le
+  serveur n'a pas répondu.
 - Il n'y a **pas de contrainte de double réservation en base** : c'est l'API (et le solveur) qui
   contrôlent conflits et horaires. Toute modification d'un cours placé doit repasser par ces contrôles.
 - `PATCH /timetable-entries/:id` revérifie le placement dès qu'il change le jour, l'heure, la durée,
@@ -110,9 +137,12 @@
   son type (voir plus bas). Cocher « évaluation » revérifie aussi le placement depuis #279 (voir
   plus bas, tiers temps) : seule une modification qui ne touche à rien de tout ça n'est pas revérifiée.
   Un refus répond 400 avec une phrase
-  par règle enfreinte dans `details` ; `placement-options` donne la première dans `reasons`. Les deux
+  par règle enfreinte dans `details` ; `placement-options` donne la même liste dans `reasons`. Les deux
   viennent de `findViolations` (`timetable/placement-rules.ts`) : une règle s'ajoute à la liste `RULES`,
-  à sa place dans l'ordre.
+  à sa place dans l'ordre. Un public, un enseignant ou une salle déjà pris nomme le cours qui gêne
+  (« G1A a déjà R1.10 Anglais (TP, JP) de 08:00 à 10:00. », `overlapViolations`), une phrase par
+  cours, et un cours n'est nommé qu'une fois. Les cours de la semaine portent pour cela leur intitulé,
+  leur type, leur public et leurs enseignants (`label`, chargé par `placement-context.service.ts`).
 - `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
   quand le cours est créé directement dans la grille, avec les enseignants et salles envoyés ; un
   cours créé en attente n'est pas vérifié. Le corps d'un ajout n'a pas de `force` : une règle qu'on
@@ -176,9 +206,29 @@
   le bloc d'une évaluation occupe cette durée réservée, avec un repère en pointillés à la fin de la
   durée normale et le texte de l'heure de fin exacte du tiers temps (sur la même ligne que le
   résumé dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px
-  dans les deux vues). **Le calendrier prévisionnel**
-  (`checkAvailability`, `calendar-availability.service.ts`) n'est pas concerné : il reste un avertissement, pas un
-  refus, comme pour le reste de ses règles.
+  dans les deux vues). Les conflits d'horaire du **calendrier prévisionnel** (`checkAvailability`,
+  `calendar-availability.service.ts`) n'en tiennent pas compte et restent un avertissement, pas un refus. Seule
+  la capacité horaire de la semaine (ci-dessous) compte le tiers temps et refuse au prévisionnel.
+- **Capacité horaire d'une semaine au prévisionnel** : un créneau est refusé (400) s'il fait
+  dépasser à un sous-groupe la capacité de sa semaine. Heures d'un sous-groupe = ses créneaux, ceux
+  de son groupe et ceux de sa promotion, tous enseignements confondus ; un créneau neutralisé ne
+  compte pas, une évaluation compte sa durée réservée (`dureeReservee`, comme l'EDT). Capacité =
+  `weeklyCapacityMinutes(Year.lunchMinutes)` (`packages/shared/src/common.ts`) : cinq journées
+  moins la pause déjeuner, plus le samedi matin, soit 57 h 30 avec les valeurs par défaut. Seuls
+  les groupes et sous-groupes non archivés comptent ; un groupe sans sous-groupe actif est contrôlé
+  lui-même, une promotion sans groupe actif aussi. Calcul pur dans
+  `calendar/weekly-capacity.ts` (testé), lectures en base dans `weekly-capacity-context.ts`. `POST /slots` et `PATCH /slots/:id` contrôlent et
+  écrivent sous `withWeekLock` ; `PATCH` ne contrôle que si la durée comptée du créneau augmente
+  (durée, neutralisation retirée, évaluation cochée), et seuls les publics qui suivent le créneau
+  sont contrôlés. L'import CSV (`provisional-csv-import.service.ts`) ne refuse rien : semaine par semaine, il part des créneaux
+  qui restent après la purge (enseignements d'une autre année), ajoute ceux du fichier dans son
+  ordre et écarte celui qui ferait dépasser un public qui le suit (`selectSlotsWithinCapacity`) ;
+  les suivants sont quand même essayés. La réponse liste les écartés dans `skippedSlots`, et le
+  front les affiche dans une bande d'avertissement (`CsvImportReport.vue`) : sa liste fait au plus
+  288 px (`max-h-72`) et défile au-delà, le bouton « Réduire » la replie (un nouvel import la
+  rouvre), une croix la ferme. Le message nomme le public, les heures prévues et le maximum
+  (« 58 h 30 », « 57 h 30 »). Ne pas confondre avec `WEEKLY_CAPACITY_HOURS` du seed (50 h, sans
+  samedi), qui ne sert qu'au bilan du jeu d'essai.
 - **Cours sur plusieurs salles** (jumelage, évaluation répartie faute de capacité examen, #272) :
   un seul `TimetableEntry` avec plusieurs salles, jamais deux cours. Les grilles
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en **un seul bloc**, sur tout
@@ -188,8 +238,23 @@
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`) : chaque bouton
   compte les cours que la zone d'attente montre quand on le choisit (une promotion, tous ses cours ;
-  un groupe, les siens et ceux de la promotion ; un sous-groupe, les siens, ceux de son groupe et
-  ceux de la promotion). Un CM compte donc sur tous les boutons de sa promotion.
+  un groupe, les siens, ceux de ses sous-groupes et ceux de la promotion ; un sous-groupe, les siens,
+  ceux de son groupe et ceux de la promotion ; `waiting-counts.ts`). Un CM compte donc sur tous les
+  boutons de sa promotion. Chaque carte de la zone d'attente donne la durée du cours
+  (`courseDuration.ts`), et pour une évaluation la durée avec tiers temps : « 2 h (2 h 40 avec tiers
+  temps) ».
+- **Glisser un cours dans la grille** (`useTimetableGrid.ts`, commun aux deux grilles) : les zones
+  vertes (et orange, après confirmation) montrent toute la place que le cours peut prendre, du
+  premier début possible à la fin du cours posé au dernier (`footprintRanges`, `slotZones.ts`). Le
+  cours est tenu par son milieu et se cale sur le début possible le plus proche, jusqu'à 1 h hors de
+  sa place (`snapStart`, `dropSnap.ts`) ; le fantôme dit où il tombera (« Mardi 17:30 – 19:30 »).
+  Lâché là où il ne peut pas aller, il ne bouge pas (un cours de la grille revient à sa place, un
+  cours en attente y reste) et un message monte en bas de l'écran avec chaque règle enfreinte
+  (`placementRefusal.ts`, `PlacementRefusalToast.vue`, 10 s, croix ou Échap). Un refus de l'API au
+  dépôt passe par le même message.
+- **Copie reportée dans la grille** : une étiquette violette avec la semaine d'origine (« S2 »,
+  `postponedFromWeek`, icône seule en vue compacte et sur une carte courte) et « Reporté depuis S2 »
+  dans l'infobulle. L'export PDF ne l'imprime pas.
 - **Panneau après une génération** (`features/timetable/GenerationReport.vue`, lignes calculées par
   `generationReport.ts`, fonction pure testée) : un seul panneau ambre, même quand aucun cours n'est
   placé (plus de bouton « Réessayer » : on relance par « Générer l'EDT » ou « Placer les cours en
@@ -204,7 +269,8 @@
 - Lisibilité des grilles de l'EDT : texte des cartes à 12 px (11 px en vue compacte ; l'export PDF garde
   ses tailles), en `#0f172a` pour rester lisible sur toutes les couleurs de cours. Une évaluation prend
   `themeColors.course.evaluation` (rose fluo `#ff10f0`, contraste testé dans `css/theme.spec.ts`) à la place de
-  la couleur du type. Les crayons « Modifier le créneau » des grilles et du calendrier font 24 px,
+  la couleur du type. Les couleurs des types sont les mêmes dans les grilles, la zone d'attente et le
+  prévisionnel (`composables/useCourseTypeColors.ts`, voir `docs/axes/front.md`). Les crayons « Modifier le créneau » des grilles et du calendrier font 24 px,
   sont nommés, apparaissent au survol, au focus clavier, et toujours sur écran tactile.
 - Vue compacte de l'EDT : plus serrée en hauteur et en largeur. Dans la vue verticale (un groupe),
   les jours prennent une largeur fixe et étroite au lieu de s'étirer (`buildGridTemplateColumns`,
@@ -223,6 +289,44 @@
   créneau (ajout à la main, copie, copie reçue d'un report). Un créneau neutralisé et son cours ne
   comptent pas. **Un écart est un avertissement, jamais un blocage** : rien n'empêche d'enregistrer
   ni de générer. Recalculé à chaque rechargement des cours de la semaine.
+- **Semaine affichée** (`features/timetable/currentWeek.ts`, fonctions pures testées) : l'EDT
+  s'ouvre sur la semaine de `?semaine=N` dans l'adresse si elle existe, sinon sur la semaine en
+  cours : celle qui contient la date du jour, ou la suivante pendant des vacances ou un dimanche
+  (une semaine va du lundi au samedi). Avant la rentrée, après la dernière semaine ou sans dates
+  (année sans date de rentrée), c'est S1. Changer de semaine écrit `?semaine=N` (sans entrée
+  d'historique) ; changer d'année applique la même règle et retire le paramètre. La vue
+  « Mon emploi du temps » reste sur la semaine affichée, même si l'enseignant n'y a pas cours.
+- **Sélecteur de semaine** (`features/timetable/WeekPicker.vue`, recherche et lignes dans
+  `weekPicker.ts`) : chevrons, et le libellé ouvre la liste des semaines (mois en intertitres,
+  vacances actives de `GET /years/:yearId/holidays` entre deux semaines sautées). Recherche par nom
+  (« S12 », « 12 »), date (« 12/03 », « 12 mars », avec ou sans année : une date de vacances donne
+  la semaine de reprise) ou mois. « Cette semaine » n'existe que dans ce panneau. Repères :
+  `GET /years/:yearId/week-entry-counts?promotionId=` (promotion du public affiché, relu à chaque
+  ouverture) ; vert si des cours sont posés, orange s'il en reste en attente. Une référence
+  reportée ne compte ni posée ni en attente. En vue enseignant, les repères viennent de
+  `active-weeks`.
+
+## Semaine réalisée
+
+`Week.isCompleted` (`weeks.is_completed`, faux par défaut) marque une semaine comme **réalisée**. Seul un
+ADMIN la bascule (`PATCH /weeks/:weekId`), à volonté : aucun verrou définitif pour l'instant.
+
+- **Tant qu'elle est réalisée, l'emploi du temps de la semaine ne se modifie plus** : ajout,
+  modification, déplacement, duplication, suppression et report d'un cours (depuis ou vers elle), et
+  génération répondent **409** (`assertWeekNotCompleted`, `common/week-completion.ts`, message
+  `WEEK_COMPLETED_MESSAGE`). Les lectures et les disponibilités ne sont pas concernées. Le worker du
+  solveur refuse aussi une demande déposée avant le marquage.
+- **Le prévisionnel de la semaine est figé en partie** : le cours placé d'un créneau est supprimé avec
+  lui (`TimetableEntry.slot` en `onDelete: Cascade`). `PATCH` et `DELETE /slots/:id` d'un créneau de la
+  semaine répondent donc 409 (même message, `calendar.service.ts`), et l'import CSV du prévisionnel
+  est refusé (409, avant toute écriture) quand le fichier contient une semaine réalisée, qu'il nomme
+  (`provisional-csv-import.service.ts`). Ajouter un créneau (`POST /slots`) et vérifier un horaire
+  restent permis.
+- **L'export des heures dues ne compte que les semaines réalisées** (`GET /years/:yearId/teacher-hours`,
+  même quand une semaine non réalisée est demandée). La page Service et les statistiques gardent toutes
+  les semaines.
+- Front (page Emploi du temps) : bouton « Marquer la semaine réalisée » / « Rouvrir la semaine » (ADMIN),
+  badge « Semaine réalisée », édition et boutons de génération désactivés.
 
 ## Pièges connus
 

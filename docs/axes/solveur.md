@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-25 (`main` à dfbb901). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à 224264b). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -103,8 +103,16 @@ pour les enseignants, `optimisation/eviter_trous.py`) : pour chaque groupe ou en
 jour, un créneau libre encadré par des cours de la journée est un trou (la pause déjeuner ne compte
 pas). Les deux préférences partagent le même calcul (`_trous_par_entite_jour`), appliqué à
 `group_time_usage` ou à `teacher_time_usage`. Poids **8** par demi-heure de trou pour un groupe ;
-pour un enseignant, **12**, et **25** pour un vacataire (`Enseignant.est_vacataire`, `poids_trous`).
+pour un enseignant, **12**, et **25** pour une personne venue de l'extérieur, un vacataire par
+exemple (`Enseignant.vient_de_l_exterieur`, `poids_trous`).
 Contrainte flexible : un trou imposé par les disponibilités ne bloque jamais le placement.
+Une **durée de trou tolérée** se règle dans la fenêtre de génération (`parameters.maxToleratedGapMinutes`,
+de 0 à 360 min par pas de 30, 0 par défaut ; `Options.trou_tolere_creneaux`, en créneaux de 30 min) :
+seul l'excédent au-delà de cette durée est pénalisé, la pause déjeuner coupant le trou. Elle
+s'applique aux trous des groupes comme à ceux des enseignants, et n'est envoyée que si l'une des deux
+préférences est cochée (`buildGenerationParameters`, `generationConstraints.ts`). Le bilan des trous
+dans les journaux du worker (`analyser_trous_*`) compte encore tous les créneaux de trou, sans la
+tolérance.
 
 **Mêmes créneaux que la semaine précédente** (`USE_PREF_SAME_AS_PREVIOUS_WEEK`,
 `planning/regularite.py`) : un cours qui avait lieu la semaine précédente (numéro − 1, même année ;

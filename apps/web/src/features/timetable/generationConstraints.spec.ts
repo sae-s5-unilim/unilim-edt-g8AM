@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GENERATION_CONSTRAINTS } from '@unilim-edt/shared';
 import {
+  AVOID_GROUP_GAPS,
+  AVOID_TEACHER_GAPS,
   CM_DAILY_LIMIT,
   buildConstraintMap,
   buildGenerationParameters,
   incompatibleConstraints,
   isValidCmMaxHours,
+  isValidMaxToleratedGapMinutes,
   withoutIncompatible,
 } from './generationConstraints';
 
@@ -98,5 +101,26 @@ describe('heures de CM par jour', () => {
     expect(buildGenerationParameters([CM_DAILY_LIMIT], 4.5)).toEqual({ cmMaxHoursPerDay: 4.5 });
     expect(buildGenerationParameters(['USE_PREF_17_19H'], 4.5)).toEqual({});
     expect(buildGenerationParameters([CM_DAILY_LIMIT], 0.1)).toEqual({});
+  });
+});
+
+describe('tolérance de trou', () => {
+  it('accepte une durée en minutes par tranches de 30 min entre 0 et 360', () => {
+    for (const minutes of [0, 30, 60, 90, 120, 360]) {
+      expect(isValidMaxToleratedGapMinutes(minutes)).toBe(true);
+    }
+    for (const minutes of [-30, 15, 45, 390, '30', null, Number.NaN]) {
+      expect(isValidMaxToleratedGapMinutes(minutes)).toBe(false);
+    }
+  });
+
+  it('n’envoie la tolérance que si une préférence de trou est cochée', () => {
+    expect(buildGenerationParameters([AVOID_GROUP_GAPS], 6, 60)).toEqual({
+      maxToleratedGapMinutes: 60,
+    });
+    expect(buildGenerationParameters([AVOID_TEACHER_GAPS], 6, 30)).toEqual({
+      maxToleratedGapMinutes: 30,
+    });
+    expect(buildGenerationParameters(['USE_PREF_17_19H'], 6, 60)).toEqual({});
   });
 });

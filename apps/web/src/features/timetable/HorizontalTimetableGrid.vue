@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import Icon from '@/ui/Icon.vue';
 import { dureeReservee, dureeTiersTemps } from '@unilim-edt/shared';
 import type {
   EdtEvent,
@@ -22,14 +23,17 @@ import {
   eventsOverlap,
   extractResourceCode,
   formatTime,
-  isBlockedSlot,
   parseTimeToMinutes,
+  pointerMinutesAt,
   shadeColor,
-  slotTimeAt,
 } from './gridTime';
+import type { PlacementRefusal } from './placementRefusal';
+import { postponedFromWeek } from './postponement';
 import { useTimetableGrid } from './useTimetableGrid';
-import { Pencil } from 'lucide-vue-next';
+import { groupBands, gridLineVars, hourLinesStyle, leafRows } from './gridBands';
+import { History, Pencil } from 'lucide-vue-next';
 import { themeColors } from '@/css/theme';
+import { courseBackground, courseColorKey } from '@/composables/useCourseTypeColors';
 
 /** Cours tel que la grille le dessine : une partie par salle. */
 interface DisplayEvent extends EventHoverSource {
@@ -65,6 +69,8 @@ const props = defineProps<{
   emptyMessage?: string | null;
   /** Vue compacte : créneaux plus serrés pour que toute la promotion tienne à l'écran. */
   compact?: boolean;
+  /** Semaine réalisée : un flocon rappelle que l'emploi du temps est gelé. */
+  frozen?: boolean;
 }>();
 
 // L'export PDF garde toujours les tailles habituelles.
@@ -75,7 +81,7 @@ const slotWidth = computed(() => sizes.value.slotWidth);
 const emit = defineEmits<{
   (e: 'event-drop', payload: EventDropPayload): void;
   (e: 'refresh'): void;
-  (e: 'placement-refused', message: string): void;
+  (e: 'placement-refused', refusal: PlacementRefusal): void;
 }>();
 
 const {
@@ -90,9 +96,10 @@ const {
   onDragEnd,
   onDragLeave,
   isSlotAvailable,
-  canDropOnSlot,
   isSlotForceable,
   zonesOf,
+  snappedTime,
+  occupiedMinutes,
   dropAt,
   openEditPopup,
   moveToWaitingZone,
@@ -104,9 +111,9 @@ const onDragOverRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   e.preventDefault();
 
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const time = slotTimeAt(e.clientX - rect.left, slotWidth.value);
+  const time = snappedTime(row.day, pointerMinutesAt(e.clientX - rect.left, slotWidth.value));
 
-  if (isBlockedSlot(row.day, time) || !canDropOnSlot(row.day, time)) {
+  if (time === null) {
     hoveredSlot.value = null;
     return;
   }
@@ -123,61 +130,43 @@ const onDropRow = (e: DragEvent, row: { day: string; rowId?: string }) => {
   if (!data) return;
 
   const event = JSON.parse(data) as EdtEvent;
-
-  const currentRowId = row.rowId ?? row.day;
-  let time = hoveredSlot.value?.rowId === currentRowId ? hoveredSlot.value.time : null;
-
-  if (!time) {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    time = slotTimeAt(e.clientX - rect.left, slotWidth.value);
-  }
-
-  dropAt(event, row.day, time);
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  dropAt(event, row.day, pointerMinutesAt(e.clientX - rect.left, slotWidth.value));
 };
 
 const gridWidth = computed(() => {
   return TOTAL_SLOTS * slotWidth.value;
 });
 
-const gridBackgroundStyle = computed(() => {
+/** Traits des heures, dessinés au-dessus des bandes de groupes. */
+const hourLinesOverlayStyle = computed(() => {
   // À l'export, la vue compacte est désactivée : `slotWidth` vaut alors la largeur normale.
   if (props.isExporting) {
+    const { hour, halfHour } = themeColors.grid.line;
     return {
-      width: `${gridWidth.value}px`,
-      backgroundImage:
-        'linear-gradient(to right, rgba(203, 213, 225, 0.5) 1px, rgba(255, 255, 255, 0) 1px)',
-      backgroundSize: `${slotWidth.value}px 100%`,
+      backgroundImage: `linear-gradient(to right, ${hour} 1px, transparent 1px), linear-gradient(to right, ${halfHour} 1px, transparent 1px)`,
+      backgroundSize: `${slotWidth.value * 2}px 100%, ${slotWidth.value}px 100%`,
     };
   }
-
-  const width = slotWidth.value * 2;
-  const height = 12;
-  const halfWidth = slotWidth.value;
-
-  const svg = `
-<svg aria-hidden="true" width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="1" height="${height}" fill="#cbd5e1" />
-    <rect x="${halfWidth}" y="0" width="1" height="4" fill="#cbd5e1" />
-</svg>
-    `
-    .replaceAll('\n', '')
-    .trim();
-
-  return {
-    width: `${gridWidth.value}px`,
-    backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
-    backgroundSize: `${width}px ${height}px`,
-  };
+  return hourLinesStyle(slotWidth.value, 'horizontal');
 });
 
+/**
+ * Heures au-dessus de la grille, centrées sur leur trait ; la première commence après le bord
+ * gauche de la grille et la dernière finit avant le bord droit, pour qu'aucun trait ne les coupe.
+ */
 const hourLabels = computed(() => {
   const hours = [];
   for (let h = START_HOUR; h <= END_HOUR; h++) {
     const slotIndex = (h * 60 - START_MINUTES) / SLOT_MINUTES;
+    let edge: 'start' | 'end' | null = null;
+    if (h === START_HOUR) edge = 'start';
+    else if (h === END_HOUR) edge = 'end';
     hours.push({
       hour: h,
       label: `${h}h`,
       position: slotIndex * slotWidth.value,
+      edge,
     });
   }
   return hours;
@@ -198,23 +187,11 @@ const sortEventsByStart = (events: EdtEvent[]): EdtEvent[] => {
   });
 };
 
-const leafGroupRows = computed(() => {
-  if (!props.groupRows || props.groupRows.length === 0) return [];
-  const leaves = props.groupRows.filter((r) => {
-    if (r.type === 'subgroup') return true;
-    if (r.type === 'group') {
-      const hasSubgroups = props.groupRows!.some(
-        (child) => child.type === 'subgroup' && child.name.startsWith(r.name),
-      );
-      return !hasSubgroups;
-    }
-    return false;
-  });
-  if (leaves.length === 0) {
-    leaves.push(...props.groupRows.filter((r) => r.type === 'group'));
-  }
-  return leaves;
-});
+const leafGroupRows = computed(() => leafRows(props.groupRows));
+
+/** Une bande par groupe : le nom du groupe une fois, ses sous-groupes à côté. */
+const bands = computed(() => groupBands(props.groupRows));
+const bandLeaves = computed(() => bands.value.flatMap((band) => band.leaves));
 
 const getVerticalLaneForEvent = (event: EdtEvent): { lane: number; totalLanes: number } => {
   if (!props.groupRows || props.groupRows.length === 0) {
@@ -519,17 +496,11 @@ function computeEventStyle(
   const duration = Math.max(boundedEnd - boundedStart, SLOT_MINUTES);
   const width = (duration / SLOT_MINUTES) * slotWidth.value - 6;
 
-  let type = event.type || 'CM';
-  if (
-    event.teaching?.title?.toUpperCase().startsWith('SAE') ||
-    event.teaching?.title?.toUpperCase().includes('SAÉ')
-  ) {
-    type = 'SAE';
-  }
-  let background = typeColors.value[type] ?? '#E5E7EB';
-  if (event.is_evaluation) {
-    background = themeColors.course.evaluation;
-  }
+  const background = courseBackground(
+    typeColors.value,
+    courseColorKey(event.type, event.teaching?.title),
+    Boolean(event.is_evaluation),
+  );
 
   const laneHeight = totalVerticalLanes > 0 ? 100 / totalVerticalLanes : 100;
   const topPosition = verticalLane * laneHeight;
@@ -571,8 +542,7 @@ const ghostStyle = computed(() => {
   if (!hoveredSlot.value || !activeDraggedEvent.value) return null;
 
   const start = parseTimeToMinutes(hoveredSlot.value.time);
-  const duration = activeDraggedEvent.value.duration;
-  const end = start + duration;
+  const end = start + occupiedMinutes(activeDraggedEvent.value);
 
   const boundedStart = Math.max(start, START_MINUTES);
   const boundedEnd = Math.min(end, END_MINUTES);
@@ -590,9 +560,20 @@ const ghostStyle = computed(() => {
     width: `${width}px`,
     ...draggedZoneVerticalStyle.value,
     zIndex: 50,
-    backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-    borderColor: isAvailable ? 'rgba(34, 197, 94, 0.8)' : 'rgba(239, 68, 68, 0.8)',
+    backgroundColor: isAvailable ? 'rgba(34, 197, 94, 0.22)' : 'rgba(245, 158, 11, 0.2)',
+    borderColor: isAvailable ? '#15803d' : 'rgba(217, 119, 6, 0.9)',
+    borderStyle: isAvailable ? 'solid' : 'dashed',
+    color: isAvailable ? '#14532d' : '#78350f',
   };
+});
+
+/** Où le cours tiré se poserait : « Mardi 17:30 – 19:30 ». */
+const ghostLabel = computed(() => {
+  if (!hoveredSlot.value || !activeDraggedEvent.value) return '';
+  const start = parseTimeToMinutes(hoveredSlot.value.time);
+  const end = formatTime(start + activeDraggedEvent.value.duration);
+  const code = extractResourceCode(activeDraggedEvent.value.teaching?.title ?? '');
+  return `${code} · ${hoveredSlot.value.day} ${hoveredSlot.value.time} – ${end}`;
 });
 </script>
 
@@ -603,12 +584,23 @@ const ghostStyle = computed(() => {
       class="horizontal-timetable-wrapper"
       :class="{ 'is-exporting': isExporting, 'is-compact': isCompactView }"
       :style="{
+        ...gridLineVars,
         '--day-row-min-height': `${dayRowHeight(sizes, leafGroupRows.length)}px`,
       }"
     >
       <div class="horizontal-grid">
         <div class="horizontal-header">
-          <div class="horizontal-header__day-label"></div>
+          <div class="horizontal-header__day-label">
+            <span
+              v-if="frozen && !isExporting"
+              class="horizontal-header__frozen"
+              title="Semaine réalisée : l'emploi du temps est gelé"
+              role="img"
+              aria-label="Semaine réalisée : l'emploi du temps est gelé"
+            >
+              <Icon name="Snowflake" :size="18" color="#3b82f6" />
+            </span>
+          </div>
           <div
             v-if="groupRows && groupRows.length > 0"
             class="horizontal-header__groups-sidebar"
@@ -618,6 +610,7 @@ const ghostStyle = computed(() => {
               v-for="hour in hourLabels"
               :key="hour.hour"
               class="horizontal-hour-label"
+              :class="hour.edge && `horizontal-hour-label--${hour.edge}`"
               :style="{ left: `${hour.position}px` }"
             >
               {{ hour.label }}
@@ -632,25 +625,51 @@ const ghostStyle = computed(() => {
                 <span class="horizontal-row__day-name">{{ row.day }}</span>
               </div>
             </div>
-            <div
-              v-if="leafGroupRows && leafGroupRows.length > 0"
-              class="horizontal-row__groups-sidebar"
-            >
+            <div v-if="bands.length > 0" class="horizontal-row__groups-sidebar">
               <div
-                v-for="leaf in leafGroupRows"
-                :key="leaf.id"
-                class="horizontal-row__group-item horizontal-row__group-item--subgroup"
+                v-for="band in bands"
+                :key="band.name"
+                class="horizontal-row__band"
+                :class="{ 'horizontal-row__band--first': band.leaves[0]?.edge === 'none' }"
+                :style="{ flexGrow: band.leaves.length }"
               >
-                {{ leaf.name }}
+                <div
+                  class="horizontal-row__band-name"
+                  :style="{ backgroundColor: band.labelBackground }"
+                >
+                  {{ band.name }}
+                </div>
+                <div v-if="band.hasLeafLabels" class="horizontal-row__band-leaves">
+                  <div
+                    v-for="leaf in band.leaves"
+                    :key="leaf.id"
+                    class="horizontal-row__group-item"
+                    :style="{ backgroundColor: leaf.background }"
+                  >
+                    {{ leaf.label }}
+                  </div>
+                </div>
               </div>
             </div>
             <div
               class="horizontal-row__lanes"
-              :style="gridBackgroundStyle"
+              :style="{ width: `${gridWidth}px` }"
               @dragover="onDragOverRow($event, row)"
               @dragleave="onDragLeave"
               @drop="onDropRow($event, row)"
             >
+              <div
+                v-for="leaf in bandLeaves"
+                :key="`bande-${row.rowId}-${leaf.id}`"
+                class="horizontal-band"
+                :class="`horizontal-band--${leaf.edge}`"
+                :style="{
+                  top: `${(leaf.index * 100) / bandLeaves.length}%`,
+                  height: `${100 / bandLeaves.length}%`,
+                  backgroundColor: leaf.background,
+                }"
+              />
+              <div class="horizontal-hour-lines" :style="hourLinesOverlayStyle" />
               <div
                 v-if="row.day === 'Samedi'"
                 class="horizontal-blocked-zone"
@@ -689,8 +708,8 @@ const ghostStyle = computed(() => {
                 class="horizontal-ghost-event"
                 :style="ghostStyle"
               >
-                <div class="text-xs font-bold opacity-50 p-1 truncate">
-                  {{ activeDraggedEvent.code }}
+                <div class="text-xs font-bold px-1 truncate">
+                  {{ ghostLabel }}
                 </div>
               </div>
 
@@ -740,6 +759,15 @@ const ghostStyle = computed(() => {
                         : undefined
                     "
                   >
+                    <span
+                      v-if="!isExporting && postponedFromWeek(item.event.postponement)"
+                      class="horizontal-event__postponed"
+                      :title="`Reporté depuis ${postponedFromWeek(item.event.postponement)}`"
+                    >
+                      <History :size="11" aria-hidden="true" />
+                      <span class="sr-only">Reporté depuis</span>
+                      {{ postponedFromWeek(item.event.postponement) }}
+                    </span>
                     {{ item.courseSummary
                     }}<span v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
                       · Tiers temps jusqu'à {{ item.tiersTempsEndTime }}</span
@@ -779,6 +807,13 @@ const ghostStyle = computed(() => {
         class="text-xs text-slate-500 italic mt-1"
       >
         {{ hoveredEventInfo.event.cible.join(', ') }}
+      </p>
+      <p
+        v-if="postponedFromWeek(hoveredEventInfo.event.postponement)"
+        class="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2 text-xs font-semibold text-violet-800"
+      >
+        <History :size="14" aria-hidden="true" />
+        Reporté depuis {{ postponedFromWeek(hoveredEventInfo.event.postponement) }}
       </p>
     </div>
   </div>
@@ -829,19 +864,26 @@ const ghostStyle = computed(() => {
 
 .horizontal-header {
   display: flex;
-  border-bottom: 2px solid #94a3b8;
+  border-bottom: 2px solid var(--grid-line-day);
 }
 
 .horizontal-header__day-label {
   width: 85px;
   flex-shrink: 0;
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.horizontal-header__frozen {
+  display: inline-flex;
 }
 
 .horizontal-header__groups-sidebar {
   width: 100px;
   flex-shrink: 0;
-  border-right: 1px solid #cbd5e1;
+  border-right: 1px solid var(--grid-line-group);
 }
 
 .horizontal-header__timeline {
@@ -860,6 +902,14 @@ const ghostStyle = computed(() => {
   padding: 2px 6px;
   border-radius: 4px;
   white-space: nowrap;
+}
+
+.horizontal-hour-label--start {
+  transform: translate(2px, -50%);
+}
+
+.horizontal-hour-label--end {
+  transform: translate(calc(-100% - 2px), -50%);
 }
 
 .horizontal-day-section {
@@ -896,7 +946,7 @@ const ghostStyle = computed(() => {
 
 .horizontal-row {
   display: flex;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 2px solid var(--grid-line-day);
   min-height: var(--day-row-min-height, 110px);
 }
 
@@ -917,7 +967,7 @@ const ghostStyle = computed(() => {
   font-weight: 600;
   color: #1f2937;
   background-color: #f8fafc;
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
   padding: 0.35rem;
 }
 
@@ -949,23 +999,55 @@ const ghostStyle = computed(() => {
 .horizontal-row__groups-sidebar {
   width: 100px;
   flex-shrink: 0;
-  border-right: 1px solid #cbd5e1;
+  border-right: 1px solid var(--grid-line-group);
   display: flex;
   flex-direction: column;
-  background-color: #f8fafc;
+}
+
+/* Un groupe : son nom une fois, ses sous-groupes à droite, à la hauteur de leurs lignes. */
+.horizontal-row__band {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  border-top: 1px solid var(--grid-line-group);
+}
+
+.horizontal-row__band--first {
+  border-top: none;
+}
+
+.horizontal-row__band-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.horizontal-row__band-leaves {
+  flex: 0 0 40px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--grid-line-subgroup);
 }
 
 .horizontal-row__group-item {
-  flex: 1;
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #0f172a;
-  border-bottom: 1px solid #e5e7eb;
-  padding: 0.25rem;
+  color: #475569;
+  border-top: 1px solid var(--grid-line-subgroup);
+  padding: 0 0.25rem;
   text-align: center;
+}
+
+.horizontal-row__group-item:first-child {
+  border-top: none;
 }
 
 /* Vue compacte : la hauteur d'un jour dépend de la liste des groupes, on la resserre aussi. */
@@ -980,26 +1062,31 @@ const ghostStyle = computed(() => {
   line-height: 1.1;
 }
 
-.horizontal-row__group-item:last-child {
-  border-bottom: none;
-}
-
-.horizontal-row__group-item--promotion {
-  display: none;
-}
-
-.horizontal-row__group-item--group {
-  background-color: #e0e7ff;
-  color: #3730a3;
-}
-
-.horizontal-row__group-item--subgroup {
-  background-color: #fef3c7;
-  color: #78350f;
-}
-
 .horizontal-row__lanes {
   position: relative;
+}
+
+/* Bande d'un sous-groupe, sous les traits des heures et les cours. */
+.horizontal-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.horizontal-band--group {
+  border-top: 1px solid var(--grid-line-group);
+}
+
+.horizontal-band--subgroup {
+  border-top: 1px solid var(--grid-line-subgroup);
+}
+
+.horizontal-hour-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .horizontal-blocked-zone {
@@ -1022,10 +1109,26 @@ const ghostStyle = computed(() => {
   background-image: none;
 }
 
+.horizontal-event__postponed {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 3px;
+  padding: 0 4px 0 2px;
+  border: 1px solid #c4b5fd;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #5b21b6;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  vertical-align: 1px;
+}
+
 .horizontal-ghost-event {
   position: absolute;
   background-color: rgba(59, 130, 246, 0.12);
-  border: 1px dashed rgba(59, 130, 246, 0.4);
+  border: 2px dashed rgba(59, 130, 246, 0.4);
   border-radius: 0.25rem;
   pointer-events: none;
   transition: all 0.1s ease;

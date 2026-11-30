@@ -151,7 +151,7 @@ describe('Importer le prévisionnel depuis un fichier CSV', () => {
       // Matière inconnue de l'année : créée avec un code provisoire
       ';;;1;1;Portfolio;0;1;0;12',
       ';;;1;1;Portfolio;0;0,5;0;12',
-      // Groupe introuvable : la promotion entière
+      // Groupe introuvable : pas importée, listée avec sa raison
       ';;;1;1;R1.01;0;1;0;19',
       // Sans matière, ou trop courte : ignorées
       ';;;1;1;;0;1;0;1',
@@ -164,9 +164,21 @@ describe('Importer le prévisionnel depuis un fichier CSV', () => {
     });
     expect(res.body).toEqual({
       success: true,
-      importedCount: 6,
+      importedCount: 5,
       weeksImpacted: 2,
       createdTeachings: [{ id: portfolio.id, title: 'Portfolio', apogeeCode: 'XXX_PORTFO' }],
+      skippedSlots: [
+        {
+          weekName: 'S1',
+          teachingCode: `I${tag}`,
+          teachingTitle: 'R1.01 Initiation',
+          courseType: 'TD',
+          audience: '19',
+          durationMinutes: 60,
+          teacherName: null,
+          reason: `Groupe introuvable : pas de groupe n°9 dans la promotion BUT1 ${tag} (code 19).`,
+        },
+      ],
     });
     expect(portfolio.tdHoursInitial.toNumber()).toBe(1.5);
     expect(portfolio.tpRequiresComputers).toBe(true);
@@ -214,14 +226,6 @@ describe('Importer le prévisionnel depuis un fichier CSV', () => {
         teacherIds: [ids.teacherId],
       },
       {
-        weekId: week2.id,
-        teachingId: ids.teachingId,
-        courseType: 'TP',
-        durationMinutes: 180,
-        audience: [null, null, ids.g1b],
-        teacherIds: [],
-      },
-      {
         weekId: ids.week1,
         teachingId: portfolio.id,
         courseType: 'TD',
@@ -237,12 +241,13 @@ describe('Importer le prévisionnel depuis un fichier CSV', () => {
         audience: [null, ids.g2, null],
         teacherIds: [],
       },
+      // Les créneaux sont écrits semaine par semaine, dans l'ordre des numéros de semaine
       {
-        weekId: ids.week1,
+        weekId: week2.id,
         teachingId: ids.teachingId,
-        courseType: 'TD',
-        durationMinutes: 60,
-        audience: [ids.promotionId, null, null],
+        courseType: 'TP',
+        durationMinutes: 180,
+        audience: [null, null, ids.g1b],
         teacherIds: [],
       },
     ]);

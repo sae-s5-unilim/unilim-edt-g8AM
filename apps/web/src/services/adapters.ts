@@ -40,6 +40,8 @@ export interface LegacyAvailability {
   kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
+  /** Motif facultatif de l'indisponibilité, affiché quand elle grise une salle ou un enseignant. */
+  reason?: string | null;
 }
 
 export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id: number } => ({
@@ -52,6 +54,7 @@ export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id
   kind: a.kind,
   nature: a.nature,
   series_id: a.seriesId ?? null,
+  reason: a.reason ?? null,
 });
 
 /**
@@ -91,6 +94,7 @@ export function groupAvailabilitiesToLegacy(
           kind: a.kind,
           series_id: a.seriesId ?? null,
           nature: a.nature ?? 'STRICT',
+          reason: a.reason ?? null,
         };
         seriesMap.set(groupKey, item);
         result.push(item);
@@ -114,6 +118,8 @@ export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailabilit
     weekday: WEEKDAYS[Number(a.day_id_enum)] ?? 'MONDAY',
     startTime: a.available_from.slice(0, 5),
     endTime: a.available_to.slice(0, 5),
+    // Un motif vide n'est pas un motif : l'API garde alors « sans motif »
+    reason: a.reason?.trim() ? a.reason.trim() : null,
   };
 };
 

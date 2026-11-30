@@ -36,13 +36,13 @@ def poids_trous(enseignant: Enseignant) -> int:
 
 
 def _trous_par_entite_jour(
-    modele: ModeleEdt, occupation: Occupation
+    modele: ModeleEdt, occupation: Occupation, tolerance_creneaux: int = 0
 ) -> Iterator[tuple[Any, int, Any]]:
     """
     Calcule, pour chaque (entité, jour) d'une occupation (groupe ou enseignant), les créneaux
     encadrés par des cours de l'entité ce jour-là mais non occupés : des trous. Produit un triplet
-    (entité, jour, variable de trou) par trou possible ; chaque variable vaut 1 si ce créneau est
-    bien un trou dans la solution retenue.
+    (entité, jour, variable de trou) par créneau de trou au-delà de `tolerance_creneaux` ; chaque
+    variable vaut 1 si ce créneau dépasse la tolérance dans la solution retenue.
     """
     for (entite, id_jour), slot_vars in occupation.items():
         # Vérifier si cette entité a au moins un cours potentiel ce jour-là
@@ -88,8 +88,12 @@ def _trous_par_entite_jour(
         # - t n'est pas dans la pause déjeuner
         # - il est encadré par des cours : actif_avant[t - 1] == 1 et actif_apres[t + 1] == 1
         # - il n'est pas occupé : occ_vars[t] == 0
+        # Quand tolerance_creneaux > 0, seuls les créneaux qui prolongent un trou contigu au-delà
+        # de cette tolérance sont pénalisés (la pause déjeuner coupe le segment).
+        consecutifs: list[Any] = []
         for t in range(1, CRANEAUX_COUNT - 1):
             if t in modele.pause_indices:
+                consecutifs.clear()
                 continue
 
             dans_plage = modele.model.NewBoolVar(f"plage_{entite}_{id_jour}_{t}")
@@ -99,7 +103,16 @@ def _trous_par_entite_jour(
             # trou_var = 1 <=> dans_plage == 1 et non(occ_vars[t]) == 1
             modele.model.AddMinEquality(trou_var, [dans_plage, occ_vars[t].Not()])
 
-            yield entite, id_jour, trou_var
+            if tolerance_creneaux <= 0:
+                yield entite, id_jour, trou_var
+            else:
+                consecutifs.append(trou_var)
+                if len(consecutifs) > tolerance_creneaux:
+                    excedent_var = modele.model.NewBoolVar(f"trou_exc_{entite}_{id_jour}_{t}")
+                    modele.model.AddMinEquality(
+                        excedent_var, consecutifs[-(tolerance_creneaux + 1) :]
+                    )
+                    yield entite, id_jour, excedent_var
 
 
 def est_eviter_trous_active(options: Options) -> bool:
@@ -111,7 +124,9 @@ def ajouter_penalites_eviter_trous(modele: ModeleEdt, options: Options) -> None:
     """Construit les variables de pénalité de trous pour chaque groupe et chaque jour."""
     if not est_eviter_trous_active(options):
         return
-    for _groupe_nom, _id_jour, trou_var in _trous_par_entite_jour(modele, modele.group_time_usage):
+    for _groupe_nom, _id_jour, trou_var in _trous_par_entite_jour(
+        modele, modele.group_time_usage, options.trou_tolere_creneaux
+    ):
         modele.penalites.trous_groupes.append(trou_var)
 
 
@@ -130,7 +145,7 @@ def ajouter_penalites_eviter_trous_enseignant(modele: ModeleEdt, options: Option
 
     enseignant_par_code = {e.code: e for e in modele.all_teachers.values()}
     for teacher_code, _id_jour, trou_var in _trous_par_entite_jour(
-        modele, modele.teacher_time_usage
+        modele, modele.teacher_time_usage, options.trou_tolere_creneaux
     ):
         enseignant = enseignant_par_code.get(teacher_code)
         if enseignant is None:

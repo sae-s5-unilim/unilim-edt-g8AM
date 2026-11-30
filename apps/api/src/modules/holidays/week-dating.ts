@@ -61,6 +61,7 @@ export const toWeek = (row: {
   name: string;
   startDate: Date | null;
   endDate: Date | null;
+  isCompleted: boolean;
 }): Week => ({
   id: row.id,
   yearId: row.yearId,
@@ -68,4 +69,5 @@ export const toWeek = (row: {
   name: row.name,
   startDate: row.startDate ? row.startDate.toISOString().slice(0, 10) : null,
   endDate: row.endDate ? row.endDate.toISOString().slice(0, 10) : null,
+  isCompleted: row.isCompleted,
 });

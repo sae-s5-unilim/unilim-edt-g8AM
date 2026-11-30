@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import Icon from '@/ui/Icon.vue';
 import { dureeReservee, dureeTiersTemps } from '@unilim-edt/shared';
 import type { EdtEvent, EventDropPayload, GroupRow } from '@/types/models/edt';
 import { teacherFullNames } from './teacherNames';
@@ -16,12 +17,15 @@ import {
   extractResourceCode,
   formatTime,
   parseTimeToMinutes,
+  pointerMinutesAt,
   shadeColor,
-  slotTimeAt,
 } from './gridTime';
+import type { PlacementRefusal } from './placementRefusal';
+import { postponedFromWeek } from './postponement';
 import { useTimetableGrid } from './useTimetableGrid';
-import { Pencil } from 'lucide-vue-next';
-import { themeColors } from '@/css/theme';
+import { groupBands, gridLineVars, hourLinesStyle, leafRows } from './gridBands';
+import { History, Pencil } from 'lucide-vue-next';
+import { courseBackground, courseColorKey } from '@/composables/useCourseTypeColors';
 
 const props = defineProps<{
   events: EdtEvent[];
@@ -33,6 +37,10 @@ const props = defineProps<{
   emptyMessage?: string | null;
   /** Vue compacte : créneaux plus serrés pour voir la semaine d'un coup d'œil. */
   compact?: boolean;
+  /** Semaine réalisée : un flocon rappelle que l'emploi du temps est gelé. */
+  frozen?: boolean;
+  /** Export PDF en cours : les repères de travail (report) ne sont pas imprimés. */
+  isExporting?: boolean;
 }>();
 
 const slotHeight = computed(() => displaySizes(props.compact ?? false).slotHeight);
@@ -40,7 +48,7 @@ const slotHeight = computed(() => displaySizes(props.compact ?? false).slotHeigh
 const emit = defineEmits<{
   (e: 'event-drop', payload: EventDropPayload): void;
   (e: 'refresh'): void;
-  (e: 'placement-refused', message: string): void;
+  (e: 'placement-refused', refusal: PlacementRefusal): void;
 }>();
 
 const {
@@ -55,9 +63,10 @@ const {
   onDragEnd,
   onDragLeave,
   isSlotAvailable,
-  canDropOnSlot,
   isSlotForceable,
   zonesOf,
+  snappedTime,
+  occupiedMinutes,
   dropAt,
   openEditPopup,
   moveToWaitingZone,
@@ -72,18 +81,18 @@ const onDropColumn = (e: DragEvent, day: string) => {
   if (!data) return;
 
   const event = JSON.parse(data) as EdtEvent;
-
-  let time = hoveredSlot.value?.day === day ? hoveredSlot.value.time : null;
-
-  if (!time) {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    time = slotTimeAt(e.clientY - rect.top, slotHeight.value);
-  }
-
-  dropAt(event, day, time);
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  dropAt(event, day, pointerMinutesAt(e.clientY - rect.top, slotHeight.value));
 };
 
 const gridHeight = computed(() => TOTAL_SLOTS * slotHeight.value);
+
+/** Une bande par groupe, en colonnes : le nom du groupe une fois, ses sous-groupes dessous. */
+const bands = computed(() => groupBands(props.groupRows));
+const bandLeaves = computed(() => bands.value.flatMap((band) => band.leaves));
+
+/** Traits des heures, dessinés au-dessus des bandes de groupes. */
+const hourLinesOverlayStyle = computed(() => hourLinesStyle(slotHeight.value, 'vertical'));
 
 const timeSlots = computed(() =>
   Array.from({ length: TOTAL_SLOTS }, (_, index) => {
@@ -187,21 +196,8 @@ function calculateEventColumns(
   if (props.groupRows && props.groupRows.length > 0) {
     const promoRow = props.groupRows.find((r) => r.type === 'promotion');
 
-    // Trouver toutes les feuilles (groupes sans sous-groupes, ou sous-groupes)
-    const leaves = props.groupRows.filter((r) => {
-      if (r.type === 'subgroup') return true;
-      if (r.type === 'group') {
-        const hasSubgroups = props.groupRows!.some(
-          (child) => child.type === 'subgroup' && child.name.startsWith(r.name),
-        );
-        return !hasSubgroups;
-      }
-      return false;
-    });
-
-    if (leaves.length === 0) {
-      leaves.push(...props.groupRows.filter((r) => r.type === 'group'));
-    }
+    // Une colonne par feuille : sous-groupe, ou groupe sans sous-groupe
+    const leaves = leafRows(props.groupRows);
 
     if (leaves.length > 0) {
       return events.map((event) => {
@@ -355,17 +351,11 @@ function computeEventStyle(
     (startOffset / SLOT_MINUTES) * slotHeight.value + (startOffset % SLOT_MINUTES === 0 ? 1 : 0);
   const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * slotHeight.value - 4;
 
-  let type = event.type || 'CM';
-  if (
-    event.teaching?.title?.toUpperCase().startsWith('SAE') ||
-    event.teaching?.title?.toUpperCase().includes('SAÉ')
-  ) {
-    type = 'SAE';
-  }
-  let background = typeColors.value[type] ?? '#E5E7EB';
-  if (event.is_evaluation) {
-    background = themeColors.course.evaluation;
-  }
+  const background = courseBackground(
+    typeColors.value,
+    courseColorKey(event.type, event.teaching?.title),
+    Boolean(event.is_evaluation),
+  );
 
   const columnWidth = 100 / totalColumns;
   const leftPosition = column * columnWidth;
@@ -385,8 +375,7 @@ const ghostStyle = computed(() => {
   if (!hoveredSlot.value || !activeDraggedEvent.value) return null;
 
   const start = parseTimeToMinutes(hoveredSlot.value.time);
-  const duration = activeDraggedEvent.value.duration;
-  const end = start + duration;
+  const end = start + occupiedMinutes(activeDraggedEvent.value);
 
   const boundedStart = Math.max(start, START_MINUTES);
   const boundedEnd = Math.min(end, END_MINUTES);
@@ -406,15 +395,23 @@ const ghostStyle = computed(() => {
   };
 });
 
+/** Où le cours tiré se poserait : « Mardi 17:30 – 19:30 ». */
+const ghostLabel = computed(() => {
+  if (!hoveredSlot.value || !activeDraggedEvent.value) return '';
+  const start = parseTimeToMinutes(hoveredSlot.value.time);
+  const end = formatTime(start + activeDraggedEvent.value.duration);
+  return `${hoveredSlot.value.day} ${hoveredSlot.value.time} – ${end}`;
+});
+
 const onDragOverColumn = (e: DragEvent, day: string) => {
   if (!props.isEditMode) return;
 
   e.preventDefault();
 
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const time = slotTimeAt(e.clientY - rect.top, slotHeight.value);
+  const time = snappedTime(day, pointerMinutesAt(e.clientY - rect.top, slotHeight.value));
 
-  if (!canDropOnSlot(day, time)) {
+  if (time === null) {
     hoveredSlot.value = null;
     return;
   }
@@ -429,11 +426,48 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 <template>
   <div>
-    <div v-if="hasEvents" class="timetable-wrapper">
+    <div v-if="hasEvents" class="timetable-wrapper" :style="gridLineVars">
       <div class="timetable-header" :style="{ gridTemplateColumns }">
-        <div class="timetable-header__time-cell" />
+        <div class="timetable-header__time-cell">
+          <span
+            v-if="frozen"
+            class="inline-flex"
+            title="Semaine réalisée : l'emploi du temps est gelé"
+            role="img"
+            aria-label="Semaine réalisée : l'emploi du temps est gelé"
+          >
+            <Icon name="Snowflake" :size="18" color="#3b82f6" />
+          </span>
+        </div>
         <div v-for="day in DAYS" :key="day" class="timetable-header__day-cell">
           {{ day }}
+        </div>
+      </div>
+      <div v-if="bands.length > 0" class="timetable-groups" :style="{ gridTemplateColumns }">
+        <div class="timetable-groups__time-cell" />
+        <div v-for="day in DAYS" :key="`groupes-${day}`" class="timetable-groups__day">
+          <div
+            v-for="band in bands"
+            :key="band.name"
+            class="timetable-groups__band"
+            :class="{ 'timetable-groups__band--first': band.leaves[0]?.edge === 'none' }"
+            :style="{ flexGrow: band.leaves.length }"
+          >
+            <span
+              class="timetable-groups__name"
+              :style="{ backgroundColor: band.labelBackground }"
+              >{{ band.name }}</span
+            >
+            <span v-if="band.hasLeafLabels" class="timetable-groups__leaves">
+              <span
+                v-for="leaf in band.leaves"
+                :key="leaf.id"
+                class="timetable-groups__leaf"
+                :style="{ backgroundColor: leaf.background }"
+                >{{ leaf.label }}</span
+              >
+            </span>
+          </div>
         </div>
       </div>
       <div class="timetable-body" :style="{ height: `${gridHeight}px`, gridTemplateColumns }">
@@ -452,13 +486,22 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
           v-for="column in dayColumns"
           :key="column.day"
           class="timetable-day-column"
-          :style="{
-            backgroundSize: `100% ${slotHeight}px`,
-          }"
           @dragover="onDragOverColumn($event, column.day)"
           @dragleave="onDragLeave"
           @drop="onDropColumn($event, column.day)"
         >
+          <div
+            v-for="leaf in bandLeaves"
+            :key="`bande-${column.day}-${leaf.id}`"
+            class="timetable-band"
+            :class="`timetable-band--${leaf.edge}`"
+            :style="{
+              left: `${(leaf.index * 100) / bandLeaves.length}%`,
+              width: `${100 / bandLeaves.length}%`,
+              backgroundColor: leaf.background,
+            }"
+          />
+          <div class="timetable-hour-lines" :style="hourLinesOverlayStyle" />
           <div
             v-if="column.day === 'Samedi'"
             class="timetable-blocked-zone"
@@ -500,10 +543,14 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
           <div
             v-if="hoveredSlot?.day === column.day && activeDraggedEvent && ghostStyle"
             class="timetable-ghost-event"
+            :class="{
+              'timetable-ghost-event--forceable': isSlotForceable(column.day, hoveredSlot.time),
+            }"
             :style="ghostStyle"
           >
-            <div class="text-xs font-bold opacity-50 p-1">
-              {{ activeDraggedEvent.code }}
+            <div class="timetable-ghost-event__label">
+              <span>{{ extractResourceCode(activeDraggedEvent.teaching?.title ?? '') }}</span>
+              <span>{{ ghostLabel }}</span>
             </div>
           </div>
 
@@ -547,6 +594,17 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             <template v-if="item.isShortEvent || compact">
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
+                <span
+                  v-if="!isExporting && postponedFromWeek(item.event.postponement)"
+                  class="timetable-event__postponed"
+                  :title="`Reporté depuis ${postponedFromWeek(item.event.postponement)}`"
+                >
+                  <History :size="12" aria-hidden="true" />
+                  <span class="sr-only">Reporté depuis</span>
+                  <span :class="{ 'sr-only': item.isShortEvent || compact }">{{
+                    postponedFromWeek(item.event.postponement)
+                  }}</span>
+                </span>
               </p>
               <p class="timetable-event__compact">
                 <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }} ·
@@ -559,6 +617,17 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
             <template v-else>
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
+                <span
+                  v-if="!isExporting && postponedFromWeek(item.event.postponement)"
+                  class="timetable-event__postponed"
+                  :title="`Reporté depuis ${postponedFromWeek(item.event.postponement)}`"
+                >
+                  <History :size="12" aria-hidden="true" />
+                  <span class="sr-only">Reporté depuis</span>
+                  <span :class="{ 'sr-only': item.isShortEvent || compact }">{{
+                    postponedFromWeek(item.event.postponement)
+                  }}</span>
+                </span>
               </p>
               <p class="timetable-event__info">
                 <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }}
@@ -599,6 +668,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
         class="text-xs text-slate-500 italic mt-1"
       >
         {{ hoveredEventInfo.event.cible.join(', ') }}
+      </p>
+      <p
+        v-if="postponedFromWeek(hoveredEventInfo.event.postponement)"
+        class="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2 text-xs font-semibold text-violet-800"
+      >
+        <History :size="14" aria-hidden="true" />
+        Reporté depuis {{ postponedFromWeek(hoveredEventInfo.event.postponement) }}
       </p>
     </div>
   </div>
@@ -651,20 +727,80 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-header__time-cell {
-  border-bottom: 1px solid #e5e7eb;
-  border-top: 2px solid #94a3b8;
-  border-left: 2px solid #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--grid-line-subgroup);
+  border-top: 2px solid var(--grid-line-day);
+  border-left: 2px solid var(--grid-line-day);
 }
 
 .timetable-header__day-cell {
   text-align: center;
   padding-bottom: 0.5rem;
-  border-bottom: 1px solid #e5e7eb;
-  border-top: 2px solid #94a3b8;
+  border-bottom: 1px solid var(--grid-line-subgroup);
+  border-top: 2px solid var(--grid-line-day);
+  border-left: 2px solid var(--grid-line-day);
 }
 
 .timetable-header__day-cell:last-of-type {
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
+}
+
+/* Noms des colonnes de groupes, sous chaque jour : le groupe une fois, ses sous-groupes dessous. */
+.timetable-groups {
+  display: grid;
+  min-width: 660px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.timetable-groups__time-cell {
+  border-left: 2px solid var(--grid-line-day);
+}
+
+.timetable-groups__day {
+  display: flex;
+  border-left: 2px solid var(--grid-line-day);
+  border-bottom: 1px solid var(--grid-line-group);
+}
+
+.timetable-groups__day:last-of-type {
+  border-right: 2px solid var(--grid-line-day);
+}
+
+.timetable-groups__band {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--grid-line-group);
+}
+
+.timetable-groups__band--first {
+  border-left: none;
+}
+
+.timetable-groups__name {
+  text-align: center;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.timetable-groups__leaves {
+  display: flex;
+  border-top: 1px solid var(--grid-line-subgroup);
+}
+
+.timetable-groups__leaf {
+  flex: 1 1 0;
+  text-align: center;
+  font-weight: 600;
+  color: #475569;
+}
+
+.timetable-groups__leaf + .timetable-groups__leaf {
+  border-left: 1px solid var(--grid-line-subgroup);
 }
 
 .timetable-body {
@@ -676,9 +812,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-time-axis {
   position: relative;
-  border-right: 1px solid #e5e7eb;
-  border-left: 2px solid #94a3b8;
-  border-bottom: 2px solid #94a3b8;
+  border-left: 2px solid var(--grid-line-day);
+  border-bottom: 2px solid var(--grid-line-day);
 }
 
 .timetable-time-slot {
@@ -688,12 +823,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   padding-right: 0.75rem;
   font-size: 0.8rem;
   color: #64748b;
-  border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+  border-top: 1px dashed var(--grid-line-half-hour);
 }
 
 .timetable-time-slot--hour {
   color: #475569;
   font-weight: 500;
+  border-top: 1px solid var(--grid-line-hour);
 }
 
 .timetable-time-axis__bottom-label {
@@ -706,16 +842,35 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-day-column {
   position: relative;
-  border-bottom: 2px solid #94a3b8;
-  background-image: linear-gradient(
-    to bottom,
-    rgba(226, 232, 240, 0.5) 1px,
-    rgba(255, 255, 255, 0) 1px
-  );
+  border-left: 2px solid var(--grid-line-day);
+  border-bottom: 2px solid var(--grid-line-day);
 }
 
 .timetable-day-column:last-of-type {
-  border-right: 2px solid #94a3b8;
+  border-right: 2px solid var(--grid-line-day);
+}
+
+/* Colonne d'un sous-groupe, sous les traits des heures et les cours. */
+.timetable-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.timetable-band--group {
+  border-left: 1px solid var(--grid-line-group);
+}
+
+.timetable-band--subgroup {
+  border-left: 1px solid var(--grid-line-subgroup);
+}
+
+.timetable-hour-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .timetable-blocked-zone {
@@ -735,11 +890,32 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-ghost-event {
   position: absolute;
-  background-color: rgba(59, 130, 246, 0.15);
-  border: 2px dashed rgba(59, 130, 246, 0.5);
+  z-index: 3;
+  background-color: rgba(34, 197, 94, 0.22);
+  border: 2px solid #15803d;
   border-radius: 0.5rem;
   pointer-events: none;
   transition: all 0.1s ease;
+}
+
+/* Possible après confirmation : même code que la zone orange */
+.timetable-ghost-event--forceable {
+  background-color: rgba(245, 158, 11, 0.2);
+  border: 2px dashed rgba(217, 119, 6, 0.9);
+}
+
+.timetable-ghost-event__label {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem 0.375rem;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #14532d;
+}
+
+.timetable-ghost-event--forceable .timetable-ghost-event__label {
+  color: #78350f;
 }
 
 .timetable-event {
@@ -759,6 +935,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   pointer-events: auto;
   box-sizing: border-box;
   transition: all 0.2s ease;
+  z-index: 2;
 }
 
 .timetable-event:hover {
@@ -810,6 +987,22 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 .timetable-event--short {
   padding: 0.5rem;
+}
+
+.timetable-event__postponed {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+  padding: 0 5px 0 3px;
+  border: 1px solid #c4b5fd;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #5b21b6;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  vertical-align: 1px;
 }
 
 .timetable-event--short .timetable-event__title {
