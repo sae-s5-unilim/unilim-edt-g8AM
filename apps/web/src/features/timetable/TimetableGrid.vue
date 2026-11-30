@@ -347,8 +347,7 @@ function computeEventStyle(
   const startOffset = Math.max(boundedStart - START_MINUTES, 0);
   const endOffset = Math.max(boundedEnd - START_MINUTES, SLOT_MINUTES);
 
-  const top =
-    (startOffset / SLOT_MINUTES) * slotHeight.value + (startOffset % SLOT_MINUTES === 0 ? 1 : 0);
+  const top = (startOffset / SLOT_MINUTES) * slotHeight.value + 2;
   const height = Math.max((endOffset - startOffset) / SLOT_MINUTES, 1) * slotHeight.value - 4;
 
   const background = courseBackground(
@@ -366,7 +365,8 @@ function computeEventStyle(
     height: `${Math.max(height, slotHeight.value * 1.2)}px`,
     backgroundColor: background,
     borderColor: shadeColor(background, -18),
-    left: `${leftPosition}%`,
+    // 3 px de chaque côté, comme 2 px en haut et en bas : le bloc est centré dans sa case.
+    left: `calc(${leftPosition}% + 3px)`,
     width: `calc(${width}% - 6px)`,
   };
 }
