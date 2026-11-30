@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  extraFromShown,
   extraTimeFieldError,
   extraTimeSummary,
   formatMinutes,
@@ -25,22 +24,6 @@ describe('shownDuration', () => {
   it('ajouté : la durée des étudiants avec tiers temps', () => {
     expect(shownDuration(120, false, null)).toBe(160);
     expect(shownDuration(120, false, 20)).toBe(140);
-  });
-});
-
-describe('extraFromShown', () => {
-  it('revient au calcul quand la durée tapée est celle calculée', () => {
-    expect(extraFromShown(120, true, 90)).toBeNull();
-    expect(extraFromShown(120, false, 160)).toBeNull();
-  });
-
-  it('garde la différence avec la durée du cours sinon', () => {
-    expect(extraFromShown(120, true, 100)).toBe(20);
-    expect(extraFromShown(120, false, 150)).toBe(30);
-  });
-
-  it('rend une saisie impossible telle quelle, pour que la vérification la refuse', () => {
-    expect(extraFromShown(120, true, 130)).toBe(-10);
   });
 });
 

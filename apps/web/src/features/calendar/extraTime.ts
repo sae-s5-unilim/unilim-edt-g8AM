@@ -3,7 +3,6 @@ import {
   dureeReservee,
   dureeSansTiersTemps,
   erreurTiersTemps,
-  tiersTempsCalcule,
   type CoursTiersTemps,
 } from '@unilim-edt/shared';
 
@@ -31,19 +30,6 @@ export function shownDuration(durationMinutes: number, included: boolean, extra:
   return included
     ? dureeSansTiersTemps(durationMinutes, cours)
     : dureeAvecTiersTemps(durationMinutes, cours);
-}
-
-/**
- * Tiers temps à enregistrer d'après la durée tapée dans le champ : la différence avec la durée du
- * cours, ou `null` quand elle redonne le calcul (rien à saisir à la main).
- */
-export function extraFromShown(
-  durationMinutes: number,
-  included: boolean,
-  shownMinutes: number,
-): number | null {
-  const extra = included ? durationMinutes - shownMinutes : shownMinutes - durationMinutes;
-  return extra === tiersTempsCalcule(durationMinutes, included) ? null : extra;
 }
 
 /**

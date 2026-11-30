@@ -258,10 +258,10 @@
   refus. Seule la capacité horaire de la semaine (ci-dessous) compte le tiers temps et refuse au
   prévisionnel. Le choix
   se fait dans les trois fenêtres d'ajout et de modification (`features/calendar/ExtraTimeField.vue` :
-  deux boutons ; en Inclus, la durée sans tiers temps est seulement affichée, puisqu'elle ne
-  change pas la réservation ; en Exclu, la durée avec tiers temps est proposée par le calcul et
-  modifiable, avec « Revenir au calcul »). L'API accepte encore un tiers temps compris saisi à la
-  main (il ne déplace que le repère de l'EDT) ; la fenêtre le montre et permet de revenir au calcul.
+  deux boutons, puis la durée qui en découle, calculée et seulement affichée : sans tiers temps en
+  Inclus, avec tiers temps en Exclu). L'API accepte encore `extraTimeMinutes` (tiers temps saisi à
+  la main) ; la fenêtre ne permet plus d'en saisir, mais montre une valeur déjà enregistrée avec
+  « Revenir au calcul ».
 - **Évaluations dans le prévisionnel** (#476) : une carte d'évaluation prend le rose de l'EDT
   (`courseBackground` avec `isEvaluation`, comme les grilles) à la place de la couleur de son type,
   avec une pastille « +⅓ » quand le tiers temps s'ajoute à la durée (l'EDT réserve alors plus que
