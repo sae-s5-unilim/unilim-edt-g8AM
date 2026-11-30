@@ -383,6 +383,26 @@ describe('Salles', () => {
 });
 
 describe('Année, promotions, groupes, enseignements', () => {
+  it('liste les années dans l’ordre de leur nom, pas de leur création', async () => {
+    const server = asAdmin.getHttpServer();
+    const names = [`tri-${tag} 2026-2027`, `tri-${tag} 2024-2025`, `tri-${tag} 2025-2026`];
+    for (const name of names) {
+      const year = (
+        await request(server).post('/api/years').send({ name, periodicity: 'SEMESTER' }).expect(201)
+      ).body as Year;
+      created.yearIds.push(year.id);
+    }
+
+    const listed = bodyOf<Year[]>(await request(server).get('/api/years').expect(200))
+      .map((year) => year.name)
+      .filter((name) => names.includes(name));
+    expect(listed).toEqual([
+      `tri-${tag} 2024-2025`,
+      `tri-${tag} 2025-2026`,
+      `tri-${tag} 2026-2027`,
+    ]);
+  });
+
   it('crée une année avec ses périodes et ses semaines, puis tout son arbre', async () => {
     const server = asAdmin.getHttpServer();
     const year = (

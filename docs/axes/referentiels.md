@@ -1,6 +1,6 @@
 # Axe Référentiels
 
-> Dernière vérification : 2026-11-25 (`main` à f2bc4a7). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à 129c984). Mettre à jour cette ligne à chaque relecture.
 
 Années, périodes et semaines, promotions → groupes → sous-groupes, salles, enseignants,
 enseignements, libellés, couleurs des types de cours.
@@ -52,6 +52,9 @@ enseignements, libellés, couleurs des types de cours.
   `years.service.ts` : un champ ajouté à un modèle copié doit y être ajouté aussi, et vérifié par le
   test « Duplication d'une année » (`referentials.e2e-spec.ts`), sinon la copie reprend sa valeur
   par défaut sans erreur.
+- `GET /years` renvoie les années **triées par nom** (nombres comparés comme des nombres), pas par
+  ordre de création : le sélecteur d'année du front (`stores/yearsStore.ts`) passe de l'une à la
+  suivante dans cet ordre.
 - Une année porte sa pause déjeuner (`lunchStartTime`, `lunchEndTime`, #232), modifiable par
   `PATCH /years/:yearId` : voir `calendrier-edt.md`.
 - Une année peut avoir une **date de rentrée** et une **zone scolaire** (`schoolZone` : Zone A, B, C ou

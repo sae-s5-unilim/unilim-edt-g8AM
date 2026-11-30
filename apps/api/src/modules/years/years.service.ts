@@ -12,6 +12,9 @@ const DEFAULT_PERIOD_COUNT = { SEMESTER: 6, TRIMESTER: 3 } as const;
 
 const WITH_PERIODS = { periods: { orderBy: { number: 'asc' } } } as const;
 
+/** Compare les nombres d'un nom comme des nombres : « 2025-2026 » avant « 2026-2027 », « S2 » avant « S10 ». */
+const yearNameCollator = new Intl.Collator('fr', { numeric: true });
+
 type YearRow = {
   id: number;
   name: string;
@@ -44,12 +47,18 @@ export class YearsService {
     @Optional() private readonly weekDating?: WeekDatingService,
   ) {}
 
+  /**
+   * Années de la plus ancienne à la plus récente, d'après leur nom et non leur ordre de création :
+   * le sélecteur du front passe de l'une à la suivante dans cet ordre.
+   */
   async list(): Promise<Year[]> {
     const years = await this.prisma.year.findMany({
       include: WITH_PERIODS,
       orderBy: { id: 'asc' },
     });
-    return years.map(toYear);
+    return years
+      .sort((a, b) => yearNameCollator.compare(a.name, b.name) || a.id - b.id)
+      .map(toYear);
   }
 
   async get(id: number): Promise<Year> {
