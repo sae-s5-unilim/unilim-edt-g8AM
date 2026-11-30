@@ -35,6 +35,8 @@ export interface PromotionRef {
 export interface TeachingRef {
   year: string;
   period: number | null;
+  /** Enseignement sans période sur toute l'année de cette promotion (« BUT1 »). */
+  promotion?: string;
   apogeeCode: string;
   title: string;
   cm: [number, number | null];
@@ -384,6 +386,18 @@ export function convert(input: Input): Output {
     return [hours, null];
   };
 
+  // Promotions visées par chaque code : un enseignement sans période qui n'en vise qu'une lui est
+  // rattaché pour toute l'année.
+  const promotionsOf = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const promotion = audienceOf(row.annee, row.groupe, promotions).split('/')[0]!;
+    promotionsOf.set(row.matiere, (promotionsOf.get(row.matiere) ?? new Set()).add(promotion));
+  }
+  const onlyPromotionOf = (code: string): string | undefined => {
+    const names = [...(promotionsOf.get(code) ?? [])];
+    return names.length === 1 ? names[0] : undefined;
+  };
+
   const used = new Set<TeachingRef>();
   const teachings: TeachingRef[] = [];
   const teachingRooms: TeachingRoomsRef = {};
@@ -406,9 +420,12 @@ export function convert(input: Input): Output {
     // Variante, enseignement inconnu, ou base déjà prise par un autre code du CSV.
     const base = match.kind === 'nouveau' ? undefined : match.base;
     const suffix = match.kind === 'variante' ? ` (${match.letter})` : ` (${code})`;
+    const period = base?.period ?? periodOf(code);
+    const promotion = period === null ? onlyPromotionOf(code) : undefined;
     teachings.push({
       year,
-      period: base?.period ?? periodOf(code),
+      period,
+      ...(promotion ? { promotion } : {}),
       apogeeCode: code,
       title: base ? `${base.title}${suffix}` : code,
       cm: volume(code, 'CM'),

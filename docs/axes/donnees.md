@@ -1,6 +1,6 @@
 # Axe Données (Prisma, PostgreSQL, jeu de démo)
 
-> Dernière vérification : 2026-11-30 (branche du découpage en TP, fusionnée avec `main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à d389e17, branche des enseignements sur toute l'année). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -37,6 +37,11 @@
 - Suppression : `NoAction` = refusée si l'élément est utilisé (409) ; `Cascade` = éléments rattachés.
 - Contraintes CHECK : à écrire à la main dans le SQL de la migration
   (`prisma migrate dev --create-only`) et à rappeler en commentaire sur le modèle.
+- `Teaching.promotionId` (`promotion_id`, migration `20261201090000_add_teaching_promotion`) :
+  enseignement sur toute l'année d'une promotion. CHECK `period_id IS NULL OR promotion_id IS NULL`.
+  La migration rattache à sa promotion un enseignement sans période dont tous les créneaux visent
+  une seule promotion ; le jeu de démo le fait pour EE1A, EE2A et EE3A (champ `promotion` de
+  `teachings.json`). Règles : `docs/axes/referentiels.md`.
 - Le calendrier prévisionnel (`Slot`) est la base de la génération : un créneau vise exactement une
   promotion, un groupe ou un sous-groupe.
 - Tiers temps d'une évaluation (`Slot` et `TimetableEntry`) : `isExtraTimeIncluded` (compris dans

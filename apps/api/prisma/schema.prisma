@@ -243,6 +243,7 @@ model Promotion {
   slots            Slot[]
   timetableEntries TimetableEntry[]
   generations      Generation[]
+  teachings        Teaching[]
 
   @@unique([yearId, name])
   @@map("promotions")
@@ -372,10 +373,15 @@ model Teacher {
 /// Heures « initiales » : formation initiale ; « continues » : formation continue (facultatif).
 /// CHECK : volumes horaires >= 0
 /// CHECK : nombres de salles (cm/td/tp/sae_rooms_count) >= 1
+/// CHECK : period_id IS NULL OR promotion_id IS NULL (un semestre ou toute l'année, pas les deux)
 model Teaching {
   id                  Int      @id @default(autoincrement())
   yearId              Int      @map("year_id")
+  /// Semestre (ou trimestre) de l'enseignement.
   periodId            Int?     @map("period_id")
+  /// Enseignement sur toute l'année de cette promotion (EE1A pour BUT1) : il se rattache aux
+  /// périodes de la promotion au lieu d'en avoir une. Vide quand `periodId` est renseigné.
+  promotionId         Int?     @map("promotion_id")
   title               String
   /// Code Apogée (ex. « TIN01A1S »).
   apogeeCode          String   @map("apogee_code") @db.VarChar(10)
@@ -402,6 +408,7 @@ model Teaching {
 
   year             Year              @relation(fields: [yearId], references: [id], onDelete: Cascade)
   period           Period?           @relation(fields: [periodId], references: [id], onDelete: SetNull)
+  promotion        Promotion?        @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   teachers         TeacherTeaching[]
   rooms            TeachingRoom[]
   slots            Slot[]

@@ -350,6 +350,7 @@ export class YearsService {
             data: {
               yearId: year.id,
               periodId: mapOptional(periodMap, teaching.periodId),
+              promotionId: mapOptional(promotionMap, teaching.promotionId),
               title: teaching.title,
               apogeeCode: teaching.apogeeCode,
               cmHoursInitial: teaching.cmHoursInitial,

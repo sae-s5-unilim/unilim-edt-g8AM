@@ -169,6 +169,7 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
     name: t.title,
     title: t.title,
     period,
+    promotion_id: t.promotionId,
     apogee_code: t.apogeeCode,
     year_id: t.yearId,
     initial_cm: t.cm.initial,
@@ -191,11 +192,15 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
 
 /** Enseignement saisi dans les formulaires -> corps attendu par l'API. */
 export function fromLegacyTeaching(t: Partial<Teaching>) {
-  const periodId = t.period?.id ?? t.semester ?? t.trimester ?? null;
+  const promotionId = t.promotion_id ?? null;
+  // Un enseignement sur toute l'année d'une promotion n'a pas de période.
+  const periodId =
+    promotionId === null ? (t.period?.id ?? t.semester ?? t.trimester ?? null) : null;
   return {
     apogeeCode: String(t.apogee_code ?? ''),
     title: String(t.title ?? t.name ?? ''),
     periodId: typeof periodId === 'number' ? periodId : null,
+    promotionId,
     cm: { initial: Number(t.initial_cm ?? 0), continued: t.continuing_cm ?? null },
     td: { initial: Number(t.initial_td ?? 0), continued: t.continuing_td ?? null },
     tp: { initial: Number(t.initial_tp ?? 0), continued: t.continuing_tp ?? null },

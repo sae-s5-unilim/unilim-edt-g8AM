@@ -9,6 +9,9 @@ import Icon from '@/ui/Icon.vue';
 import { Teaching } from '@/types/models/teachings';
 import { filterTeachings } from '@/features/calendar/filterTeachings';
 import { sortTeachings } from '@/features/teachings/sortTeachings';
+import { teachingPeriodIds, WHOLE_YEAR } from '@/features/teachings/teachingPeriods';
+import { usePromotionService } from '@/services/groups/promotionService';
+import type { Promotion } from '@/types/models/groups';
 
 const emit = defineEmits(['teachingSelected']);
 
@@ -19,6 +22,7 @@ const trigger = ref<HTMLButtonElement | null>(null);
 
 const selectedTeaching = ref<Teaching | null>(null);
 const teachings = ref<Teaching[]>([]);
+const promotions = ref<Promotion[]>([]);
 const searchQuery = ref('');
 const showTeachingsList = ref(false);
 const selectedPeriodId = ref(0);
@@ -32,13 +36,23 @@ const periods = [
   { id: 6, name: 'Année 3 - Semestre 6' },
 ];
 
+/** Semestres d'un enseignement : le sien, ou ceux de sa promotion s'il est sur toute l'année. */
+const periodIdsOf = (teaching: Teaching): number[] => teachingPeriodIds(teaching, promotions.value);
+
 // Enseignements du semestre affiché qui correspondent à la recherche, dans l'ordre des intitulés.
 const filteredTeachings = computed(() => {
   const currentPeriodId = periods[selectedPeriodId.value].id;
-  const ofPeriod = teachings.value.filter(
-    (teaching) => teaching.semester === currentPeriodId || teaching.trimester === currentPeriodId,
+  const ofPeriod = teachings.value.filter((teaching) =>
+    periodIdsOf(teaching).includes(currentPeriodId),
   );
   return filterTeachings(ofPeriod, searchQuery.value);
+});
+
+/** Pastille du bouton : « 1 », ou « 1-2 » pour un enseignement sur toute l'année. */
+const selectedPeriodsLabel = computed(() => {
+  if (!selectedTeaching.value) return '–';
+  const ids = periodIdsOf(selectedTeaching.value);
+  return ids.length ? ids.join('-') : '–';
 });
 
 const handleSearch = (event: Event) => {
@@ -79,17 +93,19 @@ const toggleTeachingsList = () => {
 
 const fetchTeachings = async (yearId: number) => {
   try {
-    const periodsData = await usePeriodService().getPeriods(yearId);
+    const [periodsData, promotionsData] = await Promise.all([
+      usePeriodService().getPeriods(yearId),
+      usePromotionService().getPromotions(yearId),
+    ]);
+    promotions.value = promotionsData;
     teachings.value = sortTeachings(await useTeachingService().getTeachings(yearId, periodsData));
 
     const stillThere = teachings.value.find((t) => t.id === selectedTeaching.value?.id);
     if (!stillThere && teachings.value.length > 0) {
       const defaultTeaching = teachings.value[0];
 
-      const periodIndex = periods.findIndex(
-        (period) =>
-          period.id === defaultTeaching.semester || period.id === defaultTeaching.trimester,
-      );
+      const firstPeriodId = periodIdsOf(defaultTeaching)[0];
+      const periodIndex = periods.findIndex((period) => period.id === firstPeriodId);
 
       if (periodIndex !== -1) {
         selectedPeriodId.value = periodIndex;
@@ -144,7 +160,7 @@ onBeforeUnmount(() => {
         class="flex flex-col items-center justify-center bg-brand-tint px-3 text-xs font-bold leading-tight text-brand-ink"
       >
         <span>S</span>
-        <span>{{ selectedTeaching.semester ?? selectedTeaching.trimester ?? '–' }}</span>
+        <span>{{ selectedPeriodsLabel }}</span>
       </span>
       <span class="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 py-2">
         <span class="max-w-[300px] truncate font-semibold text-ink">
@@ -187,6 +203,11 @@ onBeforeUnmount(() => {
             @click="selectTeaching(teaching)"
           >
             {{ teaching.name }}
+            <span
+              v-if="teaching.promotion_id != null"
+              class="ml-1.5 inline-block whitespace-nowrap rounded-full bg-slate-200 px-2 text-xs font-semibold text-ink-muted"
+              >{{ WHOLE_YEAR }}</span
+            >
           </button>
         </li>
       </ul>

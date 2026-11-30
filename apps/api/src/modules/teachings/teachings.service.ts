@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { createTeachingSchema, Teaching, updateTeachingSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { toHourVolume } from '../../common/mappers';
@@ -22,6 +22,7 @@ const toTeaching = (t: TeachingRow, calc?: CalculatedTeachingVolume): Teaching =
   id: t.id,
   yearId: t.yearId,
   periodId: t.periodId,
+  promotionId: t.promotionId,
   apogeeCode: t.apogeeCode,
   title: t.title,
   cm: calc
@@ -67,6 +68,33 @@ function hourColumns(input: z.output<typeof updateTeachingSchema>): HourFields {
   return columns;
 }
 
+/** Public d'un créneau prévisionnel, ramené à sa promotion. */
+const SLOT_PROMOTION_SELECT = {
+  promotion: { select: { id: true, name: true } },
+  group: { select: { promotion: { select: { id: true, name: true } } } },
+  subgroup: { select: { group: { select: { promotion: { select: { id: true, name: true } } } } } },
+} satisfies Prisma.SlotSelect;
+
+type SlotPromotion = Prisma.SlotGetPayload<{ select: typeof SLOT_PROMOTION_SELECT }>;
+
+type PromotionName = { id: number; name: string };
+
+const promotionOfSlot = (slot: SlotPromotion): PromotionName | null =>
+  slot.promotion ?? slot.group?.promotion ?? slot.subgroup?.group.promotion ?? null;
+
+/**
+ * Semestre et promotion à écrire : choisir l'un vide l'autre quand il n'est pas envoyé, pour qu'un
+ * enseignement n'ait jamais les deux.
+ */
+function periodColumns(
+  input: Pick<z.output<typeof updateTeachingSchema>, 'periodId' | 'promotionId'>,
+): Pick<Prisma.TeachingUncheckedUpdateInput, 'periodId' | 'promotionId'> {
+  return {
+    periodId: input.promotionId != null ? null : input.periodId,
+    promotionId: input.periodId != null ? null : input.promotionId,
+  };
+}
+
 /**
  * Enseignements d'une année. Leurs volumes horaires initiaux sont ceux du prévisionnel dès qu'il a
  * des créneaux (`teaching-volumes.ts`) ; les rattachements sont dans `TeachingLinksService`.
@@ -100,10 +128,12 @@ export class TeachingsService {
   }
 
   async create(yearId: number, input: z.output<typeof createTeachingSchema>): Promise<Teaching> {
+    if (input.promotionId !== null) await this.assertPromotionOfYear(input.promotionId, yearId);
     const row = await this.prisma.teaching.create({
       data: {
         yearId,
         periodId: input.periodId,
+        promotionId: input.promotionId,
         apogeeCode: input.apogeeCode,
         title: input.title,
         cmHoursInitial: input.cm.initial,
@@ -122,10 +152,18 @@ export class TeachingsService {
   }
 
   async update(id: number, input: z.output<typeof updateTeachingSchema>): Promise<Teaching> {
+    if (input.promotionId != null) {
+      const { yearId } = await this.prisma.teaching.findUniqueOrThrow({
+        where: { id },
+        select: { yearId: true },
+      });
+      const promotion = await this.assertPromotionOfYear(input.promotionId, yearId);
+      await this.assertSlotsOfPromotion(id, promotion);
+    }
     const row = await this.prisma.teaching.update({
       where: { id },
       data: {
-        periodId: input.periodId,
+        ...periodColumns(input),
         apogeeCode: input.apogeeCode,
         title: input.title,
         ...hourColumns(input),
@@ -142,6 +180,44 @@ export class TeachingsService {
       },
     });
     return toTeaching(row);
+  }
+
+  /** Promotion de l'année de l'enseignement, sinon 400. */
+  private async assertPromotionOfYear(promotionId: number, yearId: number): Promise<PromotionName> {
+    const promotion = await this.prisma.promotion.findUnique({
+      where: { id: promotionId },
+      select: { id: true, name: true, yearId: true },
+    });
+    if (promotion?.yearId !== yearId) {
+      throw new BadRequestException(
+        "Cette promotion n'appartient pas à l'année de l'enseignement.",
+      );
+    }
+    return promotion;
+  }
+
+  /**
+   * Refuse (409) de rattacher à une promotion un enseignement qui a des créneaux pour une autre :
+   * le calendrier prévisionnel ne les afficherait plus, sans qu'ils soient supprimés.
+   */
+  private async assertSlotsOfPromotion(
+    teachingId: number,
+    promotion: PromotionName,
+  ): Promise<void> {
+    const slots = await this.prisma.slot.findMany({
+      where: { teachingId },
+      select: SLOT_PROMOTION_SELECT,
+    });
+    const others = slots
+      .map(promotionOfSlot)
+      .filter((p): p is PromotionName => p !== null && p.id !== promotion.id);
+    if (others.length === 0) return;
+    const names = [...new Set(others.map((p) => p.name))].sort().join(', ');
+    const count = others.length === 1 ? 'un créneau' : `${others.length} créneaux`;
+    throw new ConflictException(
+      `Cet enseignement a déjà ${count} pour ${names} dans le prévisionnel. ` +
+        `Déplacez-les ou supprimez-les avant de le rattacher à ${promotion.name}.`,
+    );
   }
 
   async remove(id: number): Promise<void> {

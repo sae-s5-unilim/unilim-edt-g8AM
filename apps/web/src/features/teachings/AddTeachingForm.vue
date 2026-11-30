@@ -15,6 +15,9 @@ import { getSlotTypes } from '@/services/displayService';
 import { useRoomService } from '@/services/roomService';
 import { useTeachingService } from '@/services/teachingService';
 import { MESSAGES } from '@/constants';
+import { promotionOfChoice, withWholeYearOptions } from '@/features/teachings/teachingPeriods';
+import { usePromotionService } from '@/services/groups/promotionService';
+import type { Promotion } from '@/types/models/groups';
 import { useErrorMessage } from '@/composables/useErrorMessage';
 import { Room } from '@/types/models/rooms';
 import { SlotTypeModel } from '@/types/models/slotTypes';
@@ -41,12 +44,13 @@ const teaching = reactive<Omit<Teaching, 'title'>>({
   semester: null,
   trimester: null,
   period: undefined,
+  promotion_id: null,
   cm_requires_computers: false,
   td_requires_computers: false,
   tp_requires_computers: true,
 });
 
-const selectedPeriodId = ref<number | null>(null);
+const selectedPeriodId = ref<number | string | null>(null);
 const hasSyncedPeriodOnce = ref(false);
 
 const nameError = ref<string | undefined>();
@@ -89,7 +93,7 @@ const extractErrorMessage = (error: unknown): string => {
 
 type PeriodWithOptionalNumber = Period & { number?: string | number };
 
-const periodsOptions = computed<SelectOption[]>(() => {
+const semesterOptions = computed<SelectOption[]>(() => {
   if (!props.periods?.length) {
     return [];
   }
@@ -118,6 +122,24 @@ const periodsOptions = computed<SelectOption[]>(() => {
   });
 });
 
+const promotions = ref<Promotion[]>([]);
+const promotionsLoaded = ref(false);
+/** Semestres, puis « BUT1 · toute l'année » pour chaque promotion de l'année. */
+const periodsOptions = computed(() =>
+  withWholeYearOptions(semesterOptions.value, props.periodsType, promotions.value),
+);
+
+const fetchPromotions = async (yearId: number | undefined) => {
+  try {
+    promotions.value =
+      yearId === undefined ? [] : await usePromotionService().getPromotions(yearId);
+  } catch {
+    promotions.value = [];
+  } finally {
+    promotionsLoaded.value = true;
+  }
+};
+
 watch(
   periodsOptions,
   (options) => {
@@ -131,9 +153,11 @@ watch(
 
     const currentId = selectedPeriodId.value;
     const hasCurrentSelection = options.some((option) => option.value === currentId);
+    // Les promotions arrivent après les semestres : garder « toute l'année » en les attendant.
+    const waitsForPromotions = promotionOfChoice(currentId) !== null && !promotionsLoaded.value;
 
-    if (!hasCurrentSelection) {
-      selectedPeriodId.value = Number(options[0].value);
+    if (!hasCurrentSelection && !waitsForPromotions) {
+      selectedPeriodId.value = options[0].value ?? null;
     }
   },
   { immediate: true },
@@ -143,13 +167,19 @@ watch(
   selectedPeriodId,
   (periodId) => {
     if (periodId === null) {
+      teaching.promotion_id = null;
       teaching.period = undefined;
       teaching.semester = null;
       teaching.trimester = null;
       return;
     }
 
-    const period = props.periods.find((candidate) => candidate.id === periodId);
+    const promotionId = promotionOfChoice(periodId);
+    teaching.promotion_id = promotionId;
+    const period =
+      promotionId === null
+        ? props.periods.find((candidate) => candidate.id === periodId)
+        : undefined;
     teaching.period = period;
 
     if (props.periodsType === PeriodType.SEMESTER) {
@@ -240,7 +270,7 @@ const handleAdd = async () => {
   if (teaching.apogee_code.trim() === '') {
     apogeeCodeError.value = MESSAGES.EMPTY_APOGEE_CODE_ERROR_MESSAGE;
   }
-  if (!teaching.period) {
+  if (!teaching.period && teaching.promotion_id == null) {
     periodError.value = MESSAGES.EMPTY_PERIOD_ERROR_MESSAGE;
   }
   if (nameError.value || apogeeCodeError.value || periodError.value) {
@@ -268,7 +298,7 @@ const handleAdd = async () => {
 
 onMounted(async () => {
   isLoadingRoomAssignments.value = true;
-  await Promise.all([fetchRooms(), fetchSlotTypes()]);
+  await Promise.all([fetchRooms(), fetchSlotTypes(), fetchPromotions(props.yearId)]);
   isLoadingRoomAssignments.value = false;
 });
 </script>

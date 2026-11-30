@@ -36,6 +36,7 @@ const handleDelete = () => {
       class="w-full"
       :name="item.name"
       :detail="item.detail"
+      :badge="item.badge"
       :selected
       @click="handleSelect"
     />

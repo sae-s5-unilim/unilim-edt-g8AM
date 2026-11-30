@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-30 (`main` à fe4f9dc). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à d389e17). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -62,6 +62,11 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
   clairs ; couleurs dans `themeColors.grid` (`css/theme.ts`), passées aux styles par `gridLineVars`.
   Les traits d'heures sont une couche au-dessus des bandes (`hourLinesStyle`) ; les cours restent
   au-dessus. Sans promotion choisie, pas de bandes.
+- **Listes par période** (`ui/list/ListManager.vue`) : un élément apparaît dans les périodes de
+  `periodIds` s'il en a, sinon dans celle de `period` (comparée à l'identifiant de la période
+  affichée) ; `badge` ajoute une courte mention après le nom. `SelectOption.group` range les options
+  d'un `BaseSelect` en `<optgroup>`. Un enseignement sur toute l'année d'une promotion passe par
+  `features/teachings/teachingPeriods.ts` (voir `docs/axes/referentiels.md`).
 - Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
   prévisionnel (clic, clic droit, glisser, « Répéter ») et ses deux dispositions (semaines en lignes
   ou en colonnes, choix gardé sous la clé `edt_calendrier_disposition`) sont décrits dans
