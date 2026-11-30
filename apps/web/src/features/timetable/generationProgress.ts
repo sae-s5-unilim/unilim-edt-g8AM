@@ -55,10 +55,14 @@ export function promoTimeLabel(promo: PromoGenerationProgress, now: number): str
   return null;
 }
 
-/** La ligne sous les cartes, pour la promotion en calcul ; vide si aucune ne l'est. */
+/**
+ * La ligne sous les cartes, pour la promotion en calcul ; vide si aucune ne l'est. Le temps affiché
+ * compte aussi la préparation des données, que la limite du solveur ne compte pas : il peut donc
+ * dépasser cette limite, et le texte le dit.
+ */
 export function runningPromoLine(promos: readonly PromoGenerationProgress[], now: number): string {
   const running = promos.find((p) => p.status === 'RUNNING' && p.runningSince !== null);
   if (!running || running.runningSince === null) return '';
   const elapsed = formatElapsed((now - running.runningSince) / 1000);
-  return `${running.label} en calcul depuis ${elapsed} · résolution limitée à ${formatElapsed(SOLVER_TIME_LIMIT_SECONDS)} par promotion`;
+  return `${running.label} en calcul depuis ${elapsed} · recherche limitée à ${formatElapsed(SOLVER_TIME_LIMIT_SECONDS)} par promotion, préparation des données en plus`;
 }

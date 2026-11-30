@@ -74,7 +74,7 @@ describe('runningPromoLine', () => {
       promo({ id: 3, label: 'BUT3' }),
     ];
     expect(runningPromoLine(promos, 25_000)).toBe(
-      'BUT2 en calcul depuis 0:25 · résolution limitée à 1:30 par promotion',
+      'BUT2 en calcul depuis 0:25 · recherche limitée à 1:30 par promotion, préparation des données en plus',
     );
   });
 
