@@ -235,7 +235,8 @@
   défaut d'une nouvelle évaluation, bouton « Inclus ») si `durationMinutes` est la durée des
   étudiants qui ont le tiers temps, les autres finissant aux trois quarts (à la minute inférieure :
   1 h 30 donne 1 h 07) ; **ajouté** (faux, « Exclu ») si `durationMinutes` est la durée normale et
-  le tiers temps s'y ajoute. La migration a passé les évaluations déjà saisies à « ajouté », le
+  le tiers temps s'y ajoute (1 h 30 donne 2 h). Les heures comptées aux enseignants (service,
+  volumes) restent `durationMinutes` : un tiers temps ajouté n'y compte pas. La migration a passé les évaluations déjà saisies à « ajouté », le
   comportement d'avant : leur réservation n'a pas changé. `extraTimeMinutes` garde le tiers temps
   (le temps en plus) saisi à la main, `null` s'il est calculé. Tous les calculs sont dans
   `packages/shared/src/tiersTemps.ts` (`dureeReservee`, `dureeSansTiersTemps`,
