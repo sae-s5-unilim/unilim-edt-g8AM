@@ -22,11 +22,9 @@ defineEmits(['cancel', 'confirm']);
       <p class="text-amber-800">
         Une modification faite à la main sur ces cours pendant la génération serait aussi effacée.
       </p>
-      <div class="flex justify-end gap-4">
-        <Button class="bg-gray-500 text-white" @click="$emit('cancel')">Continuer à générer</Button>
-        <Button class="bg-rose-600 text-white" @click="$emit('confirm')">
-          Annuler la génération
-        </Button>
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button @click="$emit('cancel')">Continuer à générer</Button>
+        <Button class="btn-danger" @click="$emit('confirm')"> Annuler la génération </Button>
       </div>
     </div>
   </Popup>

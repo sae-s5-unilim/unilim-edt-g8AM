@@ -2314,7 +2314,7 @@ async function followGeneration(
                 serverBatchIds.length > 0
               "
               type="button"
-              class="cancel-generation-button text-xs sm:text-sm px-3 py-2"
+              class="btn btn-danger"
               :disabled="cancellation.cancelling.value"
               @click="cancellation.ask(serverBatchIds)"
             >
@@ -2633,7 +2633,7 @@ async function followGeneration(
             <button
               v-if="followedBatchId"
               type="button"
-              class="cancel-generation-button mt-6 text-sm px-4 py-2"
+              class="btn btn-danger mt-6"
               :disabled="cancellation.cancelling.value"
               @click="cancellation.ask([followedBatchId])"
             >
@@ -3116,24 +3116,6 @@ async function followGeneration(
 .generate-button:hover:enabled {
   background: #ffc4d6;
   transform: translateY(-1px);
-}
-
-.cancel-generation-button {
-  border-radius: 0.5rem;
-  border: 1px solid #be123c;
-  background: white;
-  font-weight: 600;
-  color: #be123c;
-  cursor: pointer;
-}
-
-.cancel-generation-button:hover:enabled {
-  background: #fff1f2;
-}
-
-.cancel-generation-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .generate-button:disabled {
