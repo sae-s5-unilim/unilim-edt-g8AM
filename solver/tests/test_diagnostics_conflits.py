@@ -197,3 +197,74 @@ def test_arret_limite_de_temps_quand_un_creneau_reste_libre() -> None:
 
     assert code == "SOLVER_TIME_LIMIT"
     assert "temps imparti" in reason
+
+
+def test_un_cours_en_autonomie_sans_enseignant_est_diagnostique() -> None:
+    # Sans enseignant ni enseignants possibles (`enseignants_possibles` vaut None)
+    c = Cours(10, MATIERE, [GROUPE_1], TypeCours.TD, [], 2.0, is_autonomous=True)
+    options = Options.depuis_demande(None)
+
+    code, _ = diagnostiquer_cours(
+        c, [SALLE_1], Indisponibilites([], [], options), options, cours_places_edt=[]
+    )
+
+    assert code == "GLOBAL_CONFLICT"
+
+
+def test_le_samedi_apres_midi_n_est_pas_un_creneau_libre() -> None:
+    # Samedi autorisé, mais il ferme à 13:00 : l'enseignant, libre seulement le samedi après-midi,
+    # n'a aucun créneau, et le diagnostic ne doit pas dire qu'il en reste un
+    ens = Enseignant(1, "ENS1", "Nom", "Prénom")
+    c = Cours(10, MATIERE, [GROUPE_1], TypeCours.TD, [ens], 2.0)
+    options = Options.depuis_demande({"USE_CONSTRAINT_SATURDAY": False})
+    jours_bloques = (Jour.LUNDI, Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI)
+    plages = [
+        IndisponibiliteEnseignant(idx, ens.code, jour, "08:00", "19:30")
+        for idx, jour in enumerate(jours_bloques, start=1)
+    ]
+    plages.append(IndisponibiliteEnseignant(6, ens.code, Jour.SAMEDI, "08:00", "13:00"))
+    indispos = Indisponibilites(plages, [], options)
+
+    code, _ = diagnostiquer_cours(
+        c, [SALLE_1], indispos, options, cours_places_edt=[], est_optimal=False
+    )
+
+    assert code == "NOT_SCHEDULED"
+
+
+def test_une_suite_de_cours_qui_ne_touche_pas_le_cours_ne_le_bloque_pas() -> None:
+    # 08:00-10:00 et 10:00-12:00 déjà enchaînés (plus que la limite d'un cours) : le cours de
+    # 14:00-16:00 n'en fait pas partie, la limite de cours consécutifs ne l'empêche pas
+    ens = Enseignant(1, "ENS1", "Nom", "Prénom", max_consecutifs=1)
+    c = Cours(10, MATIERE, [GROUPE_1], TypeCours.TD, [ens], 2.0)
+    options = Options.depuis_demande(None)
+    plages = [
+        IndisponibiliteEnseignant(1, ens.code, Jour.LUNDI, "12:00", "14:00"),
+        IndisponibiliteEnseignant(2, ens.code, Jour.LUNDI, "16:00", "19:30"),
+    ]
+    for idx, jour in enumerate(
+        (Jour.MARDI, Jour.MERCREDI, Jour.JEUDI, Jour.VENDREDI, Jour.SAMEDI), start=3
+    ):
+        plages.append(IndisponibiliteEnseignant(idx, ens.code, jour, "08:00", "19:30"))
+    indispos = Indisponibilites(plages, [], options)
+    deja_places = [
+        CoursPlace(
+            id_cours=id_cours,
+            code="R1.02",
+            nom_groupe="G2",
+            publics=frozenset(["G2"]),
+            id_jour=0,
+            debut=debut,
+            fin=debut + 4,
+            duree_minutes=120,
+            salle_numeros=frozenset(["B102"]),
+            enseignant_ids=frozenset([ens.id]),
+        )
+        for id_cours, debut in ((0, 0), (1, 4))
+    ]
+
+    code, _ = diagnostiquer_cours(
+        c, [SALLE_1, SALLE_2], indispos, options, cours_places_edt=deja_places
+    )
+
+    assert code == "GLOBAL_CONFLICT"

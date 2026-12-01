@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-11-30 (`main` à 9328822). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-01 (`main` à 966e3ad). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -66,7 +66,11 @@ Invariants :
   les créneaux candidats de chaque cours non placé avec l'EDT réellement généré pour désigner la
   cause précise (occupation du groupe, de l'enseignant, plafond quotidien/consécutif, occupation
   des salles compatibles ou arrêt à la limite de temps), au lieu de renvoyer un « conflit global »
-  fondé sur le seul « théoriquement possible ».
+  fondé sur le seul « théoriquement possible ». Il reprend les règles du modèle (samedi fermé à
+  13:00, pause déjeuner, suite de cours d'affilée qui passe par le cours), mais pas toutes : les
+  heures prévues pour un enseignant sur une ressource et la capacité réunie de salles jumelées n'y
+  sont pas vérifiées, un cours bloqué par l'une d'elles sort en `SOLVER_TIME_LIMIT` ou
+  `GLOBAL_CONFLICT`.
   Quand l'enseignant d'un cours a plus d'heures à donner que son plafond hebdomadaire (15 h
   chercheur, 20 h vacataire, 35 h personnel), le code est `TEACHER_HOURS_LIMIT` et le motif nomme
   l'enseignant et son plafond (`orchestration/diagnostics.py`) (#347).

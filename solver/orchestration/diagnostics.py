@@ -16,6 +16,7 @@ from models.enseignant import Enseignant
 from models.jours import Jour
 from models.salle import Salle
 from orchestration.grille import (
+    FIN_SAMEDI,
     HORAIRE_TO_INDEX,
     MOTIF_DUREE_INVALIDE,
     PAUSE_INDICES,
@@ -28,7 +29,7 @@ from orchestration.grille import (
 from orchestration.indisponibilites import Indisponibilites, plage_touche
 from orchestration.options import Options
 from planning.autonomie import peut_etre_en_autonomie
-from salles.jumelage import est_jumele
+from salles.jumelage import est_jumele, nb_salles_demandees
 from salles.optimisation import est_promotion_complete, est_un_amphi
 
 if TYPE_CHECKING:
@@ -204,21 +205,26 @@ def _config_sans_indispo_statique(
     return True
 
 
-def _chaine_consecutive_max(intervalles: list[tuple[int, int]]) -> int:
-    """Plus grand nombre de cours consécutifs (fin de l'un == début du suivant) parmi des intervalles disjoints."""
-    if not intervalles:
-        return 0
-    tries = sorted(intervalles)
-    max_len = 1
-    courant = 1
-    for idx in range(1, len(tries)):
-        if tries[idx - 1][1] == tries[idx][0]:
-            courant += 1
-            if courant > max_len:
-                max_len = courant
-        else:
-            courant = 1
-    return max_len
+def _chaine_avec(intervalles: list[tuple[int, int]], debut: int, fin: int) -> int:
+    """
+    Nombre de cours d'affilée (la fin de l'un est le début du suivant) dans la suite qui contient le
+    cours [debut, fin[, parmi les cours disjoints `intervalles` de l'enseignant ce jour-là. Comme
+    dans `contraintes.limite_cours_consecutifs_enseignants`, une suite qui ne passe pas par ce cours
+    (des cours déjà fixés, par exemple) ne l'empêche pas d'être placé.
+    """
+    # Un cours de durée nulle ferait tourner les boucles sur place
+    par_debut = {d: f for d, f in intervalles if f > d}
+    par_fin = {f: d for d, f in par_debut.items()}
+    longueur = 1
+    curseur = debut
+    while curseur in par_fin:
+        longueur += 1
+        curseur = par_fin[curseur]
+    curseur = fin
+    while curseur in par_debut:
+        longueur += 1
+        curseur = par_debut[curseur]
+    return longueur
 
 
 def _diagnostiquer_sur_edt(
@@ -278,10 +284,11 @@ def _diagnostiquer_sur_edt(
         )
 
     # --- 9b, 9c, 9d : OCCUPATION ET LIMITES QUOTIDIENNE / CONSÉCUTIVE DE L'ENSEIGNANT ---
-    autonomie_autorisee = bool(getattr(c, "is_autonomous", False)) or peut_etre_en_autonomie(c)
+    autonomie_autorisee = c.is_autonomous or peut_etre_en_autonomie(c)
     configs = _configs_enseignants(c)
-    noms_ens = ", ".join(e.code for e in c.enseignants) or (
-        ", ".join(e.code for e in getattr(c, "enseignants_possibles", [])) or "enseignant"
+    # `enseignants_possibles` vaut None pour un cours en autonomie ou qui l'autorise
+    noms_ens = ", ".join(e.code for e in c.enseignants or c.enseignants_possibles or []) or (
+        "enseignant"
     )
 
     if not autonomie_autorisee and configs:
@@ -347,7 +354,7 @@ def _diagnostiquer_sur_edt(
                     cfg
                     for cfg in cfgs
                     if all(
-                        _chaine_consecutive_max([*intervalles_ens_jour[(e.id, id_j)], (start, fin)])
+                        _chaine_avec(intervalles_ens_jour[(e.id, id_j)], start, fin)
                         <= e.max_consecutifs
                         for e in cfg
                     )
@@ -377,7 +384,7 @@ def _diagnostiquer_sur_edt(
         if not salle_prise:
             salles_libres_par_creneau[(id_j, start)].add(s.numero)
 
-    nb_salles_requises = max(1, int(getattr(c, "nb_salles", 1) or 1))
+    nb_salles_requises = nb_salles_demandees(c)
     creneaux_salles_ok = [
         cle
         for cle, libres in salles_libres_par_creneau.items()
@@ -431,7 +438,9 @@ def diagnostiquer_cours(
 
     candidats: list[tuple[int, int, Salle]] = []
     for id_j in range(len(jours)):
-        for start in range(len(creneaux) - duree_c + 1):
+        # Le samedi ferme à 13:00, comme dans `variables._departs_possibles`
+        fin_journee = FIN_SAMEDI if jours[id_j] == Jour.SAMEDI else len(creneaux)
+        for start in range(fin_journee - duree_c + 1):
             for s in salles:
                 candidats.append((id_j, start, s))
 
