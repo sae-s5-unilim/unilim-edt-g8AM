@@ -87,12 +87,17 @@ def construire_cours_places(modele: ModeleEdt, solver: cp_model.CpSolver) -> lis
             )
         )
 
-    for (id_cours, id_jour, start, ens_tuple), (depart, salles_choisies) in modele.jumelage_vars.items():
+    for (id_cours, id_jour, start, ens_tuple), (
+        depart,
+        salles_choisies,
+    ) in modele.jumelage_vars.items():
         if solver.Value(depart) != 1:
             continue
         c = modele.cours[id_cours]
         duree_slots = duree_en_creneaux(c.duree)
-        numeros = frozenset(s.numero for s, var_salle in salles_choisies if solver.Value(var_salle) == 1)
+        numeros = frozenset(
+            s.numero for s, var_salle in salles_choisies if solver.Value(var_salle) == 1
+        )
         places.append(
             CoursPlace(
                 id_cours=id_cours,
@@ -374,7 +379,9 @@ def _diagnostiquer_sur_edt(
 
     nb_salles_requises = max(1, int(getattr(c, "nb_salles", 1) or 1))
     creneaux_salles_ok = [
-        cle for cle, libres in salles_libres_par_creneau.items() if len(libres) >= nb_salles_requises
+        cle
+        for cle, libres in salles_libres_par_creneau.items()
+        if len(libres) >= nb_salles_requises
     ]
     if not creneaux_salles_ok:
         return (
