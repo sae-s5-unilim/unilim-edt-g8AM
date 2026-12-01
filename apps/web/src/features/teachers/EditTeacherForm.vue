@@ -8,6 +8,7 @@ import TeacherAvailabilities from '@/features/teachers/TeacherAvailabilities.vue
 import { toEditorRule, toSavedRule } from '@/features/availabilities/availabilityRules';
 import ServiceAdjustmentsEditor from '@/features/teachers/ServiceAdjustmentsEditor.vue';
 import { categoryOptions } from '@/features/teachers/serviceAdjustments';
+import { accountOptions } from '@/features/teachers/teacherAccounts';
 import { useTeacherCategories } from '@/features/teachers/useTeacherCategories';
 import { FormInputType, SelectOption } from '@/types/models/utils';
 import { reactive, ref, computed, watch, onMounted, useId } from 'vue';
@@ -79,9 +80,7 @@ onMounted(async () => {
   }));
 });
 
-const userOptions = computed<SelectOption[]>(() =>
-  props.users.map((user) => ({ label: user.username, value: user.id })),
-);
+const userOptions = computed<SelectOption[]>(() => accountOptions(props.users));
 
 watch(
   () => props.teacher,

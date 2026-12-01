@@ -26,6 +26,11 @@ export type Teaching = Item &
       name?: string;
     };
 
+    /**
+     * Promotion d'un enseignement sur toute l'année (EE1A pour BUT1) : il n'a alors pas de période.
+     */
+    promotion_id?: number | null;
+
     // TODO: Change
     semester: number | null;
     trimester: number | null;

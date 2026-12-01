@@ -383,6 +383,32 @@ describe('Salles', () => {
 });
 
 describe('Année, promotions, groupes, enseignements', () => {
+  it('liste les années par date de rentrée, celles sans date à la fin', async () => {
+    const server = asAdmin.getHttpServer();
+    // Créées dans le désordre, avec des noms dont l'ordre alphabétique ne suit pas les dates.
+    const years = [
+      { name: `tri-${tag} B`, startDate: '2026-08-31' },
+      { name: `tri-${tag} A` },
+      { name: `tri-${tag} D`, startDate: '2024-09-02' },
+      { name: `tri-${tag} C`, startDate: '2025-09-01' },
+    ];
+    for (const input of years) {
+      const year = (
+        await request(server)
+          .post('/api/years')
+          .send({ ...input, periodicity: 'SEMESTER' })
+          .expect(201)
+      ).body as Year;
+      created.yearIds.push(year.id);
+    }
+
+    const names = years.map((year) => year.name);
+    const listed = bodyOf<Year[]>(await request(server).get('/api/years').expect(200))
+      .map((year) => year.name)
+      .filter((name) => names.includes(name));
+    expect(listed).toEqual([`tri-${tag} D`, `tri-${tag} C`, `tri-${tag} B`, `tri-${tag} A`]);
+  });
+
   it('crée une année avec ses périodes et ses semaines, puis tout son arbre', async () => {
     const server = asAdmin.getHttpServer();
     const year = (

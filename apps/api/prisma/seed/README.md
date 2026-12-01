@@ -91,7 +91,8 @@ données :
   sans la lettre de parcours (`R5A.08` → `R5.08`). Une variante `A`/`B` (`R1.08B`) devient un
   enseignement à part qui reprend le titre et les salles de la base. Un code inconnu (`EE1A`,
   `S4.St`) devient un enseignement dont le titre est le code, sans salles imposées ; ses volumes
-  sont ceux du public le plus chargé.
+  sont ceux du public le plus chargé. Sans période et ne visant qu'une promotion (`EE1A` : BUT1), il
+  est rattaché à cette promotion pour toute l'année (champ `promotion` de `teachings.json`).
 - **Semaines** : les 38 semaines du CSV sont numérotées `S1` à `S38`, dans une seule année
   semestrielle. L'année trimestrielle vide qu'avait l'ancien jeu est supprimée.
 

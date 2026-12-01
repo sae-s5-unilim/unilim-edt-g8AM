@@ -85,6 +85,8 @@ const schemas = {
     z.object({
       year: z.string(),
       period: z.number().int().positive().nullable(),
+      /** Enseignement sur toute l'année de cette promotion (« BUT1 »), sans période. */
+      promotion: z.string().nullable().optional(),
       apogeeCode: z.string().max(10),
       title: z.string(),
       cm: hourVolume,
@@ -425,6 +427,9 @@ async function main(): Promise<void> {
               yearId: lookup(yearIds, t.year, 'Année'),
               periodId:
                 t.period === null ? null : lookup(periodIds, `${t.year}|${t.period}`, 'Période'),
+              promotionId: t.promotion
+                ? lookup(audiences, t.promotion, 'Promotion').promotionId
+                : null,
               apogeeCode: t.apogeeCode,
               title: t.title,
               cmHoursInitial: t.cm[0],

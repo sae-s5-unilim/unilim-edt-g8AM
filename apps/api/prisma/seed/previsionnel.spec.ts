@@ -276,8 +276,16 @@ describe('convert', () => {
     expect(teachings.find((t) => t.apogeeCode === 'EE1A')).toMatchObject({
       title: 'EE1A',
       period: null,
+      promotion: 'BUT1',
       td: [2, null],
     });
+  });
+
+  it("ne rattache pas à une promotion l'enseignement inconnu qui en vise plusieurs", () => {
+    const { teachings } = convert(base([...rows, 'Abed;Walid;Vacataire;2;3;EE1A;0;2;0;21']));
+    const ee1a = teachings.find((t) => t.apogeeCode === 'EE1A');
+    expect(ee1a?.period).toBeNull();
+    expect(ee1a?.promotion).toBeUndefined();
   });
 
   it("n'étend l'année qu'au nombre de semaines demandé", () => {

@@ -432,6 +432,7 @@ interface OrientationOption {
 interface SchoolYear {
   id: number;
   name: string;
+  startDate?: string | null;
 }
 
 interface Week {

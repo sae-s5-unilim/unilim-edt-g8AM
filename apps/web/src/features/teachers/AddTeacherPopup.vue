@@ -5,10 +5,13 @@ import Popup from '@/ui/popup/PopupComponent.vue';
 import AddTeacherForm from '@/features/teachers/AddTeacherForm.vue';
 import { User } from '@/types/models/teachers';
 import { useUserService } from '@/services/userService';
+import { useTeacherService } from '@/services/teacherService';
+import { availableAccounts } from '@/features/teachers/teacherAccounts';
 
-defineProps<{ yearId: number }>();
+const props = defineProps<{ yearId: number }>();
 
 const userService = useUserService();
+const teacherService = useTeacherService();
 
 const emit = defineEmits(['cancel', 'successfullyAdded']);
 
@@ -38,8 +41,16 @@ const handleHasBeenEdited = () => {
   hasBeenEdited.value = true;
 };
 
+/** Seuls les comptes qui ne sont pas encore enseignants de l'année sont proposés. */
 const fetchUsers = () => {
-  void userService.getUsers().then((res) => (users.value = res));
+  void Promise.all([userService.getUsers(), teacherService.getTeachers(props.yearId)]).then(
+    ([allUsers, teachers]) => {
+      users.value = availableAccounts(
+        allUsers,
+        teachers.map((teacher) => teacher.user.id),
+      );
+    },
+  );
 };
 </script>
 

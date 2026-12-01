@@ -160,6 +160,7 @@ export class CalendarService {
         id: true,
         yearId: true,
         periodId: true,
+        promotionId: true,
       },
     });
 
@@ -177,10 +178,13 @@ export class CalendarService {
       this.prisma.promotion.findMany({
         where: {
           yearId: teaching.yearId,
-          // Un enseignement rattaché à une période ne concerne que les promotions qui la suivent.
-          ...(teaching.periodId === null
-            ? {}
-            : { periods: { some: { periodId: teaching.periodId } } }),
+          // Un enseignement rattaché à une période ne concerne que les promotions qui la suivent ;
+          // un enseignement sur toute l'année d'une promotion, que celle-ci.
+          ...(teaching.promotionId !== null
+            ? { id: teaching.promotionId }
+            : teaching.periodId === null
+              ? {}
+              : { periods: { some: { periodId: teaching.periodId } } }),
         },
         select: {
           id: true,
