@@ -12,8 +12,10 @@ import { sortTeachings } from '@/features/teachings/sortTeachings';
 import { teachingPeriodIds, WHOLE_YEAR } from '@/features/teachings/teachingPeriods';
 import { usePromotionService } from '@/services/groups/promotionService';
 import type { Promotion } from '@/types/models/groups';
+import { teachingToShow } from '@/features/calendar/teachingToShow';
 
-const emit = defineEmits(['teachingSelected']);
+// `null` : l'année choisie n'a pas d'enseignement, la grille se vide.
+const emit = defineEmits<{ teachingSelected: [teaching: Teaching | null] }>();
 
 const yearsStore = useYearsStore();
 const listId = useId();
@@ -75,7 +77,7 @@ const closeTeachingsList = (focusTrigger = false) => {
   if (focusTrigger) trigger.value?.focus();
 };
 
-const applyTeaching = (teaching: Teaching) => {
+const applyTeaching = (teaching: Teaching | null) => {
   selectedTeaching.value = teaching;
   emit('teachingSelected', teaching);
 };
@@ -97,22 +99,26 @@ const fetchTeachings = async (yearId: number) => {
       usePeriodService().getPeriods(yearId),
       usePromotionService().getPromotions(yearId),
     ]);
+    const yearTeachings = sortTeachings(
+      await useTeachingService().getTeachings(yearId, periodsData),
+    );
+    // Année quittée pendant le chargement : la réponse de l'année affichée la remplacera.
+    if (yearsStore.selectedYearId !== yearId) return;
     promotions.value = promotionsData;
-    teachings.value = sortTeachings(await useTeachingService().getTeachings(yearId, periodsData));
+    teachings.value = yearTeachings;
 
-    const stillThere = teachings.value.find((t) => t.id === selectedTeaching.value?.id);
-    if (!stillThere && teachings.value.length > 0) {
-      const defaultTeaching = teachings.value[0];
+    const next = teachingToShow(teachings.value, selectedTeaching.value?.id);
+    if (next?.id === selectedTeaching.value?.id) return;
 
-      const firstPeriodId = periodIdsOf(defaultTeaching)[0];
+    if (next) {
+      const firstPeriodId = periodIdsOf(next)[0];
       const periodIndex = periods.findIndex((period) => period.id === firstPeriodId);
-
       if (periodIndex !== -1) {
         selectedPeriodId.value = periodIndex;
       }
-
-      applyTeaching(defaultTeaching);
     }
+
+    applyTeaching(next);
   } catch (error) {
     console.error('Erreur lors de la récupération des enseignements:', error);
   }
