@@ -212,10 +212,10 @@ const biggestTP = computed(() => {
   return biggest === 0 ? 1 : biggest;
 });
 
-const handleTeachingSelected = async (selectedTeaching: Teaching) => {
+const handleTeachingSelected = async (selectedTeaching: Teaching | null) => {
   weeksData.value = null;
   teaching.value = selectedTeaching;
-  await loadCalendar(selectedTeaching);
+  if (selectedTeaching) await loadCalendar(selectedTeaching);
 };
 
 const handleSlotCreated = async () => {

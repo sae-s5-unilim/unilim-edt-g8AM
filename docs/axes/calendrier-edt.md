@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-30 (`main` à 9328822). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-11-30 (`main` à 7dfceda). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -54,7 +54,10 @@
   pour les TD et TP).
 - Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
   intitulé, les nombres comparés comme des nombres (`features/teachings/sortTeachings.ts`, le même tri pour toutes les listes d'enseignements : calendrier, Enseignants/Enseignements, ajout d'un cours, Affectations), recherche sans accents et à
-  plusieurs mots (`filterTeachings`), utilisable au clavier (Échap ferme et rend le focus).
+  plusieurs mots (`filterTeachings`), utilisable au clavier (Échap ferme et rend le focus). Au
+  changement d'année, il garde l'enseignement s'il est dans la nouvelle liste, sinon prend le
+  premier ; une année sans enseignement vide la grille (`teachingToShow`, événement
+  `teachingSelected` à `null`). La réponse d'une année quittée pendant le chargement est ignorée.
 - Gestes du calendrier prévisionnel (administrateur seulement, rien pour les lecteurs) :
   - **Ajouter** : un clic dans la zone vide d'une case, la touche Entrée sur la case ou le clic droit
     (« Ajouter un créneau ici ») ouvre la fenêtre d'ajout (`AddCalendarPopup.vue`) sur cette case :
