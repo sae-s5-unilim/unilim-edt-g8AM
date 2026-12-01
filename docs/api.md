@@ -37,7 +37,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 
 | Méthode            | Adresse                                           | État | Remarque                                                                                                            |
 | ------------------ | ------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------- |
-| GET, POST          | `/years`                                          | fait | Création : périodes et semaines comprises                                                                           |
+| GET, POST          | `/years`                                          | fait | Liste triée par date de rentrée (sans date : à la fin) ; création : périodes et semaines comprises                  |
 | GET                | `/years/:yearId`                                  | fait | Avec ses périodes                                                                                                   |
 | POST               | `/years/:yearId/clone`                            | fait | Copie tout sauf les cours placés et les ajustements d'heures                                                        |
 | PATCH              | `/years/:yearId`                                  | fait | Nom, date de rentrée, zone scolaire, pause déjeuner (`ADMIN`)                                                       |

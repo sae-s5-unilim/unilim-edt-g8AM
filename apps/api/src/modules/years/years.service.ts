@@ -12,6 +12,23 @@ const DEFAULT_PERIOD_COUNT = { SEMESTER: 6, TRIMESTER: 3 } as const;
 
 const WITH_PERIODS = { periods: { orderBy: { number: 'asc' } } } as const;
 
+const yearNameCollator = new Intl.Collator('fr', { numeric: true });
+
+/**
+ * Ordre des années : par date de rentrée, puis par nom (nombres comparés comme des nombres), puis
+ * par identifiant. Une année sans date de rentrée, en général encore en préparation, vient après
+ * celles qui en ont une.
+ */
+const compareYears = (
+  a: { id: number; name: string; startDate?: Date | null },
+  b: { id: number; name: string; startDate?: Date | null },
+): number => {
+  const aTime = a.startDate?.getTime() ?? Number.POSITIVE_INFINITY;
+  const bTime = b.startDate?.getTime() ?? Number.POSITIVE_INFINITY;
+  if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+  return yearNameCollator.compare(a.name, b.name) || a.id - b.id;
+};
+
 type YearRow = {
   id: number;
   name: string;
@@ -44,12 +61,16 @@ export class YearsService {
     @Optional() private readonly weekDating?: WeekDatingService,
   ) {}
 
+  /**
+   * Années de la plus ancienne à la plus récente (`compareYears`) et non dans leur ordre de
+   * création : le sélecteur du front passe de l'une à la suivante dans cet ordre.
+   */
   async list(): Promise<Year[]> {
     const years = await this.prisma.year.findMany({
       include: WITH_PERIODS,
       orderBy: { id: 'asc' },
     });
-    return years.map(toYear);
+    return years.sort(compareYears).map(toYear);
   }
 
   async get(id: number): Promise<Year> {

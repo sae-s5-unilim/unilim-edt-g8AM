@@ -9,18 +9,16 @@ export interface Year {
   schoolZone?: string | null;
 }
 
-const yearCollator = new Intl.Collator('fr', { numeric: true });
-
 /**
- * Position de l'année la plus récente : celle dont le nom vient en dernier (« 2025-2026 » après
- * « 2024-2025 »), quel que soit l'ordre de création. -1 sans année.
+ * Position de l'année la plus récente, -1 sans année. L'API renvoie les années de la plus ancienne
+ * à la plus récente, par date de rentrée, et met à la fin celles qui n'en ont pas encore : la plus
+ * récente est donc la dernière qui a une date de rentrée, ou la dernière tout court si aucune n'en a.
  */
-export function latestYearIndex(years: ReadonlyArray<Pick<Year, 'name'>>): number {
-  return years.reduce(
-    (best, year, index) =>
-      best === -1 || yearCollator.compare(year.name, years[best].name) > 0 ? index : best,
-    -1,
-  );
+export function latestYearIndex(years: ReadonlyArray<Pick<Year, 'startDate'>>): number {
+  for (let index = years.length - 1; index >= 0; index--) {
+    if (years[index].startDate) return index;
+  }
+  return years.length - 1;
 }
 
 export const useYearsStore = defineStore('years', () => {
