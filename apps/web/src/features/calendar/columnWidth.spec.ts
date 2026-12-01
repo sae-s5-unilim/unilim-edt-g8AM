@@ -38,10 +38,12 @@ describe('columnWidth', () => {
 });
 
 describe('headerWidth', () => {
-  it("compte l'étiquette du public et l'écart qui suit la case", () => {
-    expect(headerWidth(1, true, SlotType.TD)).toBe(LABEL_WIDTH + MIN_CELL_WIDTH + LEVEL_GAP);
-    expect(headerWidth(2, true, SlotType.CM)).toBe(
-      LABEL_WIDTH + 2 * CM_SLOT_WIDTH + CM_ADD_ROOM + LEVEL_GAP,
-    );
+  it("s'arrête au bord des cases CM : l'étiquette et la case, sans l'écart qui suit", () => {
+    expect(headerWidth(2, true, SlotType.CM)).toBe(LABEL_WIDTH + 2 * CM_SLOT_WIDTH + CM_ADD_ROOM);
+  });
+
+  it("fait commencer TD et TP par l'écart qui les sépare de la colonne précédente", () => {
+    expect(headerWidth(1, true, SlotType.TD)).toBe(LEVEL_GAP + LABEL_WIDTH + MIN_CELL_WIDTH);
+    expect(headerWidth(1, true, SlotType.TP)).toBe(LEVEL_GAP + LABEL_WIDTH + MIN_CELL_WIDTH);
   });
 });

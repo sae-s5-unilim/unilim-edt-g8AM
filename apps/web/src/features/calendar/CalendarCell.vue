@@ -2,7 +2,7 @@
 import CalendarSlot from '@/features/calendar/CalendarSlot.vue';
 import { computed, ref, toRef } from 'vue';
 import { CalendarGroup, CalendarWeek, SlotType } from '@/types/models/calendars';
-import { countLeaves } from '@/features/calendar/weekRowHeight';
+import { leavesPerChild } from '@/features/calendar/weekRowHeight';
 import {
   LABEL_WIDTH,
   LEVEL_GAP,
@@ -130,7 +130,7 @@ const ghostWidth = computed(() => Math.min(unit.value - 8, freeWidth.value - 8))
         <CalendarCell
           v-for="group in groupData.groups"
           :key="group.id"
-          :style="{ flex: `${countLeaves(group)} 1 0px` }"
+          :style="{ flex: `${leavesPerChild(groupData)} 1 0px` }"
           :group-data="group"
           :biggest-c-m="props.biggestCM"
           :biggest-t-d="props.biggestTD"

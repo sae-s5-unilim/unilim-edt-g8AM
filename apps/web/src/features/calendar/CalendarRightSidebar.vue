@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Calendar } from '@/types/models/calendars';
 import RightSidebarElement from '@/features/calendar/RightSidebarElement.vue';
-import { countLeaves, weekRowHeight } from '@/features/calendar/weekRowHeight';
+import { evenLeaves, weekRowHeight } from '@/features/calendar/weekRowHeight';
 
 defineProps<{
   weeksData: Calendar | null;
@@ -21,7 +21,7 @@ defineProps<{
         :key="group.id"
         :group-data="group"
         class="border-l-2"
-        :style="{ flex: `${countLeaves(group)} 1 0px` }"
+        :style="{ flex: `${evenLeaves(group)} 1 0px` }"
       />
     </div>
   </div>

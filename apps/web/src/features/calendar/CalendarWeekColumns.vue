@@ -36,7 +36,10 @@ const typeColor = (type: SlotType): string | undefined =>
   <table class="border-separate border-spacing-0 text-sm">
     <thead>
       <tr>
-        <th scope="col" class="sticky left-0 top-0 z-30 bg-slate-100">
+        <th
+          scope="col"
+          class="sticky left-0 top-0 z-30 border-b-2 border-r-2 border-gray-300 bg-slate-100"
+        >
           <span class="sr-only">Public</span>
         </th>
         <th
@@ -61,8 +64,8 @@ const typeColor = (type: SlotType): string | undefined =>
         <th
           scope="row"
           :class="[
-            'sticky left-0 z-10 h-px bg-white p-0 text-left font-semibold',
-            row.lastOfType ? 'border-b-4 border-gray-200' : 'border-b-2 border-gray-200',
+            'sticky left-0 z-10 h-px border-r-2 border-r-gray-300 bg-white p-0 text-left font-semibold',
+            row.lastOfType ? 'border-b-4 border-b-gray-200' : 'border-b-2 border-b-gray-200',
           ]"
         >
           <span class="flex h-full min-h-9 items-center gap-2 pr-3">
