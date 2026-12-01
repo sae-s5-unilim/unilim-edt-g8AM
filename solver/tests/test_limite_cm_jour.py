@@ -123,22 +123,12 @@ def test_le_reglage_par_defaut_est_de_six_heures() -> None:
 
 
 def test_repartit_plusieurs_cm_d_une_meme_ressource_sur_des_jours_differents() -> None:
-    # Deux CM de 1 h de la même ressource (sous la limite globale de 6 h) : placés sur deux jours différents
+    # Deux CM de 1 h de la même ressource (sous la limite globale de 6 h) : même attirés sur le
+    # lundi par la régularité, le solveur les place sur deux jours différents
     premier, second = _cm(1, 1.0), _cm(2, 1.0)
-    assert premier.matiere.code == second.matiere.code
+    second.matiere = premier.matiere
 
-    res = do_generation(
-        [premier, second],
-        [SALLE],
-        [],
-        [],
-        constraints={
-            "USE_CONSTRAINT_SATURDAY": True,
-            "USE_PREF_CM_DAILY_LIMIT": True,
-            "USE_PREF_TEACHER_FEW_DAYS": False,
-            "USE_PREF_GROUP_COURSES": False,
-        },
-    )
+    res = _generer_comme_la_semaine_precedente([premier, second], [(0, "08:00"), (0, "10:00")])
 
     assert len(res["events"]) == 2
     jours_cm = {evt["dayIndex"] for evt in res["events"]}
