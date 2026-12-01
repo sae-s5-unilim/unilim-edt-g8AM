@@ -62,3 +62,33 @@ def ajouter_penalites_limite_cm_jour(modele: ModeleEdt, options: Options) -> Non
         total = deja_pose + sum(creneaux * var for creneaux, var in variables)
         modele.model.Add(exces >= total - limite)
         modele.penalites.cm_exces_jour.append(exces)
+
+    # Éviter aussi de concentrer plusieurs CM d'une même ressource sur un même jour
+    cm_par_ressource: defaultdict[str, list[int]] = defaultdict(list)
+    for id_cours in cm_ids:
+        matiere = modele.cours[id_cours].matiere
+        cle_ressource = matiere.code or matiere.nom
+        cm_par_ressource[cle_ressource].append(id_cours)
+
+    for cle_ressource, mat_cm_ids in cm_par_ressource.items():
+        if len(mat_cm_ids) < 2:
+            continue
+        mat_set = set(mat_cm_ids)
+        departs_mat: defaultdict[int, list[cp_model.IntVar]] = defaultdict(list)
+        for (id_cours, id_jour, _start), vars_list in modele.course_day_start_map.items():
+            if id_cours in mat_set and id_cours not in fixes:
+                departs_mat[id_jour].extend(vars_list)
+
+        for id_jour in range(len(jours)):
+            deja_pose_mat = sum(1 for cid in mat_cm_ids if fixes.get(cid) == id_jour)
+            vars_jour = departs_mat.get(id_jour, [])
+            # Un cours ne pouvant démarrer qu'une fois dans la semaine, son maximum ce jour-là est
+            # borné par le nombre de CM distincts de la ressource.
+            max_jour = min(len(mat_cm_ids), deja_pose_mat + len(vars_jour))
+            if max_jour <= 1:
+                continue
+            exces_mat = modele.model.NewIntVar(
+                0, max_jour - 1, f"cm_exces_mat_{cle_ressource}_{id_jour}"
+            )
+            modele.model.Add(exces_mat >= deja_pose_mat + sum(vars_jour) - 1)
+            modele.penalites.cm_exces_jour.append(exces_mat)
