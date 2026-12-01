@@ -51,7 +51,8 @@
   ont la même hauteur, celle du groupe qui a le plus de demi-groupes, même G8 qui n'en a qu'un :
   `leavesPerChild` et `evenLeaves`, `weekRowHeight.ts`) et
   **semaines en colonnes** (`CalendarWeekColumns.vue`, `CalendarColumnCell.vue` : une ligne par
-  promotion, groupe et sous-groupe, les créneaux empilés, le total des heures à droite). La colonne CM
+  promotion, groupe et sous-groupe, les créneaux empilés, le total des heures à droite ; un trait
+  sépare la colonne figée des publics des semaines qui défilent dessous). La colonne CM
   est plus étroite que les TD et TP : créneaux de 72 px au lieu de 96, sans largeur minimale (384 px
   pour les TD et TP).
 - Sélecteur d'enseignement du calendrier (`features/calendar/CalendarTopBar.vue`) : liste triée par
