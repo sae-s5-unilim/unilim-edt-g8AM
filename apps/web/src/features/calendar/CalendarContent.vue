@@ -5,7 +5,7 @@ import CalendarLeftSidebar from '@/features/calendar/CalendarLeftSidebar.vue';
 import CalendarRightSidebar from '@/features/calendar/CalendarRightSidebar.vue';
 import RightSidebarHeader from '@/features/calendar/RightSidebarHeader.vue';
 import { CalendarWeek } from '@/types/models/calendars';
-import { countLeaves, weekRowHeight } from '@/features/calendar/weekRowHeight';
+import { evenLeaves, weekRowHeight } from '@/features/calendar/weekRowHeight';
 
 defineProps<{
   weeksData: CalendarWeek[];
@@ -45,7 +45,7 @@ defineProps<{
           <CalendarCell
             v-for="group in week.groups"
             :key="group.id"
-            :style="{ flex: `${countLeaves(group)} 1 0px` }"
+            :style="{ flex: `${evenLeaves(group)} 1 0px` }"
             :group-data="group"
             :biggest-c-m="biggestCM"
             :biggest-t-d="biggestTD"

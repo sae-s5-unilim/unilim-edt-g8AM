@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { countLeaves, LEAF_ROW_HEIGHT, MIN_WEEK_ROW_HEIGHT, weekRowHeight } from './weekRowHeight';
+import {
+  countLeaves,
+  evenLeaves,
+  leavesPerChild,
+  LEAF_ROW_HEIGHT,
+  MIN_WEEK_ROW_HEIGHT,
+  weekRowHeight,
+} from './weekRowHeight';
 
 const subgroups = (n: number) => Array.from({ length: n }, () => ({}));
 const group = (subgroupCount: number) => ({ groups: subgroups(subgroupCount) });
@@ -18,6 +25,25 @@ describe('countLeaves', () => {
   });
 });
 
+describe('leavesPerChild et evenLeaves', () => {
+  it('donne à chaque groupe la hauteur du plus grand, même avec un seul demi-groupe', () => {
+    // BUT3 : G7 a deux demi-groupes, G8 un seul ; G8 prend quand même deux lignes
+    const but3 = { groups: [group(2), group(1)] };
+    expect(leavesPerChild(but3)).toBe(2);
+    expect(evenLeaves(but3)).toBe(4);
+  });
+
+  it('ne change rien quand tous les groupes ont la même taille', () => {
+    const but1 = { groups: [group(2), group(2), group(2)] };
+    expect(evenLeaves(but1)).toBe(countLeaves(but1));
+  });
+
+  it('compte une ligne pour un public sans groupe', () => {
+    expect(leavesPerChild({})).toBe(1);
+    expect(evenLeaves({ groups: [] })).toBe(1);
+  });
+});
+
 describe('weekRowHeight', () => {
   it('garde la hauteur minimale pour une semaine peu chargée', () => {
     const week = { groups: [{ groups: [group(2), group(2), group(2)] }] };
@@ -29,10 +55,10 @@ describe('weekRowHeight', () => {
       groups: [
         { groups: [group(2), group(2), group(2)] }, // BUT1 : 6 lignes
         { groups: [group(2), group(2)] }, // BUT2 : 4 lignes
-        { groups: [group(2), group(1)] }, // BUT3 : 3 lignes
+        { groups: [group(2), group(1)] }, // BUT3 : 4 lignes, G8 aussi haut que G7
       ],
     };
-    expect(weekRowHeight(week)).toBe(13 * LEAF_ROW_HEIGHT);
+    expect(weekRowHeight(week)).toBe(14 * LEAF_ROW_HEIGHT);
     expect(weekRowHeight(week)).toBeGreaterThan(MIN_WEEK_ROW_HEIGHT);
   });
 

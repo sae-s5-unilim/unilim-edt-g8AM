@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-11-30 (`main` à 7dfceda). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-01 (`main` à fde70d6). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -47,7 +47,9 @@
   à la hauteur de l'écran, si bien que sa barre horizontale reste en bas ; l'en-tête reste en haut,
   les semaines à gauche et les heures à droite (`sticky`). Deux dispositions, au choix de chacun
   (lecteurs compris) et gardées dans le navigateur (`localStorage`, clé `edt_calendrier_disposition`,
-  lecture protégée, `weekColumns.ts`) : **semaines en lignes** (par défaut, `CalendarContent.vue`) et
+  lecture protégée, `weekColumns.ts`) : **semaines en lignes** (par défaut, `CalendarContent.vue` ; tous les groupes d'une promotion y
+  ont la même hauteur, celle du groupe qui a le plus de demi-groupes, même G8 qui n'en a qu'un :
+  `leavesPerChild` et `evenLeaves`, `weekRowHeight.ts`) et
   **semaines en colonnes** (`CalendarWeekColumns.vue`, `CalendarColumnCell.vue` : une ligne par
   promotion, groupe et sous-groupe, les créneaux empilés, le total des heures à droite). La colonne CM
   est plus étroite que les TD et TP : créneaux de 72 px au lieu de 96, sans largeur minimale (384 px
@@ -65,7 +67,8 @@
     « Ajouter un créneau ici ». Quand le calendrier est modifiable, chaque colonne garde au bout de ses
     cases une bande vide où cliquer, même pour une case pleine : 48 px pour un TD ou un TP, 32 px pour
     un CM (`columnWidth.ts`, utilisé par la case et par l'en-tête, qui compte aussi l'étiquette du
-    public et l'écart entre niveaux : `headerWidth`). Le cadre « + » du survol occupe la place libre
+    public et, pour TD et TP, l'écart qui les précède : `headerWidth` ; chaque bandeau s'arrête au
+    bord de ses cases). Le cadre « + » du survol occupe la place libre
     de la case affichée. Le corps de `POST /slots` est construit par `slotPayload.ts`
     (`buildSlotPayload`), partagé avec la copie.
   - **Répéter** (fenêtre d'ajout) : la même saisie jusqu'à une semaine choisie, et pour d'autres
