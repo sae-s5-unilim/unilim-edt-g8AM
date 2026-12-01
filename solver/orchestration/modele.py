@@ -8,7 +8,7 @@ modifiées par des fonctions imbriquées. Les regrouper permet de les passer d'u
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,7 +17,9 @@ from ortools.sat.python import cp_model
 from models.cours import Cours
 from models.enseignant import Enseignant
 from models.salle import Salle
+from orchestration.arret import surveiller_arret
 from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES
+from planning.autonomie import creer_sous_cours_tp, peut_etre_coupe_en_tp
 
 # Occupations : (jour, salle), (enseignant, jour) ou (groupe, jour) -> une liste de variables par créneau.
 Occupation = defaultdict[tuple[Any, Any], list[list[cp_model.IntVar]]]
@@ -75,6 +77,8 @@ class Penalites:
     equilibre_groupes: list[Any] = field(default_factory=list)
     # Créneaux de CM au-delà de la limite d'une journée
     cm_exces_jour: list[Any] = field(default_factory=list)
+    # TD en autonomie découpés en TP par sous-groupe
+    split_autonomie: list[cp_model.IntVar] = field(default_factory=list)
 
 
 @dataclass
@@ -93,14 +97,29 @@ class ModeleEdt:
     ) -> None:
         # Créer un nouveau modèle à chaque appel pour éviter l'accumulation de contraintes
         self.model = cp_model.CpModel()
-        self.cours = cours
+        self.split_groups: dict[int, list[int]] = {}
+        self.virtual_split_ids: set[int] = set()
+        self.split_vars: dict[int, cp_model.IntVar] = {}
+
+        expanded_cours = list(cours)
+        for id_cours, c in enumerate(cours):
+            if peut_etre_coupe_en_tp(c):
+                sub_ids: list[int] = []
+                for sub_c in creer_sous_cours_tp(c):
+                    sub_idx = len(expanded_cours)
+                    expanded_cours.append(sub_c)
+                    sub_ids.append(sub_idx)
+                    self.virtual_split_ids.add(sub_idx)
+                self.split_groups[id_cours] = sub_ids
+
+        self.cours = expanded_cours
         # Pause déjeuner de l'année, du lundi au vendredi (#232) : la fenêtre, et le nombre de
         # créneaux de 30 min à garder libres d'affilée dedans
         self.pause_indices = pause_indices
         self.pause_creneaux = pause_creneaux
         # Pause habituelle (1 h 30 depuis le début de la fenêtre) : l'entamer est un dernier recours
         self.pause_habituelle = set(sorted(pause_indices)[:3])
-        self.publics = publics_des_cours(cours)
+        self.publics = publics_des_cours(self.cours)
 
         # Départ avec une seule salle : (cours, jour, créneau, salle, enseignants_tuple) -> variable
         self.start_vars: dict[
@@ -116,7 +135,7 @@ class ModeleEdt:
         self.fixed_courses: list[CoursFixe] = []
 
         # Toutes les variables de départ d'un cours (une seule doit valoir 1)
-        self.course_assignments: list[list[cp_model.IntVar]] = [[] for _ in cours]
+        self.course_assignments: list[list[cp_model.IntVar]] = [[] for _ in self.cours]
         self.course_day_start_map: defaultdict[tuple[int, int, int], list[cp_model.IntVar]] = (
             defaultdict(list)
         )
@@ -187,7 +206,9 @@ class ModeleEdt:
         self.teacher_course_vars[(enseignant.id, id_cours)].append(var)
         self.teacher_course_day_vars[(enseignant.id, id_cours, id_jour)].append(var)
 
-    def resoudre(self) -> tuple[cp_model.CpSolver, Any]:
+    def resoudre(
+        self, arret_demande: Callable[[], bool] | None = None
+    ) -> tuple[cp_model.CpSolver, Any]:
         print("Résolution...")
         solver = cp_model.CpSolver()
         # 90 s par promotion : 60 s ne suffisaient pas à placer tous les cours d'une promotion
@@ -195,5 +216,7 @@ class ModeleEdt:
         # l'écran (TIMETABLE_GENERATION_TIMEOUT, apps/web/src/constants).
         solver.parameters.max_time_in_seconds = 90.0
         solver.parameters.random_seed = 42
-        status = solver.Solve(self.model)
+        # La génération peut être annulée pendant ce calcul
+        with surveiller_arret(solver, arret_demande):
+            status = solver.Solve(self.model)
         return solver, status

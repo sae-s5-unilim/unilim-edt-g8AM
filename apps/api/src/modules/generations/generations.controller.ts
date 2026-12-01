@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
   createGenerationSchema,
+  generationBatchIdSchema,
   generationCheckQuerySchema,
   type CreateGeneration,
   type Generation,
@@ -12,6 +13,7 @@ import { Me, type CurrentUser } from '../../common/auth/current-user';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { GenerationCancelService } from './generation-cancel.service';
 import { GenerationCheckService } from './generation-check.service';
 import { GenerationsService } from './generations.service';
 
@@ -24,6 +26,7 @@ export class GenerationsController {
   constructor(
     private readonly generations: GenerationsService,
     private readonly generationCheck: GenerationCheckService,
+    private readonly generationCancel: GenerationCancelService,
   ) {}
 
   /** Contraintes et préférences proposées à l'utilisateur avant de lancer une génération. */
@@ -54,6 +57,19 @@ export class GenerationsController {
     @Me() me: CurrentUser,
   ): Promise<Generation> {
     return this.generations.create(body, me.id);
+  }
+
+  /**
+   * Annule un lancement (les demandes d'un même clic sur « Générer ») : le solveur s'arrête et
+   * l'emploi du temps redevient celui d'avant. 409 si tout est déjà terminé.
+   */
+  @Post('generations/batches/:batchId/cancel')
+  @Roles('ADMIN')
+  @HttpCode(200)
+  cancelBatch(
+    @Param('batchId', new ZodValidationPipe(generationBatchIdSchema)) batchId: string,
+  ): Promise<Generation[]> {
+    return this.generationCancel.cancelBatch(batchId);
   }
 
   /** État d'une demande : en attente, en cours, terminée ou échouée. */

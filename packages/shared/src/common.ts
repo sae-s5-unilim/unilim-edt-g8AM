@@ -22,6 +22,24 @@ export type TimeOfDay = z.infer<typeof timeOfDaySchema>;
 /** Durée en minutes, ex. 90 pour 1 h 30. */
 export const durationMinutesSchema = z.number().int().positive();
 
+/** Tiers temps d'une évaluation saisi à la main (le temps en plus), en minutes. */
+export const extraTimeMinutesSchema = z.number().int().positive();
+
+/**
+ * Champs du tiers temps d'une évaluation, à l'ajout : compris dans la durée par défaut, durée
+ * calculée tant que rien n'est saisi (voir `tiersTemps.ts`).
+ */
+export const extraTimeCreateFields = {
+  isExtraTimeIncluded: z.boolean().default(true),
+  extraTimeMinutes: extraTimeMinutesSchema.nullable().default(null),
+};
+
+/** Champs du tiers temps à la modification : seuls les champs envoyés changent. */
+export const extraTimeUpdateFields = {
+  isExtraTimeIncluded: z.boolean().optional(),
+  extraTimeMinutes: extraTimeMinutesSchema.nullable().optional(),
+};
+
 /**
  * Horaires de l'établissement, communs à l'API et au front (#232) : journées de 08:00 à 19:30,
  * le samedi de 08:00 à 13:00, créneaux de 30 min. Le solveur reprend les mêmes valeurs
@@ -39,6 +57,18 @@ export const DEFAULT_LUNCH_MINUTES = 60;
 export const timeOfDayToMinutes = (time: string): number => {
   const [hours, minutes] = time.split(':').map(Number);
   return (hours ?? 0) * 60 + (minutes ?? 0);
+};
+
+/**
+ * Capacité horaire d'une semaine pour un public, en minutes : cinq journées d'ouverture moins la
+ * pause déjeuner de l'année (du lundi au vendredi), plus le samedi matin, qui n'en a pas.
+ * Avec les horaires par défaut et 1 h de pause : 5 × 10 h 30 + 5 h = 57 h 30 (3 450 min).
+ */
+export const weeklyCapacityMinutes = (lunchMinutes: number): number => {
+  const opening = timeOfDayToMinutes(OPENING_TIME);
+  const weekday = timeOfDayToMinutes(WEEKDAY_CLOSING_TIME) - opening - lunchMinutes;
+  const saturday = timeOfDayToMinutes(SATURDAY_CLOSING_TIME) - opening;
+  return 5 * weekday + saturday;
 };
 
 /** Texte obligatoire, espaces de début et de fin retirés. */

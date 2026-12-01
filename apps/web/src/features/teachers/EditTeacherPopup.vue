@@ -7,6 +7,7 @@ import { useUserService } from '@/services/userService';
 import EditTeacherForm from '@/features/teachers/EditTeacherForm.vue';
 import { Teacher } from '@/types/models/teachers';
 import { useTeacherService } from '@/services/teacherService';
+import { availableAccounts } from '@/features/teachers/teacherAccounts';
 
 const props = defineProps<{ yearId: number; teacherId: number }>();
 
@@ -24,18 +25,22 @@ onMounted(async () => {
   await fetchUsers();
 });
 
+/**
+ * Comptes proposés : ceux qui ne sont pas encore enseignants de l'année, plus celui de l'enseignant
+ * modifié.
+ */
 const fetchUsers = async () => {
-  await userService
-    .getUsers()
-    .then((res) => {
-      users.value = res;
-      return res;
-    })
-    .then(fetchTeacher);
-};
-
-const fetchTeacher = async (users: User[]) => {
-  await teacherService.getTeacher(props.teacherId, users).then((res) => (teacher.value = res));
+  const [allUsers, teachers] = await Promise.all([
+    userService.getUsers(),
+    teacherService.getTeachers(props.yearId),
+  ]);
+  const edited = await teacherService.getTeacher(props.teacherId, allUsers);
+  users.value = availableAccounts(
+    allUsers,
+    teachers.map((t) => t.user.id),
+    edited.user.id,
+  );
+  teacher.value = edited;
 };
 
 const showCloseWithoutSaveConfirmationPopup = () => {

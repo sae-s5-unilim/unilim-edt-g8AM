@@ -18,7 +18,7 @@ import {
   type updateAvailabilitySeriesSchema,
 } from '@unilim-edt/shared';
 import type { z } from 'zod';
-import { fromTimeOfDay, toAvailability, toHourVolume } from '../../common/mappers';
+import { fromTimeOfDay, normalizeReason, toAvailability, toHourVolume } from '../../common/mappers';
 import { PrismaService } from '../../prisma/prisma.service';
 
 const WITH_USER = {
@@ -340,6 +340,7 @@ export class TeachersService {
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),
+        reason: normalizeReason(input.reason),
       })),
     });
 
@@ -411,6 +412,7 @@ export class TeachersService {
         weekday: input.weekday,
         startTime: fromTimeOfDay(input.startTime),
         endTime: fromTimeOfDay(input.endTime),
+        ...(input.reason !== undefined ? { reason: normalizeReason(input.reason) } : {}),
       },
     });
     const rows = await this.prisma.teacherAvailability.findMany({

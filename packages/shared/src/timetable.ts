@@ -9,6 +9,8 @@ import { z } from 'zod';
 import {
   courseTypeSchema,
   durationMinutesSchema,
+  extraTimeCreateFields,
+  extraTimeUpdateFields,
   idSchema,
   queryIdSchema,
   timeOfDaySchema,
@@ -67,6 +69,10 @@ export interface TimetableEntry {
   durationMinutes: number;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  /** Évaluation : tiers temps compris dans la durée (vrai) ou ajouté (faux), voir `tiersTemps.ts`. */
+  isExtraTimeIncluded: boolean;
+  /** Tiers temps saisi à la main, en minutes ; `null` : calculé. */
+  extraTimeMinutes: number | null;
   isAutonomous: boolean;
   /** La génération automatique ne déplace pas ce cours et ne l'efface pas. */
   isLocked: boolean;
@@ -154,6 +160,7 @@ export const createTimetableEntrySchema = z
     durationMinutes: durationMinutesSchema,
     isNeutralized: z.boolean().default(false),
     isEvaluation: z.boolean().default(false),
+    ...extraTimeCreateFields,
     isAutonomous: z.boolean().default(false),
     isLocked: z.boolean().default(false),
     isReplaced: z.boolean().default(false),
@@ -182,6 +189,7 @@ export const updateTimetableEntrySchema = z
     durationMinutes: durationMinutesSchema.optional(),
     isNeutralized: z.boolean().optional(),
     isEvaluation: z.boolean().optional(),
+    ...extraTimeUpdateFields,
     isAutonomous: z.boolean().optional(),
     isLocked: z.boolean().optional(),
     isReplaced: z.boolean().optional(),
@@ -229,16 +237,16 @@ export type PlacementOptionsQuery = z.infer<typeof placementOptionsQuerySchema>;
  * Matrice des créneaux où un cours peut être posé dans la semaine.
  * Indexé par jour (0 = Lundi à 5 = Samedi), puis heure « HH:MM » -> booléen.
  *
- * `reasons` explique, avec le même index, pourquoi un créneau est refusé : une phrase qui nomme
- * la première règle enfreinte (enseignant occupé, salle prise, pause déjeuner...). Un créneau
- * disponible n'y figure pas.
+ * `reasons` explique, avec le même index, pourquoi un créneau est refusé : une phrase par règle
+ * enfreinte (public, enseignant ou salle déjà pris, avec le cours qui gêne ; pause déjeuner...).
+ * Un créneau disponible n'y figure pas.
  *
  * `forceable` marque, avec le même index, les créneaux refusés seulement pour des règles qu'on
  * peut passer outre après confirmation (un enseignant indisponible). Les autres n'y figurent pas.
  */
 export const placementOptionsResponseSchema = z.object({
   availability: z.record(z.coerce.number(), z.record(z.string(), z.boolean())),
-  reasons: z.record(z.coerce.number(), z.record(z.string(), z.string())),
+  reasons: z.record(z.coerce.number(), z.record(z.string(), z.array(z.string()))),
   forceable: z.record(z.coerce.number(), z.record(z.string(), z.literal(true))),
   duration: z.number().int().positive(),
 });
@@ -257,3 +265,22 @@ export interface WaitingCounts {
   groups: Record<string, number>;
   subgroups: Record<string, number>;
 }
+
+/** `GET /api/years/:yearId/week-entry-counts?promotionId=` : la promotion est obligatoire. */
+export const weekEntryCountsQuerySchema = z.object({
+  promotionId: queryIdSchema,
+});
+export type WeekEntryCountsQuery = z.infer<typeof weekEntryCountsQuerySchema>;
+
+/**
+ * Cours d'une promotion dans une semaine de l'année : posés dans la grille (`placed`) ou en
+ * attente (`waiting`, sans jour ni heure). Une référence reportée ne compte ni dans l'un ni dans
+ * l'autre : sa copie, dans l'autre semaine, est le cours à placer. Une ligne par semaine de
+ * l'année, dans l'ordre des numéros, y compris les semaines sans cours.
+ */
+export const weekEntryCountSchema = z.object({
+  weekId: idSchema,
+  placed: z.number().int().nonnegative(),
+  waiting: z.number().int().nonnegative(),
+});
+export type WeekEntryCount = z.infer<typeof weekEntryCountSchema>;

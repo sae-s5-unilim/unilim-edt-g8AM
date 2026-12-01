@@ -17,7 +17,7 @@ const WHITE = '#ffffff';
 const AA = 4.5;
 
 describe('couleurs de la maquette', () => {
-  const { ink, brand, edit, success, danger, course } = themeColors;
+  const { ink, brand, edit, success, danger, course, grid } = themeColors;
 
   it.each([
     ['texte sur le bouton principal', ink.DEFAULT, brand.DEFAULT],
@@ -33,6 +33,9 @@ describe('couleurs de la maquette', () => {
     ['texte sur une carte TP', ink.DEFAULT, course.tp],
     ['texte sur une carte SAÉ', ink.DEFAULT, course.sae],
     ['texte sur une carte d’évaluation', ink.DEFAULT, course.evaluation],
+    ['étiquette de groupe sur fond blanc', ink.DEFAULT, grid.band.plainLabel],
+    ['étiquette de groupe sur bande bleutée', ink.DEFAULT, grid.band.tintedLabel],
+    ['étiquette de sous-groupe sur bande bleutée', ink.muted, grid.band.tinted],
   ])('%s reste lisible (AA)', (_label, foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(AA);
   });

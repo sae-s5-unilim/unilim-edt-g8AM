@@ -2,8 +2,10 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import {
   cloneYearSchema,
   createYearSchema,
+  updateWeekSchema,
   updateYearSchema,
   type Alert,
+  type UpdateWeek,
   type UpdateYear,
   type Week,
   type Year,
@@ -67,6 +69,19 @@ export class YearsController {
   @Get('weeks/:weekId')
   week(@Param('weekId', IdPipe) weekId: number): Promise<Week> {
     return this.years.week(weekId);
+  }
+
+  /**
+   * Marque une semaine comme réalisée, ou la rouvre. Tant qu'elle est réalisée, son emploi du
+   * temps ne se modifie plus et l'export des heures dues la compte. Se bascule à volonté.
+   */
+  @Patch('weeks/:weekId')
+  @Roles('ADMIN')
+  setCompleted(
+    @Param('weekId', IdPipe) weekId: number,
+    @Body(new ZodValidationPipe(updateWeekSchema)) body: UpdateWeek,
+  ): Promise<Week> {
+    return this.years.setWeekCompleted(weekId, body);
   }
 
   @Get('years/:yearId/alerts')

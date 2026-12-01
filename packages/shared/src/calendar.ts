@@ -9,6 +9,8 @@ import { z } from 'zod';
 import {
   courseTypeSchema,
   durationMinutesSchema,
+  extraTimeCreateFields,
+  extraTimeUpdateFields,
   idSchema,
   queryIdSchema,
   timeOfDaySchema,
@@ -16,6 +18,39 @@ import {
   type CourseType,
 } from './common.js';
 import type { TimetableTeacher } from './timetable.js';
+
+/**
+ * Un créneau du fichier CSV que l'import n'a pas écrit : il dépassait la capacité horaire de la
+ * semaine, ou son public est introuvable.
+ */
+export interface SkippedSlot {
+  /** Nom de la semaine, ex. « S5 ». */
+  weekName: string;
+  teachingCode: string;
+  teachingTitle: string;
+  courseType: CourseType;
+  /** Nom du public (promotion, groupe ou sous-groupe), ou le code du fichier s'il est introuvable. */
+  audience: string;
+  durationMinutes: number;
+  teacherName: string | null;
+  /** Message en français : quel public aurait dépassé quel maximum, ou pourquoi le public est introuvable. */
+  reason: string;
+}
+
+/** Réponse de `POST /years/:yearId/slots/csv`. */
+export interface CsvImportResult {
+  success: boolean;
+  /** Créneaux réellement écrits. */
+  importedCount: number;
+  weeksImpacted: number;
+  /** Enseignements absents de l'année, créés avec un code Apogée temporaire. */
+  createdTeachings: { id: number; title: string; apogeeCode: string }[];
+  /**
+   * Créneaux écartés, par semaine : d'abord ceux refusés par la capacité, puis ceux dont le
+   * public est introuvable, chacun dans l'ordre du fichier.
+   */
+  skippedSlots: SkippedSlot[];
+}
 
 export interface Slot {
   id: number;
@@ -35,6 +70,10 @@ export interface Slot {
   substituteTeacherId: number | null;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  /** Évaluation : tiers temps compris dans la durée (vrai) ou ajouté (faux), voir `tiersTemps.ts`. */
+  isExtraTimeIncluded: boolean;
+  /** Tiers temps saisi à la main, en minutes ; `null` : calculé. */
+  extraTimeMinutes: number | null;
   isAutonomous: boolean;
   isReplaced: boolean;
   /** Salles déclarées possibles pour cet enseignement et ce type de cours. */
@@ -82,6 +121,7 @@ export const createSlotSchema = z
     substituteTeacherId: idSchema.nullish(),
     isNeutralized: z.boolean().default(false),
     isEvaluation: z.boolean().default(false),
+    ...extraTimeCreateFields,
     isAutonomous: z.boolean().default(false),
     isReplaced: z.boolean().default(false),
   })
@@ -105,6 +145,7 @@ export const updateSlotSchema = z
     substituteTeacherId: idSchema.nullish(),
     isNeutralized: z.boolean().optional(),
     isEvaluation: z.boolean().optional(),
+    ...extraTimeUpdateFields,
     isAutonomous: z.boolean().optional(),
     isReplaced: z.boolean().optional(),
   })
@@ -146,6 +187,8 @@ export interface PlanningContent {
   substituteId: number | null;
   isNeutralized: boolean;
   isEvaluation: boolean;
+  isExtraTimeIncluded: boolean;
+  extraTimeMinutes: number | null;
   isAutonomous: boolean;
   isReplaced: boolean;
   weekId: number;
@@ -220,6 +263,21 @@ export const checkAvailabilitySchema = z
   });
 export type CheckAvailability = z.infer<typeof checkAvailabilitySchema>;
 
+/**
+ * Pourquoi une salle est grisée sur un horaire : prise par un autre cours (`OCCUPIED`) ou rendue
+ * inutilisable par une indisponibilité stricte (`UNAVAILABLE`). Jamais les deux : si les deux se
+ * recouvrent, l'indisponibilité prime.
+ */
+export interface RoomBusyStatus {
+  roomId: number;
+  kind: 'OCCUPIED' | 'UNAVAILABLE';
+  /**
+   * Occupée : le ou les publics qui l'occupent (groupe, sous-groupe ou promotion). Indisponible : le
+   * ou les motifs saisis. `null` quand on ne sait pas, le texte affiché se contente alors du statut.
+   */
+  detail: string | null;
+}
+
 export interface AvailabilityConflicts {
   /** Noms des enseignants choisis déjà pris, pour le message d'avertissement. */
   busyTeachers: string[];
@@ -227,6 +285,8 @@ export interface AvailabilityConflicts {
   busyRooms: string[];
   /** Tous les enseignants pris sur cet horaire, choisis ou non : sert à griser les listes. */
   allBusyTeacherIds: number[];
-  /** Toutes les salles occupées sur cet horaire. */
+  /** Toutes les salles occupées ou indisponibles sur cet horaire. */
   allBusyRoomIds: number[];
+  /** La cause de chaque salle de `allBusyRoomIds`, pour dire pourquoi elle est grisée. */
+  roomStatuses: RoomBusyStatus[];
 }

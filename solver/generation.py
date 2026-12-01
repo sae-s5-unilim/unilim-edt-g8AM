@@ -9,6 +9,7 @@ fichier ne fait que les appeler dans l'ordre. Les noms réexportés ici restent 
 from __future__ import annotations
 
 import datetime
+from collections.abc import Callable
 from typing import Any
 
 from models.cours import Cours
@@ -60,6 +61,7 @@ def do_generation(
     pause: tuple[str, str, int] = PAUSE_PAR_DEFAUT,
     preferences_enseignants: list[PreferenceEnseignant] | None = None,
     parametres: dict[str, float] | None = None,
+    arret_demande: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """
     `pause` : pause déjeuner de l'année, du lundi au vendredi (#232) : fenêtre et durée à garder
@@ -89,7 +91,7 @@ def do_generation(
     ajouter_contraintes(modele, options)
     construire_objectif(modele, options, cm_futurs)
 
-    solver, status = modele.resoudre()
+    solver, status = modele.resoudre(arret_demande)
     duration_seconds = round((datetime.datetime.now() - tic).total_seconds(), 2)
     resultat = lire_resultat(
         modele, solver, status, salles, indispos, options, duration_seconds=duration_seconds

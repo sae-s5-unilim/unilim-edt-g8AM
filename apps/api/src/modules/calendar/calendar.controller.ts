@@ -22,6 +22,7 @@ import {
   type AvailableTeachersQuery,
   type CheckAvailability,
   type CreateSlot,
+  type CsvImportResult,
   type Slot,
   type TeachingPlanning,
   type UpdateSlot,
@@ -30,7 +31,9 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
+import { CalendarAvailabilityService } from './calendar-availability.service';
 import { CalendarService } from './calendar.service';
+import { ProvisionalCsvImportService } from './provisional-csv-import.service';
 import type {} from 'multer';
 
 /**
@@ -41,7 +44,11 @@ import type {} from 'multer';
 
 @Controller()
 export class CalendarController {
-  constructor(private readonly calendar: CalendarService) {}
+  constructor(
+    private readonly calendar: CalendarService,
+    private readonly availability: CalendarAvailabilityService,
+    private readonly csvImport: ProvisionalCsvImportService,
+  ) {}
 
   /** Créneaux d'une semaine, avec leurs enseignants. */
   @Get('weeks/:weekId/slots')
@@ -96,7 +103,7 @@ export class CalendarController {
   checkAvailability(
     @Body(new ZodValidationPipe(checkAvailabilitySchema)) body: CheckAvailability,
   ): Promise<AvailabilityConflicts> {
-    return this.calendar.checkAvailability(body);
+    return this.availability.checkAvailability(body);
   }
 
   /** Enseignants d'une semaine : ce qu'ils ont déjà, et leur disponibilité déclarée. */
@@ -105,7 +112,7 @@ export class CalendarController {
     @Param('weekId', IdPipe) weekId: number,
     @Query(new ZodValidationPipe(availableTeachersQuerySchema)) query: AvailableTeachersQuery,
   ): Promise<AvailableTeacher[]> {
-    return this.calendar.availableTeachers(weekId, query.teachingId);
+    return this.availability.availableTeachers(weekId, query.teachingId);
   }
 
   /**
@@ -118,12 +125,12 @@ export class CalendarController {
   async importProvisionalCsv(
     @Param('yearId', IdPipe) yearId: number,
     @UploadedFile() file?: Express.Multer.File,
-  ) {
+  ): Promise<CsvImportResult> {
     if (!file) {
       throw new BadRequestException('Aucun fichier CSV fourni.');
     }
 
     const csvContent = file.buffer.toString('utf-8');
-    return this.calendar.importProvisionalFromCsv(yearId, csvContent);
+    return this.csvImport.importProvisionalFromCsv(yearId, csvContent);
   }
 }

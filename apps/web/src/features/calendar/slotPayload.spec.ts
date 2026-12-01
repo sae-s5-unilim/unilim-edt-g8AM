@@ -22,6 +22,9 @@ describe('buildSlotPayload', () => {
       subgroupId: null,
       teacherIds: [7],
       isEvaluation: false,
+      // Une nouvelle évaluation a son tiers temps compris dans la durée, calculé
+      isExtraTimeIncluded: true,
+      extraTimeMinutes: null,
     });
   });
 
@@ -48,7 +51,9 @@ describe('copySlotPayload', () => {
     teacherCodes: ['AB'],
     type: SlotType.TD,
     isNeutralized: true,
-    isEvaluation: false,
+    isEvaluation: true,
+    isExtraTimeIncluded: false,
+    extraTimeMinutes: 20,
     isAutonomous: false,
     isReplaced: true,
     substituteId: 8,
@@ -68,6 +73,9 @@ describe('copySlotPayload', () => {
       teacherIds: [7],
       substituteTeacherId: 8,
       isNeutralized: true,
+      isEvaluation: true,
+      isExtraTimeIncluded: false,
+      extraTimeMinutes: 20,
       isReplaced: true,
     });
   });

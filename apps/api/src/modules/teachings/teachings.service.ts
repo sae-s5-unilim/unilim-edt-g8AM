@@ -1,31 +1,28 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  createTeachingSchema,
-  SetTeachingRooms,
-  SetTeachingTeachers,
-  TeacherTeachingAssignment,
-  Teaching,
-  TeachingRoom,
-  TeachingTeacherItem,
-  updateTeachingSchema,
-} from '@unilim-edt/shared';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import type { createTeachingSchema, Teaching, updateTeachingSchema } from '@unilim-edt/shared';
 import type { z } from 'zod';
 import { toHourVolume } from '../../common/mappers';
-import type { CourseType, Prisma } from '../../generated/prisma/client';
+import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { calculateSlotVolumes, type CalculatedTeachingVolume } from './teaching-volumes';
 
 type TeachingRow = Prisma.TeachingGetPayload<object>;
 
-interface CalculatedTeachingVolume {
-  cm: number;
-  td: number;
-  tp: number;
-}
+/** Ce qu'il faut lire d'un créneau prévisionnel pour calculer les volumes horaires. */
+const SLOT_VOLUME_SELECT = {
+  teachingId: true,
+  courseType: true,
+  durationMinutes: true,
+  promotionId: true,
+  groupId: true,
+  subgroupId: true,
+} satisfies Prisma.SlotSelect;
 
 const toTeaching = (t: TeachingRow, calc?: CalculatedTeachingVolume): Teaching => ({
   id: t.id,
   yearId: t.yearId,
   periodId: t.periodId,
+  promotionId: t.promotionId,
   apogeeCode: t.apogeeCode,
   title: t.title,
   cm: calc
@@ -71,91 +68,40 @@ function hourColumns(input: z.output<typeof updateTeachingSchema>): HourFields {
   return columns;
 }
 
+/** Public d'un créneau prévisionnel, ramené à sa promotion. */
+const SLOT_PROMOTION_SELECT = {
+  promotion: { select: { id: true, name: true } },
+  group: { select: { promotion: { select: { id: true, name: true } } } },
+  subgroup: { select: { group: { select: { promotion: { select: { id: true, name: true } } } } } },
+} satisfies Prisma.SlotSelect;
+
+type SlotPromotion = Prisma.SlotGetPayload<{ select: typeof SLOT_PROMOTION_SELECT }>;
+
+type PromotionName = { id: number; name: string };
+
+const promotionOfSlot = (slot: SlotPromotion): PromotionName | null =>
+  slot.promotion ?? slot.group?.promotion ?? slot.subgroup?.group.promotion ?? null;
+
+/**
+ * Semestre et promotion à écrire : choisir l'un vide l'autre quand il n'est pas envoyé, pour qu'un
+ * enseignement n'ait jamais les deux.
+ */
+function periodColumns(
+  input: Pick<z.output<typeof updateTeachingSchema>, 'periodId' | 'promotionId'>,
+): Pick<Prisma.TeachingUncheckedUpdateInput, 'periodId' | 'promotionId'> {
+  return {
+    periodId: input.promotionId != null ? null : input.periodId,
+    promotionId: input.periodId != null ? null : input.promotionId,
+  };
+}
+
+/**
+ * Enseignements d'une année. Leurs volumes horaires initiaux sont ceux du prévisionnel dès qu'il a
+ * des créneaux (`teaching-volumes.ts`) ; les rattachements sont dans `TeachingLinksService`.
+ */
 @Injectable()
 export class TeachingsService {
   constructor(private readonly prisma: PrismaService) {}
-
-  private calculateSlotVolumes(
-    slots: Array<{
-      teachingId: number;
-      courseType: CourseType;
-      durationMinutes: number;
-      promotionId: number | null;
-      groupId: number | null;
-      subgroupId: number | null;
-    }>,
-  ): Map<number, CalculatedTeachingVolume> {
-    const volumesByTeaching = new Map<number, CalculatedTeachingVolume>();
-    if (slots.length === 0) return volumesByTeaching;
-
-    const slotsByTeachingAndType = new Map<string, typeof slots>();
-    for (const s of slots) {
-      const key = `${s.teachingId}:${s.courseType}`;
-      const list = slotsByTeachingAndType.get(key) ?? [];
-      list.push(s);
-      slotsByTeachingAndType.set(key, list);
-    }
-
-    const teachingIds = new Set(slots.map((s) => s.teachingId));
-
-    for (const tId of teachingIds) {
-      const calc: CalculatedTeachingVolume = { cm: 0, td: 0, tp: 0 };
-      for (const type of ['CM', 'TD', 'TP'] as const) {
-        const typeSlots = slotsByTeachingAndType.get(`${tId}:${type}`) ?? [];
-        if (typeSlots.length === 0) {
-          continue;
-        }
-
-        if (type === 'CM') {
-          const byAudience = new Map<string, number>();
-          for (const s of typeSlots) {
-            const aud = s.groupId ? `g_${s.groupId}` : 'promo';
-            byAudience.set(aud, (byAudience.get(aud) ?? 0) + s.durationMinutes / 60);
-          }
-          if (byAudience.size === 1 && byAudience.has('promo')) {
-            calc.cm = byAudience.get('promo')!;
-          } else {
-            const promoHours = byAudience.get('promo') ?? 0;
-            let maxGroup = 0;
-            for (const [aud, h] of byAudience.entries()) {
-              if (aud !== 'promo' && h > maxGroup) maxGroup = h;
-            }
-            calc.cm = promoHours + (maxGroup || (byAudience.get('promo') ?? 0));
-          }
-        } else if (type === 'TD') {
-          const byGroup = new Map<number, number>();
-          let promoHours = 0;
-          for (const s of typeSlots) {
-            if (s.groupId) {
-              byGroup.set(s.groupId, (byGroup.get(s.groupId) ?? 0) + s.durationMinutes / 60);
-            } else {
-              promoHours += s.durationMinutes / 60;
-            }
-          }
-          const maxGroup = byGroup.size > 0 ? Math.max(...byGroup.values()) : 0;
-          calc.td = promoHours + maxGroup;
-        } else if (type === 'TP') {
-          const bySubgroup = new Map<number, number>();
-          let otherHours = 0;
-          for (const s of typeSlots) {
-            if (s.subgroupId) {
-              bySubgroup.set(
-                s.subgroupId,
-                (bySubgroup.get(s.subgroupId) ?? 0) + s.durationMinutes / 60,
-              );
-            } else {
-              otherHours += s.durationMinutes / 60;
-            }
-          }
-          const maxSubgroup = bySubgroup.size > 0 ? Math.max(...bySubgroup.values()) : 0;
-          calc.tp = otherHours + maxSubgroup;
-        }
-      }
-      volumesByTeaching.set(tId, calc);
-    }
-
-    return volumesByTeaching;
-  }
 
   async list(yearId: number): Promise<Teaching[]> {
     await this.prisma.year.findUniqueOrThrow({ where: { id: yearId }, select: { id: true } });
@@ -164,20 +110,10 @@ export class TeachingsService {
         where: { yearId },
         orderBy: { apogeeCode: 'asc' },
       }),
-      this.prisma.slot.findMany({
-        where: { week: { yearId } },
-        select: {
-          teachingId: true,
-          courseType: true,
-          durationMinutes: true,
-          promotionId: true,
-          groupId: true,
-          subgroupId: true,
-        },
-      }),
+      this.prisma.slot.findMany({ where: { week: { yearId } }, select: SLOT_VOLUME_SELECT }),
     ]);
 
-    const calculatedVolumes = this.calculateSlotVolumes(slots);
+    const calculatedVolumes = calculateSlotVolumes(slots);
     return rows.map((row) => toTeaching(row, calculatedVolumes.get(row.id)));
   }
 
@@ -185,24 +121,19 @@ export class TeachingsService {
     const row = await this.prisma.teaching.findUniqueOrThrow({ where: { id } });
     const slots = await this.prisma.slot.findMany({
       where: { teachingId: id },
-      select: {
-        teachingId: true,
-        courseType: true,
-        durationMinutes: true,
-        promotionId: true,
-        groupId: true,
-        subgroupId: true,
-      },
+      select: SLOT_VOLUME_SELECT,
     });
-    const calculatedVolumes = this.calculateSlotVolumes(slots);
+    const calculatedVolumes = calculateSlotVolumes(slots);
     return toTeaching(row, calculatedVolumes.get(id));
   }
 
   async create(yearId: number, input: z.output<typeof createTeachingSchema>): Promise<Teaching> {
+    if (input.promotionId !== null) await this.assertPromotionOfYear(input.promotionId, yearId);
     const row = await this.prisma.teaching.create({
       data: {
         yearId,
         periodId: input.periodId,
+        promotionId: input.promotionId,
         apogeeCode: input.apogeeCode,
         title: input.title,
         cmHoursInitial: input.cm.initial,
@@ -221,10 +152,18 @@ export class TeachingsService {
   }
 
   async update(id: number, input: z.output<typeof updateTeachingSchema>): Promise<Teaching> {
+    if (input.promotionId != null) {
+      const { yearId } = await this.prisma.teaching.findUniqueOrThrow({
+        where: { id },
+        select: { yearId: true },
+      });
+      const promotion = await this.assertPromotionOfYear(input.promotionId, yearId);
+      await this.assertSlotsOfPromotion(id, promotion);
+    }
     const row = await this.prisma.teaching.update({
       where: { id },
       data: {
-        periodId: input.periodId,
+        ...periodColumns(input),
         apogeeCode: input.apogeeCode,
         title: input.title,
         ...hourColumns(input),
@@ -243,225 +182,45 @@ export class TeachingsService {
     return toTeaching(row);
   }
 
+  /** Promotion de l'année de l'enseignement, sinon 400. */
+  private async assertPromotionOfYear(promotionId: number, yearId: number): Promise<PromotionName> {
+    const promotion = await this.prisma.promotion.findUnique({
+      where: { id: promotionId },
+      select: { id: true, name: true, yearId: true },
+    });
+    if (promotion?.yearId !== yearId) {
+      throw new BadRequestException(
+        "Cette promotion n'appartient pas à l'année de l'enseignement.",
+      );
+    }
+    return promotion;
+  }
+
+  /**
+   * Refuse (409) de rattacher à une promotion un enseignement qui a des créneaux pour une autre :
+   * le calendrier prévisionnel ne les afficherait plus, sans qu'ils soient supprimés.
+   */
+  private async assertSlotsOfPromotion(
+    teachingId: number,
+    promotion: PromotionName,
+  ): Promise<void> {
+    const slots = await this.prisma.slot.findMany({
+      where: { teachingId },
+      select: SLOT_PROMOTION_SELECT,
+    });
+    const others = slots
+      .map(promotionOfSlot)
+      .filter((p): p is PromotionName => p !== null && p.id !== promotion.id);
+    if (others.length === 0) return;
+    const names = [...new Set(others.map((p) => p.name))].sort().join(', ');
+    const count = others.length === 1 ? 'un créneau' : `${others.length} créneaux`;
+    throw new ConflictException(
+      `Cet enseignement a déjà ${count} pour ${names} dans le prévisionnel. ` +
+        `Déplacez-les ou supprimez-les avant de le rattacher à ${promotion.name}.`,
+    );
+  }
+
   async remove(id: number): Promise<void> {
     await this.prisma.teaching.delete({ where: { id } });
-  }
-
-  async rooms(teachingId: number): Promise<TeachingRoom[]> {
-    await this.prisma.teaching.findUniqueOrThrow({
-      where: { id: teachingId },
-      select: { id: true },
-    });
-    return this.prisma.teachingRoom.findMany({
-      where: { teachingId },
-      select: { roomId: true, courseType: true },
-      orderBy: [{ courseType: 'asc' }, { roomId: 'asc' }],
-    });
-  }
-
-  /** Remplace la liste des salles possibles d'un enseignement. */
-  async setRooms(teachingId: number, rooms: SetTeachingRooms): Promise<TeachingRoom[]> {
-    await this.prisma.$transaction([
-      this.prisma.teachingRoom.deleteMany({ where: { teachingId } }),
-      this.prisma.teachingRoom.createMany({
-        data: rooms.map((r) => ({ teachingId, ...r })),
-        skipDuplicates: true,
-      }),
-    ]);
-    return this.rooms(teachingId);
-  }
-
-  async teachers(teachingId: number): Promise<TeacherTeachingAssignment[]> {
-    await this.prisma.teaching.findUniqueOrThrow({
-      where: { id: teachingId },
-      select: { id: true },
-    });
-
-    const slotTeachers = await this.prisma.slotTeacher.findMany({
-      where: { slot: { teachingId } },
-      select: {
-        teacherId: true,
-        slot: { select: { teachingId: true, courseType: true } },
-        teacher: {
-          select: {
-            id: true,
-            yearId: true,
-            userId: true,
-            user: { select: { acronym: true, firstName: true, lastName: true } },
-          },
-        },
-      },
-    });
-
-    if (slotTeachers.length > 0) {
-      const map = new Map<string, TeacherTeachingAssignment>();
-      for (const st of slotTeachers) {
-        const key = `${st.slot.teachingId}-${st.teacherId}-${st.slot.courseType}`;
-        if (!map.has(key)) {
-          map.set(key, {
-            teacherId: st.teacherId,
-            teachingId: st.slot.teachingId,
-            courseType: st.slot.courseType,
-            hours: null,
-            teacher: {
-              id: st.teacher.id,
-              userId: st.teacher.userId,
-              acronym: st.teacher.user.acronym,
-              firstName: st.teacher.user.firstName,
-              lastName: st.teacher.user.lastName,
-            },
-          });
-        }
-      }
-      return Array.from(map.values()).sort((a, b) => {
-        if (a.courseType !== b.courseType) return a.courseType.localeCompare(b.courseType);
-        return (a.teacher?.lastName ?? '').localeCompare(b.teacher?.lastName ?? '');
-      });
-    }
-
-    const links = await this.prisma.teacherTeaching.findMany({
-      where: { teachingId },
-      include: {
-        teacher: {
-          include: { user: { select: { acronym: true, firstName: true, lastName: true } } },
-        },
-      },
-      orderBy: [{ courseType: 'asc' }, { teacher: { user: { acronym: 'asc' } } }],
-    });
-    return links.map((link) => ({
-      teacherId: link.teacherId,
-      teachingId: link.teachingId,
-      courseType: link.courseType,
-      hours: link.hours !== null ? Number(link.hours) : null,
-      teacher: {
-        id: link.teacher.id,
-        yearId: link.teacher.yearId,
-        userId: link.teacher.userId,
-        acronym: link.teacher.user.acronym,
-        firstName: link.teacher.user.firstName,
-        lastName: link.teacher.user.lastName,
-      },
-    }));
-  }
-
-  /** Tous les rattachements enseignants-enseignements d'une année extraits du prévisionnel. */
-  async allYearAssignments(yearId: number): Promise<TeacherTeachingAssignment[]> {
-    const slotTeachers = await this.prisma.slotTeacher.findMany({
-      where: { slot: { teaching: { yearId } } },
-      select: {
-        teacherId: true,
-        slot: { select: { teachingId: true, courseType: true } },
-        teacher: {
-          select: {
-            id: true,
-            yearId: true,
-            userId: true,
-            user: { select: { acronym: true, firstName: true, lastName: true } },
-          },
-        },
-      },
-    });
-
-    if (slotTeachers.length > 0) {
-      const map = new Map<string, TeacherTeachingAssignment>();
-      for (const st of slotTeachers) {
-        const key = `${st.slot.teachingId}-${st.teacherId}-${st.slot.courseType}`;
-        if (!map.has(key)) {
-          map.set(key, {
-            teacherId: st.teacherId,
-            teachingId: st.slot.teachingId,
-            courseType: st.slot.courseType,
-            hours: null,
-            teacher: {
-              id: st.teacher.id,
-              userId: st.teacher.userId,
-              acronym: st.teacher.user.acronym,
-              firstName: st.teacher.user.firstName,
-              lastName: st.teacher.user.lastName,
-            },
-          });
-        }
-      }
-      return Array.from(map.values()).sort((a, b) => {
-        if (a.teachingId !== b.teachingId) return a.teachingId - b.teachingId;
-        const nameA = a.teacher?.lastName ?? '';
-        const nameB = b.teacher?.lastName ?? '';
-        return nameA.localeCompare(nameB);
-      });
-    }
-
-    const rows = await this.prisma.teacherTeaching.findMany({
-      where: { teaching: { yearId } },
-      include: {
-        teacher: {
-          include: { user: true },
-        },
-      },
-      orderBy: [{ teachingId: 'asc' }, { teacher: { user: { lastName: 'asc' } } }],
-    });
-    return rows.map((link) => ({
-      teacherId: link.teacherId,
-      teachingId: link.teachingId,
-      courseType: link.courseType,
-      hours: link.hours !== null ? Number(link.hours) : null,
-      teacher: {
-        id: link.teacher.id,
-        yearId: link.teacher.yearId,
-        userId: link.teacher.userId,
-        acronym: link.teacher.user.acronym,
-        firstName: link.teacher.user.firstName,
-        lastName: link.teacher.user.lastName,
-      },
-    }));
-  }
-
-  /** Remplace la liste des enseignants rattachés à un enseignement. */
-  async setTeachers(
-    teachingId: number,
-    input: SetTeachingTeachers,
-  ): Promise<TeacherTeachingAssignment[]> {
-    const teaching = await this.prisma.teaching.findUniqueOrThrow({
-      where: { id: teachingId },
-      select: { id: true, yearId: true },
-    });
-
-    const items: TeachingTeacherItem[] = input.assignments
-      ? input.assignments
-      : (input.teacherIds ?? []).map((teacherId) => ({
-          teacherId,
-          courseType: 'TD' as const,
-          hours: null,
-        }));
-
-    if (items.length > 0) {
-      const teacherIds = [...new Set(items.map((i) => i.teacherId))];
-      const teachers = await this.prisma.teacher.findMany({
-        where: { id: { in: teacherIds } },
-        select: { id: true, yearId: true },
-      });
-      if (teachers.length !== teacherIds.length) {
-        throw new NotFoundException('Un ou plusieurs enseignants sont introuvables.');
-      }
-      const alien = teachers.find((t) => t.yearId !== teaching.yearId);
-      if (alien) {
-        throw new BadRequestException(
-          "L'enseignant n'appartient pas à la même année que l'enseignement.",
-        );
-      }
-    }
-
-    await this.prisma.$transaction([
-      this.prisma.teacherTeaching.deleteMany({ where: { teachingId } }),
-      this.prisma.teacherTeaching.createMany({
-        data: items.map((i) => ({
-          teachingId,
-          teacherId: i.teacherId,
-          courseType: i.courseType,
-          hours: i.hours !== null ? i.hours : null,
-        })),
-        skipDuplicates: true,
-      }),
-    ]);
-    return this.teachers(teachingId);
   }
 }

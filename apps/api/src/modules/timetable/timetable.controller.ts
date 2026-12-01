@@ -5,6 +5,7 @@ import {
   placementOptionsQuerySchema,
   postponeTimetableEntrySchema,
   updateTimetableEntrySchema,
+  weekEntryCountsQuerySchema,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
   type PlacementOptionsQuery,
@@ -13,6 +14,8 @@ import {
   type TimetableEntry,
   type UpdateTimetableEntry,
   type WaitingCounts,
+  type WeekEntryCount,
+  type WeekEntryCountsQuery,
 } from '@unilim-edt/shared';
 import { Roles } from '../../common/auth/roles.decorator';
 import { IdPipe } from '../../common/http/id.pipe';
@@ -68,6 +71,13 @@ export class TimetableController {
     return this.timetable.duplicate(id);
   }
 
+  /** Casse un TD en autonomie sans enseignant en TP (un par sous-groupe actif). */
+  @Post('/timetable-entries/:id/split')
+  @Roles('ADMIN')
+  splitToTp(@Param('id', IdPipe) id: number): Promise<TimetableEntry[]> {
+    return this.timetable.splitToTp(id);
+  }
+
   /** Reporte un cours en attente à une autre semaine : copie en attente, original gelé. */
   @Post('/timetable-entries/:id/postpone')
   @Roles('ADMIN')
@@ -89,6 +99,15 @@ export class TimetableController {
   @Get('weeks/:weekId/waiting-counts')
   waitingCounts(@Param('weekId', IdPipe) weekId: number): Promise<WaitingCounts> {
     return this.timetable.waitingCounts(weekId);
+  }
+
+  /** Cours posés et en attente d'une promotion, pour chaque semaine de l'année. */
+  @Get('years/:yearId/week-entry-counts')
+  weekEntryCounts(
+    @Param('yearId', IdPipe) yearId: number,
+    @Query(new ZodValidationPipe(weekEntryCountsQuerySchema)) query: WeekEntryCountsQuery,
+  ): Promise<WeekEntryCount[]> {
+    return this.timetable.weekEntryCounts(yearId, query.promotionId);
   }
 
   /** Plages où un cours peut être déplacé dans une semaine (#58). */

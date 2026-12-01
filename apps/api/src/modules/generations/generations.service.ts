@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import {
   defaultGenerationConstraints,
@@ -11,6 +12,7 @@ import {
   type GenerationConstraint,
 } from '@unilim-edt/shared';
 import type { Generation as GenerationRow } from '../../generated/prisma/client';
+import { assertWeekNotCompleted } from '../../common/week-completion';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /**
@@ -23,7 +25,7 @@ import { PrismaService } from '../../prisma/prisma.service';
  */
 const REPLACED = 'Demande remplacée par une nouvelle.';
 
-function toGeneration(row: GenerationRow): Generation {
+export function toGeneration(row: GenerationRow): Generation {
   // Les erreurs sont écrites par le worker : si leur forme change sans que l'API suive, mieux
   // vaut une liste vide qu'une page en erreur.
   const errors = row.errors === null ? null : generationErrorSchema.array().safeParse(row.errors);
@@ -43,6 +45,7 @@ function toGeneration(row: GenerationRow): Generation {
   });
   return {
     id: row.id,
+    batchId: row.batchId,
     weekId: row.weekId,
     promotionId: row.promotionId,
     fromScratch: row.fromScratch,
@@ -78,6 +81,9 @@ export class GenerationsService {
    * relais, l'écran suit l'avancement avec `get`.
    */
   async create(input: CreateGeneration, requestedById: number | null): Promise<Generation> {
+    // Une génération efface et réécrit les cours non verrouillés : refusée sur une semaine réalisée
+    await assertWeekNotCompleted(this.prisma, input.weekId);
+
     const [week, promotion] = await Promise.all([
       this.prisma.week.findUniqueOrThrow({
         where: { id: input.weekId },
@@ -119,6 +125,8 @@ export class GenerationsService {
         constraints: input.constraints ?? defaultGenerationConstraints(),
         parameters: { ...defaultGenerationParameters(), ...input.parameters },
         requestedById,
+        // Sans lancement précisé, la demande est annulable seule
+        batchId: input.batchId ?? randomUUID(),
       },
     });
     return toGeneration(row);

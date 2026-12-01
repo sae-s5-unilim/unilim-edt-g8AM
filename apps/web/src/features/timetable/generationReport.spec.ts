@@ -26,6 +26,8 @@ const entry: TimetableEntry = {
   durationMinutes: 90,
   isNeutralized: false,
   isEvaluation: false,
+  isExtraTimeIncluded: true,
+  extraTimeMinutes: null,
   isAutonomous: false,
   isLocked: false,
   unplacedReason: 'Aucune salle libre.',

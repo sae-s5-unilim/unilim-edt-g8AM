@@ -92,7 +92,20 @@ export interface Week {
   name: string;
   startDate?: string | null;
   endDate?: string | null;
+  /**
+   * Semaine réalisée : son emploi du temps ne se modifie plus et l'export des heures dues ne compte
+   * que les semaines réalisées.
+   */
+  isCompleted: boolean;
 }
+
+/** `PATCH /api/weeks/:weekId` (ADMIN) : marque une semaine comme réalisée, ou la rouvre. */
+export const updateWeekSchema = z.object({ isCompleted: z.boolean() });
+export type UpdateWeek = z.infer<typeof updateWeekSchema>;
+
+/** Refus d'une écriture sur l'emploi du temps d'une semaine réalisée. */
+export const WEEK_COMPLETED_MESSAGE =
+  'Cette semaine est marquée réalisée : rouvrez-la pour modifier son emploi du temps.';
 
 export const SCHOOL_ZONES = ['Zone A', 'Zone B', 'Zone C', 'Corse'] as const;
 export type SchoolZone = (typeof SCHOOL_ZONES)[number];
@@ -362,7 +375,12 @@ export interface Availability {
   weekday: Weekday;
   startTime: TimeOfDay;
   endTime: TimeOfDay;
+  /** Motif de l'indisponibilité, facultatif : affiché quand elle grise une salle ou un enseignant. */
+  reason?: string | null;
 }
+
+/** Motif facultatif d'une indisponibilité : vide ou espaces seuls valent « sans motif ». */
+const availabilityReasonSchema = z.string().trim().max(200).nullish();
 
 const availabilityFields = z.object({
   weekId: idSchema.nullable().default(null),
@@ -373,6 +391,7 @@ const availabilityFields = z.object({
   weekday: weekdaySchema,
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,
+  reason: availabilityReasonSchema,
 });
 const endAfterStart = {
   check: (a: { startTime: string; endTime: string }) => a.startTime < a.endTime,
@@ -400,6 +419,8 @@ export const updateAvailabilitySeriesSchema = z
     weekday: weekdaySchema,
     startTime: timeOfDaySchema,
     endTime: timeOfDaySchema,
+    // Absent : le motif de la série ne change pas ; vide : il est effacé.
+    reason: availabilityReasonSchema,
   })
   .refine(endAfterStart.check, endAfterStart.params);
 export type UpdateAvailabilitySeries = z.input<typeof updateAvailabilitySeriesSchema>;
@@ -626,7 +647,13 @@ export interface HourVolume {
 export interface Teaching {
   id: number;
   yearId: number;
+  /** Semestre (ou trimestre) de l'enseignement. */
   periodId: number | null;
+  /**
+   * Enseignement sur toute l'année de cette promotion (EE1A pour BUT1) : il apparaît dans chacune
+   * de ses périodes. Toujours vide quand `periodId` est renseigné.
+   */
+  promotionId: number | null;
   apogeeCode: string;
   title: string;
   cm: HourVolume;
@@ -647,43 +674,62 @@ const hourVolumeSchema = z.object({
   continued: z.number().min(0).nullable().default(null),
 });
 
-export const createTeachingSchema = z.object({
-  periodId: idSchema.nullable().default(null),
-  apogeeCode: z.string().trim().min(1).max(10),
-  title: requiredText(500),
-  cm: hourVolumeSchema,
-  td: hourVolumeSchema,
-  tp: hourVolumeSchema,
-  cmRequiresComputers: z
-    .boolean()
-    .nullish()
-    .transform((v) => v ?? false),
-  tdRequiresComputers: z
-    .boolean()
-    .nullish()
-    .transform((v) => v ?? false),
-  tpRequiresComputers: z
-    .boolean()
-    .nullish()
-    .transform((v) => v ?? true),
-  allowsAutonomy: z
-    .boolean()
-    .nullish()
-    .transform((v) => v ?? false),
-});
+const ONE_PERIOD_MESSAGE =
+  "Un enseignement a un semestre ou toute l'année d'une promotion, pas les deux";
+
+export const createTeachingSchema = z
+  .object({
+    periodId: idSchema.nullable().default(null),
+    promotionId: idSchema.nullable().default(null),
+    apogeeCode: z.string().trim().min(1).max(10),
+    title: requiredText(500),
+    cm: hourVolumeSchema,
+    td: hourVolumeSchema,
+    tp: hourVolumeSchema,
+    cmRequiresComputers: z
+      .boolean()
+      .nullish()
+      .transform((v) => v ?? false),
+    tdRequiresComputers: z
+      .boolean()
+      .nullish()
+      .transform((v) => v ?? false),
+    tpRequiresComputers: z
+      .boolean()
+      .nullish()
+      .transform((v) => v ?? true),
+    allowsAutonomy: z
+      .boolean()
+      .nullish()
+      .transform((v) => v ?? false),
+  })
+  .refine((t) => t.periodId === null || t.promotionId === null, {
+    message: ONE_PERIOD_MESSAGE,
+    path: ['promotionId'],
+  });
 export type CreateTeaching = z.input<typeof createTeachingSchema>;
-export const updateTeachingSchema = z.object({
-  periodId: idSchema.nullable().optional(),
-  apogeeCode: z.string().trim().min(1).max(10).optional(),
-  title: requiredText(500).optional(),
-  cm: hourVolumeSchema.optional(),
-  td: hourVolumeSchema.optional(),
-  tp: hourVolumeSchema.optional(),
-  cmRequiresComputers: z.boolean().optional(),
-  tdRequiresComputers: z.boolean().optional(),
-  tpRequiresComputers: z.boolean().optional(),
-  allowsAutonomy: z.boolean().optional(),
-});
+/**
+ * Choisir un semestre retire la promotion et inversement : l'API vide l'autre champ s'il n'est pas
+ * envoyé.
+ */
+export const updateTeachingSchema = z
+  .object({
+    periodId: idSchema.nullable().optional(),
+    promotionId: idSchema.nullable().optional(),
+    apogeeCode: z.string().trim().min(1).max(10).optional(),
+    title: requiredText(500).optional(),
+    cm: hourVolumeSchema.optional(),
+    td: hourVolumeSchema.optional(),
+    tp: hourVolumeSchema.optional(),
+    cmRequiresComputers: z.boolean().optional(),
+    tdRequiresComputers: z.boolean().optional(),
+    tpRequiresComputers: z.boolean().optional(),
+    allowsAutonomy: z.boolean().optional(),
+  })
+  .refine((t) => t.periodId == null || t.promotionId == null, {
+    message: ONE_PERIOD_MESSAGE,
+    path: ['promotionId'],
+  });
 export type UpdateTeaching = z.input<typeof updateTeachingSchema>;
 
 /** Salle possible pour un enseignement et un type de cours. */

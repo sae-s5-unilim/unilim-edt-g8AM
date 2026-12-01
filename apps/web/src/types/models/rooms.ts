@@ -13,6 +13,8 @@ export type RoomAvailability = Item & {
   kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
+  /** Motif facultatif de l'indisponibilité. */
+  reason?: string | null;
 };
 
 export type RoomAvailabilityInput = AvailabilityRuleInput;

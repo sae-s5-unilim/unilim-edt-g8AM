@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import type { AvailabilityConflicts, TeachingPlanning } from '@unilim-edt/shared';
+import {
+  erreurTiersTemps,
+  type AvailabilityConflicts,
+  type RoomBusyStatus,
+  type TeachingPlanning,
+} from '@unilim-edt/shared';
+import ExtraTimeField from '@/features/calendar/ExtraTimeField.vue';
+import { minutesFromHours } from '@/features/calendar/extraTime';
 import { computed, ref, watch, useId } from 'vue';
+import { isAxiosError } from 'axios';
 import { api, errorMessage, errorDetails } from '@/api/client';
 import { addPendingId } from '@/features/calendar/pendingSelection';
 import { hoursError } from '@/features/calendar/durationError';
 import {
   busyRoomsMessage,
   busySelectedIds,
+  roomBusyLabel,
+  splitBusyRooms,
   busyTeachersMessage,
   endTimeFor,
 } from '@/features/calendar/busyTeachers';
@@ -58,6 +68,7 @@ const initialDuration = ref('');
 
 // Public du cours : seulement pour un cours de l'emploi du temps, dans sa promotion et selon son type
 const promotionService = usePromotionService();
+const allAudienceOptions = ref<AudienceOption[]>([]);
 const audienceOptions = ref<AudienceOption[]>([]);
 const audience = ref<string>(PROMOTION_AUDIENCE);
 const initialAudience = ref<string>(PROMOTION_AUDIENCE);
@@ -69,11 +80,13 @@ const canChangeAudience = computed(
 );
 
 const loadAudienceOptions = (promotionId: number | undefined) => {
+  allAudienceOptions.value = [];
   audienceOptions.value = [];
   if (!promotionId || !canChangeAudience.value) return;
   void promotionService
     .getAudienceOptions(promotionId)
     .then((options) => {
+      allAudienceOptions.value = options;
       audienceOptions.value = audienceOptionsForType(options, String(popupData.value?.slot.type));
     })
     .catch((error) => {
@@ -81,6 +94,11 @@ const loadAudienceOptions = (promotionId: number | undefined) => {
     });
 };
 const isEvaluation = ref(false);
+const extraTimeIncluded = ref(true);
+const extraTimeMinutes = ref<number | null>(null);
+const initialExtraTimeIncluded = ref(true);
+const initialExtraTimeMinutes = ref<number | null>(null);
+const durationMinutes = computed(() => minutesFromHours(slotDuration.value));
 const isAutonomous = ref(false);
 const initialIsAutonomous = ref(false);
 const isLocked = ref(false);
@@ -127,6 +145,8 @@ const conflictWarnings = ref<string[]>([]);
 const checkConflictsTimeout = ref<ReturnType<typeof setTimeout> | null>(null);
 const allBusyTeacherIds = ref<number[]>([]);
 const allBusyRoomIds = ref<number[]>([]);
+// Pourquoi chaque salle est grisée : occupée (par qui) ou indisponible (pourquoi)
+const roomStatuses = ref<RoomBusyStatus[]>([]);
 
 const teacherOptions = ref<Array<{ id: number; name: string }>>([]);
 const teachersLoading = ref(false);
@@ -174,6 +194,8 @@ const hasChanges = computed(() => {
     teachersSelectionChanged.value ||
     roomsSelectionChanged.value ||
     isEvaluation.value !== initialIsEvaluation ||
+    extraTimeIncluded.value !== initialExtraTimeIncluded.value ||
+    extraTimeMinutes.value !== initialExtraTimeMinutes.value ||
     isAutonomous.value !== initialIsAutonomous.value ||
     isLocked.value !== initialIsLocked.value ||
     audience.value !== initialAudience.value
@@ -414,6 +436,10 @@ watch(
   (data) => {
     if (data?.slot) {
       isEvaluation.value = !!(data.slot.isEvaluation ?? false);
+      initialExtraTimeIncluded.value = data.slot.isExtraTimeIncluded ?? true;
+      extraTimeIncluded.value = initialExtraTimeIncluded.value;
+      initialExtraTimeMinutes.value = data.slot.extraTimeMinutes ?? null;
+      extraTimeMinutes.value = initialExtraTimeMinutes.value;
       initialIsAutonomous.value = Boolean(data.slot.isAutonomous);
       isAutonomous.value = initialIsAutonomous.value;
       previousTeacherIdsBeforeAutonomous.value = [];
@@ -443,6 +469,10 @@ watch(
       }
     } else {
       isEvaluation.value = false;
+      initialExtraTimeIncluded.value = true;
+      extraTimeIncluded.value = true;
+      initialExtraTimeMinutes.value = null;
+      extraTimeMinutes.value = null;
       initialIsAutonomous.value = false;
       isAutonomous.value = false;
       previousTeacherIdsBeforeAutonomous.value = [];
@@ -452,6 +482,7 @@ watch(
       slotDuration.value = '';
       initialAudience.value = PROMOTION_AUDIENCE;
       audience.value = PROMOTION_AUDIENCE;
+      allAudienceOptions.value = [];
       audienceOptions.value = [];
       syncTeacherSelection([]);
       syncRoomSelection([]);
@@ -517,13 +548,22 @@ const checkConflicts = async () => {
     if (data.busyTeachers.length) {
       warns.push(`Enseignants occupés : ${data.busyTeachers.join(', ')}`);
     }
-    if (data.busyRooms.length) {
-      warns.push(`Salles occupées : ${data.busyRooms.join(', ')}`);
+    const busyRooms = splitBusyRooms(
+      selectedRoomIds.value,
+      data.roomStatuses,
+      (id) => roomOptions.value.find((room) => room.id === id)?.name ?? `Salle ${id}`,
+    );
+    if (busyRooms.occupied.length) {
+      warns.push(`Salles occupées : ${busyRooms.occupied.join(', ')}`);
+    }
+    if (busyRooms.unavailable.length) {
+      warns.push(`Salles indisponibles : ${busyRooms.unavailable.join(', ')}`);
     }
     conflictWarnings.value = warns;
 
     allBusyTeacherIds.value = data.allBusyTeacherIds;
     allBusyRoomIds.value = data.allBusyRoomIds;
+    roomStatuses.value = data.roomStatuses;
   } catch (e) {
     console.error('La vérification des conflits a échoué', e);
   }
@@ -574,6 +614,12 @@ const updateSlot = async () => {
   timeError.value = hoursError(slotDuration.value, MAX_SLOT_HOURS);
   if (timeError.value) return;
   const parsedDuration = Number.parseFloat(slotDuration.value);
+  const extraTime = {
+    isEvaluation: isEvaluation.value,
+    isExtraTimeIncluded: extraTimeIncluded.value,
+    extraTimeMinutes: extraTimeMinutes.value,
+  };
+  if (erreurTiersTemps(durationMinutes.value, extraTime)) return;
 
   teachersError.value = null;
   roomsError.value = null;
@@ -611,7 +657,7 @@ const updateSlot = async () => {
       const url = `/timetable-entries/${popupData.value.slot.timetableId}`;
       const body = {
         durationMinutes: Math.round(parsedDuration * 60),
-        isEvaluation: isEvaluation.value,
+        ...extraTime,
         isAutonomous: isAutonomous.value,
         isLocked: isLocked.value,
         teacherIds: selectedTeacherIds.value,
@@ -629,7 +675,7 @@ const updateSlot = async () => {
       // elles découlent de l'enseignement et du type de cours (voir #126).
       await api.patch(`/slots/${popupData.value.slot.id}`, {
         durationMinutes: Math.round(parsedDuration * 60),
-        isEvaluation: isEvaluation.value,
+        ...extraTime,
         isAutonomous: isAutonomous.value,
         teacherIds: selectedTeacherIds.value,
       });
@@ -647,6 +693,45 @@ const updateSlot = async () => {
 const deleteSlot = () => {
   if (!popupData.value) return;
   showDeleteConfirmation.value = true;
+};
+
+const canSplitToTp = computed(() => {
+  if (isPrevisional.value || !popupData.value?.slot?.timetableId) return false;
+  if (popupData.value.slot.type !== SlotType.TD) return false;
+  if (isPostponedCopy.value || isEvaluation.value || !isAutonomous.value) return false;
+  if (selectedTeacherIds.value.length > 0) return false;
+  const parsed = parseAudience(audience.value);
+  if (parsed.groupId === null || parsed.subgroupId !== null) return false;
+  const groupOption = allAudienceOptions.value.find((opt) => opt.value === audience.value);
+  if (!groupOption?.group) return false;
+  const subgroupCount = allAudienceOptions.value.filter(
+    (opt) => opt.group === groupOption.group && opt.value.startsWith('subgroup:'),
+  ).length;
+  return subgroupCount >= 2;
+});
+
+const splitSlotToTp = async () => {
+  if (!popupData.value || isPrevisional.value) return;
+  apiError.value = null;
+
+  const { slot } = popupData.value;
+  if (!slot.timetableId) {
+    console.error('timetableId manquant : impossible de casser le cours en TP');
+    apiError.value = "Une erreur s'est produite lors du découpage en TP. Veuillez réessayer.";
+    return;
+  }
+
+  try {
+    await api.post(`/timetable-entries/${slot.timetableId}/split`);
+
+    calendarStore.hideEditCalendarPopup();
+    emit('slot-updated');
+  } catch (error) {
+    console.error('Erreur lors du découpage du TD en TP:', error);
+    apiError.value =
+      errorMessage(error) ??
+      "Une erreur s'est produite lors du découpage en TP. Veuillez réessayer.";
+  }
 };
 
 const duplicateSlot = async () => {
@@ -668,7 +753,11 @@ const duplicateSlot = async () => {
     emit('slot-updated');
   } catch (error) {
     console.error('Erreur lors de la duplication du créneau:', error);
-    apiError.value = "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
+    // Message de l'API s'il y en a un ; sans réponse du serveur, un message générique
+    apiError.value =
+      isAxiosError(error) && error.response
+        ? errorMessage(error)
+        : "Une erreur s'est produite lors de la duplication. Veuillez réessayer.";
   }
 };
 
@@ -904,7 +993,9 @@ const slotTypeLabel = computed(() => {
                   class="text-gray-400"
                   disabled
                 >
-                  {{ room.name }} (Occupée)
+                  {{ room.name }} ({{
+                    roomBusyLabel(roomStatuses.find((s) => s.roomId === room.id))
+                  }})
                 </option>
               </optgroup>
             </select>
@@ -951,6 +1042,14 @@ const slotTypeLabel = computed(() => {
             >Est une évaluation</label
           >
         </div>
+        <ExtraTimeField
+          v-if="isEvaluation"
+          v-model:included="extraTimeIncluded"
+          v-model:minutes="extraTimeMinutes"
+          :duration-minutes="durationMinutes"
+          :disabled="isPostponedCopy"
+          class="ml-6"
+        />
 
         <div class="flex items-center gap-2">
           <input
@@ -1011,6 +1110,14 @@ const slotTypeLabel = computed(() => {
             @click="duplicateSlot"
           >
             Dupliquer
+          </button>
+          <button
+            v-if="canSplitToTp"
+            type="button"
+            class="btn flex-1 border-sky-500 bg-sky-100 hover:bg-sky-200"
+            @click="splitSlotToTp"
+          >
+            Casser en TP
           </button>
         </div>
       </form>

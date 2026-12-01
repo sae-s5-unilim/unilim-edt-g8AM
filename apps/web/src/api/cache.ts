@@ -28,7 +28,7 @@ export interface CacheRule {
  * - Données quasi-statiques (libellés, années, styles, rôles)  15 à 30 minutes
  * - Données de structure (promotions, groupes, sous-groupes, salles, utilisateurs)  5 minutes
  * - Données opérationnelles (enseignants, enseignements, plannings, emplois du temps)  2 minutes
- * - Générations de solveur actives  30 secondes
+ * - Générations de solveur : jamais, l'écran relit leur état toutes les 1,5 s
  * - Défaut pour toute autre requête GET  2 minutes
  */
 export const DEFAULT_CACHE_RULES: CacheRule[] = [
@@ -36,6 +36,9 @@ export const DEFAULT_CACHE_RULES: CacheRule[] = [
   { pattern: /^\/labels(\/|$|\?)/, ttl: 15 * 60 * 1000, persist: true },
   // Le service suit les cours placés : jamais gardé (il passerait sinon par la règle /years).
   { pattern: /^\/years\/\d+\/service(\/|$|\?)/, ttl: 0 },
+  // L'export des heures dues dépend des semaines marquées « réalisées » : une réponse gardée de
+  // quand elles ne l'étaient pas (vide) ferait croire qu'il n'y a aucun cours à exporter.
+  { pattern: /^\/years\/\d+\/teacher-hours(\/|$|\?)/, ttl: 0 },
   { pattern: /^\/years(\/|$|\?)/, ttl: 15 * 60 * 1000, persist: true },
   { pattern: /^\/course-type-styles(\/|$|\?)/, ttl: 30 * 60 * 1000, persist: true },
   { pattern: /^\/roles(\/|$|\?)/, ttl: 30 * 60 * 1000, persist: true },
@@ -53,7 +56,7 @@ export const DEFAULT_CACHE_RULES: CacheRule[] = [
   { pattern: /^\/weeks\/.*\/placement-options/, ttl: 0 },
   { pattern: /^\/teachers(\/|$|\?)/, ttl: 2 * 60 * 1000 },
   { pattern: /^\/teachings(\/|$|\?)/, ttl: 2 * 60 * 1000 },
-  { pattern: /^\/generations(\/|$|\?)/, ttl: 30 * 1000 },
+  { pattern: /^\/generations(\/|$|\?)/, ttl: 0 },
 ];
 
 export const DEFAULT_TTL = 2 * 60 * 1000; // 2 minutes par défaut

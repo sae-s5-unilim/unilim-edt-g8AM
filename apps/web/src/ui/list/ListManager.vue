@@ -26,16 +26,19 @@ const searchValue = ref('');
 const visibleItems = computed(() => {
   if (!props.items) return [];
 
-  if (props.periods?.length)
+  if (props.periods?.length) {
+    const currentPeriodId = props.periods[selectedPeriodId.value]?.id;
     return props.items
-      .filter((item) => item.period?.id != null && item.period.id - 1 === selectedPeriodId.value)
+      .filter((item) =>
+        (item.periodIds ?? (item.period ? [item.period.id] : [])).includes(currentPeriodId ?? -1),
+      )
       .filter(
         (item) => item?.name?.toLowerCase()?.includes(searchValue.value.toLowerCase()) ?? false,
       );
-  else
-    return props.items.filter(
-      (item) => item?.name?.toLowerCase()?.includes(searchValue.value.toLowerCase()) ?? false,
-    );
+  }
+  return props.items.filter(
+    (item) => item?.name?.toLowerCase()?.includes(searchValue.value.toLowerCase()) ?? false,
+  );
 });
 
 const hasListener = (eventName: string) => {

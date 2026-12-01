@@ -40,6 +40,8 @@ export interface LegacyAvailability {
   kind?: AvailabilityKind;
   nature?: AvailabilityNature;
   series_id?: string | null;
+  /** Motif facultatif de l'indisponibilité, affiché quand elle grise une salle ou un enseignant. */
+  reason?: string | null;
 }
 
 export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id: number } => ({
@@ -52,6 +54,7 @@ export const toLegacyAvailability = (a: Availability): LegacyAvailability & { id
   kind: a.kind,
   nature: a.nature,
   series_id: a.seriesId ?? null,
+  reason: a.reason ?? null,
 });
 
 /**
@@ -91,6 +94,7 @@ export function groupAvailabilitiesToLegacy(
           kind: a.kind,
           series_id: a.seriesId ?? null,
           nature: a.nature ?? 'STRICT',
+          reason: a.reason ?? null,
         };
         seriesMap.set(groupKey, item);
         result.push(item);
@@ -114,6 +118,8 @@ export const fromLegacyAvailability = (a: LegacyAvailability): CreateAvailabilit
     weekday: WEEKDAYS[Number(a.day_id_enum)] ?? 'MONDAY',
     startTime: a.available_from.slice(0, 5),
     endTime: a.available_to.slice(0, 5),
+    // Un motif vide n'est pas un motif : l'API garde alors « sans motif »
+    reason: a.reason?.trim() ? a.reason.trim() : null,
   };
 };
 
@@ -163,6 +169,7 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
     name: t.title,
     title: t.title,
     period,
+    promotion_id: t.promotionId,
     apogee_code: t.apogeeCode,
     year_id: t.yearId,
     initial_cm: t.cm.initial,
@@ -185,11 +192,15 @@ export const toLegacyTeaching = (t: ApiTeaching, periods: Period[] = []): Teachi
 
 /** Enseignement saisi dans les formulaires -> corps attendu par l'API. */
 export function fromLegacyTeaching(t: Partial<Teaching>) {
-  const periodId = t.period?.id ?? t.semester ?? t.trimester ?? null;
+  const promotionId = t.promotion_id ?? null;
+  // Un enseignement sur toute l'année d'une promotion n'a pas de période.
+  const periodId =
+    promotionId === null ? (t.period?.id ?? t.semester ?? t.trimester ?? null) : null;
   return {
     apogeeCode: String(t.apogee_code ?? ''),
     title: String(t.title ?? t.name ?? ''),
     periodId: typeof periodId === 'number' ? periodId : null,
+    promotionId,
     cm: { initial: Number(t.initial_cm ?? 0), continued: t.continuing_cm ?? null },
     td: { initial: Number(t.initial_td ?? 0), continued: t.continuing_td ?? null },
     tp: { initial: Number(t.initial_tp ?? 0), continued: t.continuing_tp ?? null },
@@ -264,6 +275,8 @@ export function toLegacyEdtEvent(entry: TimetableEntry): EdtEvent {
     teaching_id: entry.teachingId,
     is_neutralized: entry.isNeutralized,
     is_evaluation: entry.isEvaluation,
+    is_extra_time_included: entry.isExtraTimeIncluded,
+    extra_time_minutes: entry.extraTimeMinutes,
     is_replaced: entry.isReplaced,
     is_autonomous: entry.isAutonomous,
     is_locked: entry.isLocked,

@@ -38,6 +38,16 @@ const classes = computed(() =>
     .join(' '),
 );
 
+/** Options sans groupe, puis un `<optgroup>` par titre de groupe, dans l'ordre d'apparition. */
+const ungroupedOptions = computed(() => (props.options ?? []).filter((option) => !option.group));
+const optionGroups = computed(() => {
+  const groups = new Map<string, SelectOption[]>();
+  for (const option of props.options ?? []) {
+    if (option.group) groups.set(option.group, [...(groups.get(option.group) ?? []), option]);
+  }
+  return [...groups].map(([label, options]) => ({ label, options }));
+});
+
 const parseValue = (raw: string) => {
   const maybeOption = props.options?.find((option) => String(option.value) === raw);
   return maybeOption?.value ?? raw;
@@ -78,11 +88,20 @@ const handleFocus = (event: FocusEvent) => emit('focus', event);
     @focus="handleFocus"
   >
     <option
-      v-for="option in options"
+      v-for="option in ungroupedOptions"
       :key="`${String(option.value ?? option.label)}`"
       :value="option.value ?? option.label"
     >
       {{ option.label }}
     </option>
+    <optgroup v-for="group in optionGroups" :key="group.label" :label="group.label">
+      <option
+        v-for="option in group.options"
+        :key="`${String(option.value ?? option.label)}`"
+        :value="option.value ?? option.label"
+      >
+        {{ option.label }}
+      </option>
+    </optgroup>
   </select>
 </template>

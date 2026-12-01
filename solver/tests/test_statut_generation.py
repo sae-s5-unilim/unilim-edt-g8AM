@@ -59,8 +59,8 @@ def test_timeout_sans_solution_ne_renvoie_pas_de_conflit_global(monkeypatch) -> 
     # Simuler un solveur qui renvoie UNKNOWN (timeout sans solution)
     orig_resoudre = modele.ModeleEdt.resoudre
 
-    def mock_resoudre(self):
-        solver, _ = orig_resoudre(self)
+    def mock_resoudre(self, arret_demande=None):
+        solver, _ = orig_resoudre(self, arret_demande)
         return solver, cp_model.UNKNOWN
 
     monkeypatch.setattr(modele.ModeleEdt, "resoudre", mock_resoudre)
