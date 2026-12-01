@@ -7,6 +7,8 @@ import { FormInputType, SelectOption } from '@/types/models/utils';
 import { reactive, ref, computed, watch } from 'vue';
 import { User } from '@/types/models/teachers';
 import { categoryOptions } from '@/features/teachers/serviceAdjustments';
+import { accountOptions, availableAccountsHint } from '@/features/teachers/teacherAccounts';
+import { useYearsStore } from '@/stores/yearsStore';
 import { useTeacherCategories } from '@/features/teachers/useTeacherCategories';
 import { useTeacherService } from '@/services/teacherService';
 import { MESSAGES } from '@/constants';
@@ -32,8 +34,13 @@ const { categories, error: categoriesError } = useTeacherCategories();
 const userError = ref<string | undefined>();
 const { errorMessage, setError, resetError } = useErrorMessage();
 
-const userOptions = computed<SelectOption[]>(
-  () => props.users?.map((user) => ({ label: user.username, value: user.id })) || [],
+const yearsStore = useYearsStore();
+const userOptions = computed<SelectOption[]>(() => accountOptions(props.users ?? []));
+const userHint = computed(() =>
+  availableAccountsHint(
+    props.users?.length ?? 0,
+    yearsStore.years.find((year) => year.id === props.yearId)?.name ?? null,
+  ),
 );
 
 const categorySelectOptions = computed<SelectOption[]>(() => categoryOptions(categories.value));
@@ -99,6 +106,7 @@ const handleAdd = () => {
       label="Utilisateur"
       :type="FormInputType.SELECT"
       :options="userOptions"
+      :hint="userHint"
       :error="userError"
     />
     <FormField
@@ -112,6 +120,7 @@ const handleAdd = () => {
     <FormActions>
       <FormButton
         type="submit"
+        :disabled="!props.users?.length"
         class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
       >
         Ajouter
