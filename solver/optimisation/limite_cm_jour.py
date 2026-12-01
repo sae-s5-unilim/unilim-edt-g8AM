@@ -63,7 +63,7 @@ def ajouter_penalites_limite_cm_jour(modele: ModeleEdt, options: Options) -> Non
         modele.model.Add(exces >= total - limite)
         modele.penalites.cm_exces_jour.append(exces)
 
-    # Éviter aussi de concentrer plusieurs CM d'une même ressource sur un même jour (#264)
+    # Éviter aussi de concentrer plusieurs CM d'une même ressource sur un même jour
     cm_par_ressource: defaultdict[str, list[int]] = defaultdict(list)
     for id_cours in cm_ids:
         matiere = modele.cours[id_cours].matiere

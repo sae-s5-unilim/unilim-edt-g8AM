@@ -196,6 +196,9 @@ prioritaire. La limite est un **réglage numérique** de la demande (`parameters
 défaut, par tranches de 30 min entre 0,5 et 11,5), saisi dans la fenêtre de génération. Ces réglages
 voyagent à côté des cases à cocher : colonne `generations.parameters`, schéma
 `generationParametersSchema` (shared), `do_generation(parametres=...)`, `Options.cm_max_creneaux_par_jour`.
+La même préférence étale aussi les CM d'une **même ressource** : au-delà d'un CM de la ressource
+le même jour (posés compris), chaque CM de plus coûte **5**, comme un créneau de trop (même liste
+`cm_exces_jour`). Les ressources sont reconnues par leur code Apogée, à défaut par leur intitulé.
 
 **Même salle pour un enseignant** (`USE_PREF_TEACHER_SAME_ROOM`, `salles/stabilite_enseignant.py`) :
 pénalise (**20**) un changement de salle entre deux créneaux consécutifs d'un enseignant. Elle ne vise
