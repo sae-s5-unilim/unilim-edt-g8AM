@@ -1,11 +1,22 @@
-"""Pourquoi un cours n'a pas pu être placé : les contraintes sont retirées une à une jusqu'au blocage."""
+"""
+Pourquoi un cours n'a pas pu être placé : les contraintes statiques sont d'abord testées une à une,
+puis les créneaux candidats restants sont croisés avec l'emploi du temps réellement généré afin de
+désigner la cause exacte (groupe déjà en cours, enseignant occupé / plafond quotidien ou consécutif,
+salles compatibles toutes prises, jour férié, ou arrêt à la limite de temps).
+"""
 
 from __future__ import annotations
 
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
 from models.cours import Cours
+from models.enseignant import Enseignant
 from models.jours import Jour
 from models.salle import Salle
 from orchestration.grille import (
+    HORAIRE_TO_INDEX,
     MOTIF_DUREE_INVALIDE,
     PAUSE_INDICES,
     creneaux,
@@ -16,8 +27,109 @@ from orchestration.grille import (
 )
 from orchestration.indisponibilites import Indisponibilites, plage_touche
 from orchestration.options import Options
+from planning.autonomie import peut_etre_en_autonomie
 from salles.jumelage import est_jumele
 from salles.optimisation import est_promotion_complete, est_un_amphi
+
+if TYPE_CHECKING:
+    from ortools.sat.python import cp_model
+
+    from orchestration.modele import ModeleEdt
+
+
+@dataclass(frozen=True)
+class CoursPlace:
+    """Cours effectivement posé dans l'emploi du temps généré (ou déjà fixé)."""
+
+    id_cours: int
+    code: str
+    nom_groupe: str
+    publics: frozenset[str]
+    id_jour: int
+    debut: int
+    fin: int
+    duree_minutes: int
+    salle_numeros: frozenset[str]
+    enseignant_ids: frozenset[int]
+
+
+def publics_du_cours(c: Cours) -> frozenset[str]:
+    """Groupes et sous-groupes (récursivement) touchés par un cours, comme dans `ModeleEdt`."""
+    noms: set[str] = set()
+    for g in c.groupes:
+        noms.add(g.nom)
+        for sg in g.get_all_sous_groupes():
+            noms.add(sg.nom)
+    return frozenset(noms)
+
+
+def construire_cours_places(modele: ModeleEdt, solver: cp_model.CpSolver) -> list[CoursPlace]:
+    """Extrait la liste des cours réellement placés (résolus + fixés) à partir de la solution."""
+    places: list[CoursPlace] = []
+
+    for (id_cours, id_jour, start, salle_numero, ens_tuple), var in modele.start_vars.items():
+        if solver.Value(var) != 1:
+            continue
+        c = modele.cours[id_cours]
+        duree_slots = duree_en_creneaux(c.duree)
+        places.append(
+            CoursPlace(
+                id_cours=id_cours,
+                code=c.code,
+                nom_groupe=c.nom_groupe,
+                publics=frozenset(modele.publics[id_cours]),
+                id_jour=id_jour,
+                debut=start,
+                fin=start + duree_slots,
+                duree_minutes=round(c.duree * 60),
+                salle_numeros=frozenset([salle_numero]),
+                enseignant_ids=frozenset(e.id for e in ens_tuple),
+            )
+        )
+
+    for (id_cours, id_jour, start, ens_tuple), (depart, salles_choisies) in modele.jumelage_vars.items():
+        if solver.Value(depart) != 1:
+            continue
+        c = modele.cours[id_cours]
+        duree_slots = duree_en_creneaux(c.duree)
+        numeros = frozenset(s.numero for s, var_salle in salles_choisies if solver.Value(var_salle) == 1)
+        places.append(
+            CoursPlace(
+                id_cours=id_cours,
+                code=c.code,
+                nom_groupe=c.nom_groupe,
+                publics=frozenset(modele.publics[id_cours]),
+                id_jour=id_jour,
+                debut=start,
+                fin=start + duree_slots,
+                duree_minutes=round(c.duree * 60),
+                salle_numeros=numeros,
+                enseignant_ids=frozenset(e.id for e in ens_tuple),
+            )
+        )
+
+    for fixed in modele.fixed_courses:
+        start_idx = HORAIRE_TO_INDEX.get(fixed.heure_debut)
+        if start_idx is None:
+            continue
+        c = fixed.cours
+        duree_slots = duree_en_creneaux(c.duree)
+        places.append(
+            CoursPlace(
+                id_cours=fixed.id_cours,
+                code=c.code,
+                nom_groupe=c.nom_groupe,
+                publics=frozenset(modele.publics[fixed.id_cours]),
+                id_jour=fixed.id_jour,
+                debut=start_idx,
+                fin=start_idx + duree_slots,
+                duree_minutes=round(c.duree * 60),
+                salle_numeros=frozenset(s.numero for s in (c.salles_requises or [])),
+                enseignant_ids=frozenset(e.id for e in (c.enseignants or [])),
+            )
+        )
+
+    return places
 
 
 def charges_enseignants(cours: list[Cours]) -> dict[int, float]:
@@ -58,6 +170,234 @@ def _plage_pause(pause_indices: set[int]) -> str:
     return f"{creneaux[min(pause_indices)]}-{heure_fin(max(pause_indices), 1)}"
 
 
+def _configs_enseignants(c: Cours) -> list[list[Enseignant]]:
+    if c.enseignants:
+        return [c.enseignants]
+    if getattr(c, "enseignants_possibles", None):
+        return [[e] for e in c.enseignants_possibles]
+    return []
+
+
+def _config_sans_indispo_statique(
+    ens_config: list[Enseignant],
+    id_j: int,
+    start: int,
+    duree_c: int,
+    indispos: Indisponibilites,
+    options: Options,
+) -> bool:
+    if not options.constraint_indispo_teachers:
+        return True
+    codes = {e.code for e in ens_config}
+    for ind in indispos.enseignants:
+        if (
+            ind.enseignant_code in codes
+            and ind.jour == jours[id_j]
+            and plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin)
+        ):
+            return False
+    return True
+
+
+def _chaine_consecutive_max(intervalles: list[tuple[int, int]]) -> int:
+    """Plus grand nombre de cours consécutifs (fin de l'un == début du suivant) parmi des intervalles disjoints."""
+    if not intervalles:
+        return 0
+    tries = sorted(intervalles)
+    max_len = 1
+    courant = 1
+    for idx in range(1, len(tries)):
+        if tries[idx - 1][1] == tries[idx][0]:
+            courant += 1
+            if courant > max_len:
+                max_len = courant
+        else:
+            courant = 1
+    return max_len
+
+
+def _diagnostiquer_sur_edt(
+    c: Cours,
+    duree_c: int,
+    candidats: list[tuple[int, int, Salle]],
+    indispos: Indisponibilites,
+    options: Options,
+    pause_indices: set[int],
+    pause_creneaux: int,
+    cours_places_edt: list[CoursPlace],
+    est_optimal: bool,
+) -> tuple[str, str]:
+    """Croise les créneaux candidats restants avec l'emploi du temps réellement généré."""
+    publics_c = publics_du_cours(c)
+
+    # Pré-indexation par jour pour accélérer les vérifications
+    par_jour: defaultdict[int, list[CoursPlace]] = defaultdict(list)
+    occ_public_jour: defaultdict[tuple[str, int], set[int]] = defaultdict(set)
+    occ_ens_jour: defaultdict[tuple[int, int], set[int]] = defaultdict(set)
+    minutes_ens_jour: defaultdict[tuple[int, int], int] = defaultdict(int)
+    intervalles_ens_jour: defaultdict[tuple[int, int], list[tuple[int, int]]] = defaultdict(list)
+
+    for cp in cours_places_edt:
+        par_jour[cp.id_jour].append(cp)
+        slots_cp = range(cp.debut, cp.fin)
+        for pub in cp.publics:
+            occ_public_jour[(pub, cp.id_jour)].update(slots_cp)
+        for eid in cp.enseignant_ids:
+            occ_ens_jour[(eid, cp.id_jour)].update(slots_cp)
+            minutes_ens_jour[(eid, cp.id_jour)] += cp.duree_minutes
+            intervalles_ens_jour[(eid, cp.id_jour)].append((cp.debut, cp.fin))
+
+    # --- 9a : OCCUPATION DU GROUPE / PUBLIC (ET PAUSE DÉJEUNER DU GROUPE) ---
+    candidats_groupe: list[tuple[int, int, Salle]] = []
+    for id_j, start, s in candidats:
+        fin = start + duree_c
+        plage = set(range(start, fin))
+        chevauche_groupe = any(
+            bool(cp.publics & publics_c) and cp.debut < fin and cp.fin > start
+            for cp in par_jour[id_j]
+        )
+        if chevauche_groupe:
+            continue
+        if jours[id_j] != Jour.SAMEDI and any(
+            not garde_une_pause(occ_public_jour[(pub, id_j)] | plage, pause_indices, pause_creneaux)
+            for pub in publics_c
+        ):
+            continue
+        candidats_groupe.append((id_j, start, s))
+
+    if not candidats_groupe:
+        return (
+            "GROUP_CONFLICT",
+            f"{c.id} ({c.nom_groupe}) : Bloqué par L'EMPLOI DU TEMPS DU GROUPE "
+            f"({c.nom_groupe} a déjà cours ou sa pause déjeuner sur tous les créneaux possibles).",
+        )
+
+    # --- 9b, 9c, 9d : OCCUPATION ET LIMITES QUOTIDIENNE / CONSÉCUTIVE DE L'ENSEIGNANT ---
+    autonomie_autorisee = bool(getattr(c, "is_autonomous", False)) or peut_etre_en_autonomie(c)
+    configs = _configs_enseignants(c)
+    noms_ens = ", ".join(e.code for e in c.enseignants) or (
+        ", ".join(e.code for e in getattr(c, "enseignants_possibles", [])) or "enseignant"
+    )
+
+    if not autonomie_autorisee and configs:
+        # 9b : chevauchement direct ou pause déjeuner de l'enseignant
+        candidats_ens_libre: list[tuple[int, int, Salle, list[list[Enseignant]]]] = []
+        for id_j, start, s in candidats_groupe:
+            fin = start + duree_c
+            plage = set(range(start, fin))
+            configs_libres: list[list[Enseignant]] = []
+            for cfg in configs:
+                if not _config_sans_indispo_statique(cfg, id_j, start, duree_c, indispos, options):
+                    continue
+                libre = True
+                for e in cfg:
+                    if occ_ens_jour[(e.id, id_j)] & plage:
+                        libre = False
+                        break
+                    if jours[id_j] != Jour.SAMEDI and not garde_une_pause(
+                        occ_ens_jour[(e.id, id_j)] | plage, pause_indices, pause_creneaux
+                    ):
+                        libre = False
+                        break
+                if libre:
+                    configs_libres.append(cfg)
+            if configs_libres:
+                candidats_ens_libre.append((id_j, start, s, configs_libres))
+
+        if not candidats_ens_libre:
+            return (
+                "TEACHER_CONFLICT",
+                f"{c.id} ({c.nom_groupe}) : Bloqué par OCCUPATION ENSEIGNANT "
+                f"({noms_ens} déjà en cours ou en pause déjeuner sur tous les créneaux libres du groupe).",
+            )
+
+        # 9c : plafond quotidien d'heures de l'enseignant
+        duree_min = round(c.duree * 60)
+        if options.constraint_teacher_daily_hours_limit:
+            candidats_ens_jour: list[tuple[int, int, Salle, list[list[Enseignant]]]] = []
+            for id_j, start, s, cfgs in candidats_ens_libre:
+                cfgs_ok = [
+                    cfg
+                    for cfg in cfgs
+                    if all(
+                        minutes_ens_jour[(e.id, id_j)] + duree_min <= e.plafond_jour for e in cfg
+                    )
+                ]
+                if cfgs_ok:
+                    candidats_ens_jour.append((id_j, start, s, cfgs_ok))
+            if not candidats_ens_jour:
+                return (
+                    "TEACHER_DAILY_LIMIT",
+                    f"{c.id} ({c.nom_groupe}) : Bloqué par PLAFOND QUOTIDIEN ENSEIGNANT "
+                    f"({noms_ens} dépasserait sa limite d'heures par jour sur les créneaux restants).",
+                )
+            candidats_ens_libre = candidats_ens_jour
+
+        # 9d : nombre maximal de cours consécutifs de l'enseignant
+        if options.constraint_teacher_consecutive_limit:
+            candidats_ens_consec: list[tuple[int, int, Salle]] = []
+            for id_j, start, s, cfgs in candidats_ens_libre:
+                fin = start + duree_c
+                cfgs_ok = [
+                    cfg
+                    for cfg in cfgs
+                    if all(
+                        _chaine_consecutive_max([*intervalles_ens_jour[(e.id, id_j)], (start, fin)])
+                        <= e.max_consecutifs
+                        for e in cfg
+                    )
+                ]
+                if cfgs_ok:
+                    candidats_ens_consec.append((id_j, start, s))
+            if not candidats_ens_consec:
+                return (
+                    "TEACHER_CONSECUTIVE_LIMIT",
+                    f"{c.id} ({c.nom_groupe}) : Bloqué par LIMITE DE COURS CONSÉCUTIFS "
+                    f"({noms_ens} dépasserait le nombre maximal de cours d'affilée autorisé).",
+                )
+            candidats_apres_ens = candidats_ens_consec
+        else:
+            candidats_apres_ens = [(id_j, start, s) for id_j, start, s, _ in candidats_ens_libre]
+    else:
+        candidats_apres_ens = candidats_groupe
+
+    # --- 9e : OCCUPATION DES SALLES COMPATIBLES ---
+    salles_libres_par_creneau: defaultdict[tuple[int, int], set[str]] = defaultdict(set)
+    for id_j, start, s in candidats_apres_ens:
+        fin = start + duree_c
+        salle_prise = any(
+            s.numero in cp.salle_numeros and cp.debut < fin and cp.fin > start
+            for cp in par_jour[id_j]
+        )
+        if not salle_prise:
+            salles_libres_par_creneau[(id_j, start)].add(s.numero)
+
+    nb_salles_requises = max(1, int(getattr(c, "nb_salles", 1) or 1))
+    creneaux_salles_ok = [
+        cle for cle, libres in salles_libres_par_creneau.items() if len(libres) >= nb_salles_requises
+    ]
+    if not creneaux_salles_ok:
+        return (
+            "ROOM_CONFLICT",
+            f"{c.id} ({c.nom_groupe}) : Bloqué par OCCUPATION DES SALLES "
+            f"(Toutes les salles compatibles sont déjà occupées par d'autres cours sur les créneaux libres).",
+        )
+
+    # --- 9f : ARRÊT À LA LIMITE DE TEMPS OU CONFLIT COMBINATOIRE RÉSIDUEL ---
+    if not est_optimal:
+        return (
+            "SOLVER_TIME_LIMIT",
+            f"{c.id} ({c.nom_groupe}) : Non placé dans le temps imparti "
+            f"(au moins un créneau reste libre, relancer ou placer manuellement).",
+        )
+
+    return (
+        "GLOBAL_CONFLICT",
+        f"{c.id} ({c.nom_groupe}) : Conflit entre cours de la semaine "
+        f"(combinaison d'horaires, de groupes, d'enseignants ou de salles incompatible).",
+    )
+
+
 def diagnostiquer_cours(
     c: Cours,
     salles: list[Salle],
@@ -66,11 +406,17 @@ def diagnostiquer_cours(
     charges: dict[int, float] | None = None,
     pause_indices: set[int] = PAUSE_INDICES,
     pause_creneaux: int = 2,
+    cours_places_edt: list[CoursPlace] | None = None,
+    est_optimal: bool = True,
 ) -> tuple[str, str]:
     """
     Détermine la raison précise pour laquelle un cours ne peut pas être placé.
-    Renvoie un tuple (code, reason). `charges` : les heures demandées par enseignant (`charges_enseignants`),
-    pour reconnaître un enseignant qui dépasse son plafond horaire.
+    Renvoie un tuple (code, reason).
+    - Teste d'abord les contraintes propres au cours (jours fériés, samedi, pause, salles, indispos,
+      plafond hebdomadaire de l'enseignant).
+    - Si `cours_places_edt` est fourni, croise les créneaux restants avec l'EDT réellement généré
+      pour identifier le blocage exact (groupe, enseignant, limites quotidiennes/consécutives,
+      salles occupées ou limite de temps du solveur).
     """
     duree_c = duree_en_creneaux(c.duree)
     if duree_c <= 0:
@@ -89,6 +435,15 @@ def diagnostiquer_cours(
             return (
                 "CONSTRAINT_SATURDAY",
                 f"{c.id} ({c.nom_groupe}) : Bloqué par CONTRAINTE SAMEDI (Cours trop long ou pas de place en semaine).",
+            )
+
+    # --- TEST 1.5 : JOURS FÉRIÉS ET VACANCES ---
+    if options.jours_feries:
+        candidats = [x for x in candidats if x[0] not in options.jours_feries]
+        if not candidats:
+            return (
+                "HOLIDAY",
+                f"{c.id} ({c.nom_groupe}) : Bloqué par JOURS FÉRIÉS OU VACANCES (Aucun créneau ouvré disponible cette semaine).",
             )
 
     # --- TEST 2 : PAUSE DÉJEUNER ---
@@ -169,12 +524,8 @@ def diagnostiquer_cours(
 
     # --- TEST 7 : INDISPO ENSEIGNANTS ---
     if options.constraint_indispo_teachers and not getattr(c, "is_autonomous", False):
-        configs = []
-        if c.enseignants:
-            configs = [c.enseignants]
-        elif getattr(c, "enseignants_possibles", None):
-            configs = [[e] for e in c.enseignants_possibles]
-        else:
+        configs = _configs_enseignants(c)
+        if not configs:
             return (
                 "NO_TEACHER_AVAILABLE",
                 f"{c.id} ({c.nom_groupe}) : Bloqué par ABSENCE ENSEIGNANT (Aucun enseignant autorisé pour ce cours).",
@@ -182,22 +533,10 @@ def diagnostiquer_cours(
 
         filtered_teachers = []
         for id_j, start, s in candidats:
-            config_disponible = False
-            for ens_config in configs:
-                codes = [e.code for e in ens_config]
-                bloque = False
-                for ind in indispos.enseignants:
-                    if (
-                        ind.enseignant_code in codes
-                        and ind.jour == jours[id_j]
-                        and plage_touche(start, start + duree_c, ind.creneau_debut, ind.creneau_fin)
-                    ):
-                        bloque = True
-                        break
-                if not bloque:
-                    config_disponible = True
-                    break
-            if config_disponible:
+            if any(
+                _config_sans_indispo_statique(cfg, id_j, start, duree_c, indispos, options)
+                for cfg in configs
+            ):
                 filtered_teachers.append((id_j, start, s))
 
         candidats = filtered_teachers
@@ -221,9 +560,22 @@ def diagnostiquer_cours(
     if candidats and motif_plafond:
         return ("TEACHER_HOURS_LIMIT", motif_plafond)
 
+    # --- TEST 9 : CROISEMENT AVEC L'EDT RÉELLEMENT GÉNÉRÉ ---
     if len(candidats) > 0:
+        if cours_places_edt is not None:
+            return _diagnostiquer_sur_edt(
+                c=c,
+                duree_c=duree_c,
+                candidats=candidats,
+                indispos=indispos,
+                options=options,
+                pause_indices=pause_indices,
+                pause_creneaux=pause_creneaux,
+                cours_places_edt=cours_places_edt,
+                est_optimal=est_optimal,
+            )
         return (
             "GLOBAL_CONFLICT",
-            f"{c.id} ({c.nom_groupe}) : Conflit global (Le cours rentre théoriquement, mais est bloqué par les autres cours/groupes).",
+            f"{c.id} ({c.nom_groupe}) : Conflit entre cours de la semaine (combinaison d'horaires, de groupes, d'enseignants ou de salles incompatible).",
         )
     return ("UNKNOWN_ERROR", f"{c.id} : Bloqué par une combinaison inconnue.")

@@ -23,7 +23,12 @@ from optimisation.regrouper_jours_enseignant import (
     analyser_jours_presence_enseignants,
     est_regroupement_actif,
 )
-from orchestration.diagnostics import charges_enseignants, diagnostiquer_cours
+from orchestration.diagnostics import (
+    CoursPlace,
+    charges_enseignants,
+    construire_cours_places,
+    diagnostiquer_cours,
+)
 from orchestration.grille import (
     HORAIRE_TO_INDEX,
     creneaux,
@@ -128,6 +133,7 @@ def lire_resultat(
     edt_json: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
     cours_places: set[int] = set()  # Pour tracker les cours qui ont été placés
+    cours_places_edt: list[CoursPlace] | None = None
     cours = modele.cours
     charges = charges_enseignants(cours)
 
@@ -175,6 +181,7 @@ def lire_resultat(
         except Exception:
             objective_value = None
         preference_scores = calculer_scores_preferences(modele, solver, options)
+        cours_places_edt = construire_cours_places(modele, solver)
     else:
         # Aucune solution : chaque cours à placer reçoit son diagnostic
         fixed_course_ids = modele.fixed_course_ids
@@ -230,7 +237,15 @@ def lire_resultat(
         if id_cours not in cours_places:
             print(f"Cours non placé : {c.id} - {c.code} ({c.nom_groupe})")
             code, reason = diagnostiquer_cours(
-                c, salles, indispos, options, charges, modele.pause_indices, modele.pause_creneaux
+                c,
+                salles,
+                indispos,
+                options,
+                charges,
+                modele.pause_indices,
+                modele.pause_creneaux,
+                cours_places_edt=cours_places_edt,
+                est_optimal=(status == cp_model.OPTIMAL),
             )
             if status == cp_model.UNKNOWN and code == "GLOBAL_CONFLICT":
                 code = "TIMEOUT"

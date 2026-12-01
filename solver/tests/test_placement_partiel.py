@@ -50,5 +50,6 @@ def test_un_cours_impossible_n_empeche_pas_de_placer_l_autre() -> None:
         "10:00",
     )
     [erreur] = resultat["errors"]
-    assert erreur["code"] == "GLOBAL_CONFLICT"
+    assert erreur["code"] == "TEACHER_CONFLICT"
+    assert "ABC" in erreur["reason"]
     assert erreur["slotId"] != evenement["slotId"]

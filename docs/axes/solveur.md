@@ -58,14 +58,18 @@ Invariants :
 - Une deuxième demande sur le même couple semaine + promotion, alors qu'une première est en attente
   ou en cours, est refusée (409). Sans worker en marche, une demande reste « en attente ».
 - Les cours que le solveur ne sait pas placer sont renvoyés dans `errors` avec un code
-  (`TIMEOUT`, `INFEASIBLE`, `GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`,
-  `NOT_SCHEDULED`…) et une explication.
-  En cas de délai de calcul dépassé sans solution, les cours reçoivent le code explicite `TIMEOUT`
-  (au lieu d'être faussement présentés comme un conflit global).
+  (`TIMEOUT`, `INFEASIBLE`, `HOLIDAY`, `GROUP_CONFLICT`, `TEACHER_CONFLICT`,
+  `TEACHER_DAILY_LIMIT`, `TEACHER_CONSECUTIVE_LIMIT`, `ROOM_CONFLICT`, `SOLVER_TIME_LIMIT`,
+  `GLOBAL_CONFLICT`, `INDISPO_TEACHER`, `ROOM_TOO_SMALL`, `NOT_SCHEDULED`…) et une explication.
+  En cas de délai de calcul dépassé sans solution, les cours reçoivent le code explicite `TIMEOUT`.
+  Lorsqu'une solution est produite (`OPTIMAL` ou `FEASIBLE`), `orchestration/diagnostics.py` croise
+  les créneaux candidats de chaque cours non placé avec l'EDT réellement généré pour désigner la
+  cause précise (occupation du groupe, de l'enseignant, plafond quotidien/consécutif, occupation
+  des salles compatibles ou arrêt à la limite de temps), au lieu de renvoyer un « conflit global »
+  fondé sur le seul « théoriquement possible ».
   Quand l'enseignant d'un cours a plus d'heures à donner que son plafond hebdomadaire (15 h
   chercheur, 20 h vacataire, 35 h personnel), le code est `TEACHER_HOURS_LIMIT` et le motif nomme
-  l'enseignant et son plafond (`orchestration/diagnostics.py`) ; sans cela le motif serait un
-  « conflit global » qui ne dit pas la cause (#347).
+  l'enseignant et son plafond (`orchestration/diagnostics.py`) (#347).
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
@@ -334,8 +338,9 @@ n'est pas empêchée.
   semaine ; ne pas supposer une durée.
 - Le solveur s'arrête au bout de **90 s par promotion** (`max_time_in_seconds`,
   `ModeleEdt.resoudre`, `orchestration/modele.py`), sans compter la construction du modèle. Atteint,
-  il rend sa meilleure solution du moment (`FEASIBLE`) : des cours peuvent rester en attente avec le
-  motif « conflit global » alors que la semaine a de la place. Les trois promotions, traitées l'une
+  il rend sa meilleure solution du moment (`FEASIBLE`) : si un cours reste en attente alors qu'un
+  créneau compatible est encore libre, le diagnostic le signale explicitement (`SOLVER_TIME_LIMIT`).
+  Les trois promotions, traitées l'une
   après l'autre, doivent tenir dans le délai d'attente de l'écran (`TIMETABLE_GENERATION_TIMEOUT`,
   6 min) : l'augmenter oblige à vérifier celui-ci.
 
