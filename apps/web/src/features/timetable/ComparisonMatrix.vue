@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useHeaderColors } from '@/features/calendar/headerColors';
 import { formatHours } from '@/features/service/serviceRows';
 import {
   CELL_STATE_LABELS,
@@ -17,14 +18,20 @@ const props = defineProps<{
 
 const emit = defineEmits<{ select: [key: string] }>();
 
-/** Bandes au-dessus des publics, aux couleurs du prévisionnel. */
+const headerColors = useHeaderColors();
+
+/** Bandes au-dessus des publics, aux couleurs des en-têtes CM, TD, TP du prévisionnel. */
 const bands = computed(() =>
-  [
-    { label: 'CM', kind: 'promotion', class: 'bg-yellow-100' },
-    { label: 'TD', kind: 'group', class: 'bg-red-100' },
-    { label: 'TP', kind: 'subgroup', class: 'bg-blue-100' },
-  ]
+  (
+    [
+      { label: 'CM', kind: 'promotion' },
+      { label: 'TD', kind: 'group' },
+      { label: 'TP', kind: 'subgroup' },
+    ] as const
+  )
     .map((band) => ({
+      ...band,
+      color: headerColors.value[band.label],
       ...band,
       span: props.comparison.audiences.filter((a) => a.kind === band.kind).length,
     }))
@@ -53,7 +60,8 @@ const CELL_CLASSES: Record<ComparisonCell['state'], string> = {
           :key="band.label"
           :colspan="band.span"
           class="rounded-md font-semibold text-gray-700"
-          :class="[band.class, large ? 'h-8 text-sm' : 'h-6 text-xs']"
+          :class="large ? 'h-8 text-sm' : 'h-6 text-xs'"
+          :style="{ backgroundColor: band.color }"
         >
           {{ band.label }}
         </th>

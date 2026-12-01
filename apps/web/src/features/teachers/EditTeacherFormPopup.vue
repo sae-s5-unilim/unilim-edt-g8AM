@@ -71,18 +71,8 @@ const handlers = {
       <BaseTeacherForm v-model="formData" @submit="handlers.submit">
         <template #actions>
           <div class="flex gap-4 justify-end">
-            <FormButton
-              class="bg-red-500 hover:bg-red-600 text-white transition-colors"
-              @click="handlers.delete"
-            >
-              Supprimer
-            </FormButton>
-            <FormButton
-              type="submit"
-              class="bg-green-500 hover:bg-green-600 text-white transition-colors"
-            >
-              Sauvegarder
-            </FormButton>
+            <FormButton class="btn-danger" @click="handlers.delete"> Supprimer </FormButton>
+            <FormButton type="submit" class="btn-success"> Sauvegarder </FormButton>
           </div>
         </template>
       </BaseTeacherForm>

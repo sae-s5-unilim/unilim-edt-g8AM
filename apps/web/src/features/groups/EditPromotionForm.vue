@@ -166,16 +166,8 @@ watch(
       />
     </div>
     <FormActions>
-      <FormButton
-        type="submit"
-        class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
-      >
-        Sauvegarder
-      </FormButton>
-      <FormButton
-        class="bg-red-500 hover:bg-red-600 text-white w-full sm:w-auto transition-colors"
-        @click="showDeleteConfirmationPopup"
-      >
+      <FormButton type="submit" class="btn-success w-full sm:w-auto"> Sauvegarder </FormButton>
+      <FormButton class="btn-danger w-full sm:w-auto" @click="showDeleteConfirmationPopup">
         Supprimer
       </FormButton>
     </FormActions>

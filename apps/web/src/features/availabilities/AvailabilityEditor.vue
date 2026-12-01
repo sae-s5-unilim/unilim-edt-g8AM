@@ -933,12 +933,7 @@ const submitAvailability = (isRecurring: boolean) => {
           >
             Annuler
           </FormButton>
-          <FormButton
-            type="submit"
-            class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 transition-colors"
-          >
-            Valider
-          </FormButton>
+          <FormButton type="submit" class="btn-success"> Valider </FormButton>
         </div>
       </form>
     </div>

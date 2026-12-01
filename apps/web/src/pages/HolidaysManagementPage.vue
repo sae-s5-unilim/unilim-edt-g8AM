@@ -966,13 +966,13 @@ onMounted(() => {
           </div>
 
           <FormActions>
-            <FormButton type="submit" class="bg-green-500 text-white w-full sm:w-auto">
+            <FormButton type="submit" class="btn-success w-full sm:w-auto">
               Sauvegarder
             </FormButton>
             <FormButton
               v-if="editingHoliday"
               type="button"
-              class="bg-red-500 text-white w-full sm:w-auto"
+              class="btn-danger w-full sm:w-auto"
               @click="handleDeleteFromEdit"
             >
               Supprimer

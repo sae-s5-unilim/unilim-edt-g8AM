@@ -48,12 +48,7 @@ const handlers = {
       <BaseTeacherForm v-model="formData" @submit="handlers.submit">
         <template #actions>
           <div class="flex justify-end">
-            <FormButton
-              type="submit"
-              class="bg-green-500 hover:bg-green-600 text-white transition-colors"
-            >
-              Ajouter
-            </FormButton>
+            <FormButton type="submit" class="btn-success"> Ajouter </FormButton>
           </div>
         </template>
       </BaseTeacherForm>

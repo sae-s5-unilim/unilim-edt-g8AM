@@ -309,12 +309,7 @@ async function saveApogeeCodes() {
       </table>
 
       <div class="flex justify-end">
-        <button
-          class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded transition-colors"
-          @click="saveApogeeCodes"
-        >
-          Enregistrer les codes
-        </button>
+        <button class="btn btn-success" @click="saveApogeeCodes">Enregistrer les codes</button>
       </div>
     </div>
   </div>

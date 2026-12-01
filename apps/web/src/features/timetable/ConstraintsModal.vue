@@ -192,12 +192,7 @@ const deselectAll = () => {
       <!-- Header -->
       <div class="flex justify-between gap-10 items-center border-b border-slate-200 pb-4">
         <h1 class="text-2xl font-bold text-slate-900">Contraintes de génération</h1>
-        <button
-          type="button"
-          class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-red-500 text-white hover:bg-red-600 transition"
-          aria-label="Fermer"
-          @click="handleClose"
-        >
+        <button type="button" class="btn btn-close" aria-label="Fermer" @click="handleClose">
           ✕
         </button>
       </div>

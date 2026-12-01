@@ -91,12 +91,7 @@ const handleToggleArchive = () => {
       >
         {{ editedGroup.archived ? 'Désarchiver' : 'Archiver' }}
       </FormButton>
-      <FormButton
-        type="submit"
-        class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
-      >
-        Sauvegarder
-      </FormButton>
+      <FormButton type="submit" class="btn-success w-full sm:w-auto"> Sauvegarder </FormButton>
     </FormActions>
   </form>
   <ErrorPopup v-if="errorMessage" :message="errorMessage!" @close="resetError" />

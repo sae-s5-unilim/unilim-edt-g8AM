@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-12-01 (`main` à 7dfceda). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-01 (`main` à b4f030d). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -88,7 +88,7 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
 
 `features/timetable/ComparisonPanel.vue` (panneau à droite de la grille : damier, légende, détail de
 la case choisie) et `ComparisonMatrix.vue` (le damier : ressources en lignes, publics en colonnes
-sous les bandes CM / TD / TP aux couleurs du prévisionnel, totaux « placé/prévu » en heures). Le
+sous les bandes CM / TD / TP aux couleurs des en-têtes du prévisionnel (`useHeaderColors`), totaux « placé/prévu » en heures). Le
 calcul est dans `weekComparison.ts`, les appels dans `getWeekComparisonSources`
 (`services/timetableService.ts`, jamais en cache). Le bouton « Prévu / EDT » porte le nombre de cases
 en écart (vert à 0). Ouvert ou fermé est gardé dans le navigateur (`localStorage`, clé
@@ -200,6 +200,9 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   `PopupComponent`) sont des `role="dialog"` reliées à leur titre ; **Échap ferme la fenêtre du
   dessus seulement** (`ui/popup/dialogStack.ts`), en émettant le même `close` que la croix.
   `FormButton` a la forme `.btn` ; la couleur passée par la page (`bg-…`) reste prioritaire.
+  Rôle des boutons : valider ou enregistrer `btn-success` (vert du thème, texte foncé), supprimer
+  `btn-danger`, fermer une fenêtre `btn-close`. Pas de `bg-green-*` ni de `bg-red-*` à texte blanc :
+  trop peu contrastés.
   `ui/navigation/` n'est pas touché : il relève de la coque (#405).
 - Lot 2 (#404), une PR par écran : Connexion et mot de passe personnel partagent
   `features/auth/AuthLayout.vue` (logo, carte, pied de page).
