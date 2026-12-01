@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-11-30 (`main` à d389e17). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-01 (`main` à 7dfceda). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -165,7 +165,11 @@ la conversion du formulaire (heures dues vides → `null`, validation par `teach
 du paquet partagé) sont dans `features/teacherCategories/teacherCategoryForm.ts`. Une catégorie
 attribuée ne se supprime pas : le refus de l'API (409) s'affiche dans la fenêtre de confirmation.
 
-Fenêtres d'enseignant (`features/teachers/AddTeacherForm.vue`, `EditTeacherForm.vue`) : champ
+Fenêtres d'enseignant (`features/teachers/AddTeacherForm.vue`, `EditTeacherForm.vue`) : le champ
+« Utilisateur » affiche « Prénom Nom (ACRONYME) » et ne propose que les comptes qui ne sont pas encore
+enseignants de l'année, plus celui de l'enseignant modifié (`teacherAccounts.ts`, filtre appliqué par
+`AddTeacherPopup.vue` et `EditTeacherPopup.vue`) ; à l'ajout, une phrase sous le champ dit combien il en
+reste et « Ajouter » est grisé s'il n'en reste aucun. Champ
 « Catégorie » (`useTeacherCategories`, options de `serviceAdjustments.ts`). La fenêtre de
 modification affiche « Heures dues de l'année » (`ServiceAdjustmentsEditor.vue`) : calcul des heures
 dues avec la catégorie choisie, ajustements (heures en plus ou en moins, commentaire obligatoire),
