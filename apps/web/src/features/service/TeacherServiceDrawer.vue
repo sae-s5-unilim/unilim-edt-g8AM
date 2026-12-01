@@ -43,12 +43,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
           {{ categoryLabel(teacher.category) }} · {{ teacher.acronym }} · {{ yearName }}
         </p>
       </div>
-      <button
-        ref="closeButton"
-        type="button"
-        class="rounded-md bg-red-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-600"
-        @click="emit('close')"
-      >
+      <button ref="closeButton" type="button" class="btn btn-danger btn-sm" @click="emit('close')">
         Fermer
       </button>
     </header>

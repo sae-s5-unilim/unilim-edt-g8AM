@@ -121,7 +121,7 @@ const handleAdd = () => {
       <FormButton
         type="submit"
         :disabled="!props.users?.length"
-        class="bg-green-500 hover:bg-green-600 text-white w-full sm:w-auto transition-colors"
+        class="btn-success w-full sm:w-auto"
       >
         Ajouter
       </FormButton>

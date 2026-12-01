@@ -231,11 +231,7 @@ const handleSubmit = async () => {
         />
       </div>
 
-      <button
-        type="submit"
-        :disabled="isSubmitting"
-        class="mt-2 w-full bg-green-500 text-white font-medium py-2 rounded-lg hover:bg-green-600 transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-      >
+      <button type="submit" :disabled="isSubmitting" class="btn btn-success mt-2 w-full">
         <span v-if="!isSubmitting">
           {{ duplicateFromPrevious ? "Dupliquer l'année" : 'Créer cette année' }}
         </span>
