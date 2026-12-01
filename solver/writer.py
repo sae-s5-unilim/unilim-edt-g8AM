@@ -52,6 +52,8 @@ def _slots_by_id(conn: Connection, slot_ids: list[int]) -> dict[int, dict[str, A
                    s.duration_minutes,
                    s.is_neutralized,
                    s.is_evaluation,
+                   s.is_extra_time_included,
+                   s.extra_time_minutes,
                    s.is_autonomous,
                    s.is_replaced,
                    s.group_id,
@@ -151,11 +153,11 @@ def write_timetable(
                     INSERT INTO timetable_entries (
                         week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
                         subgroup_id, weekday, start_time, duration_minutes, is_neutralized,
-                        is_evaluation, is_autonomous, is_replaced, split_from_slot_id,
-                        created_at, updated_at
+                        is_evaluation, is_extra_time_included, extra_time_minutes, is_autonomous,
+                        is_replaced, split_from_slot_id, created_at, updated_at
                     ) VALUES (
                         %s, %s, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s, %s,
-                        %s, %s, %s, now(), now()
+                        %s, %s, %s, %s, %s, now(), now()
                     )
                     ON CONFLICT (slot_id) DO UPDATE SET
                         course_type = EXCLUDED.course_type,
@@ -183,6 +185,8 @@ def write_timetable(
                         slot["duration_minutes"],
                         slot["is_neutralized"],
                         slot["is_evaluation"],
+                        slot["is_extra_time_included"],
+                        slot["extra_time_minutes"],
                         is_autonomous,
                         slot["is_replaced"],
                         split_from_slot_id,
@@ -196,11 +200,11 @@ def write_timetable(
                     INSERT INTO timetable_entries (
                         week_id, slot_id, teaching_id, course_type, promotion_id, group_id,
                         subgroup_id, weekday, start_time, duration_minutes, is_neutralized,
-                        is_evaluation, is_autonomous, is_replaced, split_from_slot_id,
-                        created_at, updated_at
+                        is_evaluation, is_extra_time_included, extra_time_minutes, is_autonomous,
+                        is_replaced, split_from_slot_id, created_at, updated_at
                     ) VALUES (
                         %s, NULL, %s, %s::course_type, %s, %s, %s, %s::weekday, %s::time, %s, %s,
-                        %s, %s, %s, %s, now(), now()
+                        %s, %s, %s, %s, %s, %s, now(), now()
                     )
                     RETURNING id
                     """,
@@ -216,6 +220,8 @@ def write_timetable(
                         slot["duration_minutes"],
                         slot["is_neutralized"],
                         slot["is_evaluation"],
+                        slot["is_extra_time_included"],
+                        slot["extra_time_minutes"],
                         is_autonomous,
                         slot["is_replaced"],
                         split_from_slot_id,
@@ -277,9 +283,11 @@ def _mettre_en_attente(cur: Any, week_id: int, slot: dict[str, Any], item: dict[
         """
         INSERT INTO timetable_entries (
             week_id, slot_id, teaching_id, course_type, promotion_id, group_id, subgroup_id,
-            duration_minutes, is_neutralized, is_evaluation, is_autonomous, is_replaced,
-            unplaced_reason, created_at, updated_at
-        ) VALUES (%s, %s, %s, %s::course_type, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+            duration_minutes, is_neutralized, is_evaluation, is_extra_time_included,
+            extra_time_minutes, is_autonomous, is_replaced, unplaced_reason, created_at, updated_at
+        ) VALUES (
+            %s, %s, %s, %s::course_type, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now()
+        )
         RETURNING id
         """,
         (
@@ -293,6 +301,8 @@ def _mettre_en_attente(cur: Any, week_id: int, slot: dict[str, Any], item: dict[
             slot["duration_minutes"],
             slot["is_neutralized"],
             slot["is_evaluation"],
+            slot["is_extra_time_included"],
+            slot["extra_time_minutes"],
             slot["is_autonomous"],
             slot["is_replaced"],
             motif,

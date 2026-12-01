@@ -371,6 +371,7 @@ export class YearsService {
             data: {
               yearId: year.id,
               periodId: mapOptional(periodMap, teaching.periodId),
+              promotionId: mapOptional(promotionMap, teaching.promotionId),
               title: teaching.title,
               apogeeCode: teaching.apogeeCode,
               cmHoursInitial: teaching.cmHoursInitial,
@@ -415,6 +416,8 @@ export class YearsService {
               substituteTeacherId: mapOptional(teacherMap, slot.substituteTeacherId),
               isNeutralized: slot.isNeutralized,
               isEvaluation: slot.isEvaluation,
+              isExtraTimeIncluded: slot.isExtraTimeIncluded,
+              extraTimeMinutes: slot.extraTimeMinutes,
               isReplaced: slot.isReplaced,
               isAutonomous: slot.isAutonomous,
               teachers: {

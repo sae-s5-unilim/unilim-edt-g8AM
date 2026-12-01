@@ -8,7 +8,7 @@ modifiées par des fonctions imbriquées. Les regrouper permet de les passer d'u
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,6 +17,7 @@ from ortools.sat.python import cp_model
 from models.cours import Cours
 from models.enseignant import Enseignant
 from models.salle import Salle
+from orchestration.arret import surveiller_arret
 from orchestration.grille import CRANEAUX_COUNT, PAUSE_INDICES
 from planning.autonomie import creer_sous_cours_tp, peut_etre_coupe_en_tp
 
@@ -205,7 +206,9 @@ class ModeleEdt:
         self.teacher_course_vars[(enseignant.id, id_cours)].append(var)
         self.teacher_course_day_vars[(enseignant.id, id_cours, id_jour)].append(var)
 
-    def resoudre(self) -> tuple[cp_model.CpSolver, Any]:
+    def resoudre(
+        self, arret_demande: Callable[[], bool] | None = None
+    ) -> tuple[cp_model.CpSolver, Any]:
         print("Résolution...")
         solver = cp_model.CpSolver()
         # 90 s par promotion : 60 s ne suffisaient pas à placer tous les cours d'une promotion
@@ -213,5 +216,7 @@ class ModeleEdt:
         # l'écran (TIMETABLE_GENERATION_TIMEOUT, apps/web/src/constants).
         solver.parameters.max_time_in_seconds = 90.0
         solver.parameters.random_seed = 42
-        status = solver.Solve(self.model)
+        # La génération peut être annulée pendant ce calcul
+        with surveiller_arret(solver, arret_demande):
+            status = solver.Solve(self.model)
         return solver, status

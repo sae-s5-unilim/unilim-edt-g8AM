@@ -7,6 +7,7 @@ import type {
   TeachingPlanning,
   UpdateSlot,
 } from '@unilim-edt/shared';
+import { assertTiersTemps, tiersTempsApres, touchesTiersTemps } from '../../common/tiers-temps';
 import { assertWeekNotCompleted } from '../../common/week-completion';
 import { withWeekLock } from '../../common/week-lock';
 import type { Prisma } from '../../generated/prisma/client';
@@ -63,6 +64,8 @@ function toSlot(row: SlotRow, possibleRoomIds: number[]): Slot {
     substituteTeacherId: row.substituteTeacherId,
     isNeutralized: row.isNeutralized,
     isEvaluation: row.isEvaluation,
+    isExtraTimeIncluded: row.isExtraTimeIncluded,
+    extraTimeMinutes: row.extraTimeMinutes,
     isAutonomous: row.isAutonomous,
     isReplaced: row.isReplaced,
     possibleRoomIds,
@@ -83,6 +86,8 @@ function toContent(slot: Slot): PlanningContent {
     substituteId: slot.substituteTeacherId,
     isNeutralized: slot.isNeutralized,
     isEvaluation: slot.isEvaluation,
+    isExtraTimeIncluded: slot.isExtraTimeIncluded,
+    extraTimeMinutes: slot.extraTimeMinutes,
     isAutonomous: slot.isAutonomous,
     isReplaced: slot.isReplaced,
     weekId: slot.weekId,
@@ -155,6 +160,7 @@ export class CalendarService {
         id: true,
         yearId: true,
         periodId: true,
+        promotionId: true,
       },
     });
 
@@ -172,10 +178,13 @@ export class CalendarService {
       this.prisma.promotion.findMany({
         where: {
           yearId: teaching.yearId,
-          // Un enseignement rattaché à une période ne concerne que les promotions qui la suivent.
-          ...(teaching.periodId === null
-            ? {}
-            : { periods: { some: { periodId: teaching.periodId } } }),
+          // Un enseignement rattaché à une période ne concerne que les promotions qui la suivent ;
+          // un enseignement sur toute l'année d'une promotion, que celle-ci.
+          ...(teaching.promotionId !== null
+            ? { id: teaching.promotionId }
+            : teaching.periodId === null
+              ? {}
+              : { periods: { some: { periodId: teaching.periodId } } }),
         },
         select: {
           id: true,
@@ -272,6 +281,7 @@ export class CalendarService {
     if (input.durationMinutes % 30) {
       throw new BadRequestException("La durée du cours n'est pas un multiple de 30.");
     }
+    assertTiersTemps(input.durationMinutes, input);
 
     const audience: CapacityAudience = {
       promotionId: input.promotionId ?? null,
@@ -292,6 +302,8 @@ export class CalendarService {
         durationMinutes: input.durationMinutes,
         isNeutralized: input.isNeutralized,
         isEvaluation: input.isEvaluation,
+        isExtraTimeIncluded: input.isExtraTimeIncluded,
+        extraTimeMinutes: input.extraTimeMinutes,
         ...audience,
       };
       // Un créneau neutralisé ne compte pas : il ne peut rien faire dépasser
@@ -309,6 +321,8 @@ export class CalendarService {
           substituteTeacherId: input.substituteTeacherId ?? null,
           isNeutralized: input.isNeutralized,
           isEvaluation: input.isEvaluation,
+          isExtraTimeIncluded: input.isExtraTimeIncluded,
+          extraTimeMinutes: input.extraTimeMinutes,
           isAutonomous: input.isAutonomous,
           isReplaced: input.isReplaced,
           teachers: { create: input.teacherIds.map((teacherId) => ({ teacherId })) },
@@ -341,6 +355,12 @@ export class CalendarService {
     if (input.isEvaluation !== undefined) {
       data.isEvaluation = input.isEvaluation;
     }
+    if (input.isExtraTimeIncluded !== undefined) {
+      data.isExtraTimeIncluded = input.isExtraTimeIncluded;
+    }
+    if (input.extraTimeMinutes !== undefined) {
+      data.extraTimeMinutes = input.extraTimeMinutes;
+    }
     if (input.isAutonomous !== undefined) {
       data.isAutonomous = input.isAutonomous;
     }
@@ -353,13 +373,23 @@ export class CalendarService {
         create: input.teacherIds.map((teacherId) => ({ teacherId })),
       };
     }
+    if (touchesTiersTemps(input)) {
+      const current = await this.prisma.slot.findUniqueOrThrow({
+        where: { id },
+        select: {
+          durationMinutes: true,
+          isEvaluation: true,
+          isExtraTimeIncluded: true,
+          extraTimeMinutes: true,
+        },
+      });
+      const after = tiersTempsApres(current, input);
+      assertTiersTemps(after.durationMinutes, after.cours);
+    }
 
     // Le public et la semaine ne changent pas (`updateSlotSchema`) : seuls la durée, la
-    // neutralisation et l'évaluation (tiers temps) changent les heures comptées de la semaine.
-    const changesHours =
-      input.durationMinutes !== undefined ||
-      input.isNeutralized !== undefined ||
-      input.isEvaluation !== undefined;
+    // neutralisation, l'évaluation et son tiers temps changent les heures comptées de la semaine.
+    const changesHours = input.isNeutralized !== undefined || touchesTiersTemps(input);
     if (!changesHours) {
       const row = await this.prisma.slot.update({ where: { id }, data, include: SLOT_INCLUDE });
       return (await this.decorate([row]))[0]!;
@@ -383,7 +413,7 @@ export class CalendarService {
         ...current,
         durationMinutes: input.durationMinutes ?? current.durationMinutes,
         isNeutralized: input.isNeutralized ?? current.isNeutralized,
-        isEvaluation: input.isEvaluation ?? current.isEvaluation,
+        ...tiersTempsApres(current, input).cours,
       };
       // Raccourcir ou neutraliser reste toujours possible, même dans une semaine déjà trop chargée
       if (countedMinutes(updated) > countedMinutes(current)) {

@@ -243,6 +243,7 @@ model Promotion {
   slots            Slot[]
   timetableEntries TimetableEntry[]
   generations      Generation[]
+  teachings        Teaching[]
 
   @@unique([yearId, name])
   @@map("promotions")
@@ -372,10 +373,15 @@ model Teacher {
 /// Heures « initiales » : formation initiale ; « continues » : formation continue (facultatif).
 /// CHECK : volumes horaires >= 0
 /// CHECK : nombres de salles (cm/td/tp/sae_rooms_count) >= 1
+/// CHECK : period_id IS NULL OR promotion_id IS NULL (un semestre ou toute l'année, pas les deux)
 model Teaching {
   id                  Int      @id @default(autoincrement())
   yearId              Int      @map("year_id")
+  /// Semestre (ou trimestre) de l'enseignement.
   periodId            Int?     @map("period_id")
+  /// Enseignement sur toute l'année de cette promotion (EE1A pour BUT1) : il se rattache aux
+  /// périodes de la promotion au lieu d'en avoir une. Vide quand `periodId` est renseigné.
+  promotionId         Int?     @map("promotion_id")
   title               String
   /// Code Apogée (ex. « TIN01A1S »).
   apogeeCode          String   @map("apogee_code") @db.VarChar(10)
@@ -402,6 +408,7 @@ model Teaching {
 
   year             Year              @relation(fields: [yearId], references: [id], onDelete: Cascade)
   period           Period?           @relation(fields: [periodId], references: [id], onDelete: SetNull)
+  promotion        Promotion?        @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   teachers         TeacherTeaching[]
   rooms            TeachingRoom[]
   slots            Slot[]
@@ -539,6 +546,7 @@ model TeacherAvailability {
 /// Le public est exactement l'un des trois : une promotion, un groupe ou un sous-groupe.
 /// CHECK : num_nonnulls(promotion_id, group_id, subgroup_id) = 1
 /// CHECK : duration_minutes > 0
+/// CHECK : extra_time_minutes IS NULL OR extra_time_minutes > 0
 model Slot {
   id                  Int        @id @default(autoincrement())
   weekId              Int        @map("week_id")
@@ -552,6 +560,11 @@ model Slot {
   substituteTeacherId Int?       @map("substitute_teacher_id")
   isNeutralized       Boolean    @default(false) @map("is_neutralized")
   isEvaluation        Boolean    @default(false) @map("is_evaluation")
+  /// Évaluation : le tiers temps est compris dans `durationMinutes` (vrai) ou s'y ajoute (faux).
+  /// Les évaluations saisies avant ce champ sont passées à faux : leur réservation ne change pas.
+  isExtraTimeIncluded Boolean    @default(true) @map("is_extra_time_included")
+  /// Durée du tiers temps (le temps en plus) saisie à la main, en minutes ; vide = calculée.
+  extraTimeMinutes    Int?       @map("extra_time_minutes")
   isReplaced          Boolean    @default(false) @map("is_replaced")
   isAutonomous        Boolean    @default(false) @map("is_autonomous")
   createdAt           DateTime   @default(now()) @map("created_at")
@@ -593,41 +606,45 @@ model SlotTeacher {
 /// CHECK : duration_minutes > 0
 /// Public : la promotion, et au plus un groupe OU un sous-groupe de cette promotion.
 /// CHECK : num_nonnulls(group_id, subgroup_id) <= 1
+/// CHECK : extra_time_minutes IS NULL OR extra_time_minutes > 0
 model TimetableEntry {
-  id              Int        @id @default(autoincrement())
-  weekId          Int        @map("week_id")
+  id                  Int        @id @default(autoincrement())
+  weekId              Int        @map("week_id")
   /// Créneau prévisionnel d'origine (facultatif pour un cours ajouté à la main).
-  slotId          Int?       @unique @map("slot_id")
-  teachingId      Int        @map("teaching_id")
-  courseType      CourseType @map("course_type")
-  promotionId     Int        @map("promotion_id")
-  groupId         Int?       @map("group_id")
-  subgroupId      Int?       @map("subgroup_id")
-  weekday         Weekday?
+  slotId              Int?       @unique @map("slot_id")
+  teachingId          Int        @map("teaching_id")
+  courseType          CourseType @map("course_type")
+  promotionId         Int        @map("promotion_id")
+  groupId             Int?       @map("group_id")
+  subgroupId          Int?       @map("subgroup_id")
+  weekday             Weekday?
   /// Heure de début, ex. 08:00.
-  startTime       DateTime?  @map("start_time") @db.Time(0)
+  startTime           DateTime?  @map("start_time") @db.Time(0)
   /// Durée en minutes : 120 = 2 h.
-  durationMinutes Int        @map("duration_minutes")
-  isNeutralized   Boolean    @default(false) @map("is_neutralized")
-  isEvaluation    Boolean    @default(false) @map("is_evaluation")
-  isReplaced      Boolean    @default(false) @map("is_replaced")
-  isAutonomous    Boolean    @default(false) @map("is_autonomous")
+  durationMinutes     Int        @map("duration_minutes")
+  isNeutralized       Boolean    @default(false) @map("is_neutralized")
+  isEvaluation        Boolean    @default(false) @map("is_evaluation")
+  /// Mêmes règles que `Slot.isExtraTimeIncluded` et `Slot.extraTimeMinutes`.
+  isExtraTimeIncluded Boolean    @default(true) @map("is_extra_time_included")
+  extraTimeMinutes    Int?       @map("extra_time_minutes")
+  isReplaced          Boolean    @default(false) @map("is_replaced")
+  isAutonomous        Boolean    @default(false) @map("is_autonomous")
   /// Verrouillé : la génération automatique ne le déplace pas et ne l'efface pas.
   /// Réservé aux cours posés dans la grille (jour et heure renseignés).
-  isLocked        Boolean    @default(false) @map("is_locked")
+  isLocked            Boolean    @default(false) @map("is_locked")
   /// Pourquoi la génération n'a pas pu placer ce cours (il est alors en attente, sans jour ni
   /// heure). Effacé dès que le cours est posé dans la grille.
-  unplacedReason  String?    @map("unplaced_reason")
+  unplacedReason      String?    @map("unplaced_reason")
   /// Report vers une autre semaine : cette ligne est la « référence » (reste en place, gelée) et
   /// pointe vers sa copie, dans la semaine cible. Supprimer la copie remet le champ à vide et
   /// dégèle la référence. Une copie est pointée par sa référence et ne peut pas être reportée.
-  postponedToId   Int?       @unique @map("postponed_to_id")
+  postponedToId       Int?       @unique @map("postponed_to_id")
   /// TP issu du découpage d'un TD en autonomie (un TP par sous-groupe) : le créneau prévisionnel
   /// du TD. Le premier TP garde aussi ce créneau dans `slotId`, les autres n'en ont pas. La
   /// génération se sert de ce lien pour traiter les TP d'un découpage ensemble.
-  splitFromSlotId Int?       @map("split_from_slot_id")
-  createdAt       DateTime   @default(now()) @map("created_at")
-  updatedAt       DateTime   @updatedAt @map("updated_at")
+  splitFromSlotId     Int?       @map("split_from_slot_id")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
 
   postponedTo   TimetableEntry?         @relation("Postponement", fields: [postponedToId], references: [id], onDelete: SetNull)
   postponedFrom TimetableEntry?         @relation("Postponement")
@@ -701,10 +718,12 @@ model Label {
 
 /// État d'une demande de génération.
 enum GenerationStatus {
-  PENDING @map("pending")
-  RUNNING @map("running")
-  DONE    @map("done")
-  FAILED  @map("failed")
+  PENDING   @map("pending")
+  RUNNING   @map("running")
+  DONE      @map("done")
+  FAILED    @map("failed")
+  /// Annulée par un administrateur : rien n'est gardé de son résultat.
+  CANCELLED @map("cancelled")
 
   @@map("generation_status")
 }
@@ -741,6 +760,12 @@ model Generation {
   /// Détail des scores et pénalités par préférence.
   preferenceScores  Json?            @map("preference_scores")
   requestedById     Int?             @map("requested_by_id")
+  /// Lancement : les demandes déposées par un même clic sur « Générer » (une par promotion) le
+  /// partagent, ce qui permet de les annuler ensemble.
+  batchId           String?          @map("batch_id")
+  /// Cours de la promotion tels qu'avant l'écriture du résultat, et identifiants des cours créés par
+  /// la génération (écrit par le worker) : sert à tout remettre comme avant si on annule.
+  snapshot          Json?
   createdAt         DateTime         @default(now()) @map("created_at")
   startedAt         DateTime?        @map("started_at")
   finishedAt        DateTime?        @map("finished_at")
@@ -751,5 +776,6 @@ model Generation {
 
   /// File d'attente : le worker prend la plus ancienne demande en attente.
   @@index([status, createdAt])
+  @@index([batchId])
   @@map("generations")
 }

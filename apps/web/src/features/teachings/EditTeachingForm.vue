@@ -17,6 +17,13 @@ import { errorMessage as apiErrorMessage } from '@/api/client';
 import { useRoomService } from '@/services/roomService';
 import { useTeachingService } from '@/services/teachingService';
 import { MESSAGES } from '@/constants';
+import {
+  periodChoiceOf,
+  promotionOfChoice,
+  withWholeYearOptions,
+} from '@/features/teachings/teachingPeriods';
+import { usePromotionService } from '@/services/groups/promotionService';
+import type { Promotion } from '@/types/models/groups';
 import { useErrorMessage } from '@/composables/useErrorMessage';
 
 const props = defineProps<{
@@ -41,7 +48,7 @@ const cloneTeaching = (teaching: Teaching): Teaching => ({
 });
 
 const editedTeaching = reactive<Teaching>(cloneTeaching(props.teaching));
-const selectedPeriodId = ref<number | null>(props.teaching.period?.id ?? null);
+const selectedPeriodId = ref<number | string | null>(periodChoiceOf(props.teaching));
 const hasSyncedPeriodOnce = ref(false);
 
 const slotTypeSelections = ref<SlotTypeSelection[]>([]);
@@ -64,7 +71,7 @@ const isSyncingFromProps = ref(false);
 
 type PeriodWithOptionalNumber = Period & { number?: string | number };
 
-const periodsOptions = computed<SelectOption[]>(() => {
+const semesterOptions = computed<SelectOption[]>(() => {
   if (!props.periods?.length) {
     return [];
   }
@@ -165,7 +172,7 @@ watch(
   (teaching) => {
     isSyncingFromProps.value = true;
     Object.assign(editedTeaching, cloneTeaching(teaching));
-    selectedPeriodId.value = teaching.period?.id ?? null;
+    selectedPeriodId.value = periodChoiceOf(teaching);
     hasSyncedPeriodOnce.value = false;
     nameError.value = undefined;
     apogeeCodeError.value = undefined;
@@ -174,6 +181,24 @@ watch(
   },
   { deep: true },
 );
+
+const promotions = ref<Promotion[]>([]);
+const promotionsLoaded = ref(false);
+/** Semestres, puis « BUT1 · toute l'année » pour chaque promotion de l'année. */
+const periodsOptions = computed(() =>
+  withWholeYearOptions(semesterOptions.value, props.periodsType, promotions.value),
+);
+
+const fetchPromotions = async (yearId: number | undefined) => {
+  try {
+    promotions.value =
+      yearId === undefined ? [] : await usePromotionService().getPromotions(yearId);
+  } catch {
+    promotions.value = [];
+  } finally {
+    promotionsLoaded.value = true;
+  }
+};
 
 watch(
   periodsOptions,
@@ -188,9 +213,11 @@ watch(
 
     const currentId = selectedPeriodId.value;
     const hasCurrentSelection = options.some((option) => option.value === currentId);
+    // Les promotions arrivent après les semestres : garder « toute l'année » en les attendant.
+    const waitsForPromotions = promotionOfChoice(currentId) !== null && !promotionsLoaded.value;
 
-    if (!hasCurrentSelection) {
-      selectedPeriodId.value = Number(options[0].value);
+    if (!hasCurrentSelection && !waitsForPromotions) {
+      selectedPeriodId.value = options[0].value ?? null;
     }
   },
   { immediate: true },
@@ -200,13 +227,19 @@ watch(
   selectedPeriodId,
   (periodId) => {
     if (periodId === null) {
+      editedTeaching.promotion_id = null;
       editedTeaching.period = undefined;
       editedTeaching.semester = null;
       editedTeaching.trimester = null;
       return;
     }
 
-    const period = props.periods.find((candidate) => candidate.id === periodId);
+    const promotionId = promotionOfChoice(periodId);
+    editedTeaching.promotion_id = promotionId;
+    const period =
+      promotionId === null
+        ? props.periods.find((candidate) => candidate.id === periodId)
+        : undefined;
     editedTeaching.period = period;
 
     if (props.periodsType === PeriodType.SEMESTER) {
@@ -265,7 +298,7 @@ const handleEdit = async () => {
   if (editedTeaching.apogee_code.trim() === '') {
     apogeeCodeError.value = MESSAGES.EMPTY_APOGEE_CODE_ERROR_MESSAGE;
   }
-  if (!editedTeaching.period) {
+  if (!editedTeaching.period && editedTeaching.promotion_id == null) {
     periodError.value = MESSAGES.EMPTY_PERIOD_ERROR_MESSAGE;
   }
   if (nameError.value || apogeeCodeError.value || periodError.value) {
@@ -316,7 +349,11 @@ const handleDelete = async () => {
 };
 
 onMounted(async () => {
-  await Promise.all([fetchRooms(), fetchTeachingRoomTypes()]);
+  await Promise.all([
+    fetchRooms(),
+    fetchTeachingRoomTypes(),
+    fetchPromotions(props.teaching.year_id),
+  ]);
 });
 </script>
 

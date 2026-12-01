@@ -82,7 +82,7 @@ def test_un_tp_d_un_decoupage_n_est_jamais_place_sans_les_autres(monkeypatch: An
     # perdrait le TP B, qui n'a pas de créneau à lui pour être remis en attente.
     resoudre = modele.ModeleEdt.resoudre
 
-    def resoudre_en_decoupant(self: Any) -> Any:
+    def resoudre_en_decoupant(self: Any, arret_demande: Any = None) -> Any:
         for split_var in self.split_vars.values():
             self.model.Add(split_var == 1)
         return resoudre(self)
@@ -111,7 +111,7 @@ def test_sans_solution_seul_le_td_recoit_une_erreur(monkeypatch: Any) -> None:
 
     resoudre = modele.ModeleEdt.resoudre
 
-    def sans_solution(self: Any) -> Any:
+    def sans_solution(self: Any, arret_demande: Any = None) -> Any:
         solver, _ = resoudre(self)
         return solver, cp_model.INFEASIBLE
 

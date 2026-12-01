@@ -14,6 +14,7 @@ import { useYearsStore } from '@/stores/yearsStore';
 import { usePromotionService } from '@/services/groups/promotionService';
 import type { Promotion } from '@/types/models/groups';
 import { compareTeachingTitles } from '@/features/teachings/sortTeachings';
+import { teachingPeriodIds, WHOLE_YEAR } from '@/features/teachings/teachingPeriods';
 
 const yearsStore = useYearsStore();
 const promotionService = usePromotionService();
@@ -106,18 +107,29 @@ const availablePeriods = computed(() => {
 const filteredTeachings = computed(() => {
   let list = teachings.value;
 
-  // Filtrage par promotion (via les périodes de la promotion)
+  // Filtrage par promotion : la sienne pour un enseignement sur toute l'année, sinon via les
+  // périodes de la promotion
   if (selectedPromotionId.value !== 'all') {
     const promo = promotions.value.find((p) => p.id === selectedPromotionId.value);
-    if (promo && promo.semesters && promo.semesters.length > 0) {
-      const allowedPeriodIds = new Set(promo.semesters.map((s) => s.id));
-      list = list.filter((t) => t.periodId === null || allowedPeriodIds.has(t.periodId));
+    if (promo) {
+      const allowedPeriodIds = new Set((promo.semesters ?? []).map((s) => s.id));
+      list = list.filter((t) =>
+        t.promotionId === null
+          ? t.periodId === null || allowedPeriodIds.size === 0 || allowedPeriodIds.has(t.periodId)
+          : t.promotionId === promo.id,
+      );
     }
   }
 
-  // Filtrage par période
+  // Filtrage par période : un enseignement sur toute l'année est dans chaque période de sa promotion
   if (selectedPeriodId.value !== 'all') {
-    list = list.filter((t) => t.periodId === selectedPeriodId.value);
+    const periodId = selectedPeriodId.value;
+    list = list.filter((t) =>
+      teachingPeriodIds(
+        { semester: t.periodId, trimester: null, promotion_id: t.promotionId },
+        promotions.value,
+      ).includes(periodId),
+    );
   }
 
   // Filtrage par recherche
@@ -232,11 +244,15 @@ async function toggleAutonomy(teaching: ApiTeaching) {
   }
 }
 
-// Libellé de période
-function getPeriodLabel(periodId: number | null): string {
-  if (periodId === null) return 'Annuel';
-  const found = availablePeriods.value.find((p) => p.id === periodId);
-  return found ? found.name : `S${periodId}`;
+// Libellé de période : « Toute l'année · BUT1 » pour un enseignement sur toute l'année
+function getPeriodLabel(teaching: ApiTeaching): string {
+  if (teaching.promotionId !== null) {
+    const promotion = promotions.value.find((p) => p.id === teaching.promotionId);
+    return promotion ? `${WHOLE_YEAR} · ${promotion.name}` : WHOLE_YEAR;
+  }
+  if (teaching.periodId === null) return 'Annuel';
+  const found = availablePeriods.value.find((p) => p.id === teaching.periodId);
+  return found ? found.name : `S${teaching.periodId}`;
 }
 </script>
 
@@ -429,7 +445,7 @@ function getPeriodLabel(periodId: number | null): string {
                 <div class="flex items-center gap-2 mt-1.5 text-xs text-slate-500">
                   <span class="inline-flex items-center gap-1">
                     <Icon name="Calendar" :size="13" class="text-slate-400" />
-                    {{ getPeriodLabel(teaching.periodId) }}
+                    {{ getPeriodLabel(teaching) }}
                   </span>
                 </div>
               </div>

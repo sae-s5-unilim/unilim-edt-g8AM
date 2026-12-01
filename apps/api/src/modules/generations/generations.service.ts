@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import {
   defaultGenerationConstraints,
@@ -24,7 +25,7 @@ import { PrismaService } from '../../prisma/prisma.service';
  */
 const REPLACED = 'Demande remplacée par une nouvelle.';
 
-function toGeneration(row: GenerationRow): Generation {
+export function toGeneration(row: GenerationRow): Generation {
   // Les erreurs sont écrites par le worker : si leur forme change sans que l'API suive, mieux
   // vaut une liste vide qu'une page en erreur.
   const errors = row.errors === null ? null : generationErrorSchema.array().safeParse(row.errors);
@@ -44,6 +45,7 @@ function toGeneration(row: GenerationRow): Generation {
   });
   return {
     id: row.id,
+    batchId: row.batchId,
     weekId: row.weekId,
     promotionId: row.promotionId,
     fromScratch: row.fromScratch,
@@ -123,6 +125,8 @@ export class GenerationsService {
         constraints: input.constraints ?? defaultGenerationConstraints(),
         parameters: { ...defaultGenerationParameters(), ...input.parameters },
         requestedById,
+        // Sans lancement précisé, la demande est annulable seule
+        batchId: input.batchId ?? randomUUID(),
       },
     });
     return toGeneration(row);

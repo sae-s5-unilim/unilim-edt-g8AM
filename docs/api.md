@@ -69,8 +69,8 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | GET, POST          | `/teacher-categories`                             | fait | Catégories de personnel (POST : ADMIN) ; 409 si le nom existe déjà                                                  |
 | PUT, DELETE        | `/teacher-categories/:id`                         | fait | ADMIN ; 409 à la suppression d'une catégorie encore attribuée                                                       |
 | DELETE             | `/teacher-availabilities/:id`                     | fait |                                                                                                                     |
-| GET, POST          | `/years/:yearId/teachings`                        | fait | Volumes horaires `{ initial, continued }`                                                                           |
-| GET, PATCH, DELETE | `/teachings/:id`                                  | fait |                                                                                                                     |
+| GET, POST          | `/years/:yearId/teachings`                        | fait | Volumes `{ initial, continued }` ; `periodId` ou `promotionId` (toute l'année), pas les deux                        |
+| GET, PATCH, DELETE | `/teachings/:id`                                  | fait | 409 si `promotionId` et des créneaux pour une autre promotion                                                       |
 | GET, PUT           | `/teachings/:id/rooms`                            | fait | Salles possibles par type de cours                                                                                  |
 | GET, PUT           | `/teachings/:id/teachers`                         | fait | Enseignants rattachés par type et heures                                                                            |
 | GET, PATCH         | `/labels`, `/labels/:id`                          | fait | Libellés personnalisables                                                                                           |
@@ -81,7 +81,7 @@ faux tant que le compte n'a que son mot de passe provisoire.
 | Méthode       | Adresse                                                         | État | Rôle de la route                                                                                                                                                                                                        |
 | ------------- | --------------------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET           | `/weeks/:weekId/slots`                                          | fait | Créneaux prévisionnels d'une semaine                                                                                                                                                                                    |
-| GET           | `/teachings/:id/planning`                                       | fait | Prévisionnel d'un enseignement, semaine par semaine                                                                                                                                                                     |
+| GET           | `/teachings/:id/planning`                                       | fait | Prévisionnel d'un enseignement, semaine par semaine (sa seule promotion s'il est sur toute l'année)                                                                                                                     |
 | POST          | `/slots`                                                        | fait | Ajoute un créneau prévisionnel ; 400 s'il fait dépasser la capacité horaire de sa semaine, 404 si la semaine n'existe pas                                                                                               |
 | PATCH, DELETE | `/slots/:id`                                                    | fait | Refusé (409) si la semaine du créneau est réalisée : son cours placé suivrait ; 400 si la durée, la neutralisation ou l'évaluation font dépasser la capacité horaire de la semaine                                      |
 | POST          | `/slots/check-availability`                                     | fait | Vérifie qu'un créneau peut être ajouté                                                                                                                                                                                  |
@@ -113,6 +113,12 @@ enseignant propre est rattaché aux enseignants, et au remplaçant, de son crén
 `GET /years/:yearId/teachers/:teacherId/active-weeks` donne les semaines où l'enseignant a des
 cours posés. Tout utilisateur connecté peut les lire.
 
+Tiers temps d'une évaluation, sur `/slots` et `/timetable-entries` (ajout, modification et
+lecture) : `isExtraTimeIncluded` (vrai, valeur par défaut : compris dans `durationMinutes` ; faux :
+ajouté) et `extraTimeMinutes` (le temps en plus saisi à la main, `null` s'il est calculé). Un tiers
+temps compris aussi long que l'évaluation, ou ajouté plus long qu'elle, répond 400. Règles :
+`docs/axes/calendrier-edt.md`.
+
 Un cours verrouillé (`isLocked`) n'est ni déplacé ni effacé par la génération automatique.
 Seul un cours posé dans la grille peut l'être (400 sinon) ; le remettre en attente le
 déverrouille.
@@ -134,13 +140,14 @@ Ces routes sont **faites**. L'API ne résout rien elle-même : elle dépose une 
 worker `solver/` traite (voir [`solver/README.md`](../solver/README.md)). Sans worker en
 marche, une demande reste « en attente ».
 
-| Méthode | Adresse                           | Rôle     | État | Rôle de la route                                                                                                                           |
-| ------- | --------------------------------- | -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| GET     | `/generation/constraints`         | connecté | fait | Contraintes et préférences proposées                                                                                                       |
-| POST    | `/generations`                    | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) ; `parameters` : réglages numériques (`cmMaxHoursPerDay`, `maxToleratedGapMinutes`) |
-| GET     | `/generations/:id`                | connecté | fait | État : en attente, en cours, terminée, échouée                                                                                             |
-| GET     | `/generations?weekId=`            | connecté | fait | Historique d'une semaine, le plus récent en premier                                                                                        |
-| GET     | `/weeks/:weekId/generation-check` | connecté | fait | À consulter avant de générer (`?promotionIds=1,2`) : cours des semaines passées sans cours placé ni reporté, volume horaire des groupes    |
+| Méthode | Adresse                                | Rôle     | État | Rôle de la route                                                                                                                           |
+| ------- | -------------------------------------- | -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET     | `/generation/constraints`              | connecté | fait | Contraintes et préférences proposées                                                                                                       |
+| POST    | `/generations`                         | ADMIN    | fait | Demande une génération (202, la réponse est immédiate) ; `parameters` : réglages numériques (`cmMaxHoursPerDay`, `maxToleratedGapMinutes`) |
+| POST    | `/generations/batches/:batchId/cancel` | ADMIN    | fait | Annule un lancement : arrête le solveur et remet l'EDT d'avant (409 si terminé ou semaine réalisée)                                        |
+| GET     | `/generations/:id`                     | connecté | fait | État : en attente, en cours, terminée, échouée                                                                                             |
+| GET     | `/generations?weekId=`                 | connecté | fait | Historique d'une semaine, le plus récent en premier                                                                                        |
+| GET     | `/weeks/:weekId/generation-check`      | connecté | fait | À consulter avant de générer (`?promotionIds=1,2`) : cours des semaines passées sans cours placé ni reporté, volume horaire des groupes    |
 
 Une demande porte sur **une semaine et une promotion** : la génération ne touche qu'aux cours
 de cette promotion. Une deuxième demande sur le même couple, alors qu'une première est en

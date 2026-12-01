@@ -30,6 +30,8 @@ const context = (overrides: Partial<PlacementContext> = {}): PlacementContext =>
   lunch: { start: 12 * 60, end: 14 * 60 },
   lunchMinutes: 60,
   isEvaluation: false,
+  isExtraTimeIncluded: false,
+  extraTimeMinutes: null,
   weekEntries: [],
   teacherAvailabilities: [],
   roomAvailabilities: [],
@@ -119,6 +121,19 @@ describe('findViolations', () => {
       'Le 2024-11-11 est un jour férié ou chômé (Armistice 1918). Aucun cours ne peut être placé ce jour-là.',
       'Le cours finirait après la fermeture de l’établissement (19:30).',
     ]);
+  });
+
+  it('compte le tiers temps ajouté d’une évaluation, pas celui compris dans sa durée', () => {
+    // Évaluation de 2 h à 17:00 : finit à 19:00 avec le tiers temps compris, à 20:00 (2 h 40
+    // arrondies à 3 h) avec le tiers temps ajouté, après la fermeture de 19:30.
+    const evaluation = { duration: 120, isEvaluation: true, extraTimeMinutes: null };
+    const closing = 'Le cours finirait après la fermeture de l’établissement (19:30).';
+    const messages = (isExtraTimeIncluded: boolean) =>
+      findViolations(context({ ...evaluation, isExtraTimeIncluded }), 'MONDAY', 17 * 60).map(
+        (violation) => violation.message,
+      );
+    expect(messages(true)).not.toContain(closing);
+    expect(messages(false)).toContain(closing);
   });
 
   it('ignore un jour férié inactif', () => {

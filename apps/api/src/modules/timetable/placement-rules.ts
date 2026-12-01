@@ -84,8 +84,10 @@ export interface PlacementContext {
   lunch: MinuteRange;
   /** Durée libre d'affilée à garder dans cette fenêtre. */
   lunchMinutes: number;
-  /** Une évaluation occupe le créneau jusqu'à la fin du tiers temps, pas seulement `duration`. */
+  /** Une évaluation au tiers temps ajouté occupe le créneau au-delà de `duration`. */
   isEvaluation: boolean;
+  isExtraTimeIncluded: boolean;
+  extraTimeMinutes: number | null;
   weekEntries: PlacedEntry[];
   teacherAvailabilities: Array<
     AvailabilityRule & { teacherId: number; weekday: Weekday; nature: string }
@@ -100,7 +102,13 @@ export interface PlacementContext {
 /** Cours à évaluer, enregistré ou pas encore créé. */
 export type PlacementTarget = Pick<
   PlacementContext,
-  'audience' | 'teachers' | 'rooms' | 'duration' | 'isEvaluation'
+  | 'audience'
+  | 'teachers'
+  | 'rooms'
+  | 'duration'
+  | 'isEvaluation'
+  | 'isExtraTimeIncluded'
+  | 'extraTimeMinutes'
 > & {
   yearId: number;
 };
@@ -113,6 +121,8 @@ export interface PlacementOverrides {
   /** Nouveau public du cours, quand la modification en change. */
   audience?: EntryAudience;
   isEvaluation?: boolean;
+  isExtraTimeIncluded?: boolean;
+  extraTimeMinutes?: number | null;
 }
 
 /**
@@ -434,7 +444,7 @@ export function findViolations(
     // Une évaluation refuse un placement qui ne laisse pas la place pour le tiers temps.
     target: {
       start: startMinutes,
-      end: startMinutes + dureeReservee(context.duration, context.isEvaluation),
+      end: startMinutes + dureeReservee(context.duration, context),
     },
     dayEntries,
     studentEntries: dayEntries.filter((entry) =>

@@ -25,3 +25,16 @@ export interface GenerationActivity {
 export function isGenerationBusy(activity: GenerationActivity): boolean {
   return activity.canGenerate && (activity.followingLocally || activity.runningOnServer);
 }
+
+/**
+ * Lancements qu'on peut annuler après coup (page rechargée, ou génération lancée par quelqu'un
+ * d'autre) : ceux dont une demande tourne sur le serveur.
+ */
+export function runningBatchIds(
+  generations: readonly Pick<Generation, 'status' | 'batchId'>[],
+): string[] {
+  const ids = generations.flatMap((generation) =>
+    generation.status === 'RUNNING' && generation.batchId ? [generation.batchId] : [],
+  );
+  return [...new Set(ids)];
+}

@@ -17,6 +17,26 @@ Le solveur **n'est pas un service web** : aucune requête, aucun port exposé.
 3. L'écran relit la demande (`GET /generations/:id`) pour suivre l'avancement. Elle ne donne que
    son statut et ses heures (`startedAt`, `finishedAt`) : aucune étape ni pourcentage du solveur.
 
+### Annuler une génération
+
+Les demandes d'un même clic sur « Générer » partagent un **lancement** (`batch_id`, envoyé par l'écran,
+créé par l'API sinon). `POST /generations/batches/:batchId/cancel` (ADMIN) les annule ensemble et
+**remet l'emploi du temps comme avant le clic**, y compris pour les promotions déjà terminées : les
+anciens cours des autres promotions, que le solveur avait ignorés, restent ainsi sans conflit.
+
+- Worker : pendant le calcul, `orchestration/arret.py` relit l'état chaque seconde et arrête CP-SAT.
+  Avant d'écrire, il verrouille la demande (`annulation.lock_if_running`) : annulée, rien n'est écrit.
+  L'écriture garde dans la même transaction `generations.snapshot` : les cours remplaçables (ni
+  verrouillés, ni référence ou copie d'un report) et les identifiants des cours créés. `finish`
+  n'écrase jamais l'état `cancelled`.
+- API (`generation-cancel.service.ts`, `generation-snapshot.ts`) : sous le verrou de la semaine et des
+  lignes du lancement, retire les cours créés, recrée les anciens avec les **mêmes identifiants**, passe
+  les demandes à `CANCELLED` et efface les copies. Les cours ajoutés à la main entre-temps restent ;
+  une retouche à la main d'un cours remplaçable pendant la génération est, elle, effacée. Refus (409)
+  si plus aucune demande n'attend ni ne tourne, ou si la semaine est réalisée.
+- Écran : bouton « Annuler la génération » dans le panneau de progression (une fois toutes les
+  demandes déposées) et dans l'en-tête quand une génération tourne sur le serveur (page rechargée).
+
 L'écran de génération dépose une demande par promotion, **l'une après l'autre** dans l'ordre des
 promotions renvoyé par l'API (par nom : A1, A2, A3), et suit ensuite leur avancement en parallèle
 (`performGeneration`, `pages/TimetablePage.vue`). L'ordre compte : une promotion générée occupe des
@@ -49,6 +69,9 @@ Invariants :
   `writer.py` les enregistre aussi **en attente** (cours sans jour ni heure) avec ce motif
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
+- `writer.py` recopie le tiers temps du créneau (`is_extra_time_included`, `extra_time_minutes`)
+  sur le cours qu'il crée. Le modèle, lui, place une évaluation sur sa durée (`duration_minutes`)
+  sans ajouter le tiers temps (non vérifié en détail : rien ne le lit dans `orchestration/`).
 - Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
   `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
   « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le

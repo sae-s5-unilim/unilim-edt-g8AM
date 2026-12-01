@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Availability, TimetableEntry } from '@unilim-edt/shared';
+import type { Availability, Teaching as ApiTeaching, TimetableEntry } from '@unilim-edt/shared';
 import { SlotType } from '@/types/models/calendars';
 import {
   fromLegacyAvailability,
+  fromLegacyTeaching,
   groupAvailabilitiesToLegacy,
   toLegacyEdtEvent,
+  toLegacyTeaching,
   toSlotType,
 } from './adapters';
 
@@ -211,7 +213,9 @@ describe('adapters - availabilities', () => {
       startTime: '08:00' as const,
       durationMinutes: 90,
       isNeutralized: false,
-      isEvaluation: false,
+      isEvaluation: true,
+      isExtraTimeIncluded: false,
+      extraTimeMinutes: 20,
       isAutonomous: false,
       isReplaced: false,
       isLocked: false,
@@ -223,6 +227,11 @@ describe('adapters - availabilities', () => {
 
     const legacy = toLegacyEdtEvent(entry);
     expect(legacy.promotion).toEqual({ id: 2, name: 'BUT1' });
+    expect(legacy).toMatchObject({
+      is_evaluation: true,
+      is_extra_time_included: false,
+      extra_time_minutes: 20,
+    });
     expect(legacy.group).toEqual({ id: 3, name: 'G1' });
   });
 });
@@ -245,6 +254,8 @@ describe('adapters - cours de l’emploi du temps', () => {
     durationMinutes: 90,
     isNeutralized: false,
     isEvaluation: false,
+    isExtraTimeIncluded: true,
+    extraTimeMinutes: null,
     isAutonomous: false,
     isLocked: false,
     unplacedReason: 'Aucune salle assez grande.',
@@ -289,5 +300,42 @@ describe('adapters - type de cours du calendrier', () => {
   it('prend CM quand le type est absent ou inconnu', () => {
     expect(toSlotType(undefined)).toBe(SlotType.CM);
     expect(toSlotType('Autre')).toBe(SlotType.CM);
+  });
+});
+
+describe('adapters - enseignements', () => {
+  const apiTeaching: ApiTeaching = {
+    id: 7,
+    yearId: 1,
+    periodId: null,
+    promotionId: 3,
+    apogeeCode: 'EE1A',
+    title: 'EE1A',
+    cm: { initial: 0, continued: null },
+    td: { initial: 2, continued: null },
+    tp: { initial: 0, continued: null },
+    cmRequiresComputers: false,
+    tdRequiresComputers: false,
+    tpRequiresComputers: true,
+    allowsAutonomy: false,
+  };
+
+  it("garde la promotion d'un enseignement sur toute l'année", () => {
+    const teaching = toLegacyTeaching(apiTeaching);
+    expect(teaching.promotion_id).toBe(3);
+    expect(teaching.period).toBeUndefined();
+  });
+
+  it("n'envoie pas de période avec une promotion", () => {
+    const teaching = toLegacyTeaching(apiTeaching);
+    expect(fromLegacyTeaching({ ...teaching, semester: 1 })).toMatchObject({
+      periodId: null,
+      promotionId: 3,
+    });
+  });
+
+  it('envoie la période et aucune promotion pour un enseignement semestriel', () => {
+    const teaching = toLegacyTeaching({ ...apiTeaching, periodId: 1, promotionId: null });
+    expect(fromLegacyTeaching(teaching)).toMatchObject({ periodId: 1, promotionId: null });
   });
 });

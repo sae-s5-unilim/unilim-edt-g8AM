@@ -18,6 +18,8 @@ export function toEditPopupData(event: EdtEvent): EditCalendarPopupData {
       type: toSlotType(event.type),
       isNeutralized: Boolean(event.is_neutralized),
       isEvaluation: Boolean(event.is_evaluation),
+      isExtraTimeIncluded: event.is_extra_time_included ?? true,
+      extraTimeMinutes: event.extra_time_minutes ?? null,
       isAutonomous: Boolean(event.is_autonomous),
       isLocked: Boolean(event.is_locked),
       isPostponedCopy: event.postponement?.role === 'COPY',
