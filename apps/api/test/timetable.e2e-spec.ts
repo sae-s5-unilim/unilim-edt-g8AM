@@ -156,6 +156,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Liens NoAction : un test arrêté en route les laisse, et ils bloqueraient la suppression des
+  // enseignants de l'année
+  await prisma.slotTeacher.deleteMany({ where: { teacher: { yearId } } });
   await prisma.timetableEntryTeacher.deleteMany({ where: { teacher: { yearId } } });
   await prisma.teacherAvailability.deleteMany({ where: { teacher: { yearId } } });
   await prisma.teacher.deleteMany({ where: { yearId } });
@@ -163,7 +166,16 @@ afterAll(async () => {
   await prisma.room.deleteMany({ where: { id: roomId } });
   await prisma.user.deleteMany({
     where: {
-      username: { in: [admin, viewer, `prof-${tag}`, `prof2-${tag}`, `prof-split-${tag}`] },
+      username: {
+        in: [
+          admin,
+          viewer,
+          `prof-${tag}`,
+          `prof2-${tag}`,
+          `prof-split-${tag}`,
+          `prof-query-${tag}`,
+        ],
+      },
     },
   });
   await asAdmin.close();

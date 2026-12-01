@@ -291,7 +291,7 @@ const deselectAll = () => {
                   v-model.number="maxToleratedGapMinutes"
                   name="max_tolerated_gap_minutes"
                   :disabled="!isGapPreferenceSelected"
-                  class="px-2 py-1 border border-slate-300 rounded text-slate-800 bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                  class="pl-2 pr-8 py-1 border border-slate-300 rounded text-slate-800 bg-white disabled:bg-slate-100 disabled:text-slate-400"
                 >
                   <option v-for="opt in gapToleranceOptions" :key="opt.value" :value="opt.value">
                     {{ opt.label }}

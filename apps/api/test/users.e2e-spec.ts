@@ -300,6 +300,10 @@ describe('Supprimer un utilisateur qui enseigne', () => {
 
   afterAll(async () => {
     await delAdmin?.close();
+    // Si le scénario s'arrête avant de retirer l'enseignant de ses cours, ces liens (NoAction)
+    // bloqueraient la suppression en cascade de l'année. teacherId vaut 0 s'il n'a pas été créé.
+    await prisma.slotTeacher.deleteMany({ where: { teacherId } });
+    await prisma.timetableEntryTeacher.deleteMany({ where: { teacherId } });
     await prisma.year.deleteMany({ where: { id: delYearId } });
     await prisma.user.deleteMany({ where: { username: { in: [adminName, teacherName] } } });
   });
