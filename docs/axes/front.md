@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-12-01 (`main` à b4f030d). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -78,6 +78,10 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
 - **Accessibilité des formulaires** (règles SonarQube `Web:InputWithoutLabelCheck`, `Web:S6853`,
   `Web:S5256`) : chaque champ a un `<label for>` relié à son `id`, ou un `aria-label` quand il n'y a
   pas de libellé visible ; dans un composant qui peut s'afficher deux fois, l'`id` vient de `useId()`.
+- **Props facultatives dont le type contient `boolean`** : leur donner `undefined` par défaut
+  (`withDefaults`, comme `ui/form/BaseCheckbox.vue`) quand « absente » doit se distinguer de `false`.
+  Sinon Vue remplace la prop absente par `false` : c'est ce qui inversait la case à cocher quand
+  `trueValue` n'était pas passé.
   Un `<label>` ne sert qu'à nommer un champ : le titre d'un groupe de cases devient un `<span>` relié
   par `aria-labelledby` (`role="group"` ou `role="radiogroup"`). Un tableau a des `<th scope>`. Un
   élément cliquable est un `<button>` ou un `<label>` ; un fond de fenêtre qui ferme au clic ferme
@@ -263,6 +267,9 @@ seul (Vite). Le port du front est fixé dans `apps/web/vite.config.ts` (variable
 par défaut dans ce fichier) : **ne pas se fier au port écrit dans le README**, lire la sortie de Vite.
 
 Tests du front : `pnpm --filter @unilim-edt/web test` (Vitest). Types : `pnpm typecheck:web`.
+Le front n'a pas d'environnement DOM de test : un composant se vérifie par son rendu serveur
+(`vue/server-renderer`, voir `ui/form/BaseCheckbox.spec.ts`), qui applique la même conversion des
+props ; un clic se vérifie dans le navigateur.
 
 ## Blague « chat arc-en-ciel » (retirable)
 
