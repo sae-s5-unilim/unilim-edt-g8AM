@@ -172,7 +172,7 @@ def limite_heures_enseignants(modele: ModeleEdt) -> None:
                 and fc.matiere.id == teaching_id
                 and fc.type == course_type
             ):
-                fixed_duration += int(fc.duree * 60)
+                fixed_duration += int(fc.duree_comptee * 60)
 
         var_duration_expr = []
         for id_cours, c in enumerate(modele.cours):
@@ -181,7 +181,7 @@ def limite_heures_enseignants(modele: ModeleEdt) -> None:
             if c.matiere.id == teaching_id and c.type == course_type:
                 vars_for_teacher = modele.teacher_course_vars.get((teacher_id, id_cours), [])
                 if vars_for_teacher:
-                    var_duration_expr.append(int(c.duree * 60) * sum(vars_for_teacher))
+                    var_duration_expr.append(int(c.duree_comptee * 60) * sum(vars_for_teacher))
 
         if var_duration_expr:
             modele.model.Add(fixed_duration + sum(var_duration_expr) <= limit_minutes)

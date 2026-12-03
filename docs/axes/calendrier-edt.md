@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-12-01 (`main` à fde70d6). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -252,8 +252,8 @@
   saisie quand la durée change (`common/tiers-temps.ts`). **L'EDT placé** réserve la durée saisie
   pour un tiers temps compris, et la durée avec tiers temps arrondie au multiple de 30 supérieur pour
   un tiers temps ajouté (`findViolations` dans `placement-rules.ts`, et les autres cours de la semaine dans
-  `placement-context.service.ts`) ;
-  changer le tiers temps d'un cours posé revérifie son placement. Dans les grilles
+  `placement-context.service.ts`), et la génération réserve la même durée
+  (`solver/models/tiers_temps.py`) ; changer le tiers temps d'un cours posé revérifie son placement. Dans les grilles
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`, repères calculés par
   `features/timetable/tiersTempsMarks.ts`), un repère en pointillés marque la fin pour les étudiants
   sans tiers temps et le texte donne l'heure de fin du tiers temps (sur la même ligne que le résumé
