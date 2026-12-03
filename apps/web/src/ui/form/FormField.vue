@@ -9,20 +9,36 @@ import { FormFieldValue, FormInputType, SelectOption } from '@/types/models/util
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps<{
-  modelValue?: string | number | boolean | Array<string | number> | null;
-  type?: FormInputType;
-  label?: string;
-  hint?: string;
-  error?: string;
-  id?: string;
-  options?: SelectOption[];
-  inline?: boolean;
-  required?: boolean;
-  trueValue?: boolean | string | number;
-  falseValue?: boolean | string | number;
-  checkboxLabel?: string;
-}>();
+// `undefined` explicite : sinon Vue remplace une prop booléenne absente par `false`,
+// et la case à cocher transmise à `BaseCheckbox` s'afficherait inversée.
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string | number | boolean | Array<string | number> | null;
+    type?: FormInputType;
+    label?: string;
+    hint?: string;
+    error?: string;
+    id?: string;
+    options?: SelectOption[];
+    inline?: boolean;
+    required?: boolean;
+    trueValue?: boolean | string | number;
+    falseValue?: boolean | string | number;
+    checkboxLabel?: string;
+  }>(),
+  {
+    modelValue: undefined,
+    type: undefined,
+    label: undefined,
+    hint: undefined,
+    error: undefined,
+    id: undefined,
+    options: undefined,
+    trueValue: undefined,
+    falseValue: undefined,
+    checkboxLabel: undefined,
+  },
+);
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: FormFieldValue): void;

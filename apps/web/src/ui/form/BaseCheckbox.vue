@@ -3,12 +3,17 @@ import { computed, useAttrs } from 'vue';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps<{
-  modelValue?: boolean | string | number;
-  trueValue?: boolean | string | number;
-  falseValue?: boolean | string | number;
-  label?: string;
-}>();
+// Sans valeur par défaut explicite, Vue remplace une prop booléenne absente par `false` :
+// `trueValue` vaudrait alors `false` et la case s'afficherait inversée.
+const props = withDefaults(
+  defineProps<{
+    modelValue?: boolean | string | number;
+    trueValue?: boolean | string | number;
+    falseValue?: boolean | string | number;
+    label?: string;
+  }>(),
+  { modelValue: undefined, trueValue: undefined, falseValue: undefined, label: undefined },
+);
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean | string | number): void;
