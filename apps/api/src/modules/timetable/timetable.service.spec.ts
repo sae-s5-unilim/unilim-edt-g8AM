@@ -98,14 +98,14 @@ async function rejectionReasons(promise: Promise<unknown>): Promise<string[]> {
   return response.details.map((detail) => detail.message);
 }
 
-/** JDU (7) enseigne le cours et est indisponible (plage stricte) le mardi de 08:00 à 10:00. */
+/** Julie Durand (7) enseigne le cours et est indisponible (plage stricte) le mardi de 08:00 à 10:00. */
 function withUnavailableTeacher(prisma: {
   timetableEntry: { findUnique: ReturnType<typeof vi.fn> };
   teacherAvailability: { findMany: ReturnType<typeof vi.fn> };
 }): void {
   prisma.timetableEntry.findUnique.mockResolvedValue({
     ...target,
-    teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+    teachers: [{ teacher: { id: 7, user: { firstName: 'Julie', lastName: 'Durand' } } }],
   });
   prisma.teacherAvailability.findMany.mockResolvedValue([
     {
@@ -229,7 +229,7 @@ describe('TimetableService', () => {
     it('ne bloque que les indisponibilités strictes d’un enseignant', async () => {
       prisma.timetableEntry.findUnique.mockResolvedValue({
         ...target,
-        teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+        teachers: [{ teacher: { id: 7, user: { firstName: 'Julie', lastName: 'Durand' } } }],
       });
       const rule = (nature: string, start: string, end: string) => ({
         teacherId: 7,
@@ -246,7 +246,7 @@ describe('TimetableService', () => {
 
       const options = await service.placementOptions(10, 1);
 
-      expect(options.reasons[1]?.['08:00']).toEqual(['JDU est indisponible à ce moment.']);
+      expect(options.reasons[1]?.['08:00']).toEqual(['Julie Durand est indisponible à ce moment.']);
       // Une plage flexible est un souhait : le placement manuel reste possible
       expect(options.availability[1]?.['14:00']).toBe(true);
     });
@@ -285,7 +285,7 @@ describe('TimetableService', () => {
     it('nomme l’enseignant qui a déjà un cours sur le créneau', async () => {
       prisma.timetableEntry.findUnique.mockResolvedValue({
         ...target,
-        teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+        teachers: [{ teacher: { id: 7, user: { firstName: 'Julie', lastName: 'Durand' } } }],
       });
       // Cours d'une autre promotion, avec le même enseignant, lundi de 10:00 à 11:00
       prisma.timetableEntry.findMany.mockResolvedValue([
@@ -301,13 +301,15 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { durationMinutes: 60 }))).toEqual([
-        `JDU a déjà ${OTHER_PROMOTION_COURSE}.`,
+        `Julie Durand a déjà ${OTHER_PROMOTION_COURSE}.`,
       ]);
     });
 
     it('vérifie le nouvel enseignant envoyé, pas celui déjà enregistré', async () => {
-      // L'enseignant 8 (XYZ) a déjà un cours lundi de 10:00 à 11:00, dans une autre promotion
-      prisma.teacher.findMany.mockResolvedValue([{ id: 8, user: { acronym: 'XYZ' } }]);
+      // L'enseignant 8 (Xavier Yvon) a déjà un cours lundi de 10:00 à 11:00, dans une autre promotion
+      prisma.teacher.findMany.mockResolvedValue([
+        { id: 8, user: { firstName: 'Xavier', lastName: 'Yvon' } },
+      ]);
       prisma.timetableEntry.findMany.mockResolvedValue([
         {
           ...promotionCourse,
@@ -321,7 +323,7 @@ describe('TimetableService', () => {
       ]);
 
       expect(await rejectionReasons(service.update(1, { teacherIds: [8] }))).toEqual([
-        `XYZ a déjà ${OTHER_PROMOTION_COURSE}.`,
+        `Xavier Yvon a déjà ${OTHER_PROMOTION_COURSE}.`,
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -356,12 +358,14 @@ describe('TimetableService', () => {
     });
 
     it('accepte de remplacer un enseignant occupé par un enseignant libre', async () => {
-      // JDU (7) est enregistré sur le cours et a déjà cours à 10:00 ; on le remplace par XYZ (8)
+      // Julie Durand (7) est enregistré sur le cours et a déjà cours à 10:00 ; on le remplace par Xavier Yvon (8)
       prisma.timetableEntry.findUnique.mockResolvedValue({
         ...target,
-        teachers: [{ teacher: { id: 7, user: { acronym: 'JDU' } } }],
+        teachers: [{ teacher: { id: 7, user: { firstName: 'Julie', lastName: 'Durand' } } }],
       });
-      prisma.teacher.findMany.mockResolvedValue([{ id: 8, user: { acronym: 'XYZ' } }]);
+      prisma.teacher.findMany.mockResolvedValue([
+        { id: 8, user: { firstName: 'Xavier', lastName: 'Yvon' } },
+      ]);
       prisma.timetableEntry.findMany.mockResolvedValue([
         {
           ...promotionCourse,
@@ -405,7 +409,7 @@ describe('TimetableService', () => {
         details: Array<{ message: string }>;
       };
       expect(response.details.map((detail) => detail.message)).toEqual([
-        'JDU est indisponible à ce moment.',
+        'Julie Durand est indisponible à ce moment.',
       ]);
       expect(prisma.timetableEntry.update).not.toHaveBeenCalled();
     });
@@ -803,8 +807,10 @@ describe('TimetableService', () => {
     });
 
     it('vérifie les enseignants envoyés', async () => {
-      // L'enseignant 8 (XYZ) a déjà un cours lundi de 10:00 à 11:00, dans une autre promotion
-      prisma.teacher.findMany.mockResolvedValue([{ id: 8, user: { acronym: 'XYZ' } }]);
+      // L'enseignant 8 (Xavier Yvon) a déjà un cours lundi de 10:00 à 11:00, dans une autre promotion
+      prisma.teacher.findMany.mockResolvedValue([
+        { id: 8, user: { firstName: 'Xavier', lastName: 'Yvon' } },
+      ]);
       prisma.timetableEntry.findMany.mockResolvedValue([
         {
           ...promotionCourse,
@@ -820,11 +826,13 @@ describe('TimetableService', () => {
         await rejectionReasons(
           service.create(10, newEntry({ weekday: 'MONDAY', startTime: '10:00', teacherIds: [8] })),
         ),
-      ).toEqual([`XYZ a déjà ${OTHER_PROMOTION_COURSE}.`]);
+      ).toEqual([`Xavier Yvon a déjà ${OTHER_PROMOTION_COURSE}.`]);
     });
 
     it('refuse un enseignant indisponible sans demander confirmation, le corps n’ayant pas de force', async () => {
-      prisma.teacher.findMany.mockResolvedValue([{ id: 7, user: { acronym: 'JDU' } }]);
+      prisma.teacher.findMany.mockResolvedValue([
+        { id: 7, user: { firstName: 'Julie', lastName: 'Durand' } },
+      ]);
       prisma.teacherAvailability.findMany.mockResolvedValue([
         {
           teacherId: 7,
@@ -839,7 +847,7 @@ describe('TimetableService', () => {
         await rejectionReasons(
           service.create(10, newEntry({ weekday: 'TUESDAY', startTime: '08:00', teacherIds: [7] })),
         ),
-      ).toEqual(['JDU est indisponible à ce moment.']);
+      ).toEqual(['Julie Durand est indisponible à ce moment.']);
       expect(prisma.timetableEntry.create).not.toHaveBeenCalled();
     });
 

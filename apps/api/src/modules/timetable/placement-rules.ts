@@ -77,7 +77,7 @@ export interface PlacedEntryLabel {
 /** Tout ce qu'il faut pour juger un créneau, chargé une seule fois par requête. */
 export interface PlacementContext {
   audience: EntryAudience;
-  teachers: Array<{ id: number; acronym: string }>;
+  teachers: Array<{ id: number; name: string }>;
   rooms: Array<{ id: number; name: string }>;
   duration: number;
   /** Fenêtre de la pause déjeuner de l'année, en minutes depuis minuit (#232). */
@@ -318,14 +318,14 @@ function lunchBreakViolations(candidate: Candidate): Violation[] {
   for (const teacher of context.teachers) {
     const busy = [...teacherEntries(candidate, teacher.id), target];
     if (!keepsLunchBreak(busy, lunch, lunchMinutes)) {
-      violations.push(refusal(`${teacher.acronym} n’aurait plus ${pause}.`));
+      violations.push(refusal(`${teacher.name} n’aurait plus ${pause}.`));
     }
   }
   return violations;
 }
 
 /**
- * « R1.10 Anglais (TP, JP) de 08:00 à 10:00 » : le cours qui empêche un placement. `detail` choisit
+ * « R1.10 Anglais (TP, Jean Petit) de 08:00 à 10:00 » : le cours qui empêche un placement. `detail` choisit
  * ce qui suit le type : ses enseignants (on dit déjà quel public est pris) ou son public (on dit
  * déjà quel enseignant ou quelle salle est pris). Une évaluation dit jusqu'où son créneau est
  * réservé pour le tiers temps.
@@ -368,7 +368,7 @@ function overlapViolations(candidate: Candidate): Violation[] {
   for (const teacher of context.teachers) {
     for (const entry of teacherEntries(candidate, teacher.id)) {
       if (overlaps(target, entry)) {
-        name(entry, `${teacher.acronym} a déjà ${describeEntry(entry, 'audience')}.`);
+        name(entry, `${teacher.name} a déjà ${describeEntry(entry, 'audience')}.`);
       }
     }
   }
@@ -396,7 +396,7 @@ function teacherAvailabilityViolations({ context, weekday, target }: Candidate):
       ),
     )
     .map((teacher) => ({
-      message: `${teacher.acronym} est indisponible à ce moment.`,
+      message: `${teacher.name} est indisponible à ce moment.`,
       forceable: true,
     }));
 }
