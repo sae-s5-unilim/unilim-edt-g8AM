@@ -167,7 +167,7 @@
   par règle enfreinte dans `details` ; `placement-options` donne la même liste dans `reasons`. Les deux
   viennent de `findViolations` (`timetable/placement-rules.ts`) : une règle s'ajoute à la liste `RULES`,
   à sa place dans l'ordre. Un public, un enseignant ou une salle déjà pris nomme le cours qui gêne
-  (« G1A a déjà R1.10 Anglais (TP, JP) de 08:00 à 10:00. », `overlapViolations`), une phrase par
+  (« G1A a déjà R1.10 Anglais (TP, Jean Petit) de 08:00 à 10:00. », `overlapViolations`), une phrase par
   cours, et un cours n'est nommé qu'une fois. Les cours de la semaine portent pour cela leur intitulé,
   leur type, leur public et leurs enseignants (`label`, chargé par `placement-context.service.ts`).
 - `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)

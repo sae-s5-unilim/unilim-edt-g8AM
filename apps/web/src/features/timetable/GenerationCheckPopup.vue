@@ -48,14 +48,14 @@ const promotions = computed(() => unbalancedPromotions(props.check));
 
       <section v-if="promotions.length > 0" class="flex flex-col gap-2">
         <p class="font-semibold">
-          Des groupes n'ont pas le même volume horaire (placé ou reporté) :
+          Sur les semaines précédentes, les groupes n'ont pas tous eu autant d'heures de cours :
         </p>
         <div v-for="promotion in promotions" :key="promotion.promotionId">
           <p class="font-medium">{{ promotion.promotionName }}</p>
           <ul class="list-disc pl-5 text-amber-800">
             <li v-for="group in promotion.groups" :key="`${group.kind}-${group.id}`">
-              {{ group.name }} : {{ formatMinutes(group.coveredMinutes) }} sur
-              {{ formatMinutes(group.expectedMinutes) }} prévues
+              {{ group.name }} : {{ formatMinutes(group.coveredMinutes) }} placées ou reportées, sur
+              {{ formatMinutes(group.expectedMinutes) }} au prévisionnel
             </li>
           </ul>
         </div>

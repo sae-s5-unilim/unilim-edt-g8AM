@@ -128,7 +128,9 @@ l'écran). Rien en cas d'échec, de délai dépassé ou de solveur absent. Avec
 Pour l'administrateur seulement (`!isReaderOrExtended`, comme le bouton « Générer l'EDT ») : tant
 qu'une génération est suivie depuis la page, ou qu'une génération de la semaine affichée a le statut
 `RUNNING` sur le serveur, « Générer l'EDT » et « Placer les cours en attente/absents » sont
-bloqués, et quitter la page demande confirmation (fenêtre « Génération en cours » pour un
+bloqués, l'emploi du temps ne se modifie plus (le mode édition se coupe, « Activer Édition » et
+« Marquer la semaine réalisée » sont grisés avec une infobulle, ajout et glisser-déposer refusés),
+et quitter la page demande confirmation (fenêtre « Génération en cours » pour un
 changement de route, alerte du navigateur pour un rechargement ou une fermeture d'onglet). La
 génération continue sur le serveur si l'on quitte. Une demande `PENDING` ne bloque rien : sans solveur, elle peut attendre sans fin, et
 l'API la remplace à la demande suivante. La page relit les générations de la semaine
