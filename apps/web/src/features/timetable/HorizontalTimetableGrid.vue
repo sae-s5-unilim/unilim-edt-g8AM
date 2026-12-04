@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import Icon from '@/ui/Icon.vue';
-import { reservedMinutes, tiersTempsMarks } from '@/features/timetable/tiersTempsMarks';
+import {
+  reservedMinutes,
+  tiersTempsMarks,
+  tiersTempsSummary,
+} from '@/features/timetable/tiersTempsMarks';
 import type {
   EdtEvent,
   EdtEventType,
@@ -29,6 +33,7 @@ import {
 } from './gridTime';
 import type { PlacementRefusal } from './placementRefusal';
 import { postponedFromWeek } from './postponement';
+import { useGridSpace } from './useGridSpace';
 import { useTimetableGrid } from './useTimetableGrid';
 import { groupBands, gridLineVars, hourLinesStyle, leafRows } from './gridBands';
 import { History, Pencil } from 'lucide-vue-next';
@@ -44,6 +49,8 @@ interface DisplayEvent extends EventHoverSource {
   resourceCode: string;
   courseType: EdtEventType;
   courseSummary: string;
+  /** Carte sur plusieurs lignes de groupes : assez haute pour un texte sur deux lignes. */
+  isTall: boolean;
 }
 
 /** Une ligne de la grille : un jour, avec ses cours. */
@@ -75,7 +82,9 @@ const props = defineProps<{
 
 // L'export PDF garde toujours les tailles habituelles.
 const isCompactView = computed(() => (props.compact ?? false) && !props.isExporting);
-const sizes = computed(() => displaySizes(isCompactView.value));
+const wrapper = ref<HTMLElement | null>(null);
+const gridSpace = useGridSpace(wrapper);
+const sizes = computed(() => displaySizes(isCompactView.value, gridSpace.value));
 const slotWidth = computed(() => sizes.value.slotWidth);
 
 const emit = defineEmits<{
@@ -292,6 +301,7 @@ const buildDisplayEvents = (events: EdtEvent[], allGroupRows: GroupRow[], keyPre
         resourceCode,
         courseType,
         courseSummary: formatCourseSummary(teachingTitle, professorNames, event.salle || 'N/A'),
+        isTall: eventData.totalLanes > 1,
       });
     });
   });
@@ -370,6 +380,7 @@ const dayRows = computed(() => {
             professorNames,
             eventData.event.salle || 'N/A',
           ),
+          isTall: eventData.totalLanes === 1,
         };
       }),
     };
@@ -511,6 +522,7 @@ function computeEventStyle(
     width: `${Math.max(width, 2)}px`,
     top: `calc(${topPosition}% + 2px)`,
     height: `calc(${heightSpan}% - 4px)`,
+    '--event-background': background,
     backgroundColor: background,
     borderColor: shadeColor(background, -18),
   };
@@ -581,6 +593,7 @@ const ghostLabel = computed(() => {
   <div>
     <div
       v-if="hasEvents"
+      ref="wrapper"
       class="horizontal-timetable-wrapper"
       :class="{ 'is-exporting': isExporting, 'is-compact': isCompactView }"
       :style="{
@@ -653,6 +666,7 @@ const ghostLabel = computed(() => {
             </div>
             <div
               class="horizontal-row__lanes"
+              data-grid-area
               :style="{ width: `${gridWidth}px` }"
               @dragover="onDragOverRow($event, row)"
               @dragleave="onDragLeave"
@@ -748,11 +762,11 @@ const ghostLabel = computed(() => {
                   :style="{ left: `${item.tiersTempsMarkerLeft}px` }"
                 />
                 <div class="horizontal-event__content">
-                  <!-- Une seule ligne : la carte d'un sous-groupe ne fait que 23 px de haut, trop peu
-                       pour mettre le tiers temps en dessous. -->
+                  <!-- Une seule ligne pour un sous-groupe : sa carte ne fait que 23 px de haut, trop
+                       peu pour mettre le tiers temps en dessous. -->
                   <p
                     class="horizontal-event__summary"
-                    :class="{ truncate: !isExporting }"
+                    :class="isExporting ? null : item.isTall ? 'line-clamp-2' : 'truncate'"
                     :title="
                       item.tiersTempsEndTime
                         ? `${item.courseSummary} · Tiers temps jusqu'à ${item.tiersTempsEndTime}`
@@ -770,7 +784,7 @@ const ghostLabel = computed(() => {
                     </span>
                     {{ item.courseSummary
                     }}<span v-if="item.tiersTempsEndTime" class="horizontal-event__tiers-temps">
-                      · Tiers temps jusqu'à {{ item.tiersTempsEndTime }}</span
+                      · TT {{ item.tiersTempsEndTime }}</span
                     >
                   </p>
                 </div>
@@ -797,6 +811,13 @@ const ghostLabel = computed(() => {
       <p class="text-xs text-slate-600 mb-1">{{ hoveredEventInfo.event.type }}</p>
       <p class="text-xs text-slate-600 mb-1">
         {{ hoveredEventInfo.startTime }} - {{ hoveredEventInfo.endTime }}
+      </p>
+      <p
+        v-for="line in tiersTempsSummary(hoveredEventInfo.event, hoveredEventInfo.startTime)"
+        :key="line"
+        class="text-xs text-slate-600 mb-1"
+      >
+        {{ line }}
       </p>
       <p class="text-xs text-slate-800 mb-0.5 font-medium">
         {{ teacherFullNames(hoveredEventInfo.event) }}
@@ -1170,6 +1191,11 @@ const ghostLabel = computed(() => {
   color: #0f172a;
   word-break: break-word;
   line-height: 1.3;
+  /* Le fond passe derrière le texte : les pointillés du tiers temps ne le barrent pas. */
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  background-color: var(--event-background);
 }
 
 /* Fin de la durée normale d'une évaluation : le bloc continue pour le tiers temps. */
@@ -1183,6 +1209,12 @@ const ghostLabel = computed(() => {
 
 .horizontal-event__tiers-temps {
   font-style: italic;
+  white-space: nowrap;
+}
+
+/* L'export dessine le texte quelques pixels plus bas que sa boîte : le fond descend d'autant. */
+.horizontal-event.is-exporting .horizontal-event__summary {
+  padding-bottom: 0.4em;
 }
 
 .horizontal-event.is-exporting .horizontal-event__info {

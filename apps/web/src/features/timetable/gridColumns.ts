@@ -13,8 +13,8 @@ export const MIN_DAY_WIDTH = 100;
 const TIME_COLUMN_WIDTH = 56;
 
 /**
- * Vue compacte : les jours ne s'étirent plus sur toute la largeur de l'écran, ils prennent une
- * largeur fixe et plus étroite, pour que la semaine se voie d'un coup d'œil en largeur aussi.
+ * Vue compacte : les jours peuvent devenir plus étroits, pour que la semaine se voie d'un coup d'œil
+ * en largeur aussi.
  */
 export const COMPACT_MIN_EVENT_WIDTH = 64;
 export const COMPACT_MIN_DAY_WIDTH = 80;
@@ -26,14 +26,12 @@ export const COMPACT_MIN_DAY_WIDTH = 80;
  * cours en parallèle ne devient plus plus large que les autres, mais ses cours restent lisibles.
  *
  * @param lanesByDay nombre maximal de cours en parallèle pour chaque jour affiché
- * @param compact vue compacte : jours de largeur fixe et plus étroits
+ * @param compact vue compacte : jours plus étroits quand la place manque
  */
 export function buildGridTemplateColumns(lanesByDay: number[], compact = false): string {
   const busiestDay = lanesByDay.reduce((most, lanes) => Math.max(most, lanes), 1);
-  if (compact) {
-    const dayWidth = Math.max(COMPACT_MIN_DAY_WIDTH, busiestDay * COMPACT_MIN_EVENT_WIDTH);
-    return `${TIME_COLUMN_WIDTH}px ${lanesByDay.map(() => `${dayWidth}px`).join(' ')}`;
-  }
-  const dayWidth = Math.max(MIN_DAY_WIDTH, busiestDay * MIN_EVENT_WIDTH);
+  const dayWidth = compact
+    ? Math.max(COMPACT_MIN_DAY_WIDTH, busiestDay * COMPACT_MIN_EVENT_WIDTH)
+    : Math.max(MIN_DAY_WIDTH, busiestDay * MIN_EVENT_WIDTH);
   return `${TIME_COLUMN_WIDTH}px ${lanesByDay.map(() => `minmax(${dayWidth}px, 1fr)`).join(' ')}`;
 }

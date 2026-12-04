@@ -1,3 +1,5 @@
+import { DAYS, TOTAL_SLOTS } from './gridTime';
+
 /** Tailles de la grille de l'emploi du temps, en pixels. */
 export interface DisplaySizes {
   /** Hauteur d'un créneau de 30 minutes dans la vue verticale. */
@@ -28,8 +30,34 @@ const COMPACT_SIZES: DisplaySizes = {
   groupLineMinHeight: 20,
 };
 
-export function displaySizes(compact: boolean): DisplaySizes {
-  return compact ? COMPACT_SIZES : NORMAL_SIZES;
+/** Au-delà, la vue compacte se confondrait avec la vue normale. */
+const COMPACT_MAX_SIZES: DisplaySizes = { ...NORMAL_SIZES, slotHeight: 24 };
+
+/** Place disponible pour les cours, en pixels, sans les en-têtes ni les colonnes des groupes. */
+export interface GridSpace {
+  width: number;
+  height: number;
+}
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(Math.floor(value), min), max);
+
+/**
+ * Tailles de la vue choisie. La vue compacte part de ses tailles serrées et grandit avec la place
+ * disponible : elle reste entière à l'écran sans devenir minuscule sur un grand écran.
+ */
+export function displaySizes(compact: boolean, space?: GridSpace | null): DisplaySizes {
+  if (!compact) return NORMAL_SIZES;
+  if (!space) return COMPACT_SIZES;
+
+  const fit = (size: keyof DisplaySizes, value: number) =>
+    clamp(value, COMPACT_SIZES[size], COMPACT_MAX_SIZES[size]);
+  return {
+    ...COMPACT_SIZES,
+    slotHeight: fit('slotHeight', space.height / TOTAL_SLOTS),
+    slotWidth: fit('slotWidth', space.width / TOTAL_SLOTS),
+    dayRowMinHeight: fit('dayRowMinHeight', space.height / DAYS.length),
+  };
 }
 
 /**

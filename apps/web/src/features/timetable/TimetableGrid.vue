@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import Icon from '@/ui/Icon.vue';
-import { reservedMinutes, tiersTempsMarks } from '@/features/timetable/tiersTempsMarks';
+import {
+  reservedMinutes,
+  tiersTempsMarks,
+  tiersTempsSummary,
+} from '@/features/timetable/tiersTempsMarks';
 import type { EdtEvent, EventDropPayload, GroupRow } from '@/types/models/edt';
 import { teacherFullNames } from './teacherNames';
 import { displaySizes } from './displaySizes';
@@ -22,6 +26,7 @@ import {
 } from './gridTime';
 import type { PlacementRefusal } from './placementRefusal';
 import { postponedFromWeek } from './postponement';
+import { useGridSpace } from './useGridSpace';
 import { useTimetableGrid } from './useTimetableGrid';
 import { groupBands, gridLineVars, hourLinesStyle, leafRows } from './gridBands';
 import { History, Pencil } from 'lucide-vue-next';
@@ -43,7 +48,9 @@ const props = defineProps<{
   isExporting?: boolean;
 }>();
 
-const slotHeight = computed(() => displaySizes(props.compact ?? false).slotHeight);
+const wrapper = ref<HTMLElement | null>(null);
+const gridSpace = useGridSpace(wrapper);
+const slotHeight = computed(() => displaySizes(props.compact ?? false, gridSpace.value).slotHeight);
 
 const emit = defineEmits<{
   (e: 'event-drop', payload: EventDropPayload): void;
@@ -363,6 +370,7 @@ function computeEventStyle(
   return {
     top: `${top}px`,
     height: `${Math.max(height, slotHeight.value * 1.2)}px`,
+    '--event-background': background,
     backgroundColor: background,
     borderColor: shadeColor(background, -18),
     // 3 px de chaque côté, comme 2 px en haut et en bas : le bloc est centré dans sa case.
@@ -426,7 +434,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 
 <template>
   <div>
-    <div v-if="hasEvents" class="timetable-wrapper" :style="gridLineVars">
+    <div v-if="hasEvents" ref="wrapper" class="timetable-wrapper" :style="gridLineVars">
       <div class="timetable-header" :style="{ gridTemplateColumns }">
         <div class="timetable-header__time-cell">
           <span
@@ -470,7 +478,11 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
           </div>
         </div>
       </div>
-      <div class="timetable-body" :style="{ height: `${gridHeight}px`, gridTemplateColumns }">
+      <div
+        class="timetable-body"
+        data-grid-area
+        :style="{ height: `${gridHeight}px`, gridTemplateColumns }"
+      >
         <div class="timetable-time-axis">
           <div
             v-for="slot in timeSlots"
@@ -562,6 +574,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
               'cursor-move hover:opacity-90 hover:ring-2 hover:ring-amber-400 hover:ring-offset-1 hover:z-10':
                 isEditMode,
               'timetable-event--short': item.isShortEvent || compact,
+              'timetable-event--evaluation': item.tiersTempsMarkerTop !== null,
             }"
             :style="item.style"
             :draggable="isEditMode"
@@ -591,9 +604,15 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
               :style="{ top: `${item.tiersTempsMarkerTop}px` }"
             />
 
-            <template v-if="item.isShortEvent || compact">
+            <div v-if="item.isShortEvent || compact" class="timetable-event__text">
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
+                <span
+                  v-if="item.tiersTempsEndTime"
+                  class="timetable-event__tiers-temps-short"
+                  :aria-label="`Tiers temps jusqu'à ${item.tiersTempsEndTime}`"
+                  >TT {{ item.tiersTempsEndTime }}</span
+                >
                 <span
                   v-if="!isExporting && postponedFromWeek(item.event.postponement)"
                   class="timetable-event__postponed"
@@ -610,11 +629,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
                 <span v-if="item.groupLabel">{{ item.groupLabel }} · </span>{{ item.roomLabel }} ·
                 {{ item.professorNames }}
               </p>
-              <p v-if="item.tiersTempsEndTime" class="timetable-event__tiers-temps">
-                Tiers temps jusqu'à {{ item.tiersTempsEndTime }}
-              </p>
-            </template>
-            <template v-else>
+            </div>
+            <div v-else class="timetable-event__text">
               <p class="timetable-event__title">
                 {{ item.resourceCode }}
                 <span
@@ -636,7 +652,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
               <p v-if="item.tiersTempsEndTime" class="timetable-event__tiers-temps">
                 Tiers temps jusqu'à {{ item.tiersTempsEndTime }}
               </p>
-            </template>
+            </div>
           </div>
         </div>
       </div>
@@ -658,6 +674,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
       <p class="text-xs text-slate-600 mb-1">
         {{ hoveredEventInfo.event.type }} · {{ hoveredEventInfo.startTime }} -
         {{ hoveredEventInfo.endTime }}
+      </p>
+      <p
+        v-for="line in tiersTempsSummary(hoveredEventInfo.event, hoveredEventInfo.startTime)"
+        :key="line"
+        class="text-xs text-slate-600 mb-1"
+      >
+        {{ line }}
       </p>
       <p class="text-xs text-slate-800 mb-0.5 font-medium">
         {{ teacherFullNames(hoveredEventInfo.event) }}
@@ -966,6 +989,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   opacity: 0.5;
 }
 
+.timetable-event__text {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 0.15rem;
+}
+
 .timetable-event__title {
   font-weight: 700;
   font-size: 0.85rem;
@@ -1004,7 +1034,16 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-event--short {
-  padding: 0.5rem;
+  padding: 0.25rem 0.375rem;
+}
+
+/* Un fond derrière le texte : les pointillés du tiers temps ne le barrent pas. */
+.timetable-event--evaluation .timetable-event__text {
+  position: relative;
+  align-self: flex-start;
+  max-width: 100%;
+  padding-bottom: 0.25em;
+  background-color: var(--event-background);
 }
 
 .timetable-event__postponed {
@@ -1035,6 +1074,13 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   right: 0;
   border-top: 2px dashed rgba(31, 41, 55, 0.55);
   pointer-events: none;
+}
+
+.timetable-event__tiers-temps-short {
+  margin-left: 0.25em;
+  font-size: 0.8em;
+  font-style: italic;
+  white-space: nowrap;
 }
 
 .timetable-event__tiers-temps {

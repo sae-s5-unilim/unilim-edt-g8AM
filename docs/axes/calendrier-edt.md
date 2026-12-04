@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à b664356). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -256,9 +256,10 @@
   (`solver/models/tiers_temps.py`) ; changer le tiers temps d'un cours posé revérifie son placement. Dans les grilles
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`, repères calculés par
   `features/timetable/tiersTempsMarks.ts`), un repère en pointillés marque la fin pour les étudiants
-  sans tiers temps et le texte donne l'heure de fin du tiers temps (sur la même ligne que le résumé
-  dans la vue horizontale, dont une carte de sous-groupe ne fait que 23 px de haut ; à 12 px dans
-  les deux vues). La génération recopie les deux champs du créneau sur le cours
+  sans tiers temps et le texte donne l'heure de fin du tiers temps : « Tiers temps jusqu'à 15:30 » en
+  vue verticale, « TT 15:30 » sur une carte courte, en vue compacte et en vue horizontale. Le texte a
+  le fond de la carte, pour que les pointillés ne le barrent pas (export PDF compris). L'infobulle donne
+  les deux durées et leurs heures de fin (`tiersTempsSummary`). La génération recopie les deux champs du créneau sur le cours
   (`solver/writer.py`) ; le solveur, lui, ne tient pas compte du tiers temps (non vérifié en
   détail). Les conflits d'horaire du **calendrier prévisionnel** (`checkAvailability`,
   `calendar-availability.service.ts`) n'en tiennent pas compte et restent un avertissement, pas un
@@ -339,9 +340,9 @@
   la couleur du type. Les couleurs des types sont les mêmes dans les grilles, la zone d'attente et le
   prévisionnel (`composables/useCourseTypeColors.ts`, voir `docs/axes/front.md`). Les crayons « Modifier le créneau » des grilles et du calendrier font 24 px,
   sont nommés, apparaissent au survol, au focus clavier, et toujours sur écran tactile.
-- Vue compacte de l'EDT : plus serrée en hauteur et en largeur. Dans la vue verticale (un groupe),
-  les jours prennent une largeur fixe et étroite au lieu de s'étirer (`buildGridTemplateColumns`,
-  `gridColumns.ts`). Dans la vue horizontale, la hauteur d'un jour grandit avec le nombre de
+- Vue compacte de l'EDT : plus serrée en hauteur et en largeur, elle grandit avec la place disponible
+  (`displaySizes`, `useGridSpace`) pour rester lisible sur un grand écran. Dans la vue verticale (un
+  groupe), les jours remplissent la largeur (`buildGridTemplateColumns`, `gridColumns.ts`). Dans la vue horizontale, la hauteur d'un jour grandit avec le nombre de
   lignes de groupes (`dayRowHeight` : 20 px par ligne en compact, 24 px sinon). Sans choix, l'EDT
   s'ouvre sur la première promotion entière.
 
