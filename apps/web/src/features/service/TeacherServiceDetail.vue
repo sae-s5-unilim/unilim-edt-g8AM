@@ -218,7 +218,7 @@ function plannedLabel(planned: TeacherYearService['teachings'][number]['planned'
             <td class="px-2 py-2 text-right font-semibold tabular-nums">
               {{ formatHours(t.hours.equivalentTd) }}
             </td>
-            <td class="pl-2 py-2 text-right tabular-nums">
+            <td class="pl-2 py-2 text-right whitespace-nowrap tabular-nums">
               {{ sharePercent(teacher, t.hours.equivalentTd) }} %
             </td>
           </tr>

@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import type { TeacherYearService, YearService } from '@unilim-edt/shared';
 import MainLayout from '@/layouts/MainLayout.vue';
+import PageMessage from '@/ui/PageMessage.vue';
+import { useAuthStore } from '@/stores/authStore';
 import { useYearsStore } from '@/stores/yearsStore';
 import { useServiceHoursService } from '@/services/serviceHoursService';
 import TeacherServiceDrawer from '@/features/service/TeacherServiceDrawer.vue';
@@ -26,6 +28,7 @@ import {
  * ressources il intervient. Un clic sur un enseignant ouvre son détail. Le filtre par
  * ressource recharge la page pour cette seule ressource ; le détail garde tout le service.
  */
+const auth = useAuthStore();
 const yearsStore = useYearsStore();
 const serviceHours = useServiceHoursService();
 
@@ -43,6 +46,8 @@ const self = computed(() =>
 );
 const loading = ref(false);
 const loadError = ref('');
+/** Un lecteur qui n'est pas enseignant de l'année choisie n'a pas de service à voir. */
+const accessDenied = ref(false);
 
 const query = ref('');
 const categoryId = ref<number | ''>('');
@@ -93,6 +98,14 @@ async function load(): Promise<void> {
     if (!yearsStore.isLoaded || yearsStore.years.length === 0) await yearsStore.fetchYears();
     yearId.value ??= yearsStore.selectedYearId ?? yearsStore.years[0]?.id ?? null;
     if (yearId.value === null) return;
+    accessDenied.value =
+      auth.user?.role === 'VIEWER' &&
+      !(await serviceHours.isTeacherOfYear(yearId.value, auth.user.id));
+    if (accessDenied.value) {
+      data.value = null;
+      loadError.value = '';
+      return;
+    }
     data.value = await serviceHours.getYearService(yearId.value);
     filtered.value =
       teachingId.value === null
@@ -194,11 +207,11 @@ function gaugeClass(teacher: TeacherYearService): string {
     <div :class="['py-2 flex flex-col gap-5', { 'h-full min-h-0': fitsScreen }]">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 flex-shrink-0">
         <h1 class="page-title">
-          {{ self ? 'Mon service' : 'Service des enseignants' }}
+          {{ self || accessDenied ? 'Mon service' : 'Service des enseignants' }}
         </h1>
         <div class="flex flex-wrap items-center gap-3">
           <div
-            v-if="!self"
+            v-if="!self && !accessDenied"
             class="inline-flex rounded-md border border-gray-300 bg-white p-0.5"
             role="group"
             aria-label="Vue"
@@ -242,7 +255,7 @@ function gaugeClass(teacher: TeacherYearService): string {
         </div>
       </div>
 
-      <p class="text-sm text-gray-600 flex-shrink-0">
+      <p v-if="!accessDenied" class="text-sm text-gray-600 flex-shrink-0">
         Calculé à partir des cours placés dans l’emploi du temps, en équivalent TD (CM × 1,5, TD ×
         1, TP et SAÉ × 2/3). Service dû : celui de la catégorie de personnel (réglée dans les
         Configurations), plus ou moins les ajustements de la personne.
@@ -258,9 +271,13 @@ function gaugeClass(teacher: TeacherYearService): string {
 
       <p v-if="loading && !data" class="text-sm text-gray-500">Chargement du service…</p>
 
+      <PageMessage v-else-if="accessDenied" title="Accès refusé" heading="h2">
+        Cette page est réservée aux enseignants de l’année choisie.
+      </PageMessage>
+
       <section
         v-else-if="self && data"
-        class="max-w-3xl rounded-lg bg-gray-50"
+        class="max-w-3xl rounded-lg bg-gray-50 p-4"
         :aria-label="`Service de ${self.firstName} ${self.lastName}`"
       >
         <TeacherServiceDetail :teacher="self" :year-weeks="data.weeks" />
