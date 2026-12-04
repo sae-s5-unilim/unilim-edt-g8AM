@@ -334,7 +334,7 @@ async function exportCsv() {
     const result = buildTeacherHoursCsv(dataByYear, { filteredWeekNumbers });
 
     if (result.totalHoursRows === 0 || result.rows.length === 0) {
-      alert('Aucun cours trouvé pour la sélection actuelle.');
+      alert('Aucun cours à exporter : seules les semaines marquées « réalisées » sont comptées.');
       return;
     }
 
@@ -545,6 +545,9 @@ async function exportCsv() {
       @close="showExportPopup = false"
     >
       <div class="flex flex-col gap-4">
+        <p class="text-sm text-gray-700">
+          Seules les semaines marquées « réalisées » dans l’emploi du temps sont comptées.
+        </p>
         <!-- Sélection des années -->
         <div>
           <div class="flex items-center justify-between mb-2">

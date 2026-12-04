@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à 820a09f). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -152,10 +152,18 @@ Le filtre « Ressource » (#388) recharge la route avec `?teachingId=` pour les 
 d'un enseignant garde toujours tout son service (réponse sans filtre).
 Droits (#389) : le menu montre « Service » à l'administrateur, au responsable et au lecteur
 enseignant de l'année choisie (`features/service/useServiceAccess.ts`, qui interroge
-`/years/:yearId/teachers/user/:userId`) ; un lecteur qui n'est pas enseignant ne la voit pas, et
-l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
+`/years/:yearId/teachers/user/:userId`) ; un lecteur qui n'est pas enseignant ne la voit pas :
+s'il tape l'adresse, la page dit « Accès refusé », et l'API lui répond 403. Quand l'API répond `scope: 'self'`, la page devient « Mon service » : le seul
 détail de l'enseignant, sans tableau ni filtres. Règle de calcul (#383) : voir
 `docs/axes/calendrier-edt.md`.
+
+## Accès refusé et adresse inconnue
+
+Une page interdite au rôle (`meta.roles`) affiche `AccessDeniedPage.vue`, une adresse inconnue
+`NotFoundPage.vue` ; l'adresse demandée reste dans la barre (`src/router.ts`). Le prévisionnel a deux
+adresses selon le rôle : `meta.otherRolesPath` envoie vers l'autre au lieu de refuser.
+
+L'export CSV de la page Statistiques ne compte que les semaines réalisées ; sa fenêtre le dit.
 
 ## Catégories de personnel
 

@@ -12,6 +12,8 @@ declare module 'vue-router' {
     roles?: Role[];
     /** Page accessible sans être connecté. */
     public?: boolean;
+    /** Même page pour les autres rôles : ils y sont envoyés au lieu de se voir refuser l'accès. */
+    otherRolesPath?: string;
   }
 }
 
@@ -60,6 +62,7 @@ const routes: RouteRecordRaw[] = [
       description:
         'Consultation du calendrier prévisionnel des enseignements par semaine et promotion.',
       roles: READERS,
+      otherRolesPath: '/calendrier-previsionnel/editeur',
     },
   },
   {
@@ -70,6 +73,7 @@ const routes: RouteRecordRaw[] = [
       description:
         'Édition et planification des créneaux prévisionnels de cours, TD et TP pour les promotions.',
       roles: ADMIN,
+      otherRolesPath: '/calendrier-previsionnel',
     },
   },
   {
@@ -164,7 +168,20 @@ const routes: RouteRecordRaw[] = [
       roles: ADMIN,
     },
   },
-  { path: '/:pathMatch(.*)*', redirect: '/' },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'page-introuvable',
+    component: () => import('@/pages/NotFoundPage.vue'),
+    meta: { title: 'Page introuvable' },
+  },
+  {
+    // Même forme que la précédente, jamais choisie d'après l'adresse : la garde y envoie par son nom,
+    // et l'adresse demandée reste affichée.
+    path: '/:pathMatch(.*)*',
+    name: 'acces-refuse',
+    component: () => import('@/pages/AccessDeniedPage.vue'),
+    meta: { title: 'Accès refusé' },
+  },
 ];
 
 export const router = createRouter({ history: createWebHistory(), routes });
@@ -193,7 +210,12 @@ router.beforeEach(async (to) => {
     return '/create-personal-password';
   }
   if (to.meta.roles && !to.meta.roles.includes(auth.user.role)) {
-    return '/';
+    return (
+      to.meta.otherRolesPath ?? {
+        name: 'acces-refuse',
+        params: { pathMatch: to.path.slice(1).split('/') },
+      }
+    );
   }
   return true;
 });
