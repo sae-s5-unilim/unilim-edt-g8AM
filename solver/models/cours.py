@@ -35,6 +35,14 @@ class Cours:
     # L'enseignement autorise un cours sans enseignant (SAÉ, Portfolio) : voir planning.autonomie
     autonomie_possible: bool = False
     est_evaluation: bool = False
+    # `duree` est la durée occupée (tiers temps compris, voir models.tiers_temps) ; `duree_saisie`
+    # celle du cours, quand elle en diffère, pour compter les heures d'une ressource.
+    duree_saisie: float | None = None
+
+    @property
+    def duree_comptee(self) -> float:
+        """Heures du cours pour les heures prévues d'un enseignant sur une ressource."""
+        return self.duree if self.duree_saisie is None else self.duree_saisie
 
     @property
     def a_choisir_enseignant(self) -> bool:
