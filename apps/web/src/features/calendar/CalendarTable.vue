@@ -146,13 +146,13 @@ const hydrateCalendarGroupLabels = async (calendar?: Calendar | null) => {
 
 const loadCalendar = async (teaching: Teaching) => {
   try {
-    weeksData.value = null;
-    // Prévisionnel d'un enseignement : axe « Calendrier et EDT » (l'API répond 501 pour l'instant).
-    weeksData.value = await api
+    // La grille affichée reste en place pendant le rechargement : la page garde sa position.
+    const weeks = await api
       // `TeachingPlanning` de l'API, lu sous la forme historique du calendrier (types en `SlotType`).
       .get<{ weeks: Calendar }>(`/teachings/${teaching.id}/planning`)
       .then((response) => response.data.weeks);
-    await hydrateCalendarGroupLabels(weeksData.value);
+    await hydrateCalendarGroupLabels(weeks);
+    weeksData.value = weeks;
     year.value = 2000;
   } catch (error) {
     console.error('Erreur lors du chargement du calendrier:', error);

@@ -8,7 +8,7 @@ const provisionnalCalendarMenuItems: MenuItem[] = [
   },
   {
     iconClass: 'Book',
-    label: 'Enseignants/Enseignements',
+    label: 'Enseignants/Enseignements/Salles',
     route: 'enseignants-enseignements',
   },
   { iconClass: 'User', label: 'Groupes', route: 'groupes' },
