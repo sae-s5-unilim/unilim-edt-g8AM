@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à 820a09f). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -219,7 +219,7 @@ conflits avec les PR en cours. Le lot 0 (#402) pose le thème sans rien changer 
   redimensionne sans les réordonner. Les appels et l'export CSV ne changent pas.
 - Lot 2 (#404), Groupes : le guide d'ajout se masque ; le choix est gardé dans le navigateur
   (`localStorage`, clé `edt_groupes_guide_masque`, lecture protégée si le stockage est indisponible).
-- Lot 2 (#404), Enseignants/Enseignements : un élément de liste peut porter une ligne `detail`
+- Lot 2 (#404), Enseignants/Enseignements/Salles : un élément de liste peut porter une ligne `detail`
   (champ facultatif de `Item`, affiché par `SelectionnableButton`). Les listes la remplissent avec
   `teacherListDetail` (acronyme · statut), `roomListDetail` (places · postes) et `teachingListDetail`
   (volumes CM · TD · TP de la formation initiale). Une seule liste s'affiche à la fois, sur tous les

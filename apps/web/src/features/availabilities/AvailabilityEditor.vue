@@ -573,7 +573,7 @@ const submitAvailability = (isRecurring: boolean) => {
     >
       <form
         id="formAvailability"
-        class="bg-white rounded-lg shadow-xl p-6 w-full flex flex-col gap-5"
+        class="bg-white rounded-lg shadow-xl p-6 pb-0 w-full max-h-full overflow-y-auto flex flex-col gap-5"
         :class="withKinds ? 'max-w-2xl' : 'max-w-lg'"
         @submit.prevent="
           submitAvailability(
@@ -926,7 +926,10 @@ const submitAvailability = (isRecurring: boolean) => {
           </div>
         </div>
 
-        <div class="flex gap-3 justify-end pt-3 border-t border-gray-200">
+        <!-- Toujours visible : seul le contenu au-dessus défile -->
+        <div
+          class="sticky bottom-0 flex gap-3 justify-end border-t border-gray-200 bg-white pt-3 pb-6"
+        >
           <FormButton
             class="bg-gray-400 hover:bg-gray-500 text-white px-4 py-2 transition-colors"
             @click="cancelEdit"

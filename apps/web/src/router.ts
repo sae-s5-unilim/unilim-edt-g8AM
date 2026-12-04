@@ -86,7 +86,7 @@ const routes: RouteRecordRaw[] = [
     path: '/calendrier-previsionnel/enseignants-enseignements',
     component: () => import('@/pages/TeachersTeachingsPage.vue'),
     meta: {
-      title: 'Enseignants et enseignements',
+      title: 'Enseignants, enseignements et salles',
       description:
         'Affectation des modules pédagogiques, répartition des heures de cours et gestion des disponibilités.',
       roles: ADMIN,

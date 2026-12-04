@@ -17,7 +17,7 @@ const INLINED_DEFAULT_LABELS: Label[] = [
   { id: 5, original_name: 'Groupes', name: null },
   { id: 6, original_name: 'Calendrier Prévisionnel', name: null },
   { id: 7, original_name: 'Calendrier Prévisionnels', name: null },
-  { id: 8, original_name: 'Enseignants/Enseignements', name: null },
+  { id: 8, original_name: 'Enseignants/Enseignements/Salles', name: null },
   { id: 9, original_name: 'Mode Édition', name: null },
   { id: 10, original_name: 'SAE', name: null },
   { id: 11, original_name: 'CM', name: null },

@@ -160,19 +160,6 @@
       >
         <form class="space-y-4" @submit.prevent="handleSubmit">
           <div>
-            <label for="user-username" class="block text-[13px] font-semibold text-ink"
-              >Nom d'utilisateur</label
-            >
-            <input
-              id="user-username"
-              v-model="form.username"
-              type="text"
-              required
-              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
-            />
-          </div>
-
-          <div>
             <label for="user-firstname" class="block text-[13px] font-semibold text-ink"
               >Prénom</label
             >
@@ -209,8 +196,19 @@
               minlength="2"
               maxlength="3"
               class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+              :aria-invalid="acronymOwner !== null"
+              aria-describedby="user-acronym-error"
               @input="acronymEdited = true"
             />
+            <p
+              v-if="acronymOwner"
+              id="user-acronym-error"
+              role="alert"
+              class="mt-1 text-sm text-red-700"
+            >
+              Cet acronyme est déjà pris par {{ acronymOwner.firstname }}
+              {{ acronymOwner.lastname }}.
+            </p>
           </div>
 
           <div>
@@ -238,6 +236,20 @@
             </select>
           </div>
 
+          <div>
+            <label for="user-username" class="block text-[13px] font-semibold text-ink"
+              >Nom d'utilisateur</label
+            >
+            <input
+              id="user-username"
+              v-model="form.username"
+              type="text"
+              required
+              class="mt-1 block w-full rounded-ctl border-slate-300 text-sm focus:border-indigo-500 focus:ring-indigo-500"
+              @input="usernameEdited = true"
+            />
+          </div>
+
           <!-- Réservée aux enseignants (fiche enseignant) : la génération ne vise que les cochés -->
           <label v-if="editingUser?.is_teacher" class="flex items-center gap-2 text-sm text-ink">
             <input
@@ -251,7 +263,7 @@
 
           <div class="mt-6 flex flex-wrap justify-end gap-2">
             <button type="button" class="btn" @click="closeModal">Annuler</button>
-            <button type="submit" class="btn btn-primary">
+            <button type="submit" class="btn btn-primary" :disabled="acronymOwner !== null">
               {{ editingUser ? 'Modifier' : 'Ajouter' }}
             </button>
           </div>
@@ -337,6 +349,7 @@ import {
 import { ROLE_LABELS, suggestAcronym, type Role, type User } from '@unilim-edt/shared';
 import { usePendingTeacherStore } from '@/stores/pendingTeacherStore';
 import { api, errorMessage } from '@/api/client';
+import { findAcronymOwner } from '@/features/users/acronymOwner';
 import { needsAdminConfirmation } from '@/features/users/adminConfirmation';
 import type { UserRow } from '@/features/users/userFilters';
 
@@ -475,6 +488,22 @@ watch(
   },
 );
 
+/** Autre utilisateur qui a déjà l'acronyme saisi. */
+const acronymOwner = computed(() =>
+  findAcronymOwner(users.value, form.value.acronym, editingUser.value?.id),
+);
+
+// Nom d'utilisateur proposé à la création : l'acronyme en minuscules, comme les comptes existants.
+// Il suit l'acronyme tant qu'il n'a pas été modifié à la main.
+const usernameEdited = ref(false);
+watch(
+  () => form.value.acronym,
+  (acronym) => {
+    if (editingUser.value || usernameEdited.value) return;
+    form.value.username = acronym.trim().toLowerCase();
+  },
+);
+
 // Charger les utilisateurs
 const loadUsers = async () => {
   try {
@@ -511,6 +540,7 @@ const getRolesWithUser = (isEditing: UserView | null): RoleOption[] => {
 const openCreateModal = () => {
   editingUser.value = null;
   acronymEdited.value = false;
+  usernameEdited.value = false;
   form.value = {
     username: '',
     acronym: '',

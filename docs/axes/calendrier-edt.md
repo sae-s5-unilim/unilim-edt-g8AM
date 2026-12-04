@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-12-01 (`main` à fde70d6). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à 820a09f). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -86,7 +86,7 @@
     sur le créneau puis « Dupliquer dans cette case ». C'est un `POST /slots` avec les mêmes heures,
     enseignants et indicateurs (`copySlotPayload`), pas la route `/timetable-entries/:id/duplicate`,
     qui ne concerne que les cours de l'EDT. `UndoToast.vue` propose « Annuler » (un `DELETE
-/slots/:id`) pendant 6 secondes. Le créneau glissé est gardé dans `stores/calendar.ts`
+/slots/:id`) pendant 8 secondes (plus tant que la souris est dessus, `composables/useAutoDismiss.ts`). Le créneau glissé est gardé dans `stores/calendar.ts`
     (`draggedSlot`), pas dans `dataTransfer` : c'est ce qui permet aux autres cases de savoir si elles
     peuvent le recevoir pendant le glisser.
   - **Choisir les enseignants** : dans la fenêtre d'ajout seulement, plus rien au-dessus du tableau
@@ -317,7 +317,7 @@
   sa place (`snapStart`, `dropSnap.ts`) ; le fantôme dit où il tombera (« Mardi 17:30 – 19:30 »).
   Lâché là où il ne peut pas aller, il ne bouge pas (un cours de la grille revient à sa place, un
   cours en attente y reste) et un message monte en bas de l'écran avec chaque règle enfreinte
-  (`placementRefusal.ts`, `PlacementRefusalToast.vue`, 10 s, croix ou Échap). Un refus de l'API au
+  (`placementRefusal.ts`, `PlacementRefusalToast.vue`, 10 s ou tant que la souris est dessus, croix ou Échap). Un refus de l'API au
   dépôt passe par le même message.
 - **Copie reportée dans la grille** : une étiquette violette avec la semaine d'origine (« S2 »,
   `postponedFromWeek`, icône seule en vue compacte et sur une carte courte) et « Reporté depuis S2 »

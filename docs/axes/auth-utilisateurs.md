@@ -1,6 +1,6 @@
 # Axe Auth et utilisateurs
 
-> Dernière vérification : 2026-11-25 (`main` à 71a65ad). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à 820a09f). Mettre à jour cette ligne à chaque relecture.
 
 ## Où est le code
 
@@ -37,7 +37,9 @@
   les lettres suivantes du nom (`LBI`…), puis celles du prénom. Trois lettres au plus (colonne
   `VarChar(3)`), accents et tirets ignorés. La page Utilisateurs masque le champ tant que prénom et nom
   ne sont pas remplis, le préremplit avec cette proposition (modifiable) et ne le réécrit plus une fois
-  modifié à la main ; la liste des acronymes pris est celle qu'elle a déjà chargée. La contrainte
+  modifié à la main ; la liste des acronymes pris est celle qu'elle a déjà chargée. Un acronyme déjà
+  pris est signalé pendant la saisie (`features/users/acronymOwner.ts`). Le nom d'utilisateur est proposé
+  en dernier champ : l'acronyme en minuscules. La contrainte
   d'unicité de la base reste le garde-fou. Le seed (`makeAcronym`) utilise la même fonction.
 - **Supprimer un utilisateur** supprime aussi sa fiche enseignant, que la base refuse tant qu'elle est liée
   à des cours (`slot_teachers`, `timetable_entry_teachers` : `NO ACTION`, pour ne pas vider un planning

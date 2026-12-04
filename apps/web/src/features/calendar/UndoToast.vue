@@ -1,21 +1,17 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { useAutoDismiss } from '@/composables/useAutoDismiss';
 
 /**
- * Message bref en bas de l'écran, avec une action facultative (« Annuler »). Il disparaît seul ;
- * l'appelant le recrée (`:key`) pour afficher un nouveau message.
+ * Message bref en bas de l'écran, avec une action facultative (« Annuler »). Il disparaît seul, sauf
+ * tant que la souris est dessus ; l'appelant le recrée (`:key`) pour afficher un nouveau message.
  */
 const props = withDefaults(
   defineProps<{ message: string; actionLabel?: string; durationMs?: number }>(),
-  { actionLabel: undefined, durationMs: 6000 },
+  { actionLabel: undefined, durationMs: 8000 },
 );
 const emit = defineEmits<{ action: []; dismiss: [] }>();
 
-let timer: ReturnType<typeof setTimeout> | undefined;
-onMounted(() => {
-  timer = setTimeout(() => emit('dismiss'), props.durationMs);
-});
-onBeforeUnmount(() => clearTimeout(timer));
+const { hold, release } = useAutoDismiss(props.durationMs, () => emit('dismiss'));
 </script>
 
 <template>
@@ -23,7 +19,11 @@ onBeforeUnmount(() => clearTimeout(timer));
     <div
       role="status"
       aria-live="polite"
-      class="fixed bottom-5 left-1/2 z-[70] flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-4 rounded-ctl bg-ink px-4 py-2.5 text-sm text-white shadow-pop"
+      class="fixed bottom-5 left-1/2 z-[70] flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-4 rounded-ctl bg-ink px-5 py-3 text-base text-white shadow-pop"
+      @mouseenter="hold"
+      @mouseleave="release"
+      @focusin="hold"
+      @focusout="release"
     >
       <span>{{ message }}</span>
       <button
