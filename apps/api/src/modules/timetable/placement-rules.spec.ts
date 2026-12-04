@@ -166,7 +166,7 @@ describe('findViolations', () => {
   it('rend forçable la seule indisponibilité d’un enseignant', () => {
     const violations = findViolations(
       context({
-        teachers: [{ id: 7, acronym: 'JDU' }],
+        teachers: [{ id: 7, name: 'Julie Durand' }],
         teacherAvailabilities: [
           {
             teacherId: 7,
@@ -181,7 +181,9 @@ describe('findViolations', () => {
       'TUESDAY',
       8 * 60,
     );
-    expect(violations).toEqual([{ message: 'JDU est indisponible à ce moment.', forceable: true }]);
+    expect(violations).toEqual([
+      { message: 'Julie Durand est indisponible à ce moment.', forceable: true },
+    ]);
   });
 });
 
