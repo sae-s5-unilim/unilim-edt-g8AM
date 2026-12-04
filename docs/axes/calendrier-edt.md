@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à b664356). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -301,6 +301,10 @@
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`) l'affichent en **un seul bloc**, sur tout
   son public, avec ses salles à la suite (« R50, 108 », le champ `salle` du cours). Le dessiner en
   une partie par salle faisait passer un TD de groupe pour deux TP de sous-groupes (#485).
+- **Enseignant absent après coup** : enregistrer une indisponibilité ne déplace aucun cours posé. Un
+  bandeau de l'EDT liste pour l'administrateur ceux de la semaine placés sur une indisponibilité
+  stricte d'un de leurs enseignants (`GET /weeks/:weekId/absent-teachers`, `absent-teachers.ts`). Un
+  cours posé malgré l'avertissement y figure aussi. Rien sur une semaine réalisée.
 - **Cours en attente** : un `TimetableEntry` sans jour ni heure. S'il vient d'un refus de la
   génération, `unplacedReason` en donne le motif ; il est effacé dès que le cours est posé. Le
   sélecteur de public affiche leur nombre (`GET /weeks/:weekId/waiting-counts`) : chaque bouton

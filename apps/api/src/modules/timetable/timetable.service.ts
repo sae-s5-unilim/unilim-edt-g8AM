@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   POSTPONED_REFERENCE_MESSAGE,
+  type AbsentTeacherEntry,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
   type PlacementOptionsResponse,
@@ -28,7 +29,13 @@ import {
   entryUpdateData,
   targetPlacement,
 } from './entry-update';
-import { PlacementContextService } from './placement-context.service';
+import { findAbsentTeacherEntries } from './absent-teachers';
+import {
+  fullName,
+  NAME_SELECT,
+  PlacementContextService,
+  placedTeachersOf,
+} from './placement-context.service';
 import {
   assertAudienceMatchesType,
   assertDurationOnGrid,
@@ -508,6 +515,60 @@ export class TimetableService {
       })),
       groups,
     );
+  }
+
+  /**
+   * Cours posés dans la grille alors qu'un de leurs enseignants est indisponible : l'absence a été
+   * saisie après le placement, ou le placement a été confirmé malgré elle. Rien n'est déplacé.
+   */
+  async absentTeachers(weekId: number): Promise<AbsentTeacherEntry[]> {
+    await this.prisma.week.findUniqueOrThrow({ where: { id: weekId }, select: { id: true } });
+
+    const teacherLink = {
+      select: { teacherId: true, teacher: { select: NAME_SELECT } },
+    } as const;
+    const rows = await this.prisma.timetableEntry.findMany({
+      where: { weekId, weekday: { not: null }, startTime: { not: null } },
+      include: {
+        teachers: teacherLink,
+        teaching: { select: { title: true } },
+        promotion: { select: { name: true } },
+        group: { select: { name: true } },
+        subgroup: { select: { name: true } },
+        slot: {
+          select: {
+            teachers: teacherLink,
+            substituteTeacherId: true,
+            substituteTeacher: { select: NAME_SELECT },
+          },
+        },
+      },
+      orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+    });
+    const courses = rows.flatMap(({ weekday, startTime, ...row }) =>
+      weekday === null || startTime === null
+        ? []
+        : [
+            {
+              ...row,
+              weekday,
+              startTime,
+              title: row.teaching.title,
+              audience: row.subgroup?.name ?? row.group?.name ?? row.promotion.name,
+              teachers: placedTeachersOf(row).map((link) => ({
+                id: link.teacherId,
+                name: link.teacher ? fullName(link.teacher) : '',
+              })),
+            },
+          ],
+    );
+    const rules = await this.prisma.teacherAvailability.findMany({
+      where: {
+        teacherId: { in: courses.flatMap((course) => course.teachers.map(({ id }) => id)) },
+        OR: [{ weekId: null }, { weekId }],
+      },
+    });
+    return findAbsentTeacherEntries(courses, rules);
   }
 
   /**

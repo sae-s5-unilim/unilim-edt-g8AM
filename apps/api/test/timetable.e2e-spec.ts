@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type {
+  AbsentTeacherEntry,
   ApiError,
   PlacementOptionsResponse,
   TimetableEntry,
@@ -1139,10 +1140,30 @@ describe('Placer malgré un enseignant indisponible', () => {
     expect(placed.startTime).toBe('10:00');
     expect(placed.weekday).toBe('WEDNESDAY');
 
+    // Le cours est alors signalé, avec le nom de l'enseignant absent
+    const absent = bodyOf<AbsentTeacherEntry[]>(
+      await request(asAdmin.getHttpServer())
+        .get(`/api/weeks/${weekId}/absent-teachers`)
+        .expect(200),
+    );
+    expect(absent).toEqual([
+      expect.objectContaining({
+        id: entry.id,
+        weekday: 'WEDNESDAY',
+        startTime: '10:00',
+        teachers: ['Ana Force'],
+      }),
+    ]);
+
     await request(asAdmin.getHttpServer()).delete(`/api/timetable-entries/${entry.id}`).expect(204);
     await prisma.teacherAvailability.deleteMany({ where: { teacherId: teacher.id } });
     await prisma.teacher.delete({ where: { id: teacher.id } });
     await prisma.user.delete({ where: { id: user.id } });
+  });
+
+  it('réserve la liste des enseignants absents à l’administrateur', async () => {
+    await request(asViewer.getHttpServer()).get(`/api/weeks/${weekId}/absent-teachers`).expect(403);
+    await request(asAdmin.getHttpServer()).get('/api/weeks/999999999/absent-teachers').expect(404);
   });
 
   it('refuse toujours un chevauchement, même confirmé', async () => {

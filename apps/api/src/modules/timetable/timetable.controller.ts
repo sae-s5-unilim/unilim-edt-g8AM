@@ -6,6 +6,7 @@ import {
   postponeTimetableEntrySchema,
   updateTimetableEntrySchema,
   weekEntryCountsQuerySchema,
+  type AbsentTeacherEntry,
   type CreateTimetableEntry,
   type ListTimetableEntriesQuery,
   type PlacementOptionsQuery,
@@ -99,6 +100,13 @@ export class TimetableController {
   @Get('weeks/:weekId/waiting-counts')
   waitingCounts(@Param('weekId', IdPipe) weekId: number): Promise<WaitingCounts> {
     return this.timetable.waitingCounts(weekId);
+  }
+
+  /** Cours posés alors qu'un de leurs enseignants est indisponible. */
+  @Roles('ADMIN')
+  @Get('weeks/:weekId/absent-teachers')
+  absentTeachers(@Param('weekId', IdPipe) weekId: number): Promise<AbsentTeacherEntry[]> {
+    return this.timetable.absentTeachers(weekId);
   }
 
   /** Cours posés et en attente d'une promotion, pour chaque semaine de l'année. */

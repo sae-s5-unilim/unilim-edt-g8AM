@@ -253,7 +253,7 @@ const teacherEntries = (candidate: Candidate, teacherId: number): PlacedEntry[] 
   candidate.dayEntries.filter((entry) => entry.teacherIds.includes(teacherId));
 
 /** Seules les plages strictes bloquent un placement ; les flexibles sont des souhaits (#300). */
-const strictRules = <Rule extends { weekday: Weekday; nature: string }>(
+export const strictRules = <Rule extends { weekday: Weekday; nature: string }>(
   rules: Rule[],
   weekday: Weekday,
 ): Rule[] => rules.filter((rule) => rule.weekday === weekday && rule.nature === 'STRICT');

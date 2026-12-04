@@ -1,4 +1,5 @@
 import type {
+  AbsentTeacherEntry,
   Generation,
   GenerationCheck,
   Promotion,
@@ -85,6 +86,16 @@ export async function getWeekEntryCounts(
 export async function getWaitingCounts(weekId: number): Promise<WaitingCounts> {
   return (
     await api.get<WaitingCounts>(`/weeks/${weekId}/waiting-counts`, {
+      cache: false,
+      forceRefresh: true,
+    })
+  ).data;
+}
+
+/** Cours posés alors qu'un de leurs enseignants est indisponible (administrateur seulement). */
+export async function getAbsentTeachers(weekId: number): Promise<AbsentTeacherEntry[]> {
+  return (
+    await api.get<AbsentTeacherEntry[]>(`/weeks/${weekId}/absent-teachers`, {
       cache: false,
       forceRefresh: true,
     })
