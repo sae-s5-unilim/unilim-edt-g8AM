@@ -1,6 +1,6 @@
 # Axe Front (Vue 3)
 
-> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à 820a09f). Mettre à jour cette ligne à chaque relecture.
 
 `apps/web` : Vue 3 + TypeScript + Vite + vue-router.
 
@@ -67,7 +67,9 @@ des autres jours, créneau 17 h 30-19 h 30). Une correction se fait une fois, da
   affichée) ; `badge` ajoute une courte mention après le nom. `SelectOption.group` range les options
   d'un `BaseSelect` en `<optgroup>`. Un enseignement sur toute l'année d'une promotion passe par
   `features/teachings/teachingPeriods.ts` (voir `docs/axes/referentiels.md`).
-- Le sélecteur d'enseignement du calendrier suit l'année choisie. Les gestes du calendrier
+- Le sélecteur d'enseignement du calendrier suit l'année choisie : ses semestres sont ceux de cette
+  année (`features/calendar/periodChoices.ts`). Chaque année, dupliquée ou non, a ses propres
+  identifiants de périodes : ne jamais écrire en dur les identifiants 1 à 6. Les gestes du calendrier
   prévisionnel (clic, clic droit, glisser, « Répéter ») et ses deux dispositions (semaines en lignes
   ou en colonnes, choix gardé sous la clé `edt_calendrier_disposition`) sont décrits dans
   `docs/axes/calendrier-edt.md`. Le tableau défile dans son propre cadre, en-têtes figés : ne pas
