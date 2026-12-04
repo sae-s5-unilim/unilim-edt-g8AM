@@ -23,9 +23,13 @@ from models.indispo import IndisponibiliteEnseignant, IndisponibiliteSalle, Pref
 from models.jours import Jour
 from models.matiere import Matiere
 from models.salle import Salle
+from models.tiers_temps import duree_reservee_minutes, duree_reservee_sql
 from planning.regularite import CreneauxPrecedents
 from planning.verrouillage import reste_en_place
 from writer import GARDE_EN_REPARTANT_DE_ZERO
+
+# Fin d'un cours placé d'une autre promotion : il occupe aussi son tiers temps.
+DUREE_RESERVEE_TE = duree_reservee_sql("te")
 
 # L'ordre des jours du solveur ; la base les nomme en toutes lettres.
 WEEKDAY_TO_INDEX: dict[str, int] = {
@@ -241,6 +245,8 @@ def load_courses(
                    s.subgroup_id,
                    s.is_autonomous,
                    s.is_evaluation,
+                   s.is_extra_time_included,
+                   s.extra_time_minutes,
                    t.id   AS teaching_id,
                    t.allows_autonomy,
                    t.apogee_code,
@@ -257,6 +263,9 @@ def load_courses(
                    te.id               AS entry_id,
                    te.is_locked,
                    te.duration_minutes AS entry_duration_minutes,
+                   te.is_evaluation    AS entry_is_evaluation,
+                   te.is_extra_time_included AS entry_is_extra_time_included,
+                   te.extra_time_minutes AS entry_extra_time_minutes,
                    te.course_type      AS entry_course_type,
                    te.group_id         AS entry_group_id,
                    te.subgroup_id      AS entry_subgroup_id
@@ -394,6 +403,11 @@ def load_courses(
         required_rooms = rooms_by_teaching.get((row["teaching_id"], row["course_type"]))
         teachers = teachers_by_slot.get(row["id"], [])
         duration_minutes = row["duration_minutes"]
+        tiers_temps = (
+            row["is_evaluation"],
+            row["is_extra_time_included"],
+            row["extra_time_minutes"],
+        )
         day_index: int | None = None
         start_time: str | None = None
         if stays(row):
@@ -405,6 +419,12 @@ def load_courses(
             required_rooms = rooms_by_entry.get(row["entry_id"], [])
             teachers = teachers_by_entry.get(row["entry_id"], [])
             duration_minutes = row["entry_duration_minutes"]
+            tiers_temps = (
+                row["entry_is_evaluation"],
+                row["entry_is_extra_time_included"],
+                row["entry_extra_time_minutes"],
+            )
+        reserved_minutes = duree_reservee_minutes(duration_minutes, *tiers_temps)
 
         is_autonomous = bool(row.get("is_autonomous", False))
 
@@ -438,7 +458,7 @@ def load_courses(
                 [audience],
                 TypeCours[course_type],
                 teachers,
-                duration_minutes / 60,
+                reserved_minutes / 60,
                 required_rooms,
                 _requires_computers(row),
                 _rooms_count(row),
@@ -449,6 +469,9 @@ def load_courses(
                 heures_max_par_enseignant=heures_max if heures_max else None,
                 autonomie_possible=allows_autonomy,
                 est_evaluation=bool(row.get("is_evaluation", False)),
+                duree_saisie=duration_minutes / 60
+                if reserved_minutes != duration_minutes
+                else None,
             )
         )
 
@@ -487,6 +510,7 @@ def _entrees_sans_creneau(
             f"""
             SELECT te.id, te.course_type, te.group_id, te.subgroup_id, te.weekday, te.start_time,
                    te.duration_minutes, te.is_autonomous, te.is_evaluation,
+                   te.is_extra_time_included, te.extra_time_minutes,
                    t.id AS teaching_id, t.apogee_code, t.title
               FROM timetable_entries te
               JOIN teachings t ON t.id = te.teaching_id
@@ -527,12 +551,19 @@ def _cours_sans_creneau(
                 [audience],
                 TypeCours[row["course_type"]],
                 teachers_by_entry.get(row["id"], []),
-                row["duration_minutes"] / 60,
+                duree_reservee_minutes(
+                    row["duration_minutes"],
+                    row["is_evaluation"],
+                    row["is_extra_time_included"],
+                    row["extra_time_minutes"],
+                )
+                / 60,
                 rooms_by_entry.get(row["id"], []),
                 id_jour=WEEKDAY_TO_INDEX.get(row["weekday"]),
                 heure_debut=_hhmm(row["start_time"]),
                 is_autonomous=bool(row["is_autonomous"]),
                 est_evaluation=bool(row["is_evaluation"]),
+                duree_saisie=row["duration_minutes"] / 60,
             )
         )
     return courses
@@ -770,7 +801,7 @@ def load_teacher_unavailabilities(
                    'unavailable' AS kind,
                    'strict' AS nature,
                    te.start_time,
-                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time,
+                   (te.start_time + make_interval(mins => {DUREE_RESERVEE_TE}))::time AS end_time,
                    false AS recurrent,
                    te.week_id
               FROM timetable_entries te
@@ -875,7 +906,7 @@ def load_room_unavailabilities(
                    'unavailable' AS kind,
                    'strict' AS nature,
                    te.start_time,
-                   (te.start_time + make_interval(mins => te.duration_minutes))::time AS end_time,
+                   (te.start_time + make_interval(mins => {DUREE_RESERVEE_TE}))::time AS end_time,
                    false AS recurrent,
                    te.week_id
               FROM timetable_entries te

@@ -54,6 +54,7 @@ import WeekPicker, { type WeekMarker } from '@/features/timetable/WeekPicker.vue
 import { postponedPlacementLabel } from '@/features/timetable/postponement';
 import { durationLabel } from '@/features/timetable/courseDuration';
 import type { PlacementRefusal } from '@/features/timetable/placementRefusal';
+import { otherRulesScore, scoreLabel } from '@/features/timetable/generationScore';
 import PlacementRefusalToast from '@/features/timetable/PlacementRefusalToast.vue';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
@@ -178,12 +179,12 @@ const showPlacementRefusal = (refusal: PlacementRefusal) => {
 };
 
 const toggleEditMode = () => {
-  if (isReaderOrExtended.value || isWeekCompleted.value) return;
+  if (isReaderOrExtended.value || isWeekCompleted.value || isGenerationBusy.value) return;
   isEditMode.value = !isEditMode.value;
 };
 
 const openAddSlotPopup = () => {
-  if (isReaderOrExtended.value || !isEditMode.value) return;
+  if (isReaderOrExtended.value || !isEditMode.value || isGenerationBusy.value) return;
 
   const entity = findSelectedEntity(selectedGroup.value);
   if (!entity || !selectedWeekId.value || !selectedSchoolYearId.value) {
@@ -376,7 +377,7 @@ let highlightTimer: ReturnType<typeof setTimeout> | undefined;
  * met en évidence un court instant.
  */
 const revealStagedEvent = async (event: EdtEvent): Promise<HTMLElement | null> => {
-  if (!isEditMode.value) isEditMode.value = true;
+  if (!isEditMode.value && !isGenerationBusy.value) isEditMode.value = true;
   await nextTick();
   const card =
     stagingList.value?.querySelector<HTMLElement>(`[data-staged-id="${event.id}"]`) ?? null;
@@ -400,7 +401,7 @@ const postponeFromReport = async (event: EdtEvent) => {
 onBeforeUnmount(() => clearTimeout(highlightTimer));
 
 const handleEventDrop = async ({ event: sourceEvent, day, time }: EventDropPayload) => {
-  if (!isEditMode.value) {
+  if (!isEditMode.value || isGenerationBusy.value) {
     return;
   }
 
@@ -468,6 +469,7 @@ const hasActiveServerGeneration = ref(false);
 const cancellation = useCancelGeneration();
 const followedBatchId = ref<string | null>(null);
 const serverBatchIds = ref<string[]>([]);
+const GENERATION_EN_COURS = 'Indisponible pendant la génération de cette semaine.';
 const isGenerationBusy = computed(() =>
   computeGenerationBusy({
     canGenerate: canGenerate.value,
@@ -475,6 +477,10 @@ const isGenerationBusy = computed(() =>
     runningOnServer: hasActiveServerGeneration.value,
   }),
 );
+// Une génération va remplacer l'emploi du temps affiché : on ne le modifie pas pendant qu'elle tourne.
+watch(isGenerationBusy, (busy) => {
+  if (busy) isEditMode.value = false;
+});
 let activeGenerationPollTimer: ReturnType<typeof setInterval> | null = null;
 // Une réponse arrivée après le départ de la page ne doit pas relancer la relecture.
 let isPageUnmounted = false;
@@ -598,7 +604,7 @@ watch(isWeekCompleted, (completed) => {
 
 async function toggleWeekCompleted() {
   const week = weeks.value[selectedWeekIndex.value];
-  if (!week || togglingCompletion.value) return;
+  if (!week || togglingCompletion.value || isGenerationBusy.value) return;
   togglingCompletion.value = true;
   placementError.value = null;
   try {
@@ -1757,6 +1763,12 @@ interface GenerationSummary {
 
 const generationSummary = ref<GenerationSummary | null>(null);
 const showPreferenceDetails = ref(false);
+const otherScore = computed(() =>
+  otherRulesScore(
+    generationSummary.value?.objectiveValue ?? null,
+    Object.values(generationSummary.value?.aggregatedScores ?? {}),
+  ),
+);
 
 /** Motif d'échec du worker pour une promotion sans cours à placer : l'écran la compte comme prête. */
 const NO_SLOT_REASON = 'Aucun créneau prévisionnel à placer pour cette promotion cette semaine.';
@@ -2209,6 +2221,8 @@ async function followGeneration(
               v-if="!isReaderOrExtended && !isTeacherView && !isWeekCompleted"
               class="edit-mode-button"
               :class="{ 'edit-mode-button--active': isEditMode }"
+              :disabled="isGenerationBusy"
+              :title="isGenerationBusy ? GENERATION_EN_COURS : undefined"
               @click="toggleEditMode"
             >
               <div class="flex items-center gap-2">
@@ -2220,7 +2234,8 @@ async function followGeneration(
               v-if="auth.isAdmin && weeks.length > 0"
               type="button"
               class="edit-mode-button"
-              :disabled="togglingCompletion"
+              :disabled="togglingCompletion || isGenerationBusy"
+              :title="isGenerationBusy ? GENERATION_EN_COURS : undefined"
               :aria-pressed="isWeekCompleted"
               @click="toggleWeekCompleted"
             >
@@ -2456,11 +2471,16 @@ async function followGeneration(
               "
               class="mt-1 rounded-lg border border-slate-200 bg-white/90 p-3 shadow-xs"
             >
-              <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5">
+              <div
+                class="mb-2 flex flex-wrap items-center justify-between gap-x-4 border-b border-slate-100 pb-1.5"
+              >
                 <h4 class="text-xs font-semibold tracking-wider text-slate-600 uppercase">
                   Score par préférence
                 </h4>
-                <span class="text-xs text-ink-muted">Score de 0 = 100% satisfaite</span>
+                <span class="text-xs text-ink-muted"
+                  >Score de 0 = 100% satisfaite. Les règles de salles comptent toujours, même sans
+                  préférence cochée.</span
+                >
               </div>
 
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -2488,7 +2508,23 @@ async function followGeneration(
                         : 'bg-amber-200/80 text-amber-800'
                     "
                   >
-                    {{ pref.score === 0 ? '✓ 0' : `+${pref.score}` }}
+                    {{ scoreLabel(pref.score) }}
+                  </span>
+                </div>
+                <div
+                  v-if="otherScore !== 0"
+                  class="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700"
+                >
+                  <div class="flex flex-col pr-2">
+                    <span class="text-xs leading-tight font-medium">Autres règles du solveur</span>
+                    <span class="text-xs opacity-80">
+                      cours non placés, pause déjeuner, équilibre des groupes…
+                    </span>
+                  </div>
+                  <span
+                    class="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-slate-800"
+                  >
+                    {{ scoreLabel(otherScore) }}
                   </span>
                 </div>
               </div>
@@ -2878,7 +2914,13 @@ async function followGeneration(
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
-.edit-mode-button:hover {
+.edit-mode-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+}
+
+.edit-mode-button:hover:not(:disabled) {
   border-color: black;
   background: rgb(197, 195, 195);
   color: black;

@@ -689,14 +689,13 @@ describe('Déplacer un cours', () => {
     });
 
     it('explique chaque refus en nommant l’enseignant ou la salle en cause (#294)', async () => {
-      const acronym = `Q${tag.slice(0, 2)}`;
       const user = await prisma.user.create({
         data: {
           username: `prof2-${tag}`,
           email: `prof2-${tag}@example.com`,
           firstName: 'Anne',
           lastName: 'Explique',
-          acronym,
+          acronym: `Q${tag.slice(0, 2)}`,
           role: 'VIEWER',
         },
       });
@@ -771,12 +770,12 @@ describe('Déplacer un cours', () => {
 
       // Le cours qui gêne est nommé, avec son public
       expect(data.reasons[4]?.['09:00']).toEqual([
-        `${acronym} a déjà Test EDT (TD, A) de 09:00 à 10:00.`,
+        'Anne Explique a déjà Test EDT (TD, A) de 09:00 à 10:00.',
       ]);
       expect(data.reasons[3]?.['14:00']).toEqual([
         `La salle ${room.name} est déjà occupée par Test EDT (TD, A) de 14:00 à 15:00.`,
       ]);
-      expect(data.reasons[1]?.['14:00']).toEqual([`${acronym} est indisponible à ce moment.`]);
+      expect(data.reasons[1]?.['14:00']).toEqual(['Anne Explique est indisponible à ce moment.']);
       expect(data.reasons[0]?.['15:00']).toEqual([
         `La salle ${room.name} est indisponible à ce moment.`,
       ]);
@@ -1128,7 +1127,7 @@ describe('Placer malgré un enseignant indisponible', () => {
       .send(move)
       .expect(409);
     expect(bodyOf<{ details: Array<{ message: string }> }>(conflict).details).toEqual([
-      expect.objectContaining({ message: `F${tag.slice(0, 2)} est indisponible à ce moment.` }),
+      expect.objectContaining({ message: 'Ana Force est indisponible à ce moment.' }),
     ]);
 
     const placed = bodyOf<TimetableEntry>(

@@ -1,6 +1,6 @@
 # Axe Calendrier prévisionnel et emploi du temps
 
-> Dernière vérification : 2026-12-04 (`main` à 820a09f). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-04 (`main` à b664356). Mettre à jour cette ligne à chaque relecture.
 
 ## Notions
 
@@ -167,7 +167,7 @@
   par règle enfreinte dans `details` ; `placement-options` donne la même liste dans `reasons`. Les deux
   viennent de `findViolations` (`timetable/placement-rules.ts`) : une règle s'ajoute à la liste `RULES`,
   à sa place dans l'ordre. Un public, un enseignant ou une salle déjà pris nomme le cours qui gêne
-  (« G1A a déjà R1.10 Anglais (TP, JP) de 08:00 à 10:00. », `overlapViolations`), une phrase par
+  (« G1A a déjà R1.10 Anglais (TP, Jean Petit) de 08:00 à 10:00. », `overlapViolations`), une phrase par
   cours, et un cours n'est nommé qu'une fois. Les cours de la semaine portent pour cela leur intitulé,
   leur type, leur public et leurs enseignants (`label`, chargé par `placement-context.service.ts`).
 - `POST /weeks/:weekId/timetable-entries` passe par les mêmes contrôles (`assertPlacementAllowed`)
@@ -252,8 +252,8 @@
   saisie quand la durée change (`common/tiers-temps.ts`). **L'EDT placé** réserve la durée saisie
   pour un tiers temps compris, et la durée avec tiers temps arrondie au multiple de 30 supérieur pour
   un tiers temps ajouté (`findViolations` dans `placement-rules.ts`, et les autres cours de la semaine dans
-  `placement-context.service.ts`) ;
-  changer le tiers temps d'un cours posé revérifie son placement. Dans les grilles
+  `placement-context.service.ts`), et la génération réserve la même durée
+  (`solver/models/tiers_temps.py`) ; changer le tiers temps d'un cours posé revérifie son placement. Dans les grilles
   (`TimetableGrid.vue`, `HorizontalTimetableGrid.vue`, repères calculés par
   `features/timetable/tiersTempsMarks.ts`), un repère en pointillés marque la fin pour les étudiants
   sans tiers temps et le texte donne l'heure de fin du tiers temps : « Tiers temps jusqu'à 15:30 » en

@@ -28,10 +28,15 @@ function teachersOf<Teacher>(entry: {
   ];
 }
 
-/** Un enseignant d'un cours déjà posé, avec ses initiales pour nommer le cours dans un refus. */
+/** Nom d'un compte, tel que les messages de refus l'écrivent. */
+interface NamedUser {
+  user: { firstName: string; lastName: string };
+}
+
+/** Un enseignant d'un cours déjà posé, avec son nom pour nommer le cours dans un refus. */
 interface TeacherLink {
   teacherId: number;
-  teacher?: { user: { acronym: string | null } } | null;
+  teacher?: NamedUser | null;
 }
 
 /** Enseignants d'un cours déjà posé, même règle que `teachersOf`. */
@@ -40,7 +45,7 @@ function placedTeachersOf(row: {
   slot: {
     teachers: TeacherLink[];
     substituteTeacherId: number | null;
-    substituteTeacher?: { user: { acronym: string | null } } | null;
+    substituteTeacher?: NamedUser | null;
   } | null;
 }): TeacherLink[] {
   if (row.teachers.length > 0) {
@@ -54,12 +59,14 @@ function placedTeachersOf(row: {
   ];
 }
 
-/** Initiales d'un enseignant, pour nommer un cours dans un refus de placement. */
-const ACRONYM_SELECT = { user: { select: { acronym: true } } } as const;
+/** Nom d'un enseignant, pour l'écrire dans un refus de placement. */
+const NAME_SELECT = { user: { select: { firstName: true, lastName: true } } } as const;
 
-const toContextTeacher = (teacher: { id: number; user: { acronym: string } }): ContextTeacher => ({
+const fullName = ({ user }: NamedUser): string => `${user.firstName} ${user.lastName}`;
+
+const toContextTeacher = (teacher: { id: number } & NamedUser): ContextTeacher => ({
   id: teacher.id,
-  acronym: teacher.user.acronym,
+  name: fullName(teacher),
 });
 
 /**
@@ -85,7 +92,7 @@ export class PlacementContextService {
       where: { id: timetableId },
       include: {
         teachers: {
-          select: { teacher: { select: { id: true, user: { select: { acronym: true } } } } },
+          select: { teacher: { select: { id: true, ...NAME_SELECT } } },
         },
         rooms: { select: { room: { select: { id: true, name: true } } } },
         subgroup: { select: { groupId: true } },
@@ -93,9 +100,9 @@ export class PlacementContextService {
         slot: {
           select: {
             teachers: {
-              select: { teacher: { select: { id: true, user: { select: { acronym: true } } } } },
+              select: { teacher: { select: { id: true, ...NAME_SELECT } } },
             },
-            substituteTeacher: { select: { id: true, user: { select: { acronym: true } } } },
+            substituteTeacher: { select: { id: true, ...NAME_SELECT } },
           },
         },
       },
@@ -210,11 +217,11 @@ export class PlacementContextService {
     };
   }
 
-  /** Enseignants envoyés dans une modification, avec leur acronyme pour les messages. */
+  /** Enseignants envoyés dans une modification, avec leur nom pour les messages. */
   async findTeachers(ids: number[]): Promise<PlacementContext['teachers']> {
     const rows = await this.prisma.teacher.findMany({
       where: { id: { in: ids } },
-      select: { id: true, user: { select: { acronym: true } } },
+      select: { id: true, ...NAME_SELECT },
     });
     // findMany ignore un identifiant inconnu : sans ce contrôle, l'enregistrement échouerait plus loin
     if (rows.length !== new Set(ids).size) {
@@ -249,7 +256,7 @@ export class PlacementContextService {
         startTime: { not: null },
       },
       include: {
-        teachers: { select: { teacherId: true, teacher: { select: ACRONYM_SELECT } } },
+        teachers: { select: { teacherId: true, teacher: { select: NAME_SELECT } } },
         rooms: { select: { roomId: true } },
         teaching: { select: { title: true } },
         promotion: { select: { name: true } },
@@ -257,9 +264,9 @@ export class PlacementContextService {
         subgroup: { select: { groupId: true, name: true } },
         slot: {
           select: {
-            teachers: { select: { teacherId: true, teacher: { select: ACRONYM_SELECT } } },
+            teachers: { select: { teacherId: true, teacher: { select: NAME_SELECT } } },
             substituteTeacherId: true,
-            substituteTeacher: { select: ACRONYM_SELECT },
+            substituteTeacher: { select: NAME_SELECT },
           },
         },
       },
@@ -288,7 +295,7 @@ export class PlacementContextService {
             title: row.teaching?.title ?? 'un cours',
             courseType: row.courseType,
             audienceName: row.subgroup?.name ?? row.group?.name ?? row.promotion?.name ?? '',
-            teachers: teachers.flatMap((link) => link.teacher?.user.acronym ?? []),
+            teachers: teachers.flatMap((link) => (link.teacher ? [fullName(link.teacher)] : [])),
             end: start + row.durationMinutes,
           },
         },

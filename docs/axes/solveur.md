@@ -1,6 +1,6 @@
 # Axe Solveur (génération des emplois du temps)
 
-> Dernière vérification : 2026-12-01 (`main` à 966e3ad). Mettre à jour cette ligne à chaque relecture.
+> Dernière vérification : 2026-12-03 (`main` à 0c3a063). Mettre à jour cette ligne à chaque relecture.
 
 Détail d'exploitation : `solver/README.md`. Ce fichier donne le plan d'ensemble et les règles de
 travail.
@@ -78,8 +78,12 @@ Invariants :
   (`unplaced_reason`, sans le préfixe « id (groupe) : ») : ils restent visibles dans la zone
   d'attente après la génération. Un cours déjà en attente ne voit changer que son motif.
 - `writer.py` recopie le tiers temps du créneau (`is_extra_time_included`, `extra_time_minutes`)
-  sur le cours qu'il crée. Le modèle, lui, place une évaluation sur sa durée (`duration_minutes`)
-  sans ajouter le tiers temps (non vérifié en détail : rien ne le lit dans `orchestration/`).
+  sur le cours qu'il crée, avec la durée du créneau. Le modèle, lui, réserve la **durée avec tiers
+  temps** d'une évaluation dont le tiers temps s'ajoute : `Cours.duree` vaut cette durée réservée
+  (`models/tiers_temps.py`, même règle que `dureeReservee` du paquet partagé), pour le public, les
+  enseignants et les salles ; les cours placés des autres promotions occupent aussi leur tiers temps
+  (`DUREE_RESERVEE_TE` dans `repository.py`). Seules les heures prévues d'un enseignant sur une
+  ressource comptent la durée saisie (`Cours.duree_comptee`). Tests : `tests/test_tiers_temps.py`.
 - Chaque génération terminée enregistre son statut CP-SAT (`solver_status` : `OPTIMAL`, `FEASIBLE`,
   `TIMEOUT`, `INFEASIBLE` et `solver_status_label` : « optimal », « meilleur trouvé dans le temps imparti »,
   « aucune solution »), sa durée (`duration_seconds`), la valeur de l'objectif (`objective_value`) et le
