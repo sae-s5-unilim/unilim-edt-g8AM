@@ -40,7 +40,7 @@ interface TeacherLink {
 }
 
 /** Enseignants d'un cours déjà posé, même règle que `teachersOf`. */
-function placedTeachersOf(row: {
+export function placedTeachersOf(row: {
   teachers: TeacherLink[];
   slot: {
     teachers: TeacherLink[];
@@ -60,9 +60,9 @@ function placedTeachersOf(row: {
 }
 
 /** Nom d'un enseignant, pour l'écrire dans un refus de placement. */
-const NAME_SELECT = { user: { select: { firstName: true, lastName: true } } } as const;
+export const NAME_SELECT = { user: { select: { firstName: true, lastName: true } } } as const;
 
-const fullName = ({ user }: NamedUser): string => `${user.firstName} ${user.lastName}`;
+export const fullName = ({ user }: NamedUser): string => `${user.firstName} ${user.lastName}`;
 
 const toContextTeacher = (teacher: { id: number } & NamedUser): ContextTeacher => ({
   id: teacher.id,

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import {
+  type AbsentTeacherEntry,
   type Generation,
   type GenerationParameters,
   type PreferenceScore,
@@ -25,6 +26,7 @@ import type {
   ReportPermissions,
 } from '@/features/timetable/generationReport';
 import {
+  getAbsentTeachers,
   getEdtGroups,
   getEdtWeeks,
   deleteEntry,
@@ -55,6 +57,7 @@ import { postponedPlacementLabel } from '@/features/timetable/postponement';
 import { durationLabel } from '@/features/timetable/courseDuration';
 import type { PlacementRefusal } from '@/features/timetable/placementRefusal';
 import { otherRulesScore, scoreLabel } from '@/features/timetable/generationScore';
+import AbsentTeachersNotice from '@/features/timetable/AbsentTeachersNotice.vue';
 import PlacementRefusalToast from '@/features/timetable/PlacementRefusalToast.vue';
 import MainLayout from '@/layouts/MainLayout.vue';
 import TimetableGrid from '@/features/timetable/TimetableGrid.vue';
@@ -168,6 +171,8 @@ const isEditMode = ref(false);
 const stagedEvents = ref<EdtEvent[]>([]);
 // Pastilles du sélecteur : cours en attente de la semaine, par public.
 const waitingCounts = ref<WaitingCounts | null>(null);
+// Gardé avec sa semaine : une réponse arrivée après un changement de semaine n'est pas affichée.
+const absentTeachers = ref<{ weekId: number; entries: AbsentTeacherEntry[] } | null>(null);
 const externalDraggedEvent = ref<EdtEvent | null>(null);
 const placementError = ref<string | null>(null);
 // Refus d'un placement, affiché en bas de l'écran ; la clé recrée le message à chaque refus.
@@ -1085,7 +1090,22 @@ async function loadEventsForSelection(force = false, targetWeekId?: number) {
     loading.value = false;
   }
   // Rechargées avec les cours : génération, déplacement et remise en attente passent tous ici.
-  await Promise.all([loadWaitingCounts(), loadComparison()]);
+  await Promise.all([loadWaitingCounts(), loadComparison(), loadAbsentTeachers()]);
+}
+
+async function loadAbsentTeachers() {
+  const weekId = selectedWeekId.value;
+  if (!weekId || !canGenerate.value) {
+    absentTeachers.value = null;
+    return;
+  }
+  try {
+    const entries = await getAbsentTeachers(weekId);
+    if (weekId === selectedWeekId.value) absentTeachers.value = { weekId, entries };
+  } catch (error) {
+    console.error('Erreur lors du chargement des enseignants absents :', error);
+    absentTeachers.value = null;
+  }
 }
 
 async function loadWaitingCounts() {
@@ -2545,6 +2565,16 @@ async function followGeneration(
         >
           {{ placementError }}
         </p>
+
+        <AbsentTeachersNotice
+          v-if="
+            absentTeachers?.entries.length &&
+            absentTeachers.weekId === selectedWeekId &&
+            !isTeacherView &&
+            !isWeekCompleted
+          "
+          :entries="absentTeachers.entries"
+        />
 
         <div class="timetable-legend border-b border-slate-200 px-6 py-4">
           <ul class="flex flex-wrap gap-3 text-xs text-slate-600">

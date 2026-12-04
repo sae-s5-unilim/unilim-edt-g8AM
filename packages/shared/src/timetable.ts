@@ -266,6 +266,22 @@ export interface WaitingCounts {
   subgroups: Record<string, number>;
 }
 
+/**
+ * `GET /api/weeks/:weekId/absent-teachers` : un cours posé dans la grille alors qu'un de ses
+ * enseignants est indisponible à ce moment.
+ */
+export interface AbsentTeacherEntry {
+  id: number;
+  title: string;
+  courseType: CourseType;
+  /** Nom de la promotion, du groupe ou du sous-groupe. */
+  audience: string;
+  weekday: Weekday;
+  startTime: TimeOfDay;
+  /** Noms des enseignants indisponibles. */
+  teachers: string[];
+}
+
 /** `GET /api/years/:yearId/week-entry-counts?promotionId=` : la promotion est obligatoire. */
 export const weekEntryCountsQuerySchema = z.object({
   promotionId: queryIdSchema,
