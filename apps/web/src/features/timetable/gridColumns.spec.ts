@@ -37,16 +37,8 @@ describe('buildGridTemplateColumns', () => {
 });
 
 describe('buildGridTemplateColumns en vue compacte', () => {
-  const fixed = (template: string) =>
-    template
-      .split(' ')
-      .slice(1)
-      .map((width) => Number(width.replace('px', '')));
-
-  it('donne aux jours une largeur fixe, sans s’étirer sur l’écran', () => {
-    const template = buildGridTemplateColumns([1, 1, 1], true);
-    expect(template).not.toContain('1fr');
-    expect(fixed(template)).toEqual([
+  it('occupe la largeur disponible, avec un minimum plus étroit', () => {
+    expect(widths(buildGridTemplateColumns([1, 1, 1], true))).toEqual([
       COMPACT_MIN_DAY_WIDTH,
       COMPACT_MIN_DAY_WIDTH,
       COMPACT_MIN_DAY_WIDTH,
@@ -59,7 +51,7 @@ describe('buildGridTemplateColumns en vue compacte', () => {
   });
 
   it('élargit tous les jours selon le jour le plus chargé', () => {
-    expect(fixed(buildGridTemplateColumns([1, 3, 2], true))).toEqual([
+    expect(widths(buildGridTemplateColumns([1, 3, 2], true))).toEqual([
       3 * COMPACT_MIN_EVENT_WIDTH,
       3 * COMPACT_MIN_EVENT_WIDTH,
       3 * COMPACT_MIN_EVENT_WIDTH,

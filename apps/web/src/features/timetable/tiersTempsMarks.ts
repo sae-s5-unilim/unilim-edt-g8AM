@@ -5,6 +5,8 @@ import {
   type CoursTiersTemps,
 } from '@unilim-edt/shared';
 import type { EdtEvent } from '@/types/models/edt';
+import { formatDuration } from './courseDuration';
+import { formatTime, parseTimeToMinutes } from './gridTime';
 
 type EventTiersTemps = Pick<
   EdtEvent,
@@ -41,4 +43,22 @@ export function tiersTempsMarks(
     withoutMinutes: dureeSansTiersTemps(event.duration, cours),
     withMinutes: dureeAvecTiersTemps(event.duration, cours),
   };
+}
+
+/**
+ * Durées d'une évaluation pour l'infobulle, avec et sans tiers temps, et l'heure de fin de chacune.
+ * Liste vide pour un cours qui n'est pas une évaluation.
+ */
+export function tiersTempsSummary(event: EventTiersTemps, startTime: string): string[] {
+  const marks = tiersTempsMarks(event);
+  if (!marks) {
+    return [];
+  }
+  const start = parseTimeToMinutes(startTime);
+  const line = (label: string, minutes: number) =>
+    `${label} : ${formatDuration(minutes)}, jusqu'à ${formatTime(start + minutes)}`;
+  return [
+    line('Avec tiers temps', marks.withMinutes),
+    line('Sans tiers temps', marks.withoutMinutes),
+  ];
 }

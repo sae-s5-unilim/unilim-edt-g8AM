@@ -25,6 +25,25 @@ describe('displaySizes', () => {
     expect(compact.dayRowMinHeight).toBeLessThan(normal.dayRowMinHeight);
     expect(compact.groupLineMinHeight).toBeLessThan(normal.groupLineMinHeight);
   });
+
+  it('agrandit la vue compacte sur un grand écran, sans dépasser la vue normale', () => {
+    const small = displaySizes(true, { width: 900, height: 600 });
+    const large = displaySizes(true, { width: 2400, height: 1300 });
+    expect(small).toEqual(displaySizes(true));
+    expect(large.slotWidth).toBe(displaySizes(false).slotWidth);
+    expect(large.slotHeight).toBe(24);
+    expect(large.dayRowMinHeight).toBe(displaySizes(false).dayRowMinHeight);
+  });
+
+  it('garde toute la journée visible en vue compacte', () => {
+    const width = 1400;
+    const { slotWidth } = displaySizes(true, { width, height: 900 });
+    expect(slotWidth * 24).toBeLessThan(width);
+  });
+
+  it('ne tient pas compte de l’écran en vue normale', () => {
+    expect(displaySizes(false, { width: 2400, height: 1300 })).toEqual(displaySizes(false));
+  });
 });
 
 describe('dayRowHeight', () => {

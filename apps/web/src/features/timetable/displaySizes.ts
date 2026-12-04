@@ -1,3 +1,5 @@
+import { TOTAL_SLOTS } from './gridTime';
+
 /** Tailles de la grille de l'emploi du temps, en pixels. */
 export interface DisplaySizes {
   /** Hauteur d'un créneau de 30 minutes dans la vue verticale. */
@@ -28,8 +30,47 @@ const COMPACT_SIZES: DisplaySizes = {
   groupLineMinHeight: 20,
 };
 
-export function displaySizes(compact: boolean): DisplaySizes {
-  return compact ? COMPACT_SIZES : NORMAL_SIZES;
+/** Place disponible pour la grille, en pixels. */
+export interface GridSpace {
+  width: number;
+  /** Hauteur de la fenêtre : la page défile, la grille peut l'occuper presque toute. */
+  height: number;
+}
+
+/** Hauteur gardée pour le titre de la semaine, la légende et l'en-tête des jours. */
+const RESERVED_HEIGHT = 280;
+/** Colonnes du jour et des groupes, à gauche de la vue horizontale, marges comprises. */
+const RESERVED_WIDTH = 220;
+const DAYS_COUNT = 6;
+/** Au-delà, la vue compacte se confondrait avec la vue normale. */
+const COMPACT_MAX_SLOT_HEIGHT = 24;
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(Math.floor(value), min), max);
+
+/**
+ * Tailles de la vue choisie. La vue compacte part de ses tailles serrées et grandit avec la place
+ * disponible : elle reste entière à l'écran sans devenir minuscule sur un grand écran.
+ */
+export function displaySizes(compact: boolean, space?: GridSpace | null): DisplaySizes {
+  if (!compact) return NORMAL_SIZES;
+  if (!space) return COMPACT_SIZES;
+
+  const height = space.height - RESERVED_HEIGHT;
+  return {
+    ...COMPACT_SIZES,
+    slotHeight: clamp(height / TOTAL_SLOTS, COMPACT_SIZES.slotHeight, COMPACT_MAX_SLOT_HEIGHT),
+    slotWidth: clamp(
+      (space.width - RESERVED_WIDTH) / TOTAL_SLOTS,
+      COMPACT_SIZES.slotWidth,
+      NORMAL_SIZES.slotWidth,
+    ),
+    dayRowMinHeight: clamp(
+      height / DAYS_COUNT,
+      COMPACT_SIZES.dayRowMinHeight,
+      NORMAL_SIZES.dayRowMinHeight,
+    ),
+  };
 }
 
 /**
