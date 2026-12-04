@@ -13,6 +13,11 @@ import { teachingPeriodIds, WHOLE_YEAR } from '@/features/teachings/teachingPeri
 import { usePromotionService } from '@/services/groups/promotionService';
 import type { Promotion } from '@/types/models/groups';
 import { teachingToShow } from '@/features/calendar/teachingToShow';
+import {
+  periodChoices,
+  periodNumbersLabel,
+  type PeriodChoice,
+} from '@/features/calendar/periodChoices';
 
 // `null` : l'année choisie n'a pas d'enseignement, la grille se vide.
 const emit = defineEmits<{ teachingSelected: [teaching: Teaching | null] }>();
@@ -29,21 +34,16 @@ const searchQuery = ref('');
 const showTeachingsList = ref(false);
 const selectedPeriodId = ref(0);
 
-const periods = [
-  { id: 1, name: 'Année 1 - Semestre 1' },
-  { id: 2, name: 'Année 1 - Semestre 2' },
-  { id: 3, name: 'Année 2 - Semestre 3' },
-  { id: 4, name: 'Année 2 - Semestre 4' },
-  { id: 5, name: 'Année 3 - Semestre 5' },
-  { id: 6, name: 'Année 3 - Semestre 6' },
-];
+// Périodes de l'année affichée : leurs identifiants changent d'une année à l'autre.
+const periods = ref<PeriodChoice[]>([]);
 
 /** Semestres d'un enseignement : le sien, ou ceux de sa promotion s'il est sur toute l'année. */
 const periodIdsOf = (teaching: Teaching): number[] => teachingPeriodIds(teaching, promotions.value);
 
 // Enseignements du semestre affiché qui correspondent à la recherche, dans l'ordre des intitulés.
 const filteredTeachings = computed(() => {
-  const currentPeriodId = periods[selectedPeriodId.value].id;
+  const currentPeriodId = periods.value[selectedPeriodId.value]?.id;
+  if (currentPeriodId === undefined) return [];
   const ofPeriod = teachings.value.filter((teaching) =>
     periodIdsOf(teaching).includes(currentPeriodId),
   );
@@ -53,8 +53,7 @@ const filteredTeachings = computed(() => {
 /** Pastille du bouton : « 1 », ou « 1-2 » pour un enseignement sur toute l'année. */
 const selectedPeriodsLabel = computed(() => {
   if (!selectedTeaching.value) return '–';
-  const ids = periodIdsOf(selectedTeaching.value);
-  return ids.length ? ids.join('-') : '–';
+  return periodNumbersLabel(periodIdsOf(selectedTeaching.value), periods.value);
 });
 
 const handleSearch = (event: Event) => {
@@ -63,13 +62,14 @@ const handleSearch = (event: Event) => {
 };
 
 const handlePreviousPeriod = () => {
+  if (!periods.value.length) return;
   selectedPeriodId.value =
-    selectedPeriodId.value === 0 ? periods.length - 1 : selectedPeriodId.value - 1;
+    selectedPeriodId.value === 0 ? periods.value.length - 1 : selectedPeriodId.value - 1;
 };
 
 const handleNextPeriod = () => {
   selectedPeriodId.value =
-    selectedPeriodId.value < periods.length - 1 ? selectedPeriodId.value + 1 : 0;
+    selectedPeriodId.value < periods.value.length - 1 ? selectedPeriodId.value + 1 : 0;
 };
 
 const closeTeachingsList = (focusTrigger = false) => {
@@ -105,6 +105,8 @@ const fetchTeachings = async (yearId: number) => {
     // Année quittée pendant le chargement : la réponse de l'année affichée la remplacera.
     if (yearsStore.selectedYearId !== yearId) return;
     promotions.value = promotionsData;
+    periods.value = periodChoices(periodsData);
+    if (selectedPeriodId.value >= periods.value.length) selectedPeriodId.value = 0;
     teachings.value = yearTeachings;
 
     const next = teachingToShow(teachings.value, selectedTeaching.value?.id);
@@ -112,7 +114,7 @@ const fetchTeachings = async (yearId: number) => {
 
     if (next) {
       const firstPeriodId = periodIdsOf(next)[0];
-      const periodIndex = periods.findIndex((period) => period.id === firstPeriodId);
+      const periodIndex = periods.value.findIndex((period) => period.id === firstPeriodId);
       if (periodIndex !== -1) {
         selectedPeriodId.value = periodIndex;
       }
@@ -189,7 +191,7 @@ onBeforeUnmount(() => {
       <SearchBar placeholder="Rechercher un enseignement..." class="mb-3" @input="handleSearch" />
 
       <Filter
-        :selected-item-name="periods[selectedPeriodId].name"
+        :selected-item-name="periods[selectedPeriodId]?.name ?? '–'"
         has-border
         label="Semestre"
         class="mb-3 w-full"
