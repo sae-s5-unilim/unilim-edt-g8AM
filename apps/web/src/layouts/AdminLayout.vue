@@ -235,7 +235,7 @@ async function saveApogeeCodes() {
                 aria-label="Importer le prévisionnel en CSV"
                 @click="triggerFileInput"
               >
-                <Icon name="Upload" :size="16" color="currentColor" />
+                <Icon name="Download" :size="16" color="currentColor" />
                 <span v-if="!importing">CSV</span>
                 <span v-else>Importation en cours…</span>
               </button>
