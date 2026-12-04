@@ -48,8 +48,8 @@ const props = defineProps<{
   isExporting?: boolean;
 }>();
 
-const root = ref<HTMLElement | null>(null);
-const gridSpace = useGridSpace(root);
+const wrapper = ref<HTMLElement | null>(null);
+const gridSpace = useGridSpace(wrapper);
 const slotHeight = computed(() => displaySizes(props.compact ?? false, gridSpace.value).slotHeight);
 
 const emit = defineEmits<{
@@ -433,8 +433,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 </script>
 
 <template>
-  <div ref="root">
-    <div v-if="hasEvents" class="timetable-wrapper" :style="gridLineVars">
+  <div>
+    <div v-if="hasEvents" ref="wrapper" class="timetable-wrapper" :style="gridLineVars">
       <div class="timetable-header" :style="{ gridTemplateColumns }">
         <div class="timetable-header__time-cell">
           <span
@@ -478,7 +478,11 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
           </div>
         </div>
       </div>
-      <div class="timetable-body" :style="{ height: `${gridHeight}px`, gridTemplateColumns }">
+      <div
+        class="timetable-body"
+        data-grid-area
+        :style="{ height: `${gridHeight}px`, gridTemplateColumns }"
+      >
         <div class="timetable-time-axis">
           <div
             v-for="slot in timeSlots"
@@ -1038,7 +1042,7 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
   position: relative;
   align-self: flex-start;
   max-width: 100%;
-  padding-bottom: 3px;
+  padding-bottom: 0.25em;
   background-color: var(--event-background);
 }
 
@@ -1073,8 +1077,8 @@ const getZones = (day: string, matches: (day: string, time: string) => boolean) 
 }
 
 .timetable-event__tiers-temps-short {
-  margin-left: 2px;
-  font-size: 0.6875rem;
+  margin-left: 0.25em;
+  font-size: 0.8em;
   font-style: italic;
   white-space: nowrap;
 }

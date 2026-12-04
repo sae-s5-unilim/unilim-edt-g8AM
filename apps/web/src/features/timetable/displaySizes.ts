@@ -1,4 +1,4 @@
-import { TOTAL_SLOTS } from './gridTime';
+import { DAYS, TOTAL_SLOTS } from './gridTime';
 
 /** Tailles de la grille de l'emploi du temps, en pixels. */
 export interface DisplaySizes {
@@ -30,20 +30,14 @@ const COMPACT_SIZES: DisplaySizes = {
   groupLineMinHeight: 20,
 };
 
-/** Place disponible pour la grille, en pixels. */
+/** Au-delà, la vue compacte se confondrait avec la vue normale. */
+const COMPACT_MAX_SIZES: DisplaySizes = { ...NORMAL_SIZES, slotHeight: 24 };
+
+/** Place disponible pour les cours, en pixels, sans les en-têtes ni les colonnes des groupes. */
 export interface GridSpace {
   width: number;
-  /** Hauteur de la fenêtre : la page défile, la grille peut l'occuper presque toute. */
   height: number;
 }
-
-/** Hauteur gardée pour le titre de la semaine, la légende et l'en-tête des jours. */
-const RESERVED_HEIGHT = 280;
-/** Colonnes du jour et des groupes, à gauche de la vue horizontale, marges comprises. */
-const RESERVED_WIDTH = 220;
-const DAYS_COUNT = 6;
-/** Au-delà, la vue compacte se confondrait avec la vue normale. */
-const COMPACT_MAX_SLOT_HEIGHT = 24;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(Math.floor(value), min), max);
@@ -56,20 +50,13 @@ export function displaySizes(compact: boolean, space?: GridSpace | null): Displa
   if (!compact) return NORMAL_SIZES;
   if (!space) return COMPACT_SIZES;
 
-  const height = space.height - RESERVED_HEIGHT;
+  const fit = (size: keyof DisplaySizes, value: number) =>
+    clamp(value, COMPACT_SIZES[size], COMPACT_MAX_SIZES[size]);
   return {
     ...COMPACT_SIZES,
-    slotHeight: clamp(height / TOTAL_SLOTS, COMPACT_SIZES.slotHeight, COMPACT_MAX_SLOT_HEIGHT),
-    slotWidth: clamp(
-      (space.width - RESERVED_WIDTH) / TOTAL_SLOTS,
-      COMPACT_SIZES.slotWidth,
-      NORMAL_SIZES.slotWidth,
-    ),
-    dayRowMinHeight: clamp(
-      height / DAYS_COUNT,
-      COMPACT_SIZES.dayRowMinHeight,
-      NORMAL_SIZES.dayRowMinHeight,
-    ),
+    slotHeight: fit('slotHeight', space.height / TOTAL_SLOTS),
+    slotWidth: fit('slotWidth', space.width / TOTAL_SLOTS),
+    dayRowMinHeight: fit('dayRowMinHeight', space.height / DAYS.length),
   };
 }
 

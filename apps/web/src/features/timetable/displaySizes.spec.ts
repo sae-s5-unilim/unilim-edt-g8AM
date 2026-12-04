@@ -6,6 +6,7 @@ import {
   saveCompactPreference,
   type CompactStorage,
 } from './displaySizes';
+import { TOTAL_SLOTS } from './gridTime';
 
 describe('displaySizes', () => {
   it('garde les tailles habituelles hors vue compacte', () => {
@@ -27,7 +28,7 @@ describe('displaySizes', () => {
   });
 
   it('agrandit la vue compacte sur un grand écran, sans dépasser la vue normale', () => {
-    const small = displaySizes(true, { width: 900, height: 600 });
+    const small = displaySizes(true, { width: 800, height: 400 });
     const large = displaySizes(true, { width: 2400, height: 1300 });
     expect(small).toEqual(displaySizes(true));
     expect(large.slotWidth).toBe(displaySizes(false).slotWidth);
@@ -38,7 +39,7 @@ describe('displaySizes', () => {
   it('garde toute la journée visible en vue compacte', () => {
     const width = 1400;
     const { slotWidth } = displaySizes(true, { width, height: 900 });
-    expect(slotWidth * 24).toBeLessThan(width);
+    expect(slotWidth * TOTAL_SLOTS).toBeLessThanOrEqual(width);
   });
 
   it('ne tient pas compte de l’écran en vue normale', () => {
